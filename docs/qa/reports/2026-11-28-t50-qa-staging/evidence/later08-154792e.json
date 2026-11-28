@@ -1,0 +1,68 @@
+{
+  "case": "LATER-08",
+  "environment": "https://qa-staging.tidingm.ru",
+  "startedAt": "2026-11-28T12:19:03.709Z",
+  "images": {
+    "auth": "messenger-qa-auth:154792efea89729ab37da864144c0b60af50c90f",
+    "chat": "messenger-qa-chat:154792efea89729ab37da864144c0b60af50c90f",
+    "history": "messenger-qa-history:154792efea89729ab37da864144c0b60af50c90f",
+    "gateway": "messenger-qa-web:154792efea89729ab37da864144c0b60af50c90f",
+    "faults": "messenger-qa-tools:154792efea89729ab37da864144c0b60af50c90f"
+  },
+  "revisionBefore": "154792efea89729ab37da864144c0b60af50c90f",
+  "seedCode": "t50later08",
+  "e1": {
+    "id": "3754c824-a9dd-44a3-82c6-adf336e555d6",
+    "messageId": "d00c1e7f-9056-4e8b-8d92-ed1530182bc6",
+    "status": 201,
+    "requestId": "CLF6KJFB33V7WJHBLOIFREUQDU"
+  },
+  "doneE1": [
+    {
+      "status": 204,
+      "requestId": "WWQZAF4WAJYQQRKB75GFHBCD55",
+      "bodyBytes": 0
+    },
+    {
+      "status": 204,
+      "requestId": "IX6HU3JA4LIB3WUC4WUNIFFFQV",
+      "bodyBytes": 0
+    }
+  ],
+  "afterDone": {
+    "status": 200,
+    "requestId": "TYQI6OEZOVC33C2RBOTCGGIFTY",
+    "ids": []
+  },
+  "afterReload": {
+    "status": 200,
+    "requestId": "6HJC6PPFTDG4VB7DDR4HJFOKXE",
+    "ids": []
+  },
+  "e2": {
+    "id": "263346fa-96ad-43f5-ac46-38cc9883874e",
+    "messageId": "d00c1e7f-9056-4e8b-8d92-ed1530182bc6",
+    "status": 201,
+    "requestId": "ZXS4ZS3SV6DFGMBP2BPGO3DKVQ"
+  },
+  "lateDoneE1": {
+    "status": 204,
+    "requestId": "MJR3CMWS2R55MTWVXAMO4B3DRF",
+    "bodyBytes": 0
+  },
+  "activeAfterLateDone": {
+    "status": 200,
+    "requestId": "7432CTQXK6KY4VUCOMESCVMAZZ",
+    "ids": [
+      "263346fa-96ad-43f5-ac46-38cc9883874e"
+    ]
+  },
+  "revisionAfter": "154792efea89729ab37da864144c0b60af50c90f",
+  "result": "Passed",
+  "cleanup": {
+    "status": 204,
+    "requestId": "QO7MTYMWZ4C5HCUCNCLPKONUKS",
+    "bodyBytes": 0
+  },
+  "finishedAt": "2026-11-28T12:19:13.518Z"
+}
