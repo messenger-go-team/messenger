@@ -16,11 +16,18 @@ jobs:
     name: Select a verified main commit
     if: >-
       ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
-          || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success') }}
+          || ((github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+              && github.event.workflow_run.head_repository.full_name == github.repository
+              && github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.gate.outputs.sha }}
     steps:
+      - name: Checkout staging selectors
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Check main and both CI runs
         id: gate
         env:
@@ -39,14 +46,14 @@ jobs:
             echo "Skipping superseded commit $RELEASE_SHA"
             exit 0
           fi
-          for workflow in ci.yml frontend-ci.yml; do
-            result=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?branch=main&event=push&head_sha=$RELEASE_SHA&per_page=1" \
-              --jq '.workflow_runs[0] | if .status == "completed" then .conclusion else "pending" end')
-            if [[ "$result" != success ]]; then
-              echo "Skipping $RELEASE_SHA: $workflow is ${result:-pending}"
-              exit 0
-            fi
-          done
+          set -o pipefail
+          source "$GITHUB_WORKSPACE/deploy/staging-ssh-receiver.sh"
+          github() { gh api "repos/$GH_REPO/$1"; }
+          staging_ci_runs "$RELEASE_SHA" "$GH_REPO" >/dev/null || {
+            status=$?
+            if [[ $status == 2 ]]; then exit 0; fi
+            exit "$status"
+          }
           echo "sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
 
   deploy:
@@ -68,6 +75,11 @@ jobs:
       group: deploy-staging
       cancel-in-progress: false
     steps:
+      - name: Checkout staging selectors
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - name: Run the restricted staging deploy command
         id: release
         env:
@@ -89,15 +101,20 @@ jobs:
           if [[ "$main_sha" != "$RELEASE_SHA" ]]; then
             echo "Queued commit $RELEASE_SHA was superseded, checking current main $main_sha"
             RELEASE_SHA=$main_sha
-            for workflow in ci.yml frontend-ci.yml; do
-              result=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?branch=main&event=push&head_sha=$RELEASE_SHA&per_page=1" \
-                --jq '.workflow_runs[0] | if .status == "completed" then .conclusion else "pending" end')
-              if [[ "$result" != success ]]; then
-                echo "Skipping $RELEASE_SHA: $workflow is ${result:-pending}"
-                exit 0
-              fi
-            done
           fi
+          set -o pipefail
+          source "$GITHUB_WORKSPACE/deploy/staging-ssh-receiver.sh"
+          github() { gh api "repos/$GH_REPO/$1"; }
+          ci_runs=$(staging_ci_runs "$RELEASE_SHA" "$GH_REPO") || {
+            status=$?
+            if [[ $status == 2 ]]; then exit 0; fi
+            exit "$status"
+          }
+          read -r go_run go_attempt frontend_run frontend_attempt <<< "$ci_runs"
+          backend_attempt=$(staging_backend_attempt "$go_run" "$go_attempt" "$RELEASE_SHA") || {
+            echo "Could not verify the backend publication attempt for $RELEASE_SHA" >&2
+            exit 1
+          }
           : "${STAGING_SSH_KEY:?missing staging deployment key}"
           : "${STAGING_KNOWN_HOSTS:?missing pinned staging host key}"
           [[ "$STAGING_SSH_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
@@ -107,27 +124,30 @@ jobs:
           printf '%s\n' "$STAGING_SSH_KEY" > "$key_dir/id"
           printf '%s\n' "$STAGING_KNOWN_HOSTS" > "$key_dir/known_hosts"
           unset STAGING_SSH_KEY
-          set -o pipefail
-          bundle_run=$(gh api "repos/$GH_REPO/actions/workflows/frontend-ci.yml/runs?branch=main&event=push&head_sha=$RELEASE_SHA&per_page=1" \
-            --jq '.workflow_runs[0] | select(.status == "completed" and .conclusion == "success" and .event == "push" and .head_branch == "main") | [.head_sha,.id,.run_attempt] | @tsv')
-          IFS=$'\t' read -r bundle_sha run_id attempt <<< "$bundle_run"
-          [[ "$bundle_sha" == "$RELEASE_SHA" && "$run_id" =~ ^[0-9]+$ && "$attempt" =~ ^[0-9]+$ ]]
-          artifact_name="web-dist-$RELEASE_SHA-attempt-$attempt"
-          artifact=$(gh api "repos/$GH_REPO/actions/runs/$run_id/artifacts?name=$artifact_name" \
-            --jq ".artifacts | map(select(.name == \"$artifact_name\" and .expired == false)) | select(length == 1) | .[0] | [.id,.digest] | @tsv")
-          IFS=$'\t' read -r artifact_id digest <<< "$artifact"
-          [[ "$artifact_id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-          if ! gh api "repos/$GH_REPO/actions/artifacts/$artifact_id/zip" > "$key_dir/web.zip" 2>"$key_dir/download.log"; then
-            echo "Could not download $artifact_name" >&2
-            exit 1
-          fi
-          printf '%s  %s\n' "${digest#sha256:}" "$key_dir/web.zip" | sha256sum -c -
-          echo "Sending $artifact_name to staging (artifact $artifact_id, $digest)"
+          download_part() {
+            local run_id=$1 artifact_name=$2 target=$3 metadata artifact_id digest bytes
+            metadata=$(staging_artifact_metadata "$run_id" "$artifact_name") || {
+              echo "Missing or invalid $artifact_name" >&2
+              return 1
+            }
+            read -r artifact_id digest bytes <<< "$metadata"
+            if ! gh api "repos/$GH_REPO/actions/artifacts/$artifact_id/zip" > "$target" 2>"$key_dir/download.log"; then
+              echo "Could not download $artifact_name" >&2
+              return 1
+            fi
+            [[ $(wc -c < "$target") -eq $bytes ]] || { echo "Size mismatch: $artifact_name" >&2; return 1; }
+            printf '%s  %s\n' "${digest#sha256:}" "$target" | sha256sum -c -
+            echo "Verified $artifact_name (artifact $artifact_id, $digest)"
+          }
+          download_part "$go_run" "staging-backend-$RELEASE_SHA-attempt-$backend_attempt" "$key_dir/backend.zip"
+          download_part "$frontend_run" "web-dist-$RELEASE_SHA-attempt-$frontend_attempt" "$key_dir/web.zip"
+          # Keep ZIP bytes unchanged for the independent metadata check on the VPS.
+          cat "$key_dir/backend.zip" "$key_dir/web.zip" > "$key_dir/bundle"
           ssh -T -i "$key_dir/id" \
             -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$key_dir/known_hosts" -o ConnectTimeout=15 \
             -o ServerAliveInterval=20 -o ServerAliveCountMax=3 \
-            "messenger-stage@$STAGING_SSH_HOST" "deploy-web $RELEASE_SHA" < "$key_dir/web.zip" |
+            "messenger-stage@$STAGING_SSH_HOST" "deploy-bundle $RELEASE_SHA" < "$key_dir/bundle" |
             tee "$key_dir/result"
           receipt=$(tail -n 1 "$key_dir/result")
           if [[ $receipt == "STAGING_RESULT skipped $RELEASE_SHA" ]]; then

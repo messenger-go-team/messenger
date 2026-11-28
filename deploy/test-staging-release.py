@@ -126,12 +126,33 @@ def main():
             bundle(path, sha)
             return path
 
+        def prepare_backend(path, sha, variant=""):
+            # Use the exact producer and consumer for the artifacts passed to the release script.
+            payload = work / "backend-payload"
+            payload.mkdir(exist_ok=True)
+            for name in ("migrate", "staging-wss-probe"):
+                shutil.copy2(work / name, payload / name)
+            helper = str(REPO / "deploy/staging-backend.py")
+            run("python3", helper, "manifest", sha, str(payload), *("sha256:" + "1" * 64 for _ in SERVICES))
+            archive = work / "backend.zip"
+            with ZipFile(archive, "w") as zipped:
+                zipped.comment = variant.encode()
+                for file in sorted(payload.iterdir()):
+                    zipped.write(file, arcname=file.name)
+            for name in ("migrate", "staging-wss-probe"):
+                (path / name).unlink(missing_ok=True)
+            run("python3", helper, "unpack", sha, str(path), str(archive))
+            with archive.open("rb") as source:
+                (path / "backend.digest").write_text(hashlib.file_digest(source, "sha256").hexdigest() + "\n")
+
         original = (snippets / "public-locations.conf").read_text()
         a = release(A, original)
         shutil.copy2(work / "migrate", baseline / "migrate")
         baseline_snippet = (baseline / "deploy/nginx/snippets/public-locations.conf").read_text()
         (snippets / "public-locations.conf").write_text(baseline_snippet)
         b = release(B, original + "\n# release B\n")
+        prepare_backend(a, A)
+        prepare_backend(b, B)
         c = release(C, original + "\ninvalid_staging_test_directive on;\n")
         start = original.index("location = /ws {")
         end = original.index("\n}", start) + 2
@@ -252,6 +273,9 @@ http {{
             state = work / ".release-state"
 
             def deploy(sha, path, expect, *, probe=None):
+                prepared_probe = path / "staging-wss-probe"
+                if probe is None and prepared_probe.is_file():
+                    probe = prepared_probe
                 release_env = env if probe is None else env | {"STAGING_WSS_PROBE": str(probe)}
                 result = subprocess.run([*script, "deploy", sha, str(path)], env=release_env, text=True,
                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -481,6 +505,8 @@ if (web / "current/REVISION").read_text().strip() == {B!r}:
             assert "rollback will use confirmed snapshot" in deploy(B, b, 0)
             assert_web(B)
 
+            original_archive = (b / "web.zip").read_bytes()
+            original_digest = (b / "web.digest").read_text()
             bundle(b, B, "-retry")
             replaced = deploy(B, b, 0)
             assert "staging web replacement" in replaced and "STAGING_RESULT deployed" in replaced
@@ -491,6 +517,31 @@ if (web / "current/REVISION").read_text().strip() == {B!r}:
             run(*script, "rollback", env=env)
             assert_web(B)
             print("PASS: old assets across deploy/rollback, broken baseline recovery, and changed ZIP at same SHA")
+            unchanged_web = os.readlink(web / "current")
+            previous_activation = (state / "current").read_text().strip()
+            old_digest = (state / previous_activation / "backend.digest").read_text()
+            assert old_digest == (b / "backend.digest").read_text()
+            (b / "web.zip").write_bytes(original_archive)
+            (b / "web.digest").write_text(original_digest)
+            prepare_backend(b, B, "-backend-rerun")
+            previous_chat = out("docker", "inspect", "--format", "{{.Image}}", out(*compose, "ps", "-q", "chat"))
+            recipe = 'FROM scratch\nCOPY --chmod=0555 chat /service\nUSER 65532:65532\nENTRYPOINT ["/service"]\n'
+            run("docker", "build", "-q", "-f", "-", "--label", f"org.opencontainers.image.revision={B}",
+                "--label", "staging.fixture=backend-rerun", "-t", f"{project}-chat:{B}", str(binaries), input=recipe)
+            assert "STAGING_RESULT deployed" in deploy(B, b, 0)
+            assert os.readlink(web / "current") == unchanged_web
+            next_chat = out("docker", "inspect", "--format", "{{.Image}}", out(*compose, "ps", "-q", "chat"))
+            assert next_chat != previous_chat
+            activation = (state / "current").read_text().strip()
+            new_digest = (state / activation / "backend.digest").read_text()
+            assert new_digest == (b / "backend.digest").read_text() != old_digest
+            assert "STAGING_RESULT already_active" in deploy(B, b, 0)
+            run(*script, "rollback", env=env)
+            rollback_activation = (state / "current").read_text().strip()
+            assert (state / rollback_activation / "backend.digest").read_text() == old_digest
+            assert out("docker", "inspect", "--format", "{{.Image}}", out(*compose, "ps", "-q", "chat")) == previous_chat
+            assert_web(B)
+            print("PASS: changed backend bundle at the same SHA, idempotent retry, and rollback")
             print("PASS: v2→v4, authenticated HTTPS receipts, A → B → duplicate B → failed Nginx, JS MIME and WSS → B → manual rollback A")
         finally:
             subprocess.run(["docker", "rm", "-f", outer], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
