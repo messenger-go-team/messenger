@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/gorilla/websocket"
+
+	"github.com/messenger-go-team/messenger/pkg/jwtauth"
 )
 
 func TestLaterFailureCountAndScope(t *testing.T) {
@@ -31,7 +34,7 @@ func TestLaterFailureCountAndScope(t *testing.T) {
 		t.Fatal(arm.Code, arm.Body.String())
 	}
 
-	handler := f.history(target)
+	handler := f.history(target, nil)
 	for _, tc := range []struct {
 		method, path, subject string
 		status                int
@@ -60,6 +63,84 @@ func TestLaterFailureCountAndScope(t *testing.T) {
 		if tc.status == 503 && !strings.Contains(recorder.Body.String(), "service_unavailable") {
 			t.Fatal(recorder.Body.String())
 		}
+	}
+}
+
+func TestHistoryFaultRulesHonorAccessExpiry(t *testing.T) {
+	const secret = "isolated-qa-proxy-test-signing-secret"
+	verifier, err := jwtauth.New(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history := verifier.Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("X-Test-Upstream", "history")
+		history.ServeHTTP(w, req)
+	}))
+	defer backend.Close()
+	target, err := url.Parse(backend.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now()
+	sign := func(expires time.Time) string {
+		t.Helper()
+		claims := jwt.RegisteredClaims{
+			Subject:   testViewer,
+			IssuedAt:  jwt.NewNumericDate(now.Add(-2 * time.Minute)),
+			ExpiresAt: jwt.NewNumericDate(expires),
+		}
+		token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(secret))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token
+	}
+	expired := sign(now.Add(-time.Minute))
+	valid := sign(now.Add(time.Minute))
+
+	for _, tc := range []struct {
+		kind, method, path string
+		initialMatches     int
+		validStatus        int
+		validUpstream      string
+	}{
+		{"skip-extra-read", http.MethodPost, "/chats/" + testChat + "/read", 1, http.StatusNoContent, ""},
+		{"block-history", http.MethodGet, "/chats/" + testChat + "/messages", 0, http.StatusServiceUnavailable, ""},
+		{"hold-read", http.MethodPost, "/chats/" + testChat + "/read", 0, http.StatusNoContent, "history"},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			r := &rule{Kind: tc.kind, Chat: testChat, User: testViewer, Until: now.Add(time.Minute), Matches: tc.initialMatches, stop: make(chan struct{})}
+			f := &faults{rules: map[string]*rule{tc.kind: r}}
+			handler := f.history(target, verifier)
+			send := func(token string) *httptest.ResponseRecorder {
+				ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+				defer cancel()
+				req := httptest.NewRequestWithContext(ctx, tc.method, tc.path, nil)
+				req.Header.Set("Authorization", "Bearer "+token)
+				recorder := httptest.NewRecorder()
+				handler.ServeHTTP(recorder, req)
+				return recorder
+			}
+
+			rejected := send(expired)
+			if rejected.Code != http.StatusUnauthorized || rejected.Header().Get("X-Test-Upstream") != "history" || rejected.Header().Get("WWW-Authenticate") != "Bearer" {
+				t.Fatalf("expired token did not retain History's 401: %d, %v", rejected.Code, rejected.Header())
+			}
+			if r.Matches != tc.initialMatches {
+				t.Fatalf("expired token consumed a fault match: got %d, want %d", r.Matches, tc.initialMatches)
+			}
+
+			// A released hold still records its match and forwards the request.
+			close(r.stop)
+			allowed := send(valid)
+			if allowed.Code != tc.validStatus || allowed.Header().Get("X-Test-Upstream") != tc.validUpstream || r.Matches != tc.initialMatches+1 {
+				t.Fatalf("valid token did not apply the rule: %d, %v, %d matches", allowed.Code, allowed.Header(), r.Matches)
+			}
+		})
 	}
 }
 

@@ -1,0 +1,56 @@
+name: QA staging bundle
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/qa-staging.yml'
+      - 'deploy/qa-staging/**'
+      - 'deploy/nginx/snippets/**'
+      - 'services/**'
+      - 'web/**'
+      - 'api/gen/**'
+      - 'cmd/migrate/**'
+      - 'pkg/**'
+      - 'go.*'
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    name: Build and verify QA bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Checkout bundle revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.REVISION }}
+          persist-credentials: false
+
+      - name: Build and verify the archive
+        run: |
+          bash deploy/qa-staging/build-images.sh "$RUNNER_TEMP/qa-bundle"
+          (
+            cd "$RUNNER_TEMP/qa-bundle"
+            sha256sum --check SHA256SUMS
+            test "$(cat revision.txt)" = "$REVISION"
+            docker load --input images.tar.gz
+          )
+
+      - name: Verify readiness and resource limits with real services
+        run: python3 deploy/qa-staging/test-runtime.py "$REVISION"
+
+      - name: Upload QA staging bundle
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qa-staging-${{ env.REVISION }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/qa-bundle/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

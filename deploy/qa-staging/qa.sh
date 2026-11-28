@@ -57,6 +57,44 @@ compose() {
     docker compose --env-file "$env_file" --project-name "$project" --file "$here/compose.yaml" "$@"
 }
 
+verify_host_limits() {
+    local slice quota period memory swap controllers
+    local uid
+    uid=$(id -u)
+    slice="/sys/fs/cgroup/user.slice/user-$uid.slice"
+    [[ $(docker info --format '{{.CgroupVersion}} {{.CgroupDriver}}') == '2 systemd' ]] \
+        || die 'QA VPS requires cgroup v2 with the systemd Docker driver'
+    read -r controllers < "$slice/user@$uid.service/cgroup.controllers" \
+        || die 'QA cgroup controllers are unavailable'
+    [[ " $controllers " == *' cpu '* && " $controllers " == *' memory '* ]] \
+        || die 'delegate CPU and memory controllers to the QA user'
+    read -r quota period < "$slice/cpu.max" || die 'QA slice CPU cap is unavailable'
+    read -r memory < "$slice/memory.max" || die 'QA slice memory cap is unavailable'
+    read -r swap < "$slice/memory.swap.max" || die 'QA slice swap cap is unavailable'
+    [[ $quota =~ ^[0-9]+$ && $period =~ ^[0-9]+$ && $memory =~ ^[0-9]+$ && $swap == 0 ]] \
+        && (( quota > 0 && period > 0 && quota <= 2 * period && memory > 0 && memory <= 1073741824 )) \
+        || die 'QA user slice requires at most 2 CPUs, 1 GiB RAM and no swap'
+    printf 'QA slice: cpu.max=%s %s memory.max=%s memory.swap.max=%s\n' "$quota" "$period" "$memory" "$swap"
+}
+
+verify_images() {
+    local component image actual
+    for component in postgres auth history chat tools web; do
+        image="messenger-qa-$component:$revision"
+        actual=$(docker image inspect --format '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$image") \
+            || die "load the CI bundle for $revision before starting QA"
+        [[ $actual == "linux/amd64 $revision" ]] || die "unexpected platform or revision for $image"
+    done
+}
+
+case $action in
+    up|start|reset|slow-profile|limits)
+        if [[ $origin != http://127.0.0.1:* && $origin != https://127.0.0.1:* ]] || [[ $(id -un) == messenger-qa ]]; then
+            verify_host_limits
+        fi
+        ;;
+esac
+
 sql() {
     compose exec -T postgres sh -ec '
         test "$POSTGRES_DB" = messenger_qa
@@ -78,22 +116,21 @@ is_uuid() {
 }
 
 ready() {
-    local service attempt
-    for service in auth history chat; do
-        for ((attempt=1; attempt<=30; attempt++)); do
-            if compose exec -T gateway wget -T 2 -qO /dev/null "http://$service:8080/readyz"; then
-                break
-            fi
-            sleep 1
-        done
-        (( attempt <= 30 )) || die "$service is not ready"
-    done
-    for service in auth history chat gateway; do
-        local container sha
+    local service endpoint attempt container sha
+    for service in auth history chat gateway faults; do
         container=$(compose ps --status running -q "$service")
         [[ -n $container ]] || die "$service is not running"
         sha=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$container")
         [[ $sha == "$revision" ]] || die "$service has an unexpected SHA"
+    done
+    for endpoint in auth:8080/readyz history:8080/readyz chat:8080/readyz faults:8081/state; do
+        for ((attempt=1; attempt<=30; attempt++)); do
+            if compose exec -T gateway wget -T 2 -qO /dev/null "http://$endpoint"; then
+                break
+            fi
+            sleep 1
+        done
+        (( attempt <= 30 )) || die "${endpoint%%:*} is not ready"
     done
     printf 'READY %s %s\n' "$revision" "$origin"
 }
@@ -107,7 +144,7 @@ SQL
 
 # Serialize changes to this project. Release can run while a browser request is held.
 case $action in
-    status|inspect-chat|inspect-auth|auth-check|auth-log-check|gate-log|wait-locks|burst) ;;
+    status|limits|inspect-chat|inspect-auth|auth-check|auth-log-check|gate-log|wait-locks|burst) ;;
     *)
         lock_dir=${QA_LOCK_DIR:-$(dirname -- "$env_file")}
         lock_dir=$(cd -- "$lock_dir" && pwd -P)
@@ -121,12 +158,13 @@ case $action in
         [[ $# == 0 ]] || die 'usage: up'
         [[ $(git -C "$root" rev-parse HEAD) == "$revision" ]] || die 'checkout differs from QA_REVISION'
         [[ -z $(git -C "$root" status --porcelain --untracked-files=all) ]] || die 'QA checkout contains unreleased files'
-        compose build auth history chat init gateway
-        compose up -d --no-build
+        verify_images
+        compose up -d --no-build --pull never
         ready
         ;;
     start)
         [[ $# == 0 ]] || die 'usage: start'
+        verify_images
         compose up -d --no-build --pull never
         ready
         ;;
@@ -150,6 +188,13 @@ FROM qa_control.gates ORDER BY operation, chat_id;
 SQL
         ready
         ;;
+    limits)
+        [[ $# == 0 ]] || die 'usage: limits'
+        for service in postgres auth history chat faults gateway; do
+            printf '%s (CPU quota/period, RAM bytes, swap bytes):\n' "$service"
+            compose exec -T "$service" cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.swap.max
+        done
+        ;;
     restart-chat)
         [[ $# == 0 ]] || die 'usage: restart-chat'
         ready
@@ -158,8 +203,9 @@ SQL
         ;;
     reset)
         [[ $# == 1 && $1 == --confirm ]] || die 'reset --confirm recreates the QA database and invalidates its sessions'
+        verify_images
         compose down --volumes
-        compose up -d --no-build
+        compose up -d --no-build --pull never
         ready
         ;;
     seed)
@@ -168,10 +214,11 @@ SQL
         ;;
     slow-profile)
         [[ $# == 1 && $1 =~ ^(on|off)$ ]] || die 'usage: slow-profile on|off'
+        verify_images
         if [[ $1 == on ]]; then
-            compose --file "$here/slow-profile.yaml" up -d --no-deps --no-build chat
+            compose --file "$here/slow-profile.yaml" up -d --no-deps --no-build --pull never chat
         else
-            compose up -d --no-deps --no-build chat
+            compose up -d --no-deps --no-build --pull never chat
         fi
         ready
         ;;

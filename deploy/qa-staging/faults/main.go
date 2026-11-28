@@ -20,6 +20,8 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/gorilla/websocket"
+
+	"github.com/messenger-go-team/messenger/pkg/jwtauth"
 )
 
 var uuid = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
@@ -160,7 +162,7 @@ func (f *faults) skipExtraRead(chat, user string) bool {
 	return r.Matches > 1
 }
 
-func (f *faults) history(target *url.URL) http.Handler {
+func (f *faults) history(target *url.URL, verifier *jwtauth.Verifier) http.Handler {
 	proxy := httputil.NewSingleHostReverseProxy(target)
 	proxy.ModifyResponse = func(res *http.Response) error {
 		req := res.Request
@@ -196,13 +198,29 @@ func (f *faults) history(target *url.URL) http.Handler {
 		http.Error(w, "History upstream unavailable", http.StatusBadGateway)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		user := subject(strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer "))
-		if p := readPath.FindStringSubmatch(req.URL.Path); p != nil && req.Method == http.MethodPost {
-			if f.skipExtraRead(p[1], user) {
+		var chatMatch []string
+		switch req.Method {
+		case http.MethodPost:
+			chatMatch = readPath.FindStringSubmatch(req.URL.Path)
+		case http.MethodGet:
+			chatMatch = messagesPath.FindStringSubmatch(req.URL.Path)
+		}
+		if chatMatch == nil {
+			proxy.ServeHTTP(w, req)
+			return
+		}
+		user := verifiedHistoryUser(req, verifier)
+		if user == "" {
+			// Let History return its normal authentication response.
+			proxy.ServeHTTP(w, req)
+			return
+		}
+		if req.Method == http.MethodPost {
+			if f.skipExtraRead(chatMatch[1], user) {
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
-			until, release, held := f.match("hold-read", p[1], user, "", true)
+			until, release, held := f.match("hold-read", chatMatch[1], user, "", true)
 			if held {
 				timer := time.NewTimer(time.Until(until))
 				defer timer.Stop()
@@ -213,17 +231,31 @@ func (f *faults) history(target *url.URL) http.Handler {
 					return
 				}
 			}
-		}
-		if p := messagesPath.FindStringSubmatch(req.URL.Path); p != nil && req.Method == http.MethodGet {
-			if _, _, ok := f.match("block-history", p[1], user, "", false); ok {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusServiceUnavailable)
-				_, _ = io.WriteString(w, `{"code":"service_unavailable","message":"QA history unavailable"}`)
-				return
-			}
+		} else if _, _, ok := f.match("block-history", chatMatch[1], user, "", false); ok {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = io.WriteString(w, `{"code":"service_unavailable","message":"QA history unavailable"}`)
+			return
 		}
 		proxy.ServeHTTP(w, req)
 	})
+}
+
+func verifiedHistoryUser(req *http.Request, verifier *jwtauth.Verifier) string {
+	// Keep bearer handling aligned with jwtauth.Middleware in History.
+	values := req.Header.Values("Authorization")
+	if len(values) != 1 {
+		return ""
+	}
+	scheme, token, ok := strings.Cut(values[0], " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
+		return ""
+	}
+	identity, err := verifier.Verify(strings.TrimLeft(token, " "))
+	if err != nil {
+		return ""
+	}
+	return identity.UserID
 }
 
 type messageEvent struct {
@@ -375,10 +407,14 @@ func main() {
 		}
 		return
 	}
+	verifier, err := jwtauth.NewFromEnv()
+	if err != nil {
+		log.Fatal(err)
+	}
 	f := &faults{rules: make(map[string]*rule)}
 	public := http.NewServeMux()
 	public.HandleFunc("GET /ws", f.websocket)
-	public.Handle("/", f.history(&url.URL{Scheme: "http", Host: "history:8080"}))
+	public.Handle("/", f.history(&url.URL{Scheme: "http", Host: "history:8080"}, verifier))
 
 	errs := make(chan error, 2)
 	for port, handler := range map[int]http.Handler{8080: public, 8081: f.control()} {

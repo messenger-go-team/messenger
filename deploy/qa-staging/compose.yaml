@@ -6,7 +6,10 @@ x-runtime: &runtime
 services:
   postgres:
     <<: *runtime
-    image: postgres:18-alpine
+    image: messenger-qa-postgres:${QA_REVISION}
+    cpus: 0.40
+    mem_limit: 256m
+    memswap_limit: 256m
     environment:
       POSTGRES_DB: messenger_qa
       POSTGRES_USER: postgres
@@ -21,12 +24,10 @@ services:
     networks: [backend]
 
   init:
-    build:
-      context: ../..
-      dockerfile: deploy/qa-staging/tools.Dockerfile
-      args:
-        QA_REVISION: ${QA_REVISION:?set QA_REVISION}
-    image: messenger-qa-tools:${QA_REVISION}
+    image: messenger-qa-tools:${QA_REVISION:?set QA_REVISION}
+    cpus: 0.25
+    mem_limit: 96m
+    memswap_limit: 96m
     entrypoint: ["/opt/qa/init.sh"]
     depends_on:
       postgres: {condition: service_healthy}
@@ -42,12 +43,10 @@ services:
 
   auth:
     <<: *runtime
-    build:
-      context: ../..
-      dockerfile: services/auth/Dockerfile
-      labels:
-        org.opencontainers.image.revision: ${QA_REVISION}
     image: messenger-qa-auth:${QA_REVISION}
+    cpus: 0.15
+    mem_limit: 96m
+    memswap_limit: 96m
     depends_on:
       init: {condition: service_completed_successfully}
     environment:
@@ -58,12 +57,10 @@ services:
 
   history:
     <<: *runtime
-    build:
-      context: ../..
-      dockerfile: services/history/Dockerfile
-      labels:
-        org.opencontainers.image.revision: ${QA_REVISION}
     image: messenger-qa-history:${QA_REVISION}
+    cpus: 0.20
+    mem_limit: 128m
+    memswap_limit: 128m
     depends_on:
       init: {condition: service_completed_successfully}
     environment:
@@ -75,12 +72,10 @@ services:
 
   chat:
     <<: *runtime
-    build:
-      context: ../..
-      dockerfile: services/chat/Dockerfile
-      labels:
-        org.opencontainers.image.revision: ${QA_REVISION}
     image: messenger-qa-chat:${QA_REVISION}
+    cpus: 0.25
+    mem_limit: 128m
+    memswap_limit: 128m
     depends_on:
       history: {condition: service_started}
     environment:
@@ -93,23 +88,25 @@ services:
   faults:
     <<: *runtime
     image: messenger-qa-tools:${QA_REVISION}
+    cpus: 0.15
+    mem_limit: 64m
+    memswap_limit: 64m
     entrypoint: ["/usr/local/bin/qa-faults"]
     user: "65532:65532"
     read_only: true
     environment:
       AUTH_INTERNAL_TOKEN: ${QA_INTERNAL_TOKEN}
+      JWT_SECRET: ${QA_JWT_SECRET:?set QA_JWT_SECRET}
     depends_on:
       init: {condition: service_completed_successfully}
     networks: [backend]
 
   gateway:
     <<: *runtime
-    build:
-      context: ../..
-      dockerfile: deploy/qa-staging/gateway.Dockerfile
-      args:
-        QA_REVISION: ${QA_REVISION}
     image: messenger-qa-web:${QA_REVISION}
+    cpus: 0.10
+    mem_limit: 64m
+    memswap_limit: 64m
     depends_on:
       auth: {condition: service_started}
       history: {condition: service_started}

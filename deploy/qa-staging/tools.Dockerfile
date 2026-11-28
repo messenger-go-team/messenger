@@ -5,6 +5,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY api/gen ./api/gen
 COPY cmd/migrate ./cmd/migrate
+COPY pkg/jwtauth ./pkg/jwtauth
 COPY deploy/qa-staging/faults ./deploy/qa-staging/faults
 RUN CGO_ENABLED=0 go build -trimpath -o /migrate ./cmd/migrate \
     && CGO_ENABLED=0 go build -trimpath -o /qa-faults ./deploy/qa-staging/faults
