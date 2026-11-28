@@ -108,8 +108,10 @@ def main(revision):
             if os.name == "posix":
                 run("bash", str(HERE / "qa.sh"), "start", env=env, timeout=150)
                 run("bash", str(HERE / "test-faults-readiness.sh"), env=env, timeout=60)
+                run("bash", str(HERE / "qa.sh"), "slow-profile", "on", env=env, timeout=90)
             else:
-                compose("up", "-d", "--no-build", "--pull", "never", timeout=150)
+                compose("--file", str(HERE / "slow-profile.yaml"),
+                        "up", "-d", "--no-build", "--pull", "never", timeout=150)
                 for service in ("auth", "history", "chat"):
                     for _ in range(30):
                         result = subprocess.run(
