@@ -178,6 +178,7 @@ jobs:
 
   images:
     name: Docker build (${{ matrix.service }})
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
@@ -195,3 +196,65 @@ jobs:
           image="messenger-${MATRIX_SERVICE}:ci"
           docker build --file "services/${MATRIX_SERVICE}/Dockerfile" --tag "$image" .
           test "$(docker image inspect --format '{{.Config.User}}' "$image")" = '65532:65532'
+
+  staging-package:
+    name: Publish staging backend bundle
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build staging binaries
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          mkdir "$RUNNER_TEMP/staging-backend"
+          go build -trimpath -o "$RUNNER_TEMP/staging-backend/migrate" ./cmd/migrate
+          go build -trimpath -o "$RUNNER_TEMP/staging-backend/staging-wss-probe" ./cmd/staging-wss-probe
+
+      - name: Build and publish staging images and write the manifest
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          DOCKER_CONFIG: ${{ runner.temp }}/staging-docker-config
+        run: |
+          set -o pipefail
+          mkdir -m 0700 "$DOCKER_CONFIG"
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
+          digests=()
+          for service in auth chat history; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}-$service:$GITHUB_SHA"
+            docker build --platform linux/amd64 \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --file "services/$service/Dockerfile" --tag "$image" .
+            test "$(docker image inspect --format '{{.Config.User}}' "$image")" = '65532:65532'
+            digest=$(docker push "$image" | tee /dev/stderr | awk '$2 == "digest:" && $4 == "size:" {print $3}')
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            digests+=("$digest")
+          done
+          python3 deploy/staging-backend.py manifest "$GITHUB_SHA" "$RUNNER_TEMP/staging-backend" "${digests[@]}"
+
+      - name: Upload staging backend bundle
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: staging-backend-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/staging-backend/
+          if-no-files-found: error
+          retention-days: 30

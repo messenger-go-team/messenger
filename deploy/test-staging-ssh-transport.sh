@@ -27,13 +27,23 @@ gh api "repos/$repo/actions/artifacts/$id/zip" > "$lab/source.zip" 2>"$lab/downl
 (umask 077; printf '%s' "$GH_TOKEN" > "$lab/gh.token")
 {
     printf '#!/usr/bin/env bash\nset -Eeuo pipefail\n'
-    printf 'repo=%q\nsha=%q\nfrontend_run=%q\nfrontend_attempt=%q\nrelease=%q\n' \
-        "$repo" "$sha" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$lab"
+    printf 'repo=%q\nsha=%q\nfrontend_run=%q\nfrontend_attempt=%q\ngo_run=%q\ngo_attempt=%q\nrelease=%q\n' \
+        "$repo" "$sha" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$lab"
+    printf 'gh_bin=%q\njq_bin=%q\n' "$(command -v gh)" "$(command -v jq)"
     printf 'die() { echo "$*" >&2; exit 1; }\n'
-    printf '%s\n' 'github() { GH_TOKEN=$(<"$release/gh.token") gh api "repos/$repo/$1"; }'
-    # Execute the exact size and SHA-256 verifier from the installed receiver.
-    sed -n '/^receive_web() {/,/^}/p' deploy/staging-ssh-receiver.sh
-    printf '[[ $SSH_ORIGINAL_COMMAND == "deploy-web $sha" ]] || exit 1\nreceive_web\n'
+    cat <<'EOF'
+github() {
+    local path=$1
+    # Use a real artifact twice to test both frames in this workflow's own run.
+    # Go CI's publication is independently gated and may not have run yet.
+    GH_TOKEN=$(<"$release/gh.token") "$gh_bin" api "repos/$repo/${path/staging-backend-/web-dist-}" |
+        "$jq_bin" --arg path "$path" 'if ($path | contains("name=staging-backend-"))
+            then .artifacts |= map(.name |= sub("^web-dist-"; "staging-backend-")) else . end'
+}
+EOF
+    # Exercise the exact production framing and digest verifier.
+    sed -n '/^receive_artifact() {/,/^prepare_backend() {/{ /^prepare_backend() {/!p; }' deploy/staging-ssh-receiver.sh
+    printf '[[ $SSH_ORIGINAL_COMMAND == "deploy-bundle $sha" ]] || exit 1\nreceive_bundle\n'
 } > "$lab/receiver"
 chmod 0700 "$lab/receiver"
 ssh-keygen -q -N '' -t ed25519 -f "$lab/host"
@@ -59,15 +69,31 @@ fi
 sudo mkdir -p /run/sshd
 sudo /usr/sbin/sshd -t -f "$lab/sshd.conf"
 sudo /usr/sbin/sshd -f "$lab/sshd.conf" -E "$lab/sshd.log"
-daemon=$(cat "$lab/sshd.pid")
+for ((attempt=1; attempt<=30; attempt++)); do
+    if [[ -s $lab/sshd.pid ]]; then
+        daemon=$(<"$lab/sshd.pid")
+        break
+    fi
+    sleep 0.1
+done
+if [[ ! $daemon =~ ^[0-9]+$ ]]; then
+    cat "$lab/sshd.log" >&2
+    exit 1
+fi
 printf '[127.0.0.1]:%s %s\n' "$port" "$(cut -d ' ' -f 1,2 "$lab/host.pub")" > "$lab/known_hosts"
 client=(ssh -T -p "$port" -i "$lab/client" -o BatchMode=yes -o IdentitiesOnly=yes
     -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$lab/known_hosts" 127.0.0.1)
-"${client[@]}" "deploy-web $sha" < "$lab/source.zip"
+cat "$lab/source.zip" "$lab/source.zip" > "$lab/bundle"
+"${client[@]}" "deploy-bundle $sha" < "$lab/bundle"
+cmp "$lab/source.zip" "$lab/backend.zip"
 cmp "$lab/source.zip" "$lab/web.zip"
-printf junk > "$lab/invalid.zip"
-if "${client[@]}" "deploy-web $sha" < "$lab/invalid.zip"; then
-    echo 'forced command accepted an invalid upload' >&2
+printf junk >> "$lab/bundle"
+if "${client[@]}" "deploy-bundle $sha" < "$lab/bundle"; then
+    echo 'forced command accepted trailing bytes' >&2
     exit 1
 fi
-echo 'PASS: Actions artifact download, real SSH stdin, forced command and GitHub digest verification'
+if "${client[@]}" "deploy-bundle $sha" < "$lab/source.zip"; then
+    echo 'forced command accepted a missing archive' >&2
+    exit 1
+fi
+echo 'PASS: Actions artifact download, exact two-archive SSH framing and independent digest checks'
