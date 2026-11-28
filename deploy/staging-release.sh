@@ -190,7 +190,7 @@ activate() {
     atomic_copy "$revision/compose.yaml" "$overlay" 0600 || return 1
     local target=("${compose[@]}" --file "$overlay")
     "${target[@]}" config --quiet || return 1
-    "${target[@]}" up -d --no-deps --no-build --force-recreate "${services[@]}" || return 1
+    "${target[@]}" up -d --no-deps --no-build --pull never --force-recreate "${services[@]}" || return 1
     runtime_matches "$revision" || return 1
     health || return 1
     atomic_copy "$revision/public-locations.conf" "$active_snippet" 0644 || return 1
@@ -343,10 +343,19 @@ if [[ $with_web == true ]]; then
     [[ $web_digest =~ ^[a-f0-9]{64}$ ]] || die 'invalid web digest'
     printf '%s  %s\n' "$web_digest" "$release/web.zip" | sha256sum --status -c - || die 'web archive digest mismatch'
 fi
+backend_digest=
+if [[ -e $release/backend.digest ]]; then
+    backend_digest=$(<"$release/backend.digest")
+    [[ $backend_digest =~ ^[a-f0-9]{64}$ ]] || die 'invalid backend digest'
+fi
 if [[ -f $state/current ]]; then
     current=$(<"$state/current")
     valid_ref "$current" || die 'invalid current release'
-    if [[ $(<"$state/$current/REVISION") == "$sha" ]]; then
+    active_backend_digest=
+    if [[ -f $state/$current/backend.digest ]]; then
+        active_backend_digest=$(<"$state/$current/backend.digest")
+    fi
+    if [[ $(<"$state/$current/REVISION") == "$sha" && $active_backend_digest == "$backend_digest" ]]; then
         if [[ $with_web == false ]]; then
             verify_runtime "$state/$current"
             printf 'STAGING_RESULT already_active %s %s\n' "$sha" "$current"
@@ -413,6 +422,12 @@ if [[ -f $state/current ]] && runtime_matches "$state/$current" &&
 fi
 printf '%s\n' "$previous_revision" > "$run/previous/REVISION"
 printf '%s\n' "$sha" > "$run/next/REVISION"
+if [[ -n $backend_digest ]]; then
+    printf '%s\n' "$backend_digest" > "$run/next/backend.digest"
+fi
+if [[ $previous_revision != unknown && -f $state/$current/backend.digest ]]; then
+    install -m 0600 "$state/$current/backend.digest" "$run/previous/backend.digest"
+fi
 previous_later=$(curl --silent --show-error --proto '=https' --max-time 5 \
     --output /dev/null --write-out '%{http_code}' "$url/later")
 [[ $previous_later == 401 || $previous_later == 404 ]] || die 'unexpected /later baseline status'
