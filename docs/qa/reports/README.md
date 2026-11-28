@@ -6,6 +6,8 @@
 
 ## Промежуточные результаты
 
+29 ноября на локальном QA-staging проверена сборка `7b2837e`. **76 Passed, 5 Failed, 3 Blocked, 7 Not run из 91.** LATER-12 и LATER-23 повторно подтвердили #179. Локальные отклонения WS-05, LATER-17 и CONTACT-13 описаны в отчёте. [Отчёт](2026-11-29-t50-laptop-7b2837e/mvp-report-template.md) · [Ведомость](2026-11-29-t50-laptop-7b2837e/mvp-register.md).
+
 28 ноября на выделенном QA-staging проверена сборка `154792e`. С учётом ретеста — 6 Passed, 2 Failed, 0 Blocked, 83 Not run из 91. Успешны штатное восстановление после 401 в LATER-12 и полный LATER-13 без предзагрузки. В LATER-12 и LATER-23 подтверждено превышение предела опроса в 30 с. [Отчёт](2026-11-28-t50-qa-staging/mvp-report-template.md) · [Ведомость](2026-11-28-t50-qa-staging/mvp-register.md) · [Дефект #179](https://github.com/messenger-go-team/messenger/issues/179).
 
 27 ноября выполнен промежуточный прогон на публичном staging со сборкой `2ac007c`. Из 91 кейса Passed 7, Failed 0, Blocked 30, Not run 54. После ревью в MSG-03 добавлена сверка записи из History после конфликта. Для полного LATER-06 нужен повтор с сохранением точных дат из ответов. [Отчёт](2026-11-27-t50-mvp/mvp-report-template.md) · [Ведомость](2026-11-27-t50-mvp/mvp-register.md) · [Доказательства](2026-11-27-t50-mvp/evidence.json).

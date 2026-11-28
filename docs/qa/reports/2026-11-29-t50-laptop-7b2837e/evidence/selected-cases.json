@@ -1,0 +1,129 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:27:12.691Z",
+  "cases": {
+    "MSG-04": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "KY2S3UGKVPNPVQTQDE7JGLDHB4"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "YAUJPIHHIKTN5IR7ATDNOMLIMZ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/62ec8a1c-28eb-4fa4-90b3-f53a024ea9be/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "LY6C4E4VKT2ZRQSGLO5LXLU3RT"
+        }
+      ],
+      "checks": {
+        "reorderedByNetwork": {
+          "oldSeq": 1,
+          "newerSeq": 3
+        },
+        "duplicateWasDelivered": true,
+        "caseConcurrentSends": 8,
+        "sameClientTimestamp": "2026-11-28T23:27:20.772Z",
+        "sortedEqualUIAndHistory": true,
+        "observedSequence": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      },
+      "status": "Passed"
+    },
+    "UNREAD-03": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "WLKCI2HFPS5ME546T5OJJVKSEW"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "2RPAV57ZFWDH2QKOWIGMOEHL7Z"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "MVTXPNUCQIPUYUUCWCYHBB6WAZ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "CSY7PXTFQ2LIA5N4P7VD5XBG67"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "COI5LHMFM3WYYN6BQ73FPE4RYC"
+        }
+      ],
+      "checks": {
+        "visibleMarkSequence": [
+          {
+            "status": 204,
+            "seq": 2
+          },
+          {
+            "status": 204,
+            "seq": 4
+          }
+        ],
+        "preloadedBoundaryUsedOriginalAPI": true,
+        "unreadCounts": [
+          4,
+          2,
+          0
+        ]
+      },
+      "status": "Passed"
+    },
+    "AUTH-13": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "NTLZGDWY5GZ6ME2WW6UM6G5F5G"
+        }
+      ],
+      "checks": {
+        "regularUserJWTRejectedByInternalRoute": 401
+      },
+      "status": "Passed"
+    }
+  },
+  "ended_at": "2026-11-28T23:27:37.776Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

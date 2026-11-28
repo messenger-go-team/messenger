@@ -1,0 +1,44 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:40:42.203Z",
+  "cases": {
+    "CONTACT-13": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "QQSAFLCUYEZF2K3L2AQ4ERH4UK"
+        }
+      ],
+      "checks": {
+        "mutations": [
+          {
+            "operation": "PUT",
+            "pendingDuplicates": 0,
+            "status": 204
+          },
+          {
+            "operation": "DELETE",
+            "pendingDuplicates": 0,
+            "status": 204
+          }
+        ],
+        "createNetworkErrorNoNavigation": true,
+        "unauthorizedFixtureResponse": 401,
+        "observed": [
+          {
+            "path": "/chats/personal",
+            "status": 401
+          }
+        ]
+      },
+      "status": "Not run",
+      "note": "page.waitForResponse: Timeout 10000ms exceeded while waiting for event \"response\""
+    }
+  },
+  "ended_at": "2026-11-28T23:41:00.256Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

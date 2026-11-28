@@ -1,0 +1,36 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:23:57.748Z",
+  "cases": {
+    "REC-07": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "O6G426RJO7K5FQKX477J4DOG5I"
+        }
+      ],
+      "checks": {
+        "healthy": {
+          "connectedForMs": 76010,
+          "pingGapsMs": [
+            24998,
+            25000
+          ]
+        },
+        "noPong": {
+          "closeCode": 1006,
+          "elapsedMs": 35016
+        },
+        "upgradedThroughLoopbackTLS": true
+      },
+      "status": "Not run",
+      "note": "Обычный WSS более 75 с и исчезновение сокета без Pong подтверждены. Нужны медленный потребитель 1013 и штатное закрытие 1001 с History."
+    }
+  },
+  "ended_at": "2026-11-28T23:25:25.551Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

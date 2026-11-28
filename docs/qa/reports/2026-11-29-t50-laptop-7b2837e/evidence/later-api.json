@@ -1,0 +1,1923 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:03:40.627Z",
+  "cases": {
+    "LATER-07": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "PEIIHFAJAGRAPJJX7FDXGCRFJS"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/60180581-5ca6-4add-849a-1cb9358591a2/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "BKSHSD4SPCYN3HG4PXSV73ETUH"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "HIHQ2LLDQMDZTAOQAPVSCRS2SS"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/8db7db63-1a50-42ad-be17-f2a757f62375",
+          "status": 200,
+          "code": null,
+          "request_id": "YLABUKQK3MCT3T6VQZXOKFNXE6"
+        }
+      ],
+      "checks": {},
+      "status": "Check failed",
+      "note": "Expected values to be strictly equal:"
+    },
+    "LATER-14": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "G4GXC2TOGP3TOIRF3R3VCYCOPC"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "JLZLZ3NLAKJYLGDEH7EGCNGLVQ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/fa0fa1f3-5cbe-403c-8eec-35cfada2a1bf/messages/cefe5bc7-702c-4dfa-ab81-54abd3516144/context?limit=1",
+          "status": 200,
+          "code": null,
+          "request_id": "BA2BOW3YGR4HTGFOJ57ZPMQJ5M"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/fa0fa1f3-5cbe-403c-8eec-35cfada2a1bf/messages/cefe5bc7-702c-4dfa-ab81-54abd3516144/context",
+          "status": 200,
+          "code": null,
+          "request_id": "S7FL7QCQEBM3H32ASQ3R66XPOA"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/fa0fa1f3-5cbe-403c-8eec-35cfada2a1bf/messages/cefe5bc7-702c-4dfa-ab81-54abd3516144/context?limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "KYBICOYC6Q2NYOR7H4E74WY3UF"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/fa0fa1f3-5cbe-403c-8eec-35cfada2a1bf/messages/0de2c44e-f1b0-4629-87d2-22e47a93284a/context?limit=1",
+          "status": 200,
+          "code": null,
+          "request_id": "SKLAMMEJUQXICYJYYSCGVB7YE7"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/fa0fa1f3-5cbe-403c-8eec-35cfada2a1bf/messages/0de2c44e-f1b0-4629-87d2-22e47a93284a/context",
+          "status": 200,
+          "code": null,
+          "request_id": "IRFBTEQFCJOBJIRRNMBJ7N4JO7"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/fa0fa1f3-5cbe-403c-8eec-35cfada2a1bf/messages/0de2c44e-f1b0-4629-87d2-22e47a93284a/context?limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "IHCUDBIL6YHQHKV6HCUAXTTWP4"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/fa0fa1f3-5cbe-403c-8eec-35cfada2a1bf/messages/cefe5bc7-702c-4dfa-ab81-54abd3516144/context?limit=0",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "T2MLBR3O3R2XO4UTP6QZ4B2E4Z"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/fa0fa1f3-5cbe-403c-8eec-35cfada2a1bf/messages/cefe5bc7-702c-4dfa-ab81-54abd3516144/context?limit=101",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "HPUUNYRSOJOEJCDKUOT3Z7D4PA"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/fa0fa1f3-5cbe-403c-8eec-35cfada2a1bf/messages/cefe5bc7-702c-4dfa-ab81-54abd3516144/context?before_seq=1",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "WQAG2P2FICNKQ2XOWNUG7NOUJU"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/fa0fa1f3-5cbe-403c-8eec-35cfada2a1bf/messages/cefe5bc7-702c-4dfa-ab81-54abd3516144/context?after_seq=0",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "33AUGIQDVX6YMG77N3KCDZZMUZ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/fa0fa1f3-5cbe-403c-8eec-35cfada2a1bf/messages/bad-id/context",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "GQJTJYPEJ6CEIULPAYF4QSMJMP"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/fa0fa1f3-5cbe-403c-8eec-35cfada2a1bf/messages/cefe5bc7-702c-4dfa-ab81-54abd3516144/context",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "CGRGFMKJYLS76LR4QTTHJAWQMH"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/fa0fa1f3-5cbe-403c-8eec-35cfada2a1bf/messages/cefe5bc7-702c-4dfa-ab81-54abd3516144/context",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "QG3K7FIT3EG4OUHTGXQCU4URT6"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/fa0fa1f3-5cbe-403c-8eec-35cfada2a1bf/messages/cefe5bc7-702c-4dfa-ab81-54abd3516144/context",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "VFNC5PJNYT7JKI7NSE6QKGXOWX"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/fa0fa1f3-5cbe-403c-8eec-35cfada2a1bf/messages",
+          "status": 403,
+          "code": "chat_membership_required",
+          "request_id": "3HMPEESWCA73PTNOA5T6UMMMQA"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "YQB4DH4R4CUEWORL26KM42N77G"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/8495d705-f14d-4e9e-8c37-8e50ea8e9eaa/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "WUJWQ36RB5PTDOHHYYTC5CZTXN"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/8495d705-f14d-4e9e-8c37-8e50ea8e9eaa/messages/a7058490-ed1e-41e4-8e97-9e4b69bcc71b/context",
+          "status": 200,
+          "code": null,
+          "request_id": "36I4MRJYGJXWRDU62TSGKE6P23"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/8495d705-f14d-4e9e-8c37-8e50ea8e9eaa/messages/a7058490-ed1e-41e4-8e97-9e4b69bcc71b/context?limit=1",
+          "status": 200,
+          "code": null,
+          "request_id": "SVKYD7XAHBXUJFKJJL6KSWAYIZ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/8495d705-f14d-4e9e-8c37-8e50ea8e9eaa/messages/a7058490-ed1e-41e4-8e97-9e4b69bcc71b/context?limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "IISG3L4X4LI425IA3VQMEPBEKB"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "2WXGBDGGYJGA7BRI22SQ7Q7IOA"
+        },
+        {
+          "method": "POST",
+          "path": "/later/cf28fd12-9b21-417b-bd1d-f0d496652f74/done",
+          "status": 204,
+          "code": null,
+          "request_id": "TXPRPEO7TQIETFCC6YAWAW6RBK"
+        }
+      ],
+      "checks": {
+        "boundaries": [
+          {
+            "seq": 1,
+            "limit": 1,
+            "lower": 1,
+            "upper": 1,
+            "hasMoreBefore": false,
+            "hasMoreAfter": true
+          },
+          {
+            "seq": 1,
+            "limit": 50,
+            "lower": 1,
+            "upper": 26,
+            "hasMoreBefore": false,
+            "hasMoreAfter": true
+          },
+          {
+            "seq": 1,
+            "limit": 100,
+            "lower": 1,
+            "upper": 51,
+            "hasMoreBefore": false,
+            "hasMoreAfter": true
+          },
+          {
+            "seq": 140,
+            "limit": 1,
+            "lower": 140,
+            "upper": 140,
+            "hasMoreBefore": true,
+            "hasMoreAfter": false
+          },
+          {
+            "seq": 140,
+            "limit": 50,
+            "lower": 116,
+            "upper": 140,
+            "hasMoreBefore": true,
+            "hasMoreAfter": false
+          },
+          {
+            "seq": 140,
+            "limit": 100,
+            "lower": 91,
+            "upper": 140,
+            "hasMoreBefore": true,
+            "hasMoreAfter": false
+          }
+        ],
+        "singleWindowBothFlagsFalse": true,
+        "matchingUIRows": 2,
+        "olderAndNewerScrollAttempted": true,
+        "nextPageRequests": [
+          "?after_seq=0&limit=100"
+        ]
+      },
+      "status": "Passed"
+    },
+    "LATER-15": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "OETXHT7XNLU6ZSC2CU4ZUIDW3A"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "OCRLMSICKIJ77BZA7XGWT3SK67"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "YQZV3C5ESREZ3IK6P22UN73HGR"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "YRCM3BBIOIGB4632JYSN7SRFXU"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "XVPIRQDMP4ZC6TGS7DRUDK7GTM"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "F37YCISJCPTEFMVLUNHZLQNHWO"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "MQZWOR5ZBEEOXDI57C2DVMGKZY"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "G3EMFBGQMNZQHKR27YWBMTK5T5"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "2TH7G45I655KUWGWTKEEKEIPHJ"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "IX5ILGMSDNKDH6QEF7ZJZB7ZP2"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/0e116bae-310d-45c9-9e38-c03d06b07fd1",
+          "status": 200,
+          "code": null,
+          "request_id": "OWSPMR34CO4P7HI2OOGPY5C2PC"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "EK6DSBA4JNQH5DXW7NR4FGQMK7"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "NAM2L5GIVPYZ25LT3JRG6FBZBX"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "TQUOID4WYOKOQF2PDOOGI3BOR3"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/0e116bae-310d-45c9-9e38-c03d06b07fd1",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "VH6OCHHDMABJGEVC5CPVCBUPGY"
+        },
+        {
+          "method": "POST",
+          "path": "/later/0e116bae-310d-45c9-9e38-c03d06b07fd1/done",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "CSJC5UVE4F3K6R7N3LFU5CQ4QW"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "H7PFSV3B2Y3WQ7HSKX7NNXNK6S"
+        },
+        {
+          "method": "POST",
+          "path": "/later/0e116bae-310d-45c9-9e38-c03d06b07fd1/done",
+          "status": 204,
+          "code": null,
+          "request_id": "GDJZCGO4MLUWS3ONPUC5T7SDQE"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "LJB6F4NGUPM75W5JEQQXGQQE4D"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "KKWUAVPJMQH7OAQYDPWSBSR2AU"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "DV6BWP6ITNYFOPXQ6A7VCOWCEV"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "V4H62ST4DIBWMZUKKTCHOKHXLZ"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "J7NI4Q76TMS2IYLUX4KUUMZUZI"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "HFI5NBP6ZENKMK66N45OEPFEVR"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "5CTB23YPZNTZFWDMSAA57WQLKQ"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "YPTWJN5NV2AKF27SZ2KZAAIV4I"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/7b3fa788-e2d0-438b-b783-d904ebb5490d/messages/d2d411d4-d6d5-4724-858a-90a6d72b63f3/context",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "LPQNWYGQX6SXTVJPPV77VH3SJ6"
+        },
+        {
+          "method": "POST",
+          "path": "/later/d194707d-c9dc-43e7-93fe-5f96b78c94eb/done",
+          "status": 204,
+          "code": null,
+          "request_id": "3EVNJKN5PPD65MITWV43XGRDUH"
+        }
+      ],
+      "checks": {
+        "observedInitialMessage": {
+          "id": "d2d411d4-d6d5-4724-858a-90a6d72b63f3",
+          "seq": 1
+        },
+        "baseline": {
+          "cursor": 0,
+          "unread": 1,
+          "later": []
+        },
+        "steps": [
+          {
+            "action": "Save",
+            "status": 201,
+            "elapsedToBCheckMs": 229,
+            "cursorB": 0,
+            "unreadB": 1,
+            "laterB": 0,
+            "bSocketEvents": []
+          },
+          {
+            "action": "PATCH",
+            "status": 200,
+            "elapsedToBCheckMs": 228,
+            "cursorB": 0,
+            "unreadB": 1,
+            "laterB": 0,
+            "bSocketEvents": []
+          },
+          {
+            "action": "Done",
+            "status": 204,
+            "elapsedToBCheckMs": 281,
+            "cursorB": 0,
+            "unreadB": 1,
+            "laterB": 0,
+            "bSocketEvents": []
+          }
+        ],
+        "foreignMutations": [
+          404,
+          404
+        ],
+        "independentEntry": "d194707d-c9dc-43e7-93fe-5f96b78c94eb",
+        "outsider": [
+          404,
+          404
+        ]
+      },
+      "status": "Passed"
+    },
+    "LATER-16": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "ZGYU2EDBUNR5GNWVFPUHYV7UQ5"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/7613987d-8096-4eab-9b36-ed32e24eae8a/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "FM6JVRRKJVSG3G7H5Y6TDHSVAX"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "3NYCDIRQDTBDZWDSJHHUBPKWOH"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "BMD3YQG6DR2VAG2C2DGFNY2UDS"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "AP3RIZFV3SIFH2YEWG53N3ODZU"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/4582e7a0-f33a-4ed0-baff-75c611a27f00/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "3HNNHG7XDA2HZW2VISPH3TPWNT"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "GPZSG7YISLKZZWENUI7SGYEXKF"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "RZZLND5OPRK6R5FMBDVI4WCTFR"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "6MB7YNSRQCH4I3J22LAXFIJ6ZA"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/9d042e34-8348-41e6-a36e-a43ae8f8ec0a/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "PFN5ZG275ISL5WDSMJRT3D6OFS"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "TSKRIDVO6YJTDMUMOQRZ4UUNOA"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "ES7CZN3VVZD5XXS5WZRAHWPQCW"
+        }
+      ],
+      "checks": {
+        "variants": [
+          {
+            "kind": "message",
+            "initialId": "4dc41249-851b-46ae-a298-0b40002efa6b",
+            "afterResponseCount": 0,
+            "filtered": true
+          },
+          {
+            "kind": "chat",
+            "initialId": "4262e02c-f82e-47bf-85e7-a91820a573a4",
+            "afterResponseCount": 0,
+            "filtered": true
+          },
+          {
+            "kind": "membership",
+            "initialId": "6afcc664-9852-47da-9a6e-4e8b1811dff4",
+            "afterResponseCount": 0,
+            "filtered": true
+          }
+        ]
+      },
+      "status": "Not run",
+      "note": "API: удаление цели/чата и отзыв участия исключают запись. UI в момент срока нужно проверить по трём вариантам."
+    },
+    "LATER-17": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "I42QBBOJTQT544RJGT6FMODYBD"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "FZRGHFBNPU6SE62IEAYZQDAIVB"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/b89fe791-3a35-49d9-82b9-83878f71bb8b/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "VETUAJV2NVNBTOV2KTORG5FHEV"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "KU2DIEEOI6T42FMDVKBNXJVQP7"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/522142c1-7de6-474b-a4f5-914e5546a82d",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "4OA36NGYYBCGFVJY4CTARR3ZA6"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/0a27fcbe-c661-4277-a7d0-897d8b0ade55",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "XSLVUVOQ7QRYKJWFQLNYQSYJ35"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/522142c1-7de6-474b-a4f5-914e5546a82d",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "KIMBHKZGOIWLMTHPU3JFL6SLRI"
+        },
+        {
+          "method": "POST",
+          "path": "/later/522142c1-7de6-474b-a4f5-914e5546a82d/done",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "GQNAUFYK73CHDLE5D2P2F52WLH"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/b89fe791-3a35-49d9-82b9-83878f71bb8b/messages/9e01dd9e-cc2e-4f63-a551-2209e28d638f/context",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "JQTOWJSXPUYT4ZGMZGSMA4BUMS"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "PBZZ6WJNFWYTW2YIDGYBJQXZZ3"
+        },
+        {
+          "method": "POST",
+          "path": "/later/522142c1-7de6-474b-a4f5-914e5546a82d/done",
+          "status": 204,
+          "code": null,
+          "request_id": "7OY7NTOJMK3LBKRDVE7Z4MSVXL"
+        }
+      ],
+      "checks": {
+        "lostAccessMutations": [
+          404,
+          404,
+          404
+        ],
+        "samePublicNotFound": true,
+        "noEntriesAfterRefresh": true
+      },
+      "status": "Not run",
+      "note": "Отказы API одинаковы. Перенос, Done и переход из устаревшей строки ещё нужно подтвердить в браузере."
+    },
+    "LATER-18": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "74IVSNIKM5EYPMPQSZ4OZD2VWL"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/bce5d308-2ea1-40a6-9833-088018d70bd9/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "QBT7GFRQUXRD7N6DYYMJ7KQ2MD"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "NGVNQVAU6I5CAPTXWSPWTJVL2Y"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "32PYETHDVIXVQ7UHH5IJ4GHNMH"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "N5RX6ACO7OETMQMWOKJBJRZBWX"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "OHAZUFH4PMAJNMVQLKHJR76LG3"
+        },
+        {
+          "method": "POST",
+          "path": "/later/e2bc85c8-79ad-4cf5-9914-0cb52771b001/done",
+          "status": 204,
+          "code": null,
+          "request_id": "4FSOHZDKIAMWSDBEHF6VYIH3QX"
+        }
+      ],
+      "checks": {
+        "before": {
+          "id": "e2bc85c8-79ad-4cf5-9914-0cb52771b001",
+          "due_at": "2026-11-28T23:04:48.24Z",
+          "created_at": "2026-11-28T23:04:45.443593Z",
+          "updated_at": "2026-11-28T23:04:45.443593Z",
+          "status": "scheduled"
+        },
+        "whileRevoked": 0,
+        "restored": {
+          "id": "e2bc85c8-79ad-4cf5-9914-0cb52771b001",
+          "due_at": "2026-11-28T23:04:48.24Z",
+          "created_at": "2026-11-28T23:04:45.443593Z",
+          "updated_at": "2026-11-28T23:04:45.443593Z",
+          "status": "due"
+        },
+        "serverTime": "2026-11-28T23:04:48.689064Z"
+      },
+      "status": "Passed"
+    },
+    "LATER-19": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "U5SC23EH5HAXOLBWM25W5OQGBZ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/7616d7e7-66b0-457d-9e15-b6e5665a5e95/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "RASLSEBICX5LAB2IGME4TVJDZR"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "GT5DBGIOQKMHLPISNHW4WWKPRR"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 200,
+          "code": null,
+          "request_id": "BZOG7J3UW4CELMDAEB6Q7LD6JA"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "DDGO46EDQDJGZHCMDOPHF5Y4JT"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 200,
+          "code": null,
+          "request_id": "H326FUBWHRAEO62XACFH36U5HY"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "ZIFBLZRADTE3IZ2JKYVXFKLHJF"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 200,
+          "code": null,
+          "request_id": "DKPA6TEEZLTFJ2X6ODPRBOELLZ"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "R7MEQB3NLPJRZMF7LDXLBOML3T"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 200,
+          "code": null,
+          "request_id": "BGU4GMKETUDD2ZLCLYHRAVOVAN"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "ONH4HG76YDCK72WOYKQ7DTFBWN"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 200,
+          "code": null,
+          "request_id": "H5WMGV2FWZR43CSR7BSOICXSUM"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "NZXY2SSYNBESLLUR34G7GDYYSV"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "GTRFUPKT75SRJ56UKRFZVFG45N"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "VMKZO7GD3RHUKGYDZIDAVZY6BD"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "SNOY6L6V2UTUGYGXN5R2QBEDKD"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "CCDSVKXDWVOWBDKU4O23E4SNO5"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "Q7JILYOOJNRNAXCTA4JCW644SZ"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "422LQA5YTSYBCDUKH6LOKKSUIU"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "KKR4TJCBXQ2EOHQ62TWKG7PG6E"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "PSDAWONUVN6LSJBQOVU2UZRBON"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "4ILWH53NDR3HBO5I67LW7D5E7T"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "BNP5QMH4H3AMUXJLPEXCNAYCDQ"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "XKPISI67DLH3UZFMWW2COSXBE6"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "4PWPGB4CNSFGKEBLZCL4AOHBPG"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "WJOEHJJEKG7ZM77JHM3CTWVZHC"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "IMSQJYT7E6EMWXEOOJMZARDFOS"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "TY3NRTGBKGE36DLBMWW64AH2RY"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "2FLNDBYMXRMWGXJ5SRZGLTK5SB"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "NP3N5NAENLPWY5ZPKTJ7JSS74L"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "KDHMPO2DX4TPKGNNETUZKBFKCS"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "4HQABBIVNFGB3MTCP7MJBMOENR"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "IGOPPZVY6W5SCM7SX5Q5MHXLEW"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "SD7WU6JZE4FAZVWVNGFSM7KAGI"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "7L54TUTZUFJ77LBCKNK6G5R62I"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "GFJAEMHP47GGSHFWUYD5SUZKHU"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "AVVZ4GHO4IB7HOKHOVFFRSQECB"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "6GOZI5JJ5NFNZC7N6F4HRDCCFN"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "NYCI7YV7SDNG7773PCDAQSBPR2"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "NBGUCW3HTWXM5RIK24W7MWKNUH"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "IPHN2H7WAZMLEZBILAQRR73FJT"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "GVAALGKZZANIGIJCAYY5Z3CB4Z"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "QNUHP7BV6B7T7FJIERUAU3BR7P"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "6P75TLOPFZAHLJKT767KSN2IZM"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "LWPZ3Y7DB3C7LHCK7N5ZTY2DDL"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "OTNIG4VRD3XSYKGGWXTFGLREAU"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "2SGR4OKINRYCBIFPODYZGQUWQQ"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "UXNE7QGA6N7V5YK3YH6C2UT3PT"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "LXYWZEMJR6UOJXX34MUXG6TWZI"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "MKSJHAAEKXAPFNFVMQGOZNJVSD"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "HLZIJXVTOWYRSOH77ZYLSPBOLH"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "K5TXTR2MPZW7KSMFI3BAXHTUO7"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "5TQK55TMJDCZMO4IHZJVKTEASU"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "Z4MVIICM6MU27AI43JXXKJXYKN"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "2KNOJMULGMXNQPHF2TDNLQEMDJ"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "MDCHCMCL7YGGGP4GTUE2Z2NT4E"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "OQ65J6NL7EAOA6X5YMMN4TCU7Z"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "DDNIACVRKTLY7OVDOTK2TYQCFI"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "3N4MLXD4ZN3JXWCR64B432GTGN"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "HNWT2FKF23OLZ7SJVKW2FTD2VZ"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "6QACVDHPAI7VHGT5U3GDKZVXGG"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "6WAJQMCXOWS47FR7EDA7U4T2HZ"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "CGBMGACM4NFO4XTFDYKIU4VDNK"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "POJVPT3B5XVP6BERMHWJMSY3WS"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "PM3CCCF7N5GKECH6MQ4YRZ5SPO"
+        },
+        {
+          "method": "POST",
+          "path": "/later/219ba1f4-e68a-497e-a005-c1877f26a8c6/done",
+          "status": 204,
+          "code": null,
+          "request_id": "PD55GYPGN3DZJW6RT77V7FYQRQ"
+        }
+      ],
+      "checks": {
+        "validValues": [
+          null,
+          "2026-01-01T00:00:00Z",
+          "2030-01-01T00:00:00Z",
+          "2030-01-01T00:00:00.1Z",
+          "2030-01-01T00:00:00.123456Z"
+        ],
+        "invalidPerMethod": 13,
+        "allInvalidReturned": 422,
+        "unchangedAfterEach": true
+      },
+      "status": "Passed"
+    },
+    "LATER-22": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "PEI3APQEUDWNF76A6U7MGP6CMN"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "3SMGSXEBF3IUW7EZO4Y3QAYHSE"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/personal",
+          "status": 201,
+          "code": null,
+          "request_id": "THIKF3Q6LHAHEOMOAHVPFKFG67"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/8fb451e9-06ed-425c-bf87-6db17b874d5a/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "GV2LORNHGAFQFM3G4DHVPB4LV6"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "FBKJZ556LQ5MRICV42AHPYAJOI"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "5VYEVAA3OK4WY3QA7BDOU5ZEBY"
+        },
+        {
+          "method": "GET",
+          "path": "/later?unexpected=1",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "A2ZOZOHJ6ORKXKP4QAS47XDOLL"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "K6KUKGBWQPBG32RG72UMTBLWGK"
+        },
+        {
+          "method": "GET",
+          "path": "/later?limit=1",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "F3P6RAMMSGDARX3NLLE6FWJWIG"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "SGSLBSKYQABHPWAEIJLM73CQXQ"
+        },
+        {
+          "method": "GET",
+          "path": "/later?due_at=%zz",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "ABWPAWEMBEBMYQCDZKBWYOLZN2"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "HGEC5TAY47LBOXSLPLD3CI2YKJ"
+        },
+        {
+          "method": "GET",
+          "path": "/later?%zz=1",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "LQMUJL3ZMHKMRPSRUAAW7VNPCD"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "3A6M7EL67NIHB3KUMQMOWSCHHN"
+        },
+        {
+          "method": "GET",
+          "path": "/later?%",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "P3FQWSPDG6UVTP6GWA4UJM5DTE"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "EI3O7SCX3QXURIPSZVMSN5YHG7"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "QDZN4N35M6WFPYDVVYP6GXY5IE"
+        },
+        {
+          "method": "GET",
+          "path": "/later?due_at=%zz",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "I6L7KMN76OPTS5O7NTWEZ3UYR4"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "HR73ATDVM45T2DFXQ3UFQ4BRK2"
+        },
+        {
+          "method": "GET",
+          "path": "/later?due_at=%zz",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "QV7WFJQX47UTUX2J6KZYIRDWJN"
+        },
+        {
+          "method": "POST",
+          "path": "/later?unexpected=1",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "B3ZPLLSC27NCHY6IIBJDVWUOQD"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "RMMMOOTWPIVO2ZIDO4BCHJSIS7"
+        },
+        {
+          "method": "POST",
+          "path": "/later?limit=1",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "W7YZPQ7PWGWILQWCO6QDBZW2J6"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "JAFTZTK7F3SJ3ON2IRL76GHPGB"
+        },
+        {
+          "method": "POST",
+          "path": "/later?due_at=%zz",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "L5U2AEKN72CMYZ2Y6XGFLJZL2O"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "UH6KV5SZJNCEY42G3RBK7A4FY2"
+        },
+        {
+          "method": "POST",
+          "path": "/later?%zz=1",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "3WBDGJFPJRHDUACJV442K3VV2R"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "SV36VNJOIIDSYGB4GZG7NQHDUN"
+        },
+        {
+          "method": "POST",
+          "path": "/later?%",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "PVQZR77HZBLDZEQTVLQTNQVYV5"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "GKUN5U5PDMKTC2VJNKXBNXFRWV"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "X35TILZ3DSOFTN2VY3CUCWELJB"
+        },
+        {
+          "method": "POST",
+          "path": "/later?due_at=%zz",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "IGVYWRDOPX2TC525P7P5R3R4MU"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "HY7M4D3GQQHKG4MW3JYZNQIBOA"
+        },
+        {
+          "method": "POST",
+          "path": "/later?due_at=%zz",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "HEYFHHT4SRUGMURVIHT3WXUP46"
+        },
+        {
+          "method": "POST",
+          "path": "/later?unexpected=1",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "7CXFJI36TAGW6S6472XMBTM5YK"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "F6PRBQWJLYSBIWWYSUXAMEK4W5"
+        },
+        {
+          "method": "POST",
+          "path": "/later?limit=1",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "QA3XZNBM5DHPMSZI3GP3OZT7TQ"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "A7U7AYHN5TROR55UFADN5MLXU2"
+        },
+        {
+          "method": "POST",
+          "path": "/later?due_at=%zz",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "IRL5QLC54AD4AUK67CZ4CC26WM"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "HDTA7RBHKWVK5LIWZ5BAVJ62UK"
+        },
+        {
+          "method": "POST",
+          "path": "/later?%zz=1",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "JPX3NRG2UXLNOBL3I3F7IGIR6C"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "ANQ5WASHHQN4TYQMQ3RVIYFD3H"
+        },
+        {
+          "method": "POST",
+          "path": "/later?%",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "XQDH4GEEMQWVYDFZMPJ55GS44O"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "44KOKCGEL7MA5WL6WZUKD2PCKZ"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "LYRK5SGZ7FSZY5AWCKHIH2QPUP"
+        },
+        {
+          "method": "POST",
+          "path": "/later?due_at=%zz",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "7KDE6GOB5ZYL2PIVAGBNFITVX6"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "QOESUZ33VVRQAJ7MLVZWZ727FA"
+        },
+        {
+          "method": "POST",
+          "path": "/later?due_at=%zz",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "OBAFNP6EKJWZEXOVGTHNA44RMM"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f?unexpected=1",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "4DSA4MZOQDHEOYEJZSB43HYV4F"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "6UXTIPTQQPV5BBKMQNKISTKJCX"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f?limit=1",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "EO4UX7EGYES3PULCMOW554A7G4"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "XLEEM4JM4ICQH2ITDLQAJEPYHV"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f?due_at=%zz",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "JNUMJKMVT5HY55S4OASVO5OSBF"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "RYPGSAEST7QA3GLD5WJGLI4Z63"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f?%zz=1",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "MZJZJMRNONA55QMMMSLFXKIATT"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "7WEXT7USHOQCHGEVOCDPFM34RD"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f?%",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "R4S7HGGGXFNJQPB4UHFHJWXPDE"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "2OBCPNG5PCRURI7DC3BHMM7O55"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "X4N5MFISVYRMGNDFXNQRCGOZNV"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f?due_at=%zz",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "B3UGNHBQYQ3V4QDJ3ZQYGJDOGJ"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "JW54JWVFRJO3JP2RLW3ZPYXRRA"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f?due_at=%zz",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "UAHRYGECHZKSPLXKKMSXYUMZNC"
+        },
+        {
+          "method": "POST",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f/done?unexpected=1",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "Z6I2DIBSMRUVC2IYPHHZKBFBCN"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "3PC4OI4VARWKBREAQAPQRUZ6J4"
+        },
+        {
+          "method": "POST",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f/done?limit=1",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "3NSMMX3TEKJ6DELJTD7FWFYGZU"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "TC3Y2EP3HPQEEGYGWCCK6T4WSK"
+        },
+        {
+          "method": "POST",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f/done?due_at=%zz",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "4ZJSYGSZB5Q5HZOY24QSSQ6F6V"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "GH4L6SHJBIY7FL47RDAARLI5VZ"
+        },
+        {
+          "method": "POST",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f/done?%zz=1",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "RILJGUA2IE4V4UJX4AN36AL7TH"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "SNT5SYLW652CGOSTMX6JIQJG6A"
+        },
+        {
+          "method": "POST",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f/done?%",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "UTVTSHIONSZS6FHTZJ4M6OVPG6"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "GOULAHPPDGT4CVK7REH5CKYJKN"
+        },
+        {
+          "method": "POST",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f/done",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "LUHWDY3A4RGSLYFOR6WNAHGIIZ"
+        },
+        {
+          "method": "POST",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f/done?due_at=%zz",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "3U6SQ6UGMVUDIIONBQKVEQEWSV"
+        },
+        {
+          "method": "POST",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f/done",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "Y7NTDEVC5SWPZ3PD4BDOJZNBTB"
+        },
+        {
+          "method": "POST",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f/done?due_at=%zz",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "3VMDRULOFHRCL372RLHQSPXVWH"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/8fb451e9-06ed-425c-bf87-6db17b874d5a/messages/e8194994-7870-463a-bddc-c93dc4c59539/context",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "3HUHKEMT3GXTQ24WYP5UBMHL4M"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/8fb451e9-06ed-425c-bf87-6db17b874d5a/messages/e8194994-7870-463a-bddc-c93dc4c59539/context",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "RMXUEKMYAKAB3ARKDSM2PWJ2VJ"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "5GQGVH6OKWNECQZFR7K3YTGRDP"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "DZKAAOIDIMOPOYFMMHMWMJO5ZT"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "ZYZTRGAQ5GAIZKTTTXKIEV6GZZ"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "RLWSSEX7EUVEHRLTDHZBJXSHAO"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/no-uuid",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "A2B3WMIGPVMNHGWANP52YAYMBC"
+        },
+        {
+          "method": "POST",
+          "path": "/later/no-uuid/done",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "SEIIVFDT5XZCWZU7CL7EUXAB6N"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "FN4CC6B2SWZLB6SCHVHA4KAWUP"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "C3XPYIQTD7ORICBLGRPN7NZS6S"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/808e6a58-44a1-4d13-bd93-695bfbf2b58e",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "AAGQ2FZDY6Q2SYHIWS2DOLQTYJ"
+        },
+        {
+          "method": "POST",
+          "path": "/later/10a12a47-678c-418c-a8eb-47d5a7824299/done",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "CZSAWTTLSLJBO2MAOD5A5A5U2I"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "FAYBWJCIKYJ3UJQUSWEVK4YZZQ"
+        },
+        {
+          "method": "POST",
+          "path": "/later/50b9ebed-5670-4290-bd17-dd011dc8de9f/done",
+          "status": 204,
+          "code": null,
+          "request_id": "4BREPEWBWVUXEU72IU2K5NQNBW"
+        }
+      ],
+      "checks": {
+        "queryChecks": 25,
+        "malformedEncodingPreserved": true,
+        "stateUnchangedAfterEach": true,
+        "authBeforeQuery": true,
+        "createAndUpdateCovered": true
+      },
+      "status": "Not run",
+      "note": "Query 422 и 401 перед query проверены с контролем состояния. Нужны истёкший JWT и отдельные 503 до commit, включая UI."
+    }
+  },
+  "ended_at": "2026-11-28T23:05:01.769Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

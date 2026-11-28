@@ -1,0 +1,195 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:29:50.869Z",
+  "cases": {
+    "REC-01": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "YNTIWUR74LEF7RZAEJGW3S3KYP"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "TRFFSZL7X7MUVRWUOPYZ3UKMTX"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "ZS6ZAVDSZJW2SXG4FWKYXE5AT6"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/personal",
+          "status": 201,
+          "code": null,
+          "request_id": "3QKTTCD6IKCLEV7CDGA3LTW2MY"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "ALONMNLIFRTC2WESGBMNK6SEN5"
+        }
+      ],
+      "checks": {
+        "baseline": 5,
+        "firstRecoveryBoundary": 5,
+        "historyPageSizes": [
+          100,
+          100,
+          6
+        ],
+        "recoveredIdsCount": 206,
+        "liveArrivedWhileHistoryResponseHeld": "a0711d4b-dc23-44e3-b094-88f7e61f6f5a",
+        "oneLiveInUI": true,
+        "newChatFromZero": {
+          "at": 13968.6194,
+          "chat": "6a57955d-57f6-4ba0-9c1a-c3f949649cf0",
+          "after": 0,
+          "limit": 100,
+          "status": 200,
+          "reqId": "XHS5BHEG3IOLZB4R6YNPP5OC5F",
+          "next": 2,
+          "more": false,
+          "ids": [
+            "84a91ee6-1a3e-4254-88fe-ed5cb907754f",
+            "51fb87c1-5b92-4758-9b00-a64bb84966b7"
+          ],
+          "seqs": [
+            1,
+            2
+          ]
+        }
+      },
+      "status": "Passed"
+    },
+    "REC-02": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "K7HGJQWIBAVY47CPFALCU2JJLA"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "TASGMYQJUOITC5D7NBI64JSIEW"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "3UIYH56QWKRX4YHFEX6E6ZAG65"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "5I6FMZQ4ECNRLDYSVQQQDV5Y2K"
+        }
+      ],
+      "checks": {
+        "variants": [
+          {
+            "gap": false,
+            "liveBeforeHistory": 44,
+            "failedAfterSeq": 42,
+            "recoveredAfterSeq": 42,
+            "recoveredSeqs": [
+              43,
+              44
+            ],
+            "hasMore": false,
+            "uniqueRows": true
+          },
+          {
+            "gap": true,
+            "liveBeforeHistory": 44,
+            "failedAfterSeq": 42,
+            "recoveredAfterSeq": 42,
+            "recoveredSeqs": [
+              44
+            ],
+            "hasMore": false,
+            "uniqueRows": true
+          }
+        ]
+      },
+      "status": "Passed"
+    },
+    "UNREAD-11": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "SBODH3NPT3C2CAA2BT6JED7RIK"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "Q4OLZXYZ6ZQNVRIRCIJLOJBCTU"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "7LITCLQMRAHKCVV66HXS6UCDLJ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "Z7IJJ7LHM776TKAJ7A2JHPARAJ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/9fb1596d-3feb-4465-b2e0-765e8d967e32/messages/e4b577f2-2668-459e-9cc8-7ce2b5deddfe/context",
+          "status": 200,
+          "code": null,
+          "request_id": "AEZRO3DMMDCEZSSMELVNQCB4TR"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "NGPHYEHEVZDHPEKAU4U4VI456A"
+        },
+        {
+          "method": "POST",
+          "path": "/later/ba43cd8f-edf3-4343-be17-f55245dcc994/done",
+          "status": 204,
+          "code": null,
+          "request_id": "JYMDZS65TUWOF3SVTPLIY3KJ5F"
+        }
+      ],
+      "checks": {},
+      "status": "Not run",
+      "note": "expect(locator).toHaveCount(expected) failed"
+    }
+  },
+  "ended_at": "2026-11-28T23:30:42.650Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

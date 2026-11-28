@@ -1,0 +1,582 @@
+{
+  "case": "LATER-13",
+  "expectedRevision": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "environment": "https://127.0.0.1:19444",
+  "startedAt": "2026-11-28T22:56:40.648Z",
+  "checkpoints": {
+    "fixture": {
+      "status": "Observed",
+      "data": {
+        "runCode": "t50fce47f17",
+        "chatId": "9a2d47b3-2143-4874-b899-53cf25ac7434",
+        "count": 401,
+        "targetId": "f495811d-be37-4385-aa86-a127f70e2b98",
+        "targetSeq": 201,
+        "neighborIds": [
+          "5f3c76f8-b731-4505-966e-680c02cfba5d",
+          "03be07c6-df45-407f-abf4-3136de1c854f"
+        ]
+      },
+      "saved": {
+        "status": 201,
+        "entryId": "ef023852-eec7-4cb2-8c5d-7b5a3a53d2b3",
+        "requestId": "U77DXOSAOZD33BRHC2BKITX62Q"
+      }
+    },
+    "directContext": {
+      "status": "Observed",
+      "windows": [
+        {
+          "status": 200,
+          "requestId": "SB7PSEKAZNVQYLEPIHN25TLRDM",
+          "query": {
+            "limit": "1"
+          },
+          "count": 1,
+          "firstSeq": 201,
+          "lastSeq": 201,
+          "nextBefore": 201,
+          "nextAfter": 201,
+          "hasBefore": true,
+          "hasAfter": true,
+          "targetMessageId": "f495811d-be37-4385-aa86-a127f70e2b98"
+        },
+        {
+          "status": 200,
+          "requestId": "GTV62VRHCHV6DVRV5WSQF64RFH",
+          "query": {
+            "limit": "3"
+          },
+          "count": 3,
+          "firstSeq": 200,
+          "lastSeq": 202,
+          "nextBefore": 200,
+          "nextAfter": 202,
+          "hasBefore": true,
+          "hasAfter": true,
+          "targetMessageId": "f495811d-be37-4385-aa86-a127f70e2b98"
+        }
+      ]
+    },
+    "newerInitial": {
+      "status": "Observed"
+    },
+    "newerJump": {
+      "status": "Observed"
+    },
+    "newerPagination": {
+      "status": "Observed"
+    },
+    "olderInitial": {
+      "status": "Observed"
+    },
+    "olderJump": {
+      "status": "Observed"
+    },
+    "olderPagination": {
+      "status": "Observed"
+    },
+    "replay": {
+      "status": "Observed",
+      "uiBefore": 1,
+      "requestedAt": "2026-11-28T22:57:04.804Z",
+      "frame": {
+        "receivedAt": "2026-11-28T22:57:05.584Z",
+        "frameId": "094a209a-78ba-4e6c-b706-f583ce641b04",
+        "messageId": "f495811d-be37-4385-aa86-a127f70e2b98",
+        "chatId": "9a2d47b3-2143-4874-b899-53cf25ac7434",
+        "seq": 201
+      },
+      "uiAfter": 1,
+      "history": [
+        {
+          "status": 200,
+          "requestId": "5XEYFBWN7XXLFEFUZKBA7PJEHG",
+          "query": {
+            "limit": "100",
+            "after_seq": "0"
+          },
+          "count": 100,
+          "firstSeq": 1,
+          "lastSeq": 100,
+          "nextBefore": 1,
+          "nextAfter": 100,
+          "hasBefore": false,
+          "hasAfter": true
+        },
+        {
+          "status": 200,
+          "requestId": "BO6YGAE6LWI36PGRZBV65WRJY5",
+          "query": {
+            "limit": "100",
+            "after_seq": "100"
+          },
+          "count": 100,
+          "firstSeq": 101,
+          "lastSeq": 200,
+          "nextBefore": 101,
+          "nextAfter": 200,
+          "hasBefore": true,
+          "hasAfter": true
+        },
+        {
+          "status": 200,
+          "requestId": "P5LU5BEP5H5YRJQNM5UAIH5WBY",
+          "query": {
+            "limit": "100",
+            "after_seq": "200"
+          },
+          "count": 100,
+          "firstSeq": 201,
+          "lastSeq": 300,
+          "nextBefore": 201,
+          "nextAfter": 300,
+          "hasBefore": true,
+          "hasAfter": true
+        },
+        {
+          "status": 200,
+          "requestId": "HLJTWMGEJPCBAPOBIF533GPC3G",
+          "query": {
+            "limit": "100",
+            "after_seq": "300"
+          },
+          "count": 100,
+          "firstSeq": 301,
+          "lastSeq": 400,
+          "nextBefore": 301,
+          "nextAfter": 400,
+          "hasBefore": true,
+          "hasAfter": true
+        },
+        {
+          "status": 200,
+          "requestId": "XMFG6A4C62GPEZ555RHREGRN75",
+          "query": {
+            "limit": "100",
+            "after_seq": "400"
+          },
+          "count": 1,
+          "firstSeq": 401,
+          "lastSeq": 401,
+          "nextBefore": 401,
+          "nextAfter": 401,
+          "hasBefore": true,
+          "hasAfter": false
+        }
+      ],
+      "restMatches": 1
+    },
+    "cleanupLaterEntry": {
+      "status": "Observed",
+      "httpStatus": 204
+    },
+    "finalRevision": {
+      "status": "Observed"
+    }
+  },
+  "browser": {
+    "newer": {
+      "background": {
+        "requests": [
+          {
+            "cursor": 0,
+            "phase": "holding",
+            "capturedAt": "2026-11-28T22:57:00.760Z",
+            "sent": false
+          }
+        ],
+        "heldChecks": [
+          {
+            "checkpoint": "initial thread has only the last 50 rows",
+            "at": "2026-11-28T22:57:00.909Z",
+            "captured": 1,
+            "sent": 0,
+            "successfulPages": 0
+          },
+          {
+            "checkpoint": "context matched before independent pagination",
+            "at": "2026-11-28T22:57:01.122Z",
+            "captured": 1,
+            "sent": 0,
+            "successfulPages": 0
+          },
+          {
+            "checkpoint": "actual UI pagination completed",
+            "at": "2026-11-28T22:57:01.982Z",
+            "captured": 1,
+            "sent": 0,
+            "successfulPages": 0
+          }
+        ],
+        "teardown": "Context closed while background request was deferred"
+      },
+      "pages": [
+        {
+          "status": 200,
+          "requestId": "2IPSS4P7TZHXKBIKC3QZFLMTGY",
+          "query": {
+            "limit": "50",
+            "after_seq": "226"
+          },
+          "count": 50,
+          "firstSeq": 227,
+          "lastSeq": 276,
+          "nextBefore": 227,
+          "nextAfter": 276,
+          "hasBefore": true,
+          "hasAfter": true,
+          "requestedCursor": 226,
+          "thread": {
+            "firstSeq": 177,
+            "lastSeq": 276,
+            "count": 100
+          }
+        },
+        {
+          "status": 200,
+          "requestId": "VAHWK2W6BBAHTIE5XVWYCHFVF6",
+          "query": {
+            "limit": "50",
+            "after_seq": "276"
+          },
+          "count": 50,
+          "firstSeq": 277,
+          "lastSeq": 326,
+          "nextBefore": 277,
+          "nextAfter": 326,
+          "hasBefore": true,
+          "hasAfter": true,
+          "requestedCursor": 276,
+          "thread": {
+            "firstSeq": 177,
+            "lastSeq": 326,
+            "count": 150
+          }
+        },
+        {
+          "status": 200,
+          "requestId": "3UPD5U7RRLB55RSIBQAKETZQ2D",
+          "query": {
+            "limit": "50",
+            "after_seq": "326"
+          },
+          "count": 50,
+          "firstSeq": 327,
+          "lastSeq": 376,
+          "nextBefore": 327,
+          "nextAfter": 376,
+          "hasBefore": true,
+          "hasAfter": true,
+          "requestedCursor": 326,
+          "thread": {
+            "firstSeq": 177,
+            "lastSeq": 376,
+            "count": 200
+          }
+        },
+        {
+          "status": 200,
+          "requestId": "ZICSUBQBNT3ODC5U7LGALY65TX",
+          "query": {
+            "limit": "50",
+            "after_seq": "376"
+          },
+          "count": 25,
+          "firstSeq": 377,
+          "lastSeq": 401,
+          "nextBefore": 377,
+          "nextAfter": 401,
+          "hasBefore": true,
+          "hasAfter": false,
+          "requestedCursor": 376,
+          "thread": {
+            "firstSeq": 177,
+            "lastSeq": 401,
+            "count": 225
+          }
+        }
+      ],
+      "initialResponse": {
+        "status": 200,
+        "requestId": "JEAGDHZL7OKT6HEK4Q3FAESF3R",
+        "query": {
+          "limit": "50"
+        },
+        "count": 50,
+        "firstSeq": 352,
+        "lastSeq": 401,
+        "nextBefore": 352,
+        "nextAfter": 401,
+        "hasBefore": true,
+        "hasAfter": false
+      },
+      "initialThread": {
+        "firstSeq": 352,
+        "lastSeq": 401,
+        "count": 50
+      },
+      "context": {
+        "status": 200,
+        "requestId": "DOXDFXOXRRZ4TU56YLGMCDCOOL",
+        "query": {
+          "limit": "50"
+        },
+        "count": 50,
+        "firstSeq": 177,
+        "lastSeq": 226,
+        "nextBefore": 177,
+        "nextAfter": 226,
+        "hasBefore": true,
+        "hasAfter": true,
+        "targetMessageId": "f495811d-be37-4385-aa86-a127f70e2b98"
+      },
+      "targetVisible": true,
+      "targetHighlighted": true,
+      "contextThread": {
+        "firstSeq": 177,
+        "lastSeq": 226,
+        "count": 50
+      }
+    },
+    "older": {
+      "background": {
+        "requests": [
+          {
+            "cursor": 0,
+            "phase": "holding",
+            "capturedAt": "2026-11-28T22:57:04.126Z",
+            "sent": true,
+            "responseStatus": 200,
+            "responsePhase": "forward",
+            "response": {
+              "status": 200,
+              "requestId": "TOV7SXDGQUCLKGPOEZNIIVFXAT",
+              "query": {
+                "limit": "100",
+                "after_seq": "0"
+              },
+              "count": 100,
+              "firstSeq": 1,
+              "lastSeq": 100,
+              "nextBefore": 1,
+              "nextAfter": 100,
+              "hasBefore": false,
+              "hasAfter": true
+            }
+          },
+          {
+            "cursor": 100,
+            "phase": "forward",
+            "capturedAt": "2026-11-28T22:57:04.679Z",
+            "sent": true,
+            "responseStatus": 200,
+            "responsePhase": "forward",
+            "response": {
+              "status": 200,
+              "requestId": "E4SOQKSVPNCGMSDLJKULCL3LHG",
+              "query": {
+                "limit": "100",
+                "after_seq": "100"
+              },
+              "count": 100,
+              "firstSeq": 101,
+              "lastSeq": 200,
+              "nextBefore": 101,
+              "nextAfter": 200,
+              "hasBefore": true,
+              "hasAfter": true
+            }
+          },
+          {
+            "cursor": 200,
+            "phase": "forward",
+            "capturedAt": "2026-11-28T22:57:04.691Z",
+            "sent": true,
+            "responseStatus": 200,
+            "responsePhase": "forward",
+            "response": {
+              "status": 200,
+              "requestId": "A6UXL5O7J7RHIEFGOJ6RM3SGQF",
+              "query": {
+                "limit": "100",
+                "after_seq": "200"
+              },
+              "count": 100,
+              "firstSeq": 201,
+              "lastSeq": 300,
+              "nextBefore": 201,
+              "nextAfter": 300,
+              "hasBefore": true,
+              "hasAfter": true
+            }
+          },
+          {
+            "cursor": 300,
+            "phase": "forward",
+            "capturedAt": "2026-11-28T22:57:04.703Z",
+            "sent": true,
+            "responseStatus": 200,
+            "responsePhase": "forward",
+            "response": {
+              "status": 200,
+              "requestId": "ISMNEPT75B4JHNPBUMRWTM4YHR",
+              "query": {
+                "limit": "100",
+                "after_seq": "300"
+              },
+              "count": 100,
+              "firstSeq": 301,
+              "lastSeq": 400,
+              "nextBefore": 301,
+              "nextAfter": 400,
+              "hasBefore": true,
+              "hasAfter": true
+            }
+          },
+          {
+            "cursor": 400,
+            "phase": "forward",
+            "capturedAt": "2026-11-28T22:57:04.715Z",
+            "sent": true,
+            "responseStatus": 200,
+            "responsePhase": "forward",
+            "response": {
+              "status": 200,
+              "requestId": "A65OVCQSJDLYIXWP5UACEH7FLW",
+              "query": {
+                "limit": "100",
+                "after_seq": "400"
+              },
+              "count": 1,
+              "firstSeq": 401,
+              "lastSeq": 401,
+              "nextBefore": 401,
+              "nextAfter": 401,
+              "hasBefore": true,
+              "hasAfter": false
+            }
+          }
+        ],
+        "heldChecks": [
+          {
+            "checkpoint": "initial thread has only the last 50 rows",
+            "at": "2026-11-28T22:57:04.256Z",
+            "captured": 1,
+            "sent": 0,
+            "successfulPages": 0
+          },
+          {
+            "checkpoint": "context matched before independent pagination",
+            "at": "2026-11-28T22:57:04.485Z",
+            "captured": 1,
+            "sent": 0,
+            "successfulPages": 0
+          },
+          {
+            "checkpoint": "actual UI pagination completed",
+            "at": "2026-11-28T22:57:04.665Z",
+            "captured": 1,
+            "sent": 0,
+            "successfulPages": 0
+          },
+          {
+            "checkpoint": "before restoring background History for replay",
+            "at": "2026-11-28T22:57:04.665Z",
+            "captured": 1,
+            "sent": 0,
+            "successfulPages": 0
+          }
+        ],
+        "restoredBeforeReplayAt": "2026-11-28T22:57:04.665Z",
+        "teardown": "Context closed after genuine sync completed"
+      },
+      "pages": [
+        {
+          "status": 200,
+          "requestId": "GWSRCU6X2CAZULO6MKSYSHA53K",
+          "query": {
+            "limit": "50",
+            "before_seq": "177"
+          },
+          "count": 50,
+          "firstSeq": 127,
+          "lastSeq": 176,
+          "nextBefore": 127,
+          "nextAfter": 176,
+          "hasBefore": true,
+          "hasAfter": true,
+          "requestedCursor": 177,
+          "thread": {
+            "firstSeq": 127,
+            "lastSeq": 226,
+            "count": 100
+          }
+        }
+      ],
+      "initialResponse": {
+        "status": 200,
+        "requestId": "MAQRDZTQPIJVZHSMZUACDYETNI",
+        "query": {
+          "limit": "50"
+        },
+        "count": 50,
+        "firstSeq": 352,
+        "lastSeq": 401,
+        "nextBefore": 352,
+        "nextAfter": 401,
+        "hasBefore": true,
+        "hasAfter": false
+      },
+      "initialThread": {
+        "firstSeq": 352,
+        "lastSeq": 401,
+        "count": 50
+      },
+      "context": {
+        "status": 200,
+        "requestId": "ZTMGU6QH5WDCECWDYOAMHS77E5",
+        "query": {
+          "limit": "50"
+        },
+        "count": 50,
+        "firstSeq": 177,
+        "lastSeq": 226,
+        "nextBefore": 177,
+        "nextAfter": 226,
+        "hasBefore": true,
+        "hasAfter": true,
+        "targetMessageId": "f495811d-be37-4385-aa86-a127f70e2b98"
+      },
+      "targetVisible": true,
+      "targetHighlighted": true,
+      "contextThread": {
+        "firstSeq": 177,
+        "lastSeq": 226,
+        "count": 50
+      }
+    }
+  },
+  "precondition": {
+    "method": "Each fresh browser context defers only its own target chat GET messages with after_seq and limit=100. REST context, UI history pages (limit=50), and WSS retain real staging transport. After independent pagination, the older context restores genuine sync for the WS replay. The newer context is closed with the request deferred.",
+    "earlierHistoryResponsesBeforeContext": []
+  },
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "imagesBefore": {
+    "auth": "messenger-qa-auth:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "chat": "messenger-qa-chat:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "history": "messenger-qa-history:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "gateway": "messenger-qa-web:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "faults": "messenger-qa-tools:7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+  },
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "imagesAfter": {
+    "auth": "messenger-qa-auth:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "chat": "messenger-qa-chat:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "history": "messenger-qa-history:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "gateway": "messenger-qa-web:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "faults": "messenger-qa-tools:7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+  },
+  "result": "Passed",
+  "finishedAt": "2026-11-28T22:57:06.584Z"
+}
