@@ -45,11 +45,12 @@ services:
     <<: *runtime
     image: messenger-qa-auth:${QA_REVISION}
     cpus: 0.15
-    mem_limit: 96m
-    memswap_limit: 96m
+    mem_limit: 256m
+    memswap_limit: 256m
     depends_on:
       init: {condition: service_completed_successfully}
     environment:
+      GOMEMLIMIT: 192MiB
       AUTH_DATABASE_URL: postgres://qa_auth:${QA_AUTH_DB_PASSWORD}@postgres:5432/messenger_qa?sslmode=disable
       AUTH_INTERNAL_TOKEN: ${QA_INTERNAL_TOKEN:?set QA_INTERNAL_TOKEN}
       JWT_SECRET: ${QA_JWT_SECRET:?set QA_JWT_SECRET}

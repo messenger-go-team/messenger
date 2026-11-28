@@ -18,12 +18,13 @@ ROOT = HERE.parents[1]
 BUDGETS = {
     "postgres": (400, 256),
     "init": (250, 96),
-    "auth": (150, 96),
+    "auth": (150, 256),
     "history": (200, 128),
     "chat": (250, 128),
     "faults": (150, 64),
     "gateway": (100, 64),
 }
+CGROUP_PROBES = ("postgres", "faults", "gateway")
 
 
 def run(*args, **kwargs):
@@ -40,9 +41,13 @@ def verify_limits(compose):
         assert (host["NanoCpus"], host["Memory"], host["MemorySwap"]) == (
             millicpus * 1_000_000, memory, memory
         ), service
-        assert not state["OOMKilled"], service
+        assert not state["OOMKilled"] and container["RestartCount"] == 0, service
         if service == "init":
             assert state["Status"] == "exited" and state["ExitCode"] == 0, service
+            continue
+        assert state["Running"], service
+        # Auth, Chat and History use distroless images without cat.
+        if service not in CGROUP_PROBES:
             continue
         data = compose(
             "exec", "-T", service, "cat", "/sys/fs/cgroup/cpu.max",
@@ -53,13 +58,14 @@ def verify_limits(compose):
         assert quota * 1000 == period * millicpus and memory_max == memory and swap_max == 0, service
     cpu_total = sum(cpu for cpu, _ in BUDGETS.values())
     memory_total = sum(memory for _, memory in BUDGETS.values())
-    assert (cpu_total, memory_total) == (1500, 832)
-    print(f"PASS: container limits checked, {cpu_total} mCPU / {memory_total} MiB / no swap", flush=True)
+    assert (cpu_total, memory_total) == (1500, 992)
+    print(f"PASS: {cpu_total} mCPU / {memory_total} MiB / no swap. "
+          "Docker limits checked for all containers, kernel cgroups for postgres, faults and gateway", flush=True)
 
 
 def verify_burst(compose, origin, revision):
     result = compose("exec", "-T", "faults", "/usr/local/bin/qa-faults",
-                     "seed", "ciburst", "2", capture_output=True)
+                     "seed", "ciburst", "2", stdout=subprocess.PIPE)
     seed = json.loads(result.stdout)
     account = seed["a"]
 
@@ -67,7 +73,7 @@ def verify_burst(compose, origin, revision):
         return compose(
             "exec", "-T", "faults", "/usr/local/bin/qa-faults", "burst",
             seed["chat_id"], account["username"], origin,
-            input=account["password"] + "\n", capture_output=True, timeout=55,
+            input=account["password"] + "\n", stdout=subprocess.PIPE, timeout=55,
         )
 
     with ThreadPoolExecutor(max_workers=1) as executor:
@@ -109,6 +115,7 @@ def main(revision):
                 run("bash", str(HERE / "qa.sh"), "start", env=env, timeout=150)
                 run("bash", str(HERE / "test-faults-readiness.sh"), env=env, timeout=60)
                 run("bash", str(HERE / "qa.sh"), "slow-profile", "on", env=env, timeout=90)
+                run("bash", str(HERE / "qa.sh"), "limits", env=env, timeout=45)
             else:
                 compose("--file", str(HERE / "slow-profile.yaml"),
                         "up", "-d", "--no-build", "--pull", "never", timeout=150)

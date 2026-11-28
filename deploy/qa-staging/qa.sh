@@ -72,8 +72,8 @@ verify_host_limits() {
     read -r memory < "$slice/memory.max" || die 'QA slice memory cap is unavailable'
     read -r swap < "$slice/memory.swap.max" || die 'QA slice swap cap is unavailable'
     [[ $quota =~ ^[0-9]+$ && $period =~ ^[0-9]+$ && $memory =~ ^[0-9]+$ && $swap == 0 ]] \
-        && (( quota > 0 && period > 0 && quota <= 2 * period && memory > 0 && memory <= 1073741824 )) \
-        || die 'QA user slice requires at most 2 CPUs, 1 GiB RAM and no swap'
+        && (( quota > 0 && period > 0 && quota <= 2 * period && memory > 0 && memory <= 1342177280 )) \
+        || die 'QA user slice requires at most 2 CPUs, 1280 MiB RAM and no swap'
     printf 'QA slice: cpu.max=%s %s memory.max=%s memory.swap.max=%s\n' "$quota" "$period" "$memory" "$swap"
 }
 
@@ -190,7 +190,14 @@ SQL
         ;;
     limits)
         [[ $# == 0 ]] || die 'usage: limits'
-        for service in postgres auth history chat faults gateway; do
+        printf '%s\n' 'Docker limits (NanoCPUs, RAM bytes, RAM+swap bytes):'
+        for service in postgres init auth history chat faults gateway; do
+            container=$(compose ps --all --quiet "$service")
+            [[ -n $container ]] || die "$service does not have a container"
+            printf '%s ' "$service"
+            docker inspect --format '{{.HostConfig.NanoCpus}} {{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' "$container"
+        done
+        for service in postgres faults gateway; do
             printf '%s (CPU quota/period, RAM bytes, swap bytes):\n' "$service"
             compose exec -T "$service" cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.swap.max
         done
