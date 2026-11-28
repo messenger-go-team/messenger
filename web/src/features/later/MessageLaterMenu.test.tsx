@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { login } from '@/api/auth'
 import { listLater } from '@/api/later'
 import { MessageLaterMenu } from '@/features/later/MessageLaterMenu'
@@ -62,6 +62,52 @@ describe('MessageLaterMenu', () => {
     expect(container.contains(menu)).toBe(false)
     expect(document.body.contains(menu)).toBe(true)
     expect(menu.parentElement).toHaveAttribute('data-placement')
+  })
+
+  it('keeps both panels inside the visual viewport and repositions on resize and pan', async () => {
+    const viewport = Object.assign(new EventTarget(), {
+      width: 667,
+      height: 300,
+      offsetLeft: 20,
+      offsetTop: 30,
+    })
+    vi.stubGlobal('visualViewport', viewport)
+    try {
+      const user = userEvent.setup()
+      render(
+        <MessageLaterMenu
+          accessToken="test-token"
+          chatId={INITIAL_CHAT_ID}
+          messageId="20000000-0000-4000-8000-000000000004"
+        />,
+      )
+      const trigger = screen.getByRole('button', { name: 'Действия с сообщением' })
+      const anchor = vi
+        .spyOn(trigger, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(620, 140, 28, 28))
+      await user.click(trigger)
+      const menu = screen.getByRole('menu', { name: 'Вернуться позже' }).parentElement!
+      Object.defineProperty(menu, 'scrollHeight', { value: 192 })
+      viewport.dispatchEvent(new Event('resize'))
+      expect(menu).toHaveStyle({ top: '130px', left: '463px', maxHeight: '284px' })
+
+      await user.click(screen.getByRole('menuitem', { name: 'Выбрать время' }))
+      const picker = screen.getByRole('dialog', { name: 'Напомнить' })
+      Object.defineProperty(picker, 'scrollHeight', { value: 177 })
+      viewport.dispatchEvent(new Event('resize'))
+      expect(picker).toHaveStyle({ top: '145px', left: '465px', maxHeight: '284px' })
+
+      Object.assign(viewport, { width: 375, height: 667, offsetLeft: 0, offsetTop: 0 })
+      anchor.mockReturnValue(new DOMRect(300, 160, 28, 28))
+      viewport.dispatchEvent(new Event('resize'))
+      expect(picker).toHaveStyle({ top: '196px', left: '153px', maxHeight: '651px' })
+
+      Object.assign(viewport, { height: 160, offsetTop: 40 })
+      viewport.dispatchEvent(new Event('scroll'))
+      expect(picker).toHaveStyle({ top: '48px', maxHeight: '144px' })
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('moves focus into the menu and closes the previous panel', async () => {

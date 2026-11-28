@@ -10,9 +10,7 @@ import { useOptionalLaterReminders } from '@/features/later/useLaterReminders'
 import { cn } from '@/lib/utils'
 
 type Panel = 'closed' | 'menu' | 'picker'
-type Placement = 'above' | 'below'
-
-const MENU_ESTIMATE_PX = 280
+const PANEL_GAP = 8
 
 /** Hover/focus ряда: Figma 426:22967 — серо-голубой muted, не cyan accent. */
 const menuItemClass =
@@ -46,20 +44,34 @@ function defaultPickerValues(now = new Date()) {
   }
 }
 
-function placePanel(
-  trigger: DOMRect,
-  placement: Placement,
-  width: number,
-): { top: number; left: number } {
-  const margin = 8
-  const left = Math.min(
-    Math.max(margin, trigger.left + trigger.width / 2 - width / 2),
-    window.innerWidth - width - margin,
+function placePanel(trigger: DOMRect, element: HTMLDivElement, preferredWidth: number) {
+  const viewport = window.visualViewport
+  const viewportWidth = viewport?.width ?? window.innerWidth
+  const viewportHeight = viewport?.height ?? window.innerHeight
+  const insetX = Math.min(PANEL_GAP, viewportWidth / 2)
+  const insetY = Math.min(PANEL_GAP, viewportHeight / 2)
+  const left = (viewport?.offsetLeft ?? 0) + insetX
+  const top = (viewport?.offsetTop ?? 0) + insetY
+  const maxWidth = viewportWidth - insetX * 2
+  const maxHeight = viewportHeight - insetY * 2
+  const width = Math.min(maxWidth, preferredWidth)
+  const bottom = top + maxHeight
+
+  element.style.width = `${width}px`
+  element.style.maxHeight = `${maxHeight}px`
+  // Include borders when measuring content in a panel that may already be scrollable.
+  const height = Math.min(
+    maxHeight,
+    element.scrollHeight + element.offsetHeight - element.clientHeight,
   )
-  if (placement === 'below') {
-    return { top: trigger.bottom + margin, left }
-  }
-  return { top: Math.max(margin, trigger.top - MENU_ESTIMATE_PX - margin), left }
+  const below = trigger.bottom + PANEL_GAP
+  const above = trigger.top - PANEL_GAP
+  const placeBelow = bottom - below >= height || bottom - below >= above - top
+
+  // If neither side fits, overlap the anchor and keep every control in the visible viewport.
+  element.style.top = `${Math.min(Math.max(placeBelow ? below : above - height, top), bottom - height)}px`
+  element.style.left = `${Math.min(Math.max(trigger.left + (trigger.width - width) / 2, left), left + maxWidth - width)}px`
+  element.dataset.placement = placeBelow ? 'below' : 'above'
 }
 
 /** Меню «Вернуться позже» на сообщении: 4 пресета + выбор даты/времени. */
@@ -77,8 +89,7 @@ export function MessageLaterMenu({
 }) {
   const reminders = useOptionalLaterReminders()
   const [panel, setPanel] = useState<Panel>('closed')
-  const [placement, setPlacement] = useState<Placement>('below')
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null)
+  const [floating, setFloating] = useState<HTMLDivElement | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -87,7 +98,6 @@ export function MessageLaterMenu({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const dateRef = useRef<HTMLInputElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
-  const floatingRef = useRef<HTMLDivElement>(null)
   const panelId = useRef<symbol | null>(null)
   const saving = useRef(false)
   const instanceId = useRef(Symbol('later-menu'))
@@ -104,33 +114,31 @@ export function MessageLaterMenu({
   function openPanel(next: Panel) {
     claimLaterMenu(instanceId.current, closePanel)
     panelId.current = Symbol()
-    const rect = triggerRef.current?.getBoundingClientRect()
-    if (rect) {
-      const spaceBelow = window.innerHeight - rect.bottom
-      const spaceAbove = rect.top
-      const nextPlacement: Placement =
-        spaceBelow >= MENU_ESTIMATE_PX || spaceBelow >= spaceAbove ? 'below' : 'above'
-      setPlacement(nextPlacement)
-      setCoords(placePanel(rect, nextPlacement, next === 'picker' ? 214 : 216))
-    }
     setPanel(next)
   }
 
   useLayoutEffect(() => {
-    if (panel === 'closed' || !triggerRef.current) return
+    if (panel === 'closed' || !floating) return
     const update = () => {
       const rect = triggerRef.current?.getBoundingClientRect()
-      if (!rect) return
-      setCoords(placePanel(rect, placement, panel === 'picker' ? 214 : 216))
+      if (rect) placePanel(rect, floating, panel === 'picker' ? 214 : 216)
     }
+    const viewport = window.visualViewport
     update()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    observer?.observe(floating)
     window.addEventListener('scroll', update, true)
     window.addEventListener('resize', update)
+    viewport?.addEventListener('resize', update)
+    viewport?.addEventListener('scroll', update)
     return () => {
+      observer?.disconnect()
       window.removeEventListener('scroll', update, true)
       window.removeEventListener('resize', update)
+      viewport?.removeEventListener('resize', update)
+      viewport?.removeEventListener('scroll', update)
     }
-  }, [panel, placement])
+  }, [panel, floating])
 
   useLayoutEffect(() => {
     if (panel === 'menu') {
@@ -188,9 +196,7 @@ export function MessageLaterMenu({
       reminders?.replaceEntry(saved.entry, saved.server_time)
       // This response can arrive after dismissal or after another panel opens.
       if (panelId.current === submittedPanel) {
-        closePanel(
-          panel === 'menu' && (floatingRef.current?.contains(document.activeElement) ?? false),
-        )
+        closePanel(panel === 'menu' && (floating?.contains(document.activeElement) ?? false))
       }
       const rect = triggerRef.current?.getBoundingClientRect()
       const noticeWidth = 192
@@ -227,21 +233,18 @@ export function MessageLaterMenu({
   }
 
   const menu =
-    panel === 'menu' && coords
+    panel === 'menu'
       ? createPortal(
           <div
-            ref={floatingRef}
-            className="fixed z-50"
-            style={coords}
+            ref={setFloating}
+            className="fixed z-50 w-[216px] overflow-y-auto overscroll-contain rounded-xl border border-border bg-card shadow-md"
             aria-busy={busy}
-            data-placement={placement}
           >
             <div
               ref={menuRef}
               role="menu"
               aria-label="Вернуться позже"
-              // Figma Dropdown Menu later ≈ 216×148, radius ~8–12
-              className="w-[216px] overflow-hidden rounded-xl border border-border bg-card py-1 shadow-md"
+              className="py-1"
               onKeyDown={onMenuKeyDown}
             >
               <p className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">
@@ -356,9 +359,9 @@ export function MessageLaterMenu({
           <Dialog.Popup
             initialFocus={dateRef}
             finalFocus={triggerRef}
-            style={coords ?? undefined}
+            ref={setFloating}
             aria-busy={busy}
-            className="fixed z-50 max-h-[calc(var(--app-height,100dvh)-1rem)] w-[214px] space-y-3 overflow-y-auto rounded-xl border border-border bg-card p-3 shadow-md"
+            className="fixed z-50 w-[214px] space-y-3 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card p-3 shadow-md"
           >
             <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
               <Dialog.Title className="text-sm font-medium">Напомнить</Dialog.Title>
