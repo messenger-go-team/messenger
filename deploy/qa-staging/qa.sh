@@ -58,8 +58,7 @@ compose() {
 }
 
 verify_host_limits() {
-    local slice quota period memory swap controllers
-    local uid
+    local slice quota period memory swap controllers uid online_cpus host_memory_kib
     uid=$(id -u)
     slice="/sys/fs/cgroup/user.slice/user-$uid.slice"
     [[ $(docker info --format '{{.CgroupVersion}} {{.CgroupDriver}}') == '2 systemd' ]] \
@@ -74,6 +73,12 @@ verify_host_limits() {
     [[ $quota =~ ^[0-9]+$ && $period =~ ^[0-9]+$ && $memory =~ ^[0-9]+$ && $swap == 0 ]] \
         && (( quota > 0 && period > 0 && quota <= 2 * period && memory > 0 && memory <= 1342177280 )) \
         || die 'QA user slice requires at most 2 CPUs, 1280 MiB RAM and no swap'
+    online_cpus=$(getconf _NPROCESSORS_ONLN)
+    host_memory_kib=$(awk '$1 == "MemTotal:" { print $2; exit }' /proc/meminfo)
+    [[ $online_cpus =~ ^[1-9][0-9]*$ && $host_memory_kib =~ ^[1-9][0-9]*$ ]] \
+        || die 'cannot determine VPS CPU and memory capacity'
+    (( quota < online_cpus * period && memory < host_memory_kib * 1024 )) \
+        || die "QA slice must leave host capacity for staging (host: $online_cpus CPU, $host_memory_kib KiB RAM)"
     printf 'QA slice: cpu.max=%s %s memory.max=%s memory.swap.max=%s\n' "$quota" "$period" "$memory" "$swap"
 }
 
@@ -88,7 +93,13 @@ verify_images() {
 }
 
 case $action in
-    up|start|reset|slow-profile|limits)
+    check-host)
+        [[ $# == 0 ]] || die 'usage: check-host'
+        [[ $(id -un) == messenger-qa ]] || die 'use the dedicated messenger-qa operator account'
+        verify_host_limits
+        exit
+        ;;
+    up|start|reset|restart-chat|slow-profile|burst|limits)
         if [[ $origin != http://127.0.0.1:* && $origin != https://127.0.0.1:* ]] || [[ $(id -un) == messenger-qa ]]; then
             verify_host_limits
         fi

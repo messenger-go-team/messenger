@@ -41,8 +41,11 @@ Nginx отдаёт обычные API и WSS напрямую. Тестовый 
    systemctl set-property "user-$qa_uid.slice" CPUQuota=200% MemoryMax=1280M MemorySwapMax=0
    ```
 
-   `qa up` и `qa start` сверяют ограничения slice в cgroup до запуска.
-   Если общий VPS не вмещает QA-бюджет, используйте отдельный хост.
+   Оператор проверяет лимиты через `qa.sh check-host` до загрузки образов.
+   `qa up` и `qa start` повторно сверяют cgroup. На хосте с 1 vCPU
+   квота 200% не оставляет CPU общему staging, поэтому проверка её
+   отклоняет. Если общий VPS не вмещает этот QA-бюджет, используйте
+   отдельный хост или подтвердите меньшую квоту отдельным замером.
    [Ограничения rootless Docker](https://docs.docker.com/engine/security/rootless/tips/#limiting-resources).
 2. Под `root` подготовьте чистый checkout утверждённого SHA в
    `/opt/messenger-qa-controller`. Каталог, скрипты, Compose-файлы и Git
@@ -75,6 +78,15 @@ Nginx отдаёт обычные API и WSS напрямую. Тестовый 
    ```bash
    controller=/opt/messenger-qa-controller
    qa_uid=$(id -u messenger-qa)
+   qa_admin() {
+     runuser -u messenger-qa -- env -i \
+       PATH=/opt/messenger-qa-rootless/bin:/usr/sbin:/usr/bin:/bin \
+       HOME="$controller" DOCKER_CONFIG=/etc/messenger-qa/docker-client \
+       QA_ENV_FILE=/etc/messenger-qa/staging.env QA_LOCK_DIR="/run/user/$qa_uid" \
+       GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$controller" \
+       COMPOSE_PARALLEL_LIMIT=1 bash "$controller/deploy/qa-staging/qa.sh" "$@"
+   }
+   qa_admin check-host || exit 1
    cd /opt/messenger-qa-bundle
    sha256sum --check SHA256SUMS || exit 1
    test "$(cat revision.txt)" = "$(git -C "$controller" rev-parse HEAD)" || exit 1
@@ -83,12 +95,7 @@ Nginx отдаёт обычные API и WSS напрямую. Тестовый 
      HOME="$controller" DOCKER_CONFIG=/etc/messenger-qa/docker-client \
      DOCKER_HOST="unix:///run/user/$qa_uid/docker.sock" docker load < images.tar.gz || exit 1
    cd "$controller"
-   runuser -u messenger-qa -- env -i \
-     PATH=/opt/messenger-qa-rootless/bin:/usr/sbin:/usr/bin:/bin \
-     HOME="$controller" DOCKER_CONFIG=/etc/messenger-qa/docker-client \
-     QA_ENV_FILE=/etc/messenger-qa/staging.env QA_LOCK_DIR="/run/user/$qa_uid" \
-     GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$controller" \
-     COMPOSE_PARALLEL_LIMIT=1 bash "$controller/deploy/qa-staging/qa.sh" up
+   qa_admin up
    ```
 
    `qa up` сверяет платформу и SHA образов и запускает Compose с
