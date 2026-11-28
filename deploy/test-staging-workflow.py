@@ -57,7 +57,8 @@ elif args[:2] != ["image", "tag"]:
     prepare = receiver + '\nrelease=$TEST_RECEIVER_RELEASE\nprepare_backend\necho ready\n'
     log = root / "docker.log"
     defaults = dict(os.environ, PATH=str(root) + ":" + os.environ["PATH"], RELEASE_SHA=sha,
-                    GH_REPO="fixture/repo", TEST_RECEIVER_RELEASE=str(fixture), TEST_DOCKER_LOG=str(log))
+                    GH_REPO="fixture/repo", GITHUB_WORKSPACE=str(Path.cwd()),
+                    TEST_RECEIVER_RELEASE=str(fixture), TEST_DOCKER_LOG=str(log))
 
     def run(variant="", **overrides):
         shutil.rmtree(fixture, ignore_errors=True)
@@ -105,12 +106,12 @@ def main():
     preflight = script(workflow, "Check main and both CI runs")
     deploy = script(workflow, "Run the restricted staging deploy command")
     record = script(workflow, "Record the confirmed staging deployment")
-    receiver = Path("deploy/staging-ssh-receiver.sh").read_text()
-    receiver_functions = (
-        'die() { echo "$*" >&2; exit 1; }\nsha=$RELEASE_SHA\nrepo=$GH_REPO\n'
-        + "github() {"
-        + receiver.split("github() {", 1)[1].split("\ninstall -d", 1)[0]
-    )
+    receiver_functions = """
+source "$GITHUB_WORKSPACE/deploy/staging-ssh-receiver.sh"
+sha=$RELEASE_SHA
+repo=$GH_REPO
+github() { gh api "repos/$repo/$1"; }
+"""
     receiver_gate = receiver_functions + "\nverify_release\n"
     sha = "a" * 40
     newer = "b" * 40
@@ -137,30 +138,68 @@ args = sys.argv[2:]
 mode = args[0]
 url = urlsplit(args[2] if mode == "-X" else args[1] if mode == "--paginate" else mode)
 if url.path.endswith("/git/ref/heads/main"):
-    print(os.environ["TEST_MAIN"])
+    sha = os.environ["TEST_MAIN"]
+    print(sha if "--jq" in args else json.dumps({"object": {"sha": sha}}))
     sys.exit()
-if url.path.endswith("/ci.yml/runs") or url.path.endswith("/frontend-ci.yml/runs"):
-    gate = "TEST_FRONTEND" if "frontend-ci" in url.path else "TEST_GO"
-    result = os.environ[gate]
-    if "run_attempt" in args[-1]:
-        if result == "success":
-            sha = os.environ.get("TEST_ARTIFACT_SHA") or parse_qs(url.query)["head_sha"][0]
-            run_id = 200 if gate == "TEST_FRONTEND" else 201
-            print(f"{sha}\t{run_id}\t2")
-    else:
-        print(result)
+if url.path.endswith(("/ci.yml/runs", "/frontend-ci.yml/runs")):
+    web = url.path.endswith("/frontend-ci.yml/runs")
+    result = os.environ["TEST_FRONTEND" if web else "TEST_GO"]
+    sha = os.environ.get("TEST_CI_SHA") or parse_qs(url.query)["head_sha"][0]
+    key = "TEST_FRONTEND_EVENT" if web else "TEST_GO_EVENT"
+    run = {"head_sha": sha, "head_branch": os.environ.get("TEST_CI_BRANCH", "main"),
+           "head_repository": {"full_name": os.environ.get("TEST_CI_REPO", "fixture/repo")},
+           "event": os.environ.get(key, "push"),
+           "status": "in_progress" if result == "pending" else "completed",
+           "conclusion": result, "id": 200 if web else 201, "run_attempt": 2,
+           "created_at": "2026-10-01T08:00:00Z"}
+    runs = [run]
+    if os.environ.get("TEST_REFRESH"):
+        # Use ascending order to verify selection is independent of response ordering.
+        refresh = os.environ.get("TEST_REFRESH_RESULT", "success")
+        runs.append(dict(run, id=210 if web else 211, run_attempt=1, event="workflow_dispatch",
+                         status="in_progress" if refresh == "pending" else "completed",
+                         conclusion=refresh, created_at="2026-11-28T08:00:00Z"))
+    print(json.dumps({"workflow_runs": runs}))
     sys.exit()
-if url.path.endswith(("/actions/runs/200/artifacts", "/actions/runs/201/artifacts")):
-    web = url.path.endswith("/200/artifacts")
+if url.path.endswith(("/actions/runs/201/jobs", "/actions/runs/211/jobs")):
+    query = parse_qs(url.query)
+    assert query["filter"] == ["all"]
+    refreshed = url.path.endswith("/211/jobs")
+    attempt = 1 if refreshed else int(os.environ.get("TEST_PUBLISHER_ATTEMPT", "2"))
+    result = os.environ.get("TEST_PUBLISHER_RESULT", "success")
+    job = {"id": 456, "name": "Publish staging backend bundle",
+           "status": "completed", "conclusion": result, "run_attempt": attempt,
+           "run_id": int(os.environ.get("TEST_PUBLISHER_RUN", "211" if refreshed else "201")),
+           "head_sha": os.environ.get("TEST_PUBLISHER_SHA", os.environ["RELEASE_SHA"])}
+    jobs = [job]
+    if result != "success":
+        jobs.append(dict(job, id=455, run_attempt=1, conclusion="success"))
+    if os.environ.get("TEST_PUBLISHER_PAGINATED") and query["page"] == ["1"]:
+        jobs = [{"name": "Other job"}] * 100
+    if os.environ.get("TEST_NO_PUBLISHER"):
+        jobs = []
+    print(json.dumps({"jobs": jobs}))
+    sys.exit()
+if url.path.endswith(("/actions/runs/200/artifacts", "/actions/runs/201/artifacts",
+                      "/actions/runs/210/artifacts", "/actions/runs/211/artifacts")):
+    web = url.path.endswith(("/200/artifacts", "/210/artifacts"))
+    refreshed = url.path.endswith(("/210/artifacts", "/211/artifacts"))
     prefix = "web-dist" if web else "staging-backend"
-    assert parse_qs(url.query)["name"] == [f"{prefix}-{os.environ['RELEASE_SHA']}-attempt-2"]
+    attempt = 1 if refreshed else (2 if web else int(os.environ.get("TEST_PUBLISHER_ATTEMPT", "2")))
+    name = f"{prefix}-{os.environ['RELEASE_SHA']}-attempt-{attempt}"
     prefix = "TEST_" if web else "TEST_BACKEND_"
-    size = os.environ.get(prefix + "SIZE", len(os.environ[prefix + "ARCHIVE"].encode()))
-    if os.environ[prefix + "ARTIFACT"] == "present":
-        print(f"{300 if web else 301}\t{os.environ[prefix + 'DIGEST']}\t{size}")
+    size = int(os.environ.get(prefix + "SIZE", len(os.environ[prefix + "ARCHIVE"].encode())))
+    state = "present" if refreshed else os.environ[prefix + "ARTIFACT"]
+    artifact_id = (310 if refreshed else 300) + (0 if web else 1)
+    items = [{"id": artifact_id, "name": name, "expired": state == "expired",
+              "digest": os.environ[prefix + "DIGEST"], "size_in_bytes": size}]
+    if parse_qs(url.query)["name"] != [name] or state == "missing":
+        items = []
+    print(json.dumps({"artifacts": items}))
     sys.exit()
-if url.path.endswith(("/actions/artifacts/300/zip", "/actions/artifacts/301/zip")):
-    web = url.path.endswith("/300/zip")
+if url.path.endswith(("/actions/artifacts/300/zip", "/actions/artifacts/301/zip",
+                      "/actions/artifacts/310/zip", "/actions/artifacts/311/zip")):
+    web = url.path.endswith(("/300/zip", "/310/zip"))
     sys.stdout.write(os.environ["TEST_ARCHIVE" if web else "TEST_BACKEND_ARCHIVE"])
     sys.exit()
 if "/deployments" not in url.path:
@@ -205,40 +244,25 @@ else:
         ssh = root / "ssh"
         ssh.write_text("""#!/usr/bin/env bash
 [[ ${!#} == "deploy-bundle $RELEASE_SHA" ]] || exit 43
-[[ $(cat) == "$(printf '%s' "$TEST_BACKEND_ARCHIVE$TEST_ARCHIVE")" ]] || exit 44
+if [[ ${TEST_VALIDATE_RECEIVER:-} == true ]]; then
+    set -eo pipefail
+    source "$GITHUB_WORKSPACE/deploy/staging-ssh-receiver.sh"
+    sha=$RELEASE_SHA
+    repo=$GH_REPO
+    release=$TEST_RECEIVER_RELEASE
+    github() { gh api "repos/$repo/$1"; }
+    verify_release
+    backend_attempt=$(staging_backend_attempt "$go_run" "$go_attempt" "$sha")
+    receive_bundle >/dev/null
+else
+    [[ $(cat) == "$(printf '%s' "$TEST_BACKEND_ARCHIVE$TEST_ARCHIVE")" ]] || exit 44
+fi
 printf 'SSH called\\n' >> "$TEST_SSH_LOG"
 printf '%s\\n' "$TEST_REMOTE_RESULT"
 exit "$TEST_REMOTE_EXIT"
 """)
         gh.chmod(0o700)
         ssh.chmod(0o700)
-        curl = root / "curl"
-        curl.write_text("""#!/usr/bin/env python3
-import json, os, sys
-from urllib.parse import parse_qs, urlsplit
-url = urlsplit(sys.argv[-1])
-target = url.path
-if target.endswith("git/ref/heads/main"):
-    print(json.dumps({"object": {"sha": os.environ["TEST_MAIN"]}}))
-elif target.endswith(("/actions/runs/200/artifacts", "/actions/runs/201/artifacts")):
-    web = target.endswith("/200/artifacts")
-    name = parse_qs(url.query)["name"][0]
-    prefix = "web-dist" if web else "staging-backend"
-    assert name == f"{prefix}-{os.environ['RELEASE_SHA']}-attempt-2"
-    prefix = "TEST_" if web else "TEST_BACKEND_"
-    items = [{"name": name, "expired": False, "digest": os.environ[prefix + "DIGEST"],
-              "size_in_bytes": int(os.environ.get(prefix + "SIZE", len(os.environ[prefix + "ARCHIVE"].encode())))}]
-    print(json.dumps({"artifacts": items if os.environ[prefix + "ARTIFACT"] == "present" else []}))
-else:
-    web = target.endswith("frontend-ci.yml/runs")
-    result = os.environ["TEST_FRONTEND" if web else "TEST_GO"]
-    print(json.dumps({"workflow_runs": [{
-        "head_sha": os.environ["TEST_CI_SHA"], "head_branch": "main", "event": "push",
-        "status": "in_progress" if result == "pending" else "completed",
-        "conclusion": result, "id": 200 if web else 201, "run_attempt": 2,
-    }]}))
-""")
-        curl.chmod(0o700)
         output = root / "output"
         ssh_log = root / "ssh.log"
         deployments = root / "deployments.json"
@@ -248,7 +272,8 @@ else:
                         TEST_FRONTEND="success", RELEASE_SHA=sha, GH_REPO="fixture/repo",
                         GITHUB_OUTPUT=str(output), STAGING_SSH_KEY="test-only",
                         STAGING_KNOWN_HOSTS="test-only", STAGING_SSH_HOST="test.invalid",
-                        TEST_REMOTE_EXIT="0", TEST_SSH_LOG=str(ssh_log), TEST_CI_SHA=sha,
+                        TEST_REMOTE_EXIT="0", TEST_SSH_LOG=str(ssh_log),
+                        GITHUB_WORKSPACE=str(Path.cwd()),
                         ACTIVATION=activation, TEST_DEPLOYMENTS=str(deployments),
                         GITHUB_SERVER_URL="https://github.com", GITHUB_RUN_ID="123",
                         TEST_ARCHIVE=archive, TEST_DIGEST=digest, TEST_ARTIFACT="present",
@@ -264,6 +289,7 @@ else:
             assert output.read_text() == wanted, res.stdout
             assert ssh_log.read_text() == ssh_calls, res.stdout
             assert res.stdout.startswith(stdout), res.stdout
+            return res.stdout
 
         check(preflight, "", STAGING_CD_ENABLED="false")
         check(preflight, "", TEST_FRONTEND="pending")  # Go completes first.
@@ -273,7 +299,15 @@ else:
         check(preflight, "", TEST_MAIN=newer)
         check(deploy, "", TEST_MAIN=newer, TEST_FRONTEND="pending")
         check(deploy, "", TEST_MAIN=newer, TEST_GO="failure")
-        check(deploy, "", 1, TEST_ARTIFACT_SHA=newer)
+        check(deploy, "", TEST_CI_SHA=newer)
+        check(preflight, "", TEST_CI_REPO="fork/repo")
+        check(preflight, "", TEST_CI_BRANCH="feature")
+        check(preflight, "", TEST_GO_EVENT="pull_request")
+        check(deploy, "", 1, TEST_PUBLISHER_SHA=newer)
+        check(deploy, "", 1, TEST_PUBLISHER_RUN="400")
+        check(deploy, "", 1, TEST_PUBLISHER_ATTEMPT="3")
+        check(deploy, "", 1, TEST_PUBLISHER_RESULT="failure")
+        check(deploy, "", 1, TEST_NO_PUBLISHER="true")
         check(deploy, "", 1, TEST_ARTIFACT="missing")
         check(deploy, "", 1, TEST_BACKEND_ARTIFACT="missing")
         check(deploy, "", 1, TEST_BACKEND_SIZE=str(64 * 1024 * 1024 + 1))
@@ -294,7 +328,11 @@ else:
         check(receiver_gate, "", 1, TEST_GO="pending")
         check(receiver_gate, "", 1, TEST_CI_SHA=newer)
         check(receiver_gate, "")
-        receiver_upload = receiver_gate + '\nrelease=$TEST_RECEIVER_RELEASE\nreceive_bundle\n'
+        receiver_upload = receiver_gate + (
+            '\nrelease=$TEST_RECEIVER_RELEASE\n'
+            'backend_attempt=$(staging_backend_attempt "$go_run" "$go_attempt" "$sha")\n'
+            'receive_bundle\n'
+        )
         check(receiver_upload, "", stdin=backend + archive)
         assert (root / "backend.zip").read_text() == backend
         assert (root / "backend.digest").read_text().strip() == backend_digest.removeprefix("sha256:")
@@ -307,6 +345,25 @@ else:
         check(receiver_upload, "", 1, stdin=backend + archive, TEST_ARTIFACT="missing")
         check(receiver_upload, "", 1, stdin=backend + archive, TEST_BACKEND_ARTIFACT="missing")
         check(receiver_upload, "", 1, stdin=backend + archive, TEST_BACKEND_SIZE=str(64 * 1024 * 1024 + 1))
+
+        # A partial re-run must transfer and verify the archive published in attempt 1.
+        deployed = dict(TEST_VALIDATE_RECEIVER="true", TEST_REMOTE_RESULT=f"STAGING_RESULT deployed {sha} {activation}")
+        partial = check(deploy, f"sha={sha}\nactivation={activation}\n", ssh_calls="SSH called\n",
+                        TEST_PUBLISHER_ATTEMPT="1", TEST_PUBLISHER_PAGINATED="true", **deployed)
+        assert f"Verified staging-backend-{sha}-attempt-1 (artifact 301," in partial
+        assert (root / "backend.digest").read_text().strip() == backend_digest.removeprefix("sha256:")
+        assert (root / "web.digest").read_text().strip() == digest.removeprefix("sha256:")
+
+        # A fresh manual run on the same SHA republishes both expired artifacts.
+        expired = dict(TEST_BACKEND_ARTIFACT="expired", TEST_ARTIFACT="expired")
+        check(deploy, "", 1, **expired, **deployed)
+        check(preflight, "", TEST_REFRESH="true", TEST_REFRESH_RESULT="pending")
+        check(deploy, "", TEST_REFRESH="true", TEST_REFRESH_RESULT="failure", **deployed)
+        check(preflight, f"sha={sha}\n", TEST_REFRESH="true", **expired)
+        refreshed = check(deploy, f"sha={sha}\nactivation={activation}\n", ssh_calls="SSH called\n",
+                          TEST_REFRESH="true", **expired, **deployed)
+        assert f"Verified staging-backend-{sha}-attempt-1 (artifact 311," in refreshed
+        assert f"Verified web-dist-{sha}-attempt-1 (artifact 310," in refreshed
 
         check_backend_preparation(root, receiver_functions, sha)
 
@@ -332,7 +389,7 @@ else:
               ssh_calls="SSH called\n", TEST_REMOTE_RESULT=f"STAGING_RESULT already_active {newer} {newer_activation}")
         check(record, "", RELEASE_SHA=newer, ACTIVATION=newer_activation, stdout="Deployment 2 is already recorded")
         assert history() == [["success", "inactive"], ["success"]]
-    print("PASS: CI gates, bundle transport, GHCR validation, SSH receipts and ordered statuses")
+    print("PASS: CI gates, partial rerun, expired bundle recovery, GHCR validation and deployment statuses")
 
 
 if __name__ == "__main__":

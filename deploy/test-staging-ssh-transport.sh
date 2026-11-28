@@ -27,10 +27,10 @@ gh api "repos/$repo/actions/artifacts/$id/zip" > "$lab/source.zip" 2>"$lab/downl
 (umask 077; printf '%s' "$GH_TOKEN" > "$lab/gh.token")
 {
     printf '#!/usr/bin/env bash\nset -Eeuo pipefail\n'
-    printf 'repo=%q\nsha=%q\nfrontend_run=%q\nfrontend_attempt=%q\ngo_run=%q\ngo_attempt=%q\nrelease=%q\n' \
+    printf 'repo=%q\nsha=%q\nfrontend_run=%q\nfrontend_attempt=%q\ngo_run=%q\nbackend_attempt=%q\nrelease=%q\n' \
         "$repo" "$sha" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$lab"
     printf 'gh_bin=%q\njq_bin=%q\n' "$(command -v gh)" "$(command -v jq)"
-    printf 'die() { echo "$*" >&2; exit 1; }\n'
+    printf 'source %q\n' "$PWD/deploy/staging-ssh-receiver.sh"
     cat <<'EOF'
 github() {
     local path=$1
@@ -41,8 +41,6 @@ github() {
             then .artifacts |= map(.name |= sub("^web-dist-"; "staging-backend-")) else . end'
 }
 EOF
-    # Exercise the exact production framing and digest verifier.
-    sed -n '/^receive_artifact() {/,/^prepare_backend() {/{ /^prepare_backend() {/!p; }' deploy/staging-ssh-receiver.sh
     printf '[[ $SSH_ORIGINAL_COMMAND == "deploy-bundle $sha" ]] || exit 1\nreceive_bundle\n'
 } > "$lab/receiver"
 chmod 0700 "$lab/receiver"
