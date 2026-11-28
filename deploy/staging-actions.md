@@ -6,14 +6,25 @@ Actions проверяет успешность Go CI и Frontend CI для то
 ожидающее задание заменено или `main` продвинулся, получившее слот
 задание сверяет оба CI для актуального SHA `main` и продолжает только
 при их успехе. На VPS под файловой блокировкой приёмник проверяет SHA
-и оба CI до и после сборки.
+и оба CI до и после подготовки комплекта.
 
-Frontend CI публикует `web-dist-<SHA>-attempt-<номер>` после сборки профиля
-staging. Deploy staging выбирает артефакт успешного push-запуска для текущего
-`main` и передаёт ZIP по stdin команды `deploy-web <SHA>`. VPS сверяет
-размер и SHA-256 с публичными метаданными того же запуска GitHub. Ещё один
-секрет или токен на VPS не требуется. Подробности переключения и восстановления
-есть в [порядке релиза](staging-release.md).
+Go CI публикует три linux/amd64 образа в GHCR и
+`staging-backend-<SHA>-attempt-<номер>` с двумя статическими бинарниками
+и манифестом их SHA-256 и OCI digest образов. До публикации CI проверяет
+непривилегированного пользователя в образах. Frontend CI публикует
+`web-dist-<SHA>-attempt-<номер>` со staging-сборкой. Deploy staging
+загружает оба ZIP из последних проверенных запусков для текущего
+`main`. Подходят запуски на push и вручную через `workflow_dispatch`.
+Для бэкенда номер попытки берётся из задания публикации в выбранном
+Go CI. При `Re-run failed jobs` оно может остаться из предыдущей попытки.
+Отправитель и приёмник используют один алгоритм выбора.
+Команда `deploy-bundle <SHA>` получает по stdin ZIP бэкенда, затем ZIP
+фронтенда. Приёмник использует размеры из GitHub API как границы двух
+архивов и сверяет SHA-256 каждого. Приёмник проверяет манифест и бинарники,
+загружает три образа по digest из ожидаемых пакетов GHCR и сверяет
+платформу и OCI-метку ревизии каждого образа. Оба ZIP ограничены 64 МиБ.
+На VPS для этого пути нужны доступ на чтение закрытых пакетов GHCR
+и обычный доступ к публичному GitHub API. [Переключение и откат](staging-release.md).
 
 GitHub Deployments отражает подтверждённые выкаты через Actions.
 При временном сбое GitHub API повторите запуск для того же SHA, пока
@@ -61,8 +72,8 @@ GitHub Deployments отражает подтверждённые выкаты ч
 3. Запустите PostgreSQL нового проекта. Восстановите staging-дамп в
    его отдельный том. Владельцев объектов и рабочие роли Auth/History
    подготовьте в новой БД до восстановления ACL. Прежний VPS-стенд
-   продолжает обслуживать домен на время подготовки. Соберите или
-   загрузите три образа baseline и запустите Auth/Chat/History/ingress.
+   продолжает обслуживать домен на время подготовки. Загрузите
+   три готовых образа baseline и запустите Auth/Chat/History/ingress.
    Проверьте готовность и доступ по локальному HTTP `127.0.0.1:18080`.
 4. Переключите staging в согласованное окно по инструкции ниже.
 5. От имени `messenger-stage` проверьте, что он управляет своим Docker,
@@ -142,17 +153,81 @@ GitHub Deployments отражает подтверждённые выкаты ч
    Путь `/var/www/acme` внутри контейнера прокси соответствует
    `/var/lib/messenger/acme` на VPS. Выполните `nginx -t` и reload,
    если конфигурация изменилась. Убедитесь, что ассеты обеих версий доступны.
-4. До мержа PR установите обновлённый
-   [SSH-приёмник](staging-ssh-receiver.sh) как root-owned файл 0755,
-   сохранив предыдущую копию. Старый протокол `deploy <SHA>` обслуживает
-   прежние версии приложения в переходный период. Версии с веб-автодеплоем
-   требуют `deploy-web <SHA>` с ZIP. После установки проверьте `probe`.
-5. После мержа откройте `Deploy staging` для текущего `main`. В журнале
-   проверьте имя архива, строку `web SHA … passed HTTPS smoke` и
-   `STAGING_RESULT`. Повторите workflow вручную. Результат
-   `already_active` подтверждает тот же снимок и сохраняет точку отката.
-   Проверьте прямое открытие и обновление `/app/login` и
-   `/app/contacts` в браузере.
+4. После выката откройте и обновите `/app/login` и `/app/contacts` в браузере.
+
+## Первый выкат готового комплекта (#180)
+
+1. До merge выставьте repository variable `STAGING_CD_ENABLED=false`.
+   Отмените ожидающие запуски Deploy staging. Дождитесь завершения
+   активного `Release to staging`, включая публикацию статуса.
+2. После merge, пока CD на паузе, оператор устанавливает
+   [приёмник из смерженного SHA](staging-ssh-receiver.sh) по штатному пути
+   `/usr/local/sbin/messenger-staging-receive`. Установите файл с владельцем
+   root, режимом 0755 и атомарной заменой в том же каталоге. Существующая
+   строка forced command в `authorized_keys` остаётся точкой входа.
+   Проверьте ответ `probe` через закреплённый SSH-ключ.
+   Ожидается `staging receiver ready (rootless, deploy-bundle)`.
+
+   Из чистой копии смерженного SHA:
+
+   ```bash
+   bash -n deploy/staging-ssh-receiver.sh &&
+     sudo install -o root -g root -m 0755 deploy/staging-ssh-receiver.sh \
+       /usr/local/sbin/messenger-staging-receive.new &&
+     sudo mv -fT /usr/local/sbin/messenger-staging-receive.new /usr/local/sbin/messenger-staging-receive
+   ```
+3. Проверьте доступ к GHCR от имени `messenger-stage` в его rootless Docker.
+   Для закрытых пакетов используйте GitHub-учётку с доступом на чтение
+   всех трёх пакетов и classic PAT со scope `read:packages`. Авторизуйте
+   этот PAT в организации, если это требуется её настройками. Авторизация
+   в GHCR принадлежит пользователю `messenger-stage`.
+   [Доступ к GHCR](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry).
+
+   В shell пользователя `messenger-stage`:
+
+   ```bash
+   unset DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH
+   export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+   export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/docker.sock"
+   docker version --format '{{.Server.Os}}/{{.Server.Arch}}'
+   umask 077
+   read -r -p 'GitHub login: ' ghcr_user
+   read -r -s -p 'GHCR read token: ' ghcr_token
+   printf '\n'
+   printf '%s' "$ghcr_token" | docker login ghcr.io --username "$ghcr_user" --password-stdin
+   unset ghcr_token ghcr_user
+   ```
+
+   Ожидается `linux/amd64`. Возьмите три digest из манифеста Go CI и
+   сверяйте доступ каждого пакета по точному digest командой
+   `docker manifest inspect ghcr.io/messenger-go-team/messenger-<service>@<digest>`.
+4. Дождитесь успешных Go CI и Frontend CI и обоих артефактов для
+   итогового SHA `main`. Выставьте `STAGING_CD_ENABLED=true` и вручную
+   запустите `Deploy staging` на `main`.
+   Сверьте SHA в отчёте Actions, работающих образах и веб-релизе.
+   Запишите readiness Auth/Chat/History, HTTPS и WSS, ссылку на Actions и
+   графики CPU и памяти за окно выката. Повторный запуск с теми же
+   артефактами должен вернуть `already_active` с прежней точкой отката.
+5. Ошибка комплекта или GHCR останавливает попытку до миграций и
+   переключения. Текущий релиз продолжает работать. Для повтора исправьте
+   причину ошибки и запустите актуальный `main` с полным комплектом.
+   При ошибке после начала переключения проверьте автоматический откат
+   по [инструкции оператора](staging-release.md#откат).
+
+## Перепубликация комплекта для текущего SHA
+
+1. Если срок хранения ZIP истёк или артефакт удалён, запишите текущий SHA
+   `main`. Выставьте `STAGING_CD_ENABLED=false`, отмените ожидающие
+   выкаты и дождитесь завершения активного `Release to staging`.
+2. В Actions откройте `Go CI` и `Frontend CI`. В каждом выберите
+   `Run workflow` и ветку `main`. Эти запуски выполняют проверки и
+   публикуют комплект заново для выбранного SHA. Они доступны и после
+   окончания срока перезапуска исходного CI.
+3. Сверьте SHA, оба новых артефакта и успех проверок. При продвижении
+   `main` используйте комплект для нового SHA. Выставьте
+   `STAGING_CD_ENABLED=true` и запустите `Deploy staging` на `main`.
+   До переключения принимающая сторона проверит ZIP и образы по прежним
+   правилам. После выката сверьте SHA, readiness, HTTPS и WSS.
 
 ## GitHub и SSH после подтверждения границы
 
@@ -171,11 +246,10 @@ GitHub Deployments отражает подтверждённые выкаты ч
   ```
 
   Проверьте `probe` со строгой проверкой host key, отказ для
-  произвольной команды и отказ сменить релиз на непроверенный SHA.
+  произвольной команды, старого формата `deploy-web` и отказ сменить
+  релиз на непроверенный SHA.
   Публичные API GitHub читаются по HTTPS. Если состояние SHA или CI
   нельзя подтвердить, приёмник прекращает попытку.
-- После merge и проверок выставьте `STAGING_CD_ENABLED=true`. Первый
-  запуск можно выбрать вручную в Actions для текущего main. Запишите
-  SHA, ссылку на Actions, результаты WSS и smoke.
-  Отключение переменной останавливает новые вызовы из Actions;
-  удаление строки открытого ключа на VPS отзывает доступ.
+- Включите CD по порядку первого выката выше. Для остановки выкатов
+  используйте `STAGING_CD_ENABLED=false` и дождитесь завершения активного
+  запуска. Удаление строки открытого ключа на VPS отзывает доступ.
