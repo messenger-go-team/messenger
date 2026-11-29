@@ -85,6 +85,40 @@ func TestWSMetricsDistinguishHistoryDeadlineAndInvalidResponse(t *testing.T) {
 	})
 }
 
+func TestWSMetricsDoNotQueueACKForRemovedSocket(t *testing.T) {
+	history, saved := setupRedisTestHistory(t)
+	ws, url := startTestWSEndpoint(t, defaultWSTiming(), history)
+	removed, _ := registerPresenceTestSocket(t, ws, fanoutAlice)
+	active, _ := dialTestUser(t, url, fanoutAlice)
+	waitForConnections(t, ws, 2)
+	ws.hub.unregister(removed)
+
+	// Model the command worker reaching its reply after the writer unregistered.
+	// The worker already passed the context check and the token is still valid.
+	ws.handleWSCommand(t.Context(), removed, wsInboundCommand{
+		command: wsCommand{
+			kind: wsSendType, id: newWSEventID(), chatID: fanoutChat,
+			clientMsgID: sendTestClientID, body: "committed before disconnect",
+		},
+		receivedAt: time.Now(),
+	})
+
+	if queued := len(removed.outgoing); queued != 0 {
+		t.Errorf("removed socket received %d queued replies, want 0", queued)
+	}
+	var event wsNewPayload
+	readTestEvent(t, active, "message.new", &event)
+	if event.ClientMsgID != sendTestClientID || event.Seq != 1 || saved.count() != 1 {
+		t.Fatalf("committed message was not published to the remaining socket: %+v", event)
+	}
+	assertChatMetrics(t, url, map[string]float64{
+		`chat_ws_message_save_duration_seconds_count{result="stored"}`:             1,
+		`chat_ws_message_ack_enqueue_duration_seconds_count{result="queued"}`:      0,
+		`chat_ws_message_ack_enqueue_duration_seconds_count{result="unavailable"}`: 1,
+		`chat_active_websocket_connections`:                                        1,
+	})
+}
+
 func TestWSMetricsReportCommandQueueOverflow(t *testing.T) {
 	saveStarted := make(chan struct{})
 	history := startTestHistoryRPC(t, messageTestServer{

@@ -134,8 +134,31 @@ Redis Broker. После приёма ошибки фоновой публика
 С внутреннего порта Chat проверьте HTTP 200 и вывод семейств метрик:
 
 ```bash
-curl --fail --silent --show-error http://127.0.0.1:8080/metrics |
-  grep -E '^# TYPE chat_(active_websocket_connections|ws_message_.*_duration_seconds|ws_fanout_socket_enqueues_total|ws_overload_disconnects_total) '
+(
+  set -eu
+  body=$(mktemp)
+  trap 'rm -f -- "$body"' EXIT
+  status=$(curl --fail --silent --show-error --output "$body" --write-out '%{http_code}' \
+    http://127.0.0.1:8080/metrics)
+  if [[ "$status" != 200 ]]; then
+    printf 'GET /metrics: HTTP %s, expected 200\n' "$status" >&2
+    exit 1
+  fi
+
+  for family in \
+    chat_active_websocket_connections \
+    chat_ws_message_save_duration_seconds \
+    chat_ws_message_ack_enqueue_duration_seconds \
+    chat_ws_message_fanout_duration_seconds \
+    chat_ws_fanout_socket_enqueues_total \
+    chat_ws_overload_disconnects_total
+  do
+    if ! grep -q "^# TYPE ${family} " "$body"; then
+      printf 'Missing metric family: %s\n' "$family" >&2
+      exit 1
+    fi
+  done
+)
 ```
 
 ## Режим Redis для двух реплик

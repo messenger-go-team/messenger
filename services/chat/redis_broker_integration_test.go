@@ -642,12 +642,12 @@ func TestRedisBrokerSlowPublishDoesNotDelayFollowingMessageAck(t *testing.T) {
 
 	// The full Broker queue changes fanout telemetry without changing the ACK.
 	sendRedisTestMessage(t, alice, newWSEventID(), 3, 550*time.Millisecond)
-	waitRedisTest(t, "full Broker queue recorded after ACK", func() bool {
-		return redisTestMetric(t, urlA, `chat_ws_message_fanout_duration_seconds_count{result="broker_queue_full"}`) == 1
-	})
 	if elapsed := time.Since(start); elapsed >= redisOperationTimeout || saved.count() != 3 {
 		t.Fatalf("third save and ACK must complete with the Broker queue held: %s, %d saved", elapsed, saved.count())
 	}
+	waitRedisTest(t, "full Broker queue recorded after ACK", func() bool {
+		return redisTestMetric(t, urlA, `chat_ws_message_fanout_duration_seconds_count{result="broker_queue_full"}`) == 1
+	})
 	assertChatMetrics(t, urlA, map[string]float64{
 		`chat_ws_message_ack_enqueue_duration_seconds_count{result="queued"}`: 3,
 		`chat_ws_message_fanout_duration_seconds_count{result="accepted"}`:    2,

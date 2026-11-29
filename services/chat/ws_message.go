@@ -235,7 +235,12 @@ func (ws *wsEndpoint) replyWSEvent(socket *socketSession, event wsEnvelope) wsEn
 	}
 	ws.hub.mu.Lock()
 	defer ws.hub.mu.Unlock()
-	if ws.hub.closed || !time.Now().Before(socket.expiresAt) {
+	user := ws.hub.users[socket.userID]
+	if ws.hub.closed || user == nil || !time.Now().Before(socket.expiresAt) {
+		return wsQueueUnavailable
+	}
+	// A registered tab of the same user must not keep a removed socket's queue alive.
+	if _, registered := user.sockets[socket]; !registered {
 		return wsQueueUnavailable
 	}
 	return socket.enqueue(data)
