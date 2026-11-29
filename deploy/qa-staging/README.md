@@ -1,154 +1,60 @@
-# QA-staging для T50
+# Локальный QA-стенд для T50
 
-QA управляет отдельным Docker Compose-проектом `messenger-qa-staging` через
-ограниченные SSH-команды Linux-пользователя `messenger-qa`. Стек содержит
-веб-клиент, Nginx, Auth, History, Chat и собственный PostgreSQL. По умолчанию
-Nginx отдаёт обычные API и WSS напрямую. Тестовый прокси включается для
-выбранного профиля браузера или протокольного соединения.
-[Критерии T50](https://github.com/messenger-go-team/messenger/issues/50).
+Изолированный Docker Compose с веб-клиентом, Nginx, Auth, History, Chat и
+собственным PostgreSQL. Управляемые сбои и проверки БД выполняйте здесь.
+Публичный HTTPS/WSS и основные пользовательские сценарии подтверждайте
+на общем staging. [Критерии T50](https://github.com/messenger-go-team/messenger/issues/50).
 
-## Администратору VPS. Сделать один раз
+## Запуск из готового комплекта CI
 
-1. Выделите DNS-имя и свободный loopback-порт, например `19080`.
-   Создайте пользователя `messenger-qa` с собственным rootless Docker и
-   включите запуск пользовательского сервиса после выхода из SSH.
-   Установите доверенные бинарники Docker в `/opt/messenger-qa-rootless/bin`.
-   Для общего VPS проверьте, что учётка QA не входит в `sudo` или `docker`
-   и не имеет доступа к сокетам общего staging и системного Docker.
-   [Как организован rootless Docker в проекте](../staging-actions.md).
+Нужны Docker с Compose v2, Bash, Git и OpenSSL. На Windows используйте
+Bash в WSL с интеграцией Docker Desktop. Комплект содержит шесть образов
+Linux/amd64. Порты стенда публикуются только на `127.0.0.1`.
 
-   На общем VPS сначала подтвердите, что хост может выделить QA **2 CPU,
-   1280 МиБ памяти и 0 байт swap** с учётом резерва рабочего staging.
-   Лимит пользовательского slice охватывает rootless Docker. Сумма лимитов
-   контейнеров QA вместе с миграциями составляет **1,5 CPU и 992 МиБ**.
-   Auth выделено 256 МиБ с учётом памяти для Argon2id.
-   Остаток выделен процессам Docker и управления.
-
-   Используйте cgroup v2 и драйвер Docker `systemd`. Для делегирования
-   создайте `/etc/systemd/system/user@<UID>.service.d/qa-delegate.conf`
-   только для UID `messenger-qa`:
-
-   ```ini
-   [Service]
-   Delegate=cpu memory pids
-   ```
-
-   После `systemctl daemon-reload` примените настройки при запуске
-   пользовательского менеджера в согласованное окно. Ограничьте slice:
+1. Скачайте артефакт `qa-staging-<SHA>-attempt-<N>` из успешного
+   [QA staging bundle](../../.github/workflows/qa-staging.yml). Распакуйте
+   его в отдельный каталог и откройте чистый checkout того же SHA.
+2. В корне checkout задайте пути, проверьте SHA и загрузите образы.
 
    ```bash
-   qa_uid=$(id -u messenger-qa)
-   systemctl set-property "user-$qa_uid.slice" CPUQuota=200% MemoryMax=1280M MemorySwapMax=0
+   bundle="$HOME/Downloads/qa-bundle"
+   qa_dir="$HOME/.local/state/messenger-qa"
+   mkdir -p "$qa_dir"
+   export QA_ENV_FILE="$qa_dir/settings.env"
+   (cd "$bundle" && sha256sum --check SHA256SUMS) &&
+     test "$(cat "$bundle/revision.txt")" = "$(git rev-parse HEAD)" &&
+     docker load --input "$bundle/images.tar.gz"
    ```
 
-   Оператор проверяет лимиты через `qa.sh check-host` до загрузки образов.
-   `qa up` и `qa start` повторно сверяют cgroup. На хосте с 1 vCPU
-   квота 200% не оставляет CPU общему staging, поэтому проверка её
-   отклоняет. Если общий VPS не вмещает этот QA-бюджет, используйте
-   отдельный хост или подтвердите меньшую квоту отдельным замером.
-   [Ограничения rootless Docker](https://docs.docker.com/engine/security/rootless/tips/#limiting-resources).
-2. Под `root` подготовьте чистый checkout утверждённого SHA в
-   `/opt/messenger-qa-controller`. Каталог, скрипты, Compose-файлы и Git
-   должны принадлежать `root` и не давать `messenger-qa` права записи.
-   Создайте отдельные каталоги настроек и Docker CLI:
+   Продолжайте после успешного выполнения всех трёх проверок.
+3. При первом запуске создайте локальные настройки и TLS-сертификат.
+   Используйте другой свободный порт, если `19444` (HTTPS) или `19080`
+   (внутренний HTTP для диагностики) заняты.
 
    ```bash
-   install -d -o root -g messenger-qa -m 0750 /etc/messenger-qa /etc/messenger-qa/docker-client
+   qa() { bash deploy/qa-staging/qa.sh "$@"; }
+   qa configure https://127.0.0.1:19444 19080
+   qa start
+   qa status
+   qa limits
+   curl --cacert "$QA_ENV_FILE.tls/cert.pem" https://127.0.0.1:19444/revision.txt
    ```
 
-   Для первого запуска настройте отдельные случайные секреты. На уже
-   работающем QA-staging перенесите его действующий `.env` в
-   `/etc/messenger-qa/staging.env`, сохранив секреты и том.
+   Откройте [локальное приложение](https://127.0.0.1:19444/app/login)
+   в тестовом браузере с доверенным `cert.pem`. Это сертификат для
+   `127.0.0.1`, выпущенный на 30 дней. Храните `key.pem` в каталоге
+   настроек. В другом терминале укажите те же `QA_ENV_FILE` и функцию
+   `qa` из корня checkout.
 
-   ```bash
-   cd /opt/messenger-qa-controller
-   QA_ENV_FILE=/etc/messenger-qa/staging.env bash deploy/qa-staging/qa.sh configure https://qa-messenger.example.org 19080
-   chown root:messenger-qa /etc/messenger-qa/staging.env
-   chmod 0640 /etc/messenger-qa/staging.env
-   ```
-
-3. Скачайте артефакт `qa-staging-<SHA>-attempt-<N>` из успешного
-   [QA staging bundle](../../.github/workflows/qa-staging.yml) для
-   утверждённого SHA. Workflow собирает шесть Linux/amd64 образов на
-   GitHub-hosted runner и проверяет запуск с лимитами. Распакуйте артефакт
-   в каталог оператора на VPS, например `/opt/messenger-qa-bundle`.
-   Сверьте файлы и SHA, загрузите архив в rootless Docker QA. Имя
-   Compose-проекта сохраняет существующий том с тестовыми данными.
-
-   ```bash
-   controller=/opt/messenger-qa-controller
-   qa_uid=$(id -u messenger-qa)
-   qa_admin() {
-     runuser -u messenger-qa -- env -i \
-       PATH=/opt/messenger-qa-rootless/bin:/usr/sbin:/usr/bin:/bin \
-       HOME="$controller" DOCKER_CONFIG=/etc/messenger-qa/docker-client \
-       QA_ENV_FILE=/etc/messenger-qa/staging.env QA_LOCK_DIR="/run/user/$qa_uid" \
-       GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$controller" \
-       COMPOSE_PARALLEL_LIMIT=1 bash "$controller/deploy/qa-staging/qa.sh" "$@"
-   }
-   qa_admin check-host || exit 1
-   cd /opt/messenger-qa-bundle
-   sha256sum --check SHA256SUMS || exit 1
-   test "$(cat revision.txt)" = "$(git -C "$controller" rev-parse HEAD)" || exit 1
-   runuser -u messenger-qa -- env -i \
-     PATH=/opt/messenger-qa-rootless/bin:/usr/sbin:/usr/bin:/bin \
-     HOME="$controller" DOCKER_CONFIG=/etc/messenger-qa/docker-client \
-     DOCKER_HOST="unix:///run/user/$qa_uid/docker.sock" docker load < images.tar.gz || exit 1
-   cd "$controller"
-   qa_admin up
-   ```
-
-   `qa up` сверяет платформу и SHA образов и запускает Compose с
-   `--no-build --pull never`. Docker CLI использует защищённый каталог
-   конфигурации, управляемый оператором.
-
-4. Установите [SSH-обработчик](qa-ssh.sh) как
-   `/usr/local/libexec/messenger-qa-ssh` с владельцем `root` и правами 0755.
-   В `/etc/ssh/authorized_keys/messenger-qa` поместите **публичный** ключ
-   тестера с опцией `restrict`. Файл и его родительский каталог должны
-   принадлежать `root`. Закройте прежние интерактивные сеансы QA и
-   установите для этой учётки оболочку `/bin/dash`, которая не читает
-   пользовательские startup-файлы для команды SSH. Установите
-   [SSH-конфигурацию](sshd-qa.conf.example) как
-   `/etc/ssh/sshd_config.d/95-messenger-qa.conf`. Проверьте `sshd -t` и
-   эффективные настройки через `sshd -T -C user=messenger-qa,host=localhost,addr=127.0.0.1`.
-   После reload проверьте разрешённую команду и отказ интерактивному входу
-   и произвольной команде.
-5. Настройте TLS на внешнем Nginx по [шаблону](edge-nginx.conf.example).
-   Если внешний Nginx в контейнере, проверьте доступ к loopback VPS.
-   Выполните `nginx -t`, затем reload. Откройте `/app/login` и
-   `/revision.txt` через HTTPS, проверьте WSS `/ws` под одноразовой учёткой.
-   Передайте QA адрес, SSH-хост, имя пользователя и SHA.
-
-Для обновления согласуйте окно, переключите доверенный checkout на нужный SHA,
-измените `QA_REVISION` в `/etc/messenger-qa/staging.env` и выполните
-импорт пакета и административный `up` из шага 3. Если менялся SSH-обработчик, обновите
-его установленную копию. `qa start` запускает уже собранные образы, а
-`qa stop` останавливает проект с сохранением его PostgreSQL.
-
-После выката сохраните утверждённый SHA, результаты `qa status` и
-`qa limits`, ответ внешнего HTTPS и успешное подключение WSS. Для общего
-VPS проверьте доступность и задержку основного staging до и во время
-согласованного QA-прогона. Если основной стенд выходит за согласованный
-бюджет или срабатывает OOM, остановите QA-проект и перенесите прогон.
-Workflow проверяет настройки Docker для всех контейнеров и фактические
-cgroup-лимиты PostgreSQL, прокси и gateway до и после 800 подтверждённых
-сообщений в изолированном Compose.
+Для повторного запуска используйте `qa start`. Для смены версии
+загрузите новый комплект и обновите `QA_REVISION` в локальном файле
+настроек на проверенный SHA. `qa stop` сохраняет PostgreSQL. При необходимости
+развести два прогона используйте разные файлы настроек и порты, а также
+`QA_COMPOSE_PROJECT=messenger-qa-staging-<код>` с уникальным кодом.
 
 ## Тестеру. Данные, прогон и восстановление
 
-Команды отправляются через SSH с вашим собственным ключом. Запустите эту
-функцию на своём компьютере, подставив адрес QA-staging:
-
-```bash
-qa() { ssh -T -o HostKeyAlgorithms=ssh-ed25519 messenger-qa@qa-messenger.example.org "$@"; }
-qa status
-qa seed later01 2
-```
-
-Если `status` показывает `STOPPED`, вызовите `qa start`.
-После прогона `qa stop` освободит ресурсы, сохранив тестовую БД для
-следующего запуска.
+Создайте одноразовый набор командой `qa seed later01 2`.
 
 `seed` создаёт A, B, постороннего C, чат A–B и заданное число сообщений
 от B. Код набора из 4–14 строчных букв или цифр должен быть новым. Для
@@ -181,27 +87,27 @@ qa seed later01 2
 | LATER-16/17 | На свежих наборах сохраните Later-запись под A, который ещё не отправлял сообщений, и выполните `qa delete-message MESSAGE`, `qa delete-chat CHAT` или `qa revoke CHAT USER`. Проверьте исчезновение после обновления, отсутствие напоминания и 404 при действии из ещё открытого списка, как описано в кейсе. |
 | LATER-18 | Сохраните активную запись, выполните `qa revoke CHAT USER`, проверьте, что она скрыта. Выполните `qa restore CHAT USER` и проверьте, что вернулась та же запись и состояние вычислено по свежему `server_time`. |
 | AUTH-08 | Войдите под одноразовой учёткой, сохраните тестовую cookie приватно, выполните `qa expire-refresh USER`. Повтор с тестовой cookie должен дать 401. Команда истекает активные refresh-сессии указанной учётки. Гонку двух запросов с одним действующим refresh проверяйте отдельно на новой сессии. |
-| AUTH-13 | Выполните [внешнюю HTTPS-проверку](#auth-13-через-внешний-https). Затем `qa auth-check USER` проверяет gateway из сети Compose, внутренние HTTP-статусы и форму UserSummary. `qa inspect-auth USER` выводит признаки хеширования и сроки без значений хешей. Для проверки логов передайте `qa auth-log-check` на stdin три строки с одноразового потока (пароль, access JWT и refresh-токен). Команда проверяет до 2000 строк Auth за последние 15 минут и выводит только признаки совпадений. |
+| AUTH-13 | Выполните [HTTPS-проверку через локальный TLS-прокси](#auth-13-через-локальный-https). Затем `qa auth-check USER` проверяет gateway из сети Compose, внутренние HTTP-статусы и форму UserSummary. `qa inspect-auth USER` выводит признаки хеширования и сроки без значений хешей. Для проверки логов передайте `qa auth-log-check` на stdin три строки с одноразового потока (пароль, access JWT и refresh-токен). Команда проверяет до 2000 строк Auth за последние 15 минут и выводит только признаки совпадений. |
 
 Границу exp и поля JWT в `AUTH-06` проверяйте протокольным клиентом и
 [тестом Auth с управляемыми часами](../../services/auth/internal/auth/service_boundaries_test.go).
 Для испытаний в браузере используйте выданные самим QA-staging токены и
 фактический HTTPS.
 
-#### AUTH-13 через внешний HTTPS
+#### AUTH-13 через локальный HTTPS
 
-На рабочей станции подставьте публичный HTTPS-адрес выделенного QA-staging
-и UUID тестового пользователя из `qa seed`. Отправьте запрос через внешний
-Nginx без заголовков `Authorization` и `Cookie`.
+Подставьте UUID тестового пользователя из `qa seed` и порт локального
+HTTPS. Отправьте запрос через TLS-прокси без заголовков `Authorization`
+и `Cookie`.
 
 ```bash
-qa_origin='https://qa-messenger.example.org'
+qa_origin='https://127.0.0.1:19444'
 qa_user_id='UUID_ИЗ_QA_SEED'
-curl -q --silent --show-error --max-time 10 --output /dev/null \
+curl -q --cacert "$QA_ENV_FILE.tls/cert.pem" --silent --show-error --max-time 10 --output /dev/null \
     --write-out 'HTTP %{http_code}\n' "${qa_origin}/internal/users/${qa_user_id}"
 ```
 
-Ожидается `HTTP 404` от внешнего маршрута. После этой проверки
+Ожидается `HTTP 404` через TLS-прокси. После этой проверки
 `qa auth-check USER` подтверждает `404` на gateway из сети Compose,
 `401` от Auth без верного служебного токена и `200` с `UserSummary`
 при верном токене. Для отсутствующего пользователя и некорректного UUID
@@ -225,7 +131,7 @@ Auth с верным токеном возвращает `404`.
   В первом поставьте `qa gate read CHAT hold 45`, отправьте единственный
   `POST /chats/CHAT/read` с `{"seq":2}` от A. Когда в `qa gate-log`
   появится `held read`, начните отправку сообщения B. `qa wait-locks` во второй
-  SSH-сессии показывает ожидающую транзакцию. Сразу вызовите
+  терминальной сессии показывает ожидающую транзакцию. Сразу вызовите
   `qa release-gate read CHAT`, учитывая 3-секундный RPC-таймаут отправки.
   Проверьте оба успешных ответа и `last_seq=3`, `last_read_seq(A)=2`,
   `unread_count(A)=1`. Во втором наборе включите прокси в профиле A и
@@ -238,7 +144,7 @@ Auth с верным токеном возвращает `404`.
 - Для `UNREAD-07` первый вариант - `qa gate read CHAT reject 45` и
   сверка, что курсор не продвинулся. Для второго используйте прокси
   от пользователя A и `qa arm drop-read CHAT USER_A 45`. Один успешный
-  ответ 204 History после commit обрывается до gateway. Внешний Nginx может
+  ответ 204 History после commit обрывается до gateway. TLS-прокси может
   показать 502. Через `qa inspect-chat CHAT` подтвердите уже сохранённый
   курсор, затем повторите тот же `seq` и получите 204.
 

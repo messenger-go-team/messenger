@@ -5,6 +5,8 @@ umask 077
 here=$(cd -- "$(dirname -- "$0")" && pwd -P)
 root=$(cd -- "$here/../.." && pwd -P)
 env_file=${QA_ENV_FILE:-$here/.env}
+env_file=$(cd -- "$(dirname -- "$env_file")" && pwd -P)/$(basename -- "$env_file")
+tls_dir="$env_file.tls"
 project=${QA_COMPOSE_PROJECT:-messenger-qa-staging}
 
 die() { printf 'QA-staging: %s\n' "$*" >&2; exit 1; }
@@ -15,16 +17,43 @@ shift
 
 get() { sed -n "s/^$1=//p" "$env_file"; }
 
+valid_port() {
+    [[ $1 =~ ^[0-9]{4,5}$ ]] && (( 10#$1 >= 1024 && 10#$1 <= 65535 ))
+}
+
 if [[ $action == configure ]]; then
-    [[ $# -ge 1 && $# -le 2 ]] || die 'usage: configure https://qa.example.org [loopback-port]'
+    [[ $# -ge 1 && $# -le 2 ]] || die 'usage: configure https://127.0.0.1:PORT [http-port]'
     [[ ! -e $env_file ]] || die 'settings file already exists'
-    [[ $1 =~ ^https://[a-zA-Z0-9.-]+$ ]] || die 'use the dedicated QA HTTPS origin without a path'
-    port=${2:-19080}
-    [[ $port =~ ^[0-9]{4,5}$ ]] && (( 10#$port >= 1024 && 10#$port <= 65535 )) || die 'invalid loopback port'
+    [[ $1 =~ ^(https?)://127\.0\.0\.1:([0-9]{4,5})$ ]] || die 'origin must be local IPv4 loopback'
+    scheme=${BASH_REMATCH[1]} origin_port=${BASH_REMATCH[2]}
+    valid_port "$origin_port" || die 'invalid origin port'
+    tls_port=''
+    if [[ $scheme == https ]]; then
+        port=${2:-19080}
+        tls_port=$origin_port
+        [[ $port != "$tls_port" ]] || die 'use separate HTTP and HTTPS ports'
+    else
+        port=${2:-$origin_port}
+        [[ $port == "$origin_port" ]] || die 'HTTP origin must use the HTTP port'
+    fi
+    valid_port "$port" || die 'invalid HTTP port'
     revision=$(git -C "$root" rev-parse HEAD)
+    if [[ -n $tls_port ]]; then
+        mkdir -- "$tls_dir" || die 'TLS directory already exists'
+        if ! openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj '/CN=127.0.0.1' \
+            -addext 'subjectAltName=IP:127.0.0.1' -keyout "$tls_dir/key.pem" -out "$tls_dir/cert.pem" \
+            2>"$tls_dir/openssl.log"; then
+            cat "$tls_dir/openssl.log" >&2
+            rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem" "$tls_dir/openssl.log"
+            rmdir -- "$tls_dir"
+            die 'cannot create local TLS certificate'
+        fi
+        rm -- "$tls_dir/openssl.log"
+    fi
     install -m 0600 /dev/null "$env_file"
     {
         printf 'QA_REVISION=%s\nQA_ORIGIN=%s\nQA_HTTP_PORT=%s\n' "$revision" "$1" "$port"
+        if [[ -n $tls_port ]]; then printf 'QA_TLS_PORT=%s\n' "$tls_port"; fi
         for key in QA_DB_PASSWORD QA_AUTH_DB_PASSWORD QA_HISTORY_DB_PASSWORD QA_JWT_SECRET QA_INTERNAL_TOKEN; do
             printf '%s=%s\n' "$key" "$(openssl rand -hex 32)"
         done
@@ -34,52 +63,27 @@ if [[ $action == configure ]]; then
 fi
 
 [[ -r $env_file ]] || die 'run configure first'
-for key in QA_REVISION QA_ORIGIN QA_HTTP_PORT QA_DB_PASSWORD QA_AUTH_DB_PASSWORD QA_HISTORY_DB_PASSWORD QA_JWT_SECRET QA_INTERNAL_TOKEN; do
+for key in QA_REVISION QA_ORIGIN QA_HTTP_PORT QA_TLS_PORT QA_TLS_DIR QA_DB_PASSWORD QA_AUTH_DB_PASSWORD QA_HISTORY_DB_PASSWORD QA_JWT_SECRET QA_INTERNAL_TOKEN; do
     unset "$key"
 done
 
 revision=$(get QA_REVISION)
 origin=$(get QA_ORIGIN)
 [[ $revision =~ ^[0-9a-f]{40}$ ]] || die 'invalid QA SHA'
-if [[ $origin != http://127.0.0.1:* && $origin != https://127.0.0.1:* ]]; then
-    [[ $(id -un) == messenger-qa ]] || die 'use the dedicated messenger-qa operator account'
-    socket="/run/user/$(id -u)/docker.sock"
-    [[ -S $socket ]] || die 'QA rootless socket is unavailable'
-    unset DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH
-    export DOCKER_HOST="unix://$socket"
-    security=$(docker info --format '{{range .SecurityOptions}}{{println .}}{{end}}') \
-        || die 'unable to query the QA Docker daemon'
-    grep -Fxq 'name=rootless' <<<"$security" \
-        || die 'the VPS project requires its dedicated rootless Docker daemon'
+[[ $origin =~ ^https?://127\.0\.0\.1:[0-9]{4,5}$ ]] || die 'origin must be local IPv4 loopback'
+valid_port "${origin##*:}" && valid_port "$(get QA_HTTP_PORT)" || die 'invalid loopback port'
+tls_port=$(get QA_TLS_PORT)
+profiles=()
+if [[ -n $tls_port ]]; then
+    valid_port "$tls_port" && [[ $origin == "https://127.0.0.1:$tls_port" && $tls_port != "$(get QA_HTTP_PORT)" ]] \
+        || die 'local TLS port must match the HTTPS origin and differ from HTTP'
+    [[ -s $tls_dir/cert.pem && -s $tls_dir/key.pem ]] || die 'local TLS certificate or key is missing'
+    export QA_TLS_DIR="$tls_dir"
+    profiles=(--profile tls)
 fi
 
 compose() {
-    docker compose --env-file "$env_file" --project-name "$project" --file "$here/compose.yaml" "$@"
-}
-
-verify_host_limits() {
-    local slice quota period memory swap controllers uid online_cpus host_memory_kib
-    uid=$(id -u)
-    slice="/sys/fs/cgroup/user.slice/user-$uid.slice"
-    [[ $(docker info --format '{{.CgroupVersion}} {{.CgroupDriver}}') == '2 systemd' ]] \
-        || die 'QA VPS requires cgroup v2 with the systemd Docker driver'
-    read -r controllers < "$slice/user@$uid.service/cgroup.controllers" \
-        || die 'QA cgroup controllers are unavailable'
-    [[ " $controllers " == *' cpu '* && " $controllers " == *' memory '* ]] \
-        || die 'delegate CPU and memory controllers to the QA user'
-    read -r quota period < "$slice/cpu.max" || die 'QA slice CPU cap is unavailable'
-    read -r memory < "$slice/memory.max" || die 'QA slice memory cap is unavailable'
-    read -r swap < "$slice/memory.swap.max" || die 'QA slice swap cap is unavailable'
-    [[ $quota =~ ^[0-9]+$ && $period =~ ^[0-9]+$ && $memory =~ ^[0-9]+$ && $swap == 0 ]] \
-        && (( quota > 0 && period > 0 && quota <= 2 * period && memory > 0 && memory <= 1342177280 )) \
-        || die 'QA user slice requires at most 2 CPUs, 1280 MiB RAM and no swap'
-    online_cpus=$(getconf _NPROCESSORS_ONLN)
-    host_memory_kib=$(awk '$1 == "MemTotal:" { print $2; exit }' /proc/meminfo)
-    [[ $online_cpus =~ ^[1-9][0-9]*$ && $host_memory_kib =~ ^[1-9][0-9]*$ ]] \
-        || die 'cannot determine VPS CPU and memory capacity'
-    (( quota < online_cpus * period && memory < host_memory_kib * 1024 )) \
-        || die "QA slice must leave host capacity for staging (host: $online_cpus CPU, $host_memory_kib KiB RAM)"
-    printf 'QA slice: cpu.max=%s %s memory.max=%s memory.swap.max=%s\n' "$quota" "$period" "$memory" "$swap"
+    docker compose --env-file "$env_file" --project-name "$project" --file "$here/compose.yaml" "${profiles[@]}" "$@"
 }
 
 verify_images() {
@@ -91,20 +95,6 @@ verify_images() {
         [[ $actual == "linux/amd64 $revision" ]] || die "unexpected platform or revision for $image"
     done
 }
-
-case $action in
-    check-host)
-        [[ $# == 0 ]] || die 'usage: check-host'
-        [[ $(id -un) == messenger-qa ]] || die 'use the dedicated messenger-qa operator account'
-        verify_host_limits
-        exit
-        ;;
-    up|start|reset|restart-chat|slow-profile|burst|limits)
-        if [[ $origin != http://127.0.0.1:* && $origin != https://127.0.0.1:* ]] || [[ $(id -un) == messenger-qa ]]; then
-            verify_host_limits
-        fi
-        ;;
-esac
 
 sql() {
     compose exec -T postgres sh -ec '
@@ -128,7 +118,9 @@ is_uuid() {
 
 ready() {
     local service endpoint attempt container sha
-    for service in auth history chat gateway faults; do
+    local -a services=(postgres auth history chat gateway faults)
+    if [[ -n $tls_port ]]; then services+=(tls); fi
+    for service in "${services[@]}"; do
         container=$(compose ps --status running -q "$service")
         [[ -n $container ]] || die "$service is not running"
         sha=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$container")
@@ -175,6 +167,7 @@ case $action in
         ;;
     start)
         [[ $# == 0 ]] || die 'usage: start'
+        [[ $(git -C "$root" rev-parse HEAD) == "$revision" ]] || die 'checkout differs from QA_REVISION'
         verify_images
         compose up -d --no-build --pull never
         ready
@@ -202,7 +195,9 @@ SQL
     limits)
         [[ $# == 0 ]] || die 'usage: limits'
         printf '%s\n' 'Docker limits (NanoCPUs, RAM bytes, RAM+swap bytes):'
-        for service in postgres init auth history chat faults gateway; do
+        services=(postgres init auth history chat faults gateway)
+        if [[ -n $tls_port ]]; then services+=(tls); fi
+        for service in "${services[@]}"; do
             container=$(compose ps --all --quiet "$service")
             [[ -n $container ]] || die "$service does not have a container"
             printf '%s ' "$service"

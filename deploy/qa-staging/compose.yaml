@@ -117,6 +117,22 @@ services:
       - "127.0.0.1:${QA_HTTP_PORT:-19080}:8080"
     networks: [edge, backend]
 
+  tls:
+    <<: *runtime
+    image: messenger-qa-web:${QA_REVISION}
+    profiles: [tls]
+    cpus: 0.10
+    mem_limit: 32m
+    memswap_limit: 32m
+    depends_on:
+      gateway: {condition: service_started}
+    volumes:
+      - ./tls-nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${QA_TLS_DIR:-./.env.tls}:/etc/qa-tls:ro
+    ports:
+      - "127.0.0.1:${QA_TLS_PORT:-19444}:8443"
+    networks: [edge]
+
 networks:
   edge:
   backend:

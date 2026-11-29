@@ -6,10 +6,12 @@ import os
 from pathlib import Path
 import secrets
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
 import time
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 
@@ -31,8 +33,9 @@ def run(*args, **kwargs):
     return subprocess.run(args, cwd=ROOT, text=True, check=True, **kwargs)
 
 
-def verify_limits(compose):
-    for service, (millicpus, memory_mib) in BUDGETS.items():
+def verify_limits(compose, with_tls):
+    budgets = BUDGETS | {"tls": (100, 32)} if with_tls else BUDGETS
+    for service, (millicpus, memory_mib) in budgets.items():
         ids = compose("ps", "--all", "--quiet", service, capture_output=True).stdout.split()
         assert len(ids) == 1, service
         container = json.loads(run("docker", "inspect", ids[0], capture_output=True).stdout)[0]
@@ -47,7 +50,7 @@ def verify_limits(compose):
             continue
         assert state["Running"], service
         # Auth, Chat and History use distroless images without cat.
-        if service not in CGROUP_PROBES:
+        if service not in (*CGROUP_PROBES, "tls"):
             continue
         data = compose(
             "exec", "-T", service, "cat", "/sys/fs/cgroup/cpu.max",
@@ -56,14 +59,14 @@ def verify_limits(compose):
         ).stdout.split()
         quota, period, memory_max, swap_max = map(int, data)
         assert quota * 1000 == period * millicpus and memory_max == memory and swap_max == 0, service
-    cpu_total = sum(cpu for cpu, _ in BUDGETS.values())
-    memory_total = sum(memory for _, memory in BUDGETS.values())
-    assert (cpu_total, memory_total) == (1500, 992)
+    cpu_total = sum(cpu for cpu, _ in budgets.values())
+    memory_total = sum(memory for _, memory in budgets.values())
+    assert (cpu_total, memory_total) == ((1600, 1024) if with_tls else (1500, 992))
     print(f"PASS: {cpu_total} mCPU / {memory_total} MiB / no swap. "
-          "Docker limits checked for all containers, kernel cgroups for postgres, faults and gateway", flush=True)
+          "Docker settings and kernel cgroups verified for the probe containers", flush=True)
 
 
-def verify_burst(compose, origin, revision):
+def verify_burst(compose, origin, revision, tls_context):
     result = compose("exec", "-T", "faults", "/usr/local/bin/qa-faults",
                      "seed", "ciburst", "2", stdout=subprocess.PIPE)
     seed = json.loads(result.stdout)
@@ -80,7 +83,7 @@ def verify_burst(compose, origin, revision):
         task = executor.submit(burst)
         probes = 0
         while not task.done():
-            with urlopen(origin + "/revision.txt", timeout=5) as response:
+            with urlopen(origin + "/revision.txt", timeout=5, context=tls_context) as response:
                 assert response.read().decode().strip() == revision
             probes += 1
             time.sleep(0.5)
@@ -91,19 +94,32 @@ def verify_burst(compose, origin, revision):
 
 
 def main(revision):
-    with socket.socket() as listener:
+    with socket.socket() as listener, socket.socket() as tls_listener:
         listener.bind(("127.0.0.1", 0))
+        tls_listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
-    origin = f"http://127.0.0.1:{port}"
+        tls_port = tls_listener.getsockname()[1]
+    with_tls = os.name == "posix"
+    origin = f"https://127.0.0.1:{tls_port}" if with_tls else f"http://127.0.0.1:{port}"
     project = f"messenger-qa-staging-ci{secrets.token_hex(6)}"
     with tempfile.TemporaryDirectory(prefix="messenger-qa-runtime-") as directory:
         env_file = Path(directory) / "runtime.env"
-        settings = {"QA_REVISION": revision, "QA_ORIGIN": origin, "QA_HTTP_PORT": str(port)}
-        for name in ("DB_PASSWORD", "AUTH_DB_PASSWORD", "HISTORY_DB_PASSWORD", "JWT_SECRET", "INTERNAL_TOKEN"):
-            settings[f"QA_{name}"] = secrets.token_hex(32)
-        env_file.write_text("".join(f"{key}={value}\n" for key, value in settings.items()), encoding="ascii")
-        env = {key: value for key, value in os.environ.items() if key not in settings}
+        env = os.environ.copy()
         env.update(QA_ENV_FILE=str(env_file), QA_COMPOSE_PROJECT=project, QA_LOCK_DIR=directory)
+        tls_context = None
+        if with_tls:
+            run("bash", str(HERE / "qa.sh"), "configure", origin, str(port), env=env, timeout=30)
+            assert f"QA_REVISION={revision}\n" in env_file.read_text(encoding="ascii")
+            tls_dir = Path(str(env_file) + ".tls")
+            env.update(COMPOSE_PROFILES="tls", QA_TLS_DIR=str(tls_dir))
+            tls_context = ssl.create_default_context(cafile=tls_dir / "cert.pem")
+        else:
+            settings = {"QA_REVISION": revision, "QA_ORIGIN": origin, "QA_HTTP_PORT": str(port)}
+            for name in ("DB_PASSWORD", "AUTH_DB_PASSWORD", "HISTORY_DB_PASSWORD", "JWT_SECRET", "INTERNAL_TOKEN"):
+                settings[f"QA_{name}"] = secrets.token_hex(32)
+            env_file.write_text("".join(f"{key}={value}\n" for key, value in settings.items()), encoding="ascii")
+            for key in settings:
+                env.pop(key, None)
         base = ("docker", "compose", "--env-file", str(env_file), "--project-name", project,
                 "--file", str(HERE / "compose.yaml"))
 
@@ -131,9 +147,20 @@ def main(revision):
                         time.sleep(1)
                     else:
                         raise RuntimeError(f"{service} is not ready")
-            verify_limits(compose)
-            verify_burst(compose, origin, revision)
-            verify_limits(compose)
+            if with_tls:
+                with urlopen(origin + "/app/login", timeout=10, context=tls_context) as response:
+                    assert response.status == 200
+                try:
+                    urlopen(origin + "/internal/users/00000000-0000-4000-8000-000000000001",
+                            timeout=10, context=tls_context).close()
+                except HTTPError as error:
+                    assert error.code == 404
+                else:
+                    raise AssertionError("local TLS exposed the internal route")
+                print("PASS: trusted local HTTPS and blocked internal route", flush=True)
+            verify_limits(compose, with_tls)
+            verify_burst(compose, origin, revision, tls_context)
+            verify_limits(compose, with_tls)
         finally:
             compose("down", "--volumes", timeout=90)
 
