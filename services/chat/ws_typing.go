@@ -48,6 +48,14 @@ func (ws *wsEndpoint) queueTyping(socket *socketSession, cmd wsCommand, received
 		if pending := socket.pendingTyping; pending != nil && pending.cmd.chatID == cmd.chatID {
 			socket.pendingTyping = nil
 		}
+		if ws.state != nil {
+			if lease, active := socket.redisTyping[cmd.chatID]; active {
+				lease.stop = true
+				socket.redisTyping[cmd.chatID] = lease
+				wakeTyping(wake)
+			}
+			return
+		}
 		group := ws.typing.byUser[socket.userID][cmd.chatID]
 		if group != nil {
 			if _, active := group.tabs[socket]; active {
@@ -63,7 +71,11 @@ func (ws *wsEndpoint) queueTyping(socket *socketSession, cmd wsCommand, received
 	}
 	// Reserve the whole socket's budget before any lookup, even on failure.
 	socket.nextTypingAt = receivedAt.Add(typingMinGap)
-	socket.pendingTyping = &typingRequest{cmd: cmd, expiresAt: receivedAt.Add(typingTTL)}
+	socket.pendingTyping = &typingRequest{cmd: cmd, expiresAt: minTime(receivedAt.Add(typingTTL), socket.expiresAt)}
+	wakeTyping(wake)
+}
+
+func wakeTyping(wake chan<- struct{}) {
 	select {
 	case wake <- struct{}{}:
 	default:
@@ -72,6 +84,9 @@ func (ws *wsEndpoint) queueTyping(socket *socketSession, cmd wsCommand, received
 }
 
 func (ws *wsEndpoint) runWSTyping(ctx context.Context, socket *socketSession, wake <-chan struct{}) {
+	if ws.state != nil {
+		defer ws.flushRedisTypingStops(ws.fanoutCtx, socket, true)
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -83,6 +98,9 @@ func (ws *wsEndpoint) runWSTyping(ctx context.Context, socket *socketSession, wa
 			case <-ws.stopping:
 				return
 			default:
+			}
+			if ws.state != nil {
+				ws.flushRedisTypingStops(ctx, socket, false)
 			}
 			ws.typing.mu.Lock()
 			request := socket.pendingTyping
@@ -101,20 +119,47 @@ func (ws *wsEndpoint) handleTyping(ctx context.Context, socket *socketSession, r
 	}
 
 	ws.typing.mu.Lock()
-	defer ws.typing.mu.Unlock()
 	if socket.pendingTyping != request {
+		ws.typing.mu.Unlock()
 		return
 	}
 	socket.pendingTyping = nil
 	now := time.Now()
 	if ctx.Err() != nil || !typingRequestAlive(socket, request, now) {
+		ws.typing.mu.Unlock()
 		return
 	}
 	if problem != "" {
+		ws.typing.mu.Unlock()
 		ws.replyWSError(socket, request.cmd, problem)
 		return
 	}
-	ws.applyTypingLocked(socket, request.cmd.chatID, peerID, request.expiresAt, now)
+	if ws.state == nil {
+		ws.applyTypingLocked(socket, request.cmd.chatID, peerID, request.expiresAt, now)
+		ws.typing.mu.Unlock()
+		return
+	}
+	if socket.redisTyping == nil {
+		socket.redisTyping = make(map[string]redisTypingLease)
+	}
+	// Track the attempt before Redis, since a lost reply can hide a commit.
+	socket.redisTyping[request.cmd.chatID] = redisTypingLease{peer: peerID, expiresAt: request.expiresAt}
+	socket.typingSequence++
+	seq := socket.typingSequence
+	ws.typing.mu.Unlock()
+
+	budget, cancel := context.WithDeadline(ctx, minTime(now.Add(redisOperationTimeout), request.expiresAt))
+	defer cancel()
+	err := ws.mutateRedisTyping(budget, socket, request.cmd.chatID, peerID, seq, request.expiresAt)
+	if err != nil && ctx.Err() == nil {
+		ws.redis.errors.WithLabelValues("typing_update").Inc()
+		ws.typing.mu.Lock()
+		stopped := socket.redisTyping[request.cmd.chatID].stop
+		ws.typing.mu.Unlock()
+		if !stopped && typingRequestAlive(socket, request, time.Now()) {
+			ws.replyWSError(socket, request.cmd, "temporarily_unavailable")
+		}
+	}
 }
 
 func typingRequestAlive(socket *socketSession, request *typingRequest, now time.Time) bool {

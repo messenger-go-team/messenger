@@ -26,19 +26,23 @@ type wsInboundCommand struct {
 type socketSession struct {
 	conn       *websocket.Conn
 	userID     string
+	leaseID    string
 	expiresAt  time.Time
 	outgoing   chan []byte
 	overloaded chan struct{}
 
 	// Protected by the hub mutex, except for the readiness channel.
+	presenceSeen    atomic.Int64 // Unix milliseconds for the Redis lease worker.
 	presenceSince   uint64
 	presenceReady   chan struct{}
 	presenceSent    map[string]presenceView
 	presencePending map[string]presenceSnapshot
 
 	// Protected by the endpoint's typing mutex.
-	nextTypingAt  time.Time
-	pendingTyping *typingRequest
+	nextTypingAt   time.Time
+	pendingTyping  *typingRequest
+	redisTyping    map[string]redisTypingLease
+	typingSequence uint64
 }
 
 func newSocketSession(conn *websocket.Conn, identity jwtauth.Identity) *socketSession {

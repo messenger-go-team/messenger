@@ -49,6 +49,7 @@ type redisTestCommandGate struct {
 	command string
 	channel string
 	started chan struct{}
+	reached atomic.Int32
 	release chan struct{}
 	began   sync.Once
 	resumed sync.Once
@@ -146,6 +147,7 @@ func (p *redisTestProxy) forward(front net.Conn) {
 		gate := p.gate
 		p.mu.Unlock()
 		if gate != nil && strings.EqualFold(command, gate.command) && channel == gate.channel {
+			gate.reached.Add(1)
 			gate.began.Do(func() { close(gate.started) })
 			select {
 			case <-gate.release:
@@ -238,11 +240,16 @@ func (p *redisTestProxy) redisURL(t *testing.T, upstream string) string {
 
 func startRedisTestReplica(t *testing.T, redisURL, prefix string, history historyv1.HistoryServiceClient) (*wsEndpoint, *redisBroker, string) {
 	t.Helper()
+	return startRedisTestReplicaWithTiming(t, redisURL, prefix, history, defaultWSTiming())
+}
+
+func startRedisTestReplicaWithTiming(t *testing.T, redisURL, prefix string, history historyv1.HistoryServiceClient, timing wsTiming) (*wsEndpoint, *redisBroker, string) {
+	t.Helper()
 	cfg := testConfig(t)
 	var ready atomic.Bool
 	ready.Store(true)
 	logger := newLogger(io.Discard, "chat", cfg.LogLevel)
-	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), history, logger)
+	ws := newWSEndpoint(cfg, &ready, timing, history, logger)
 	broker, err := newRedisBroker(redisBrokerConfig{URL: redisURL, Prefix: prefix}, ws.hub, logger)
 	if err != nil {
 		t.Fatal(err)

@@ -27,9 +27,10 @@ type presenceView struct {
 }
 
 type presenceSnapshot struct {
-	view    presenceView
-	version uint64
-	grant   *presenceGrant
+	view       presenceView
+	version    uint64
+	grant      *presenceGrant
+	validUntil time.Time // Set for a Redis observation, independent of the History grant.
 }
 
 type wsPresencePayload struct {
@@ -45,7 +46,19 @@ func (ws *wsEndpoint) refreshPresence(user *hubUser) bool {
 		return false
 	}
 
-	candidates := ws.hub.preparePresence(user, peers, version)
+	var views map[string]presenceSnapshot
+	if ws.state != nil {
+		var err error
+		views, err = ws.redisPresenceViews(user.ctx, peers)
+		if err != nil {
+			if user.ctx.Err() == nil {
+				ws.redis.errors.WithLabelValues("presence_snapshot").Inc()
+			}
+			// An empty set of observations leaves every Redis view unknown.
+			views = map[string]presenceSnapshot{}
+		}
+	}
+	candidates := ws.hub.preparePresence(user, peers, version, views)
 	for ids := range slices.Chunk(slices.Sorted(maps.Keys(candidates)), presenceBatchSize) {
 		allowed, grant, ok := ws.authorizePresence(user, ids)
 		if !ok {
@@ -119,7 +132,7 @@ func (h *connectionHub) dropPendingPresence(user *hubUser) {
 	}
 }
 
-func (h *connectionHub) preparePresence(user *hubUser, peers map[string]struct{}, version uint64) map[string]presenceSnapshot {
+func (h *connectionHub) preparePresence(user *hubUser, peers map[string]struct{}, version uint64, views map[string]presenceSnapshot) map[string]presenceSnapshot {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.users[user.id] != user || user.ctx.Err() != nil {
@@ -134,10 +147,14 @@ func (h *connectionHub) preparePresence(user *hubUser, peers map[string]struct{}
 		for id := range socket.presenceSent {
 			if _, allowed := peers[id]; !allowed {
 				delete(socket.presenceSent, id)
+			} else if _, known := views[id]; views != nil && !known {
+				delete(socket.presenceSent, id)
 			}
 		}
 		for id, pending := range socket.presencePending {
-			if _, allowed := peers[id]; !allowed || !now.Before(pending.grant.startBy) {
+			observation, known := views[id]
+			if _, allowed := peers[id]; !allowed || !now.Before(pending.grant.startBy) ||
+				(views != nil && (!known || observation.view != pending.view)) {
 				socket.dropPendingPresence(id)
 			}
 		}
@@ -150,13 +167,22 @@ func (h *connectionHub) preparePresence(user *hubUser, peers map[string]struct{}
 				user.wakePresence()
 				continue
 			}
-			if previous, sent := socket.presenceSent[id]; sent && previous == current {
+			snapshot := presenceSnapshot{view: current}
+			if views != nil {
+				var known bool
+				snapshot, known = views[id]
+				if !known || !now.Before(snapshot.validUntil) {
+					continue
+				}
+			}
+			snapshot.version = changed
+			if previous, sent := socket.presenceSent[id]; sent && previous == snapshot.view {
 				continue
 			}
-			if pending, queued := socket.presencePending[id]; queued && pending.version == changed && pending.view == current {
+			if pending, queued := socket.presencePending[id]; queued && pending.version == changed && pending.view == snapshot.view {
 				continue
 			}
-			candidates[id] = presenceSnapshot{view: current, version: changed}
+			candidates[id] = snapshot
 		}
 	}
 	return candidates
@@ -183,7 +209,7 @@ func (h *connectionHub) queuePresence(user *hubUser, version uint64, candidates 
 				continue
 			}
 			if socket.presenceSince > version || !now.Before(socket.expiresAt) || !now.Before(grant.startBy) ||
-				changed != snapshot.version || current != snapshot.view {
+				!snapshot.matches(current, changed, now) {
 				continue
 			}
 			if previous, sent := socket.presenceSent[id]; sent && previous == snapshot.view {
@@ -199,6 +225,16 @@ func (h *connectionHub) queuePresence(user *hubUser, version uint64, candidates 
 			socket.wakePresenceWriter()
 		}
 	}
+}
+
+func (snapshot presenceSnapshot) matches(local presenceView, version uint64, now time.Time) bool {
+	if version != snapshot.version {
+		return false
+	}
+	if !snapshot.validUntil.IsZero() {
+		return now.Before(snapshot.validUntil)
+	}
+	return local == snapshot.view
 }
 
 func (h *connectionHub) presenceOfLocked(id string, now time.Time) (presenceView, uint64) {
@@ -298,7 +334,7 @@ func (h *connectionHub) popPresence(socket *socketSession) (string, presenceSnap
 	for id, pending := range socket.presencePending {
 		delete(socket.presencePending, id)
 		view, version := h.presenceOfLocked(id, now)
-		if !now.Before(pending.grant.startBy) || version != pending.version || view != pending.view {
+		if !now.Before(pending.grant.startBy) || !pending.matches(view, version, now) {
 			pending.grant.finish()
 			continue
 		}
@@ -349,7 +385,8 @@ func (ws *wsEndpoint) writePresenceEvent(socket *socketSession) error {
 	deadline := ws.socketWriteDeadline(socket, now)
 	// Skip if there is no full ordinary write budget left. Once Gorilla is
 	// writing, it gets exactly the same deadline as a regular message.
-	if !now.Before(snapshot.grant.startBy) || !now.Before(deadline) || deadline.After(snapshot.grant.writeBy) {
+	if !now.Before(snapshot.grant.startBy) || !now.Before(deadline) || deadline.After(snapshot.grant.writeBy) ||
+		(!snapshot.validUntil.IsZero() && !now.Before(snapshot.validUntil)) {
 		return nil
 	}
 	if err := writeSocketText(socket, data, deadline); err != nil {

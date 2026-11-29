@@ -34,6 +34,7 @@ type wsEndpoint struct {
 	presenceRPC    *presenceBatcher
 	broker         Broker
 	redis          *redisBroker
+	state          *redisState
 	typing         typingTracker
 	history        historyv1.HistoryServiceClient
 	historyTimeout time.Duration
@@ -99,6 +100,10 @@ func (ws *wsEndpoint) setRedisBroker(b *redisBroker) {
 	ws.redis = b
 	ws.broker = b
 	ws.hub.localUserChanged = b.SetLocalUser
+	ws.state = newRedisState(b)
+	b.state = ws.state
+	ws.hub.redisState = ws.state
+	b.workers.Go(func() { ws.runRedisPresence(b.ctx) })
 }
 
 func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {

@@ -30,8 +30,9 @@ type connectionHub struct {
 
 	// The broker hook records subscription intent without network I/O.
 	localUserChanged func(userID string, present bool)
+	redisState       *redisState
 
-	// All presence state and per-socket outboxes share the hub lock.
+	// Local presence state and per-socket outboxes share the hub lock.
 	presenceVersion uint64
 	watchers        map[string]map[*hubUser]struct{}
 	offline         map[string]presenceActivity
@@ -88,6 +89,9 @@ func (h *connectionHub) register(ctx context.Context, socket *socketSession) (*h
 	}
 	user.activity.lastSeen = now
 	user.sockets[socket] = struct{}{}
+	if h.redisState != nil {
+		h.redisState.trackPresence(socket, now)
+	}
 	h.active++
 	user.wakePresence()
 	if first {
@@ -112,6 +116,9 @@ func (h *connectionHub) unregister(socket *socketSession) {
 	socket.clearPendingPresence()
 	delete(user.sockets, socket)
 	h.active--
+	if h.redisState != nil {
+		h.redisState.removePresence(socket)
+	}
 	if len(user.sockets) == 0 {
 		delete(h.users, socket.userID)
 		if h.localUserChanged != nil {
@@ -133,11 +140,16 @@ func (h *connectionHub) confirmActivity(socket *socketSession, at time.Time) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	user := h.users[socket.userID]
-	if user == nil || !at.Before(socket.expiresAt) || !at.After(user.activity.lastSeen) {
+	if user == nil || !at.Before(socket.expiresAt) {
 		return
 	}
 	if _, registered := user.sockets[socket]; registered {
-		user.activity.lastSeen = at
+		if h.redisState != nil && at.UnixMilli() > socket.presenceSeen.Load() {
+			socket.presenceSeen.Store(at.UnixMilli())
+		}
+		if at.After(user.activity.lastSeen) {
+			user.activity.lastSeen = at
+		}
 	}
 }
 
