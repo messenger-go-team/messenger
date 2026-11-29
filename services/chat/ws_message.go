@@ -75,14 +75,17 @@ func (ws *wsEndpoint) handleWSCommand(ctx context.Context, socket *socketSession
 	}
 
 	rpcCtx, cancel := context.WithTimeout(ctx, ws.historyTimeout)
+	saveStarted := time.Now()
 	saved, err := ws.history.SaveMessage(rpcCtx, &historyv1.SaveMessageRequest{
 		ChatId:      cmd.chatID,
 		SenderId:    socket.userID,
 		ClientMsgId: cmd.clientMsgID,
 		Body:        cmd.body,
 	})
+	saveDuration := time.Since(saveStarted).Seconds()
 	cancel()
 	if err != nil {
+		ws.hub.metrics.saveDuration.WithLabelValues(saveFailureResult(err)).Observe(saveDuration)
 		if ctx.Err() != nil {
 			return
 		}
@@ -99,10 +102,17 @@ func (ws *wsEndpoint) handleWSCommand(ctx context.Context, socket *socketSession
 	seq := saved.GetSeq()
 	if !validWSUUID(saved.GetMessageId()) || seq < 1 || seq > wsMaxMessageSeq ||
 		created == nil || created.CheckValid() != nil {
+		ws.hub.metrics.saveDuration.WithLabelValues("invalid_response").Observe(saveDuration)
 		ws.logger.Warn("history returned invalid saved message metadata")
 		ws.replyWSError(socket, cmd, "internal_error")
 		return
 	}
+
+	saveResult := "stored"
+	if saved.GetDuplicate() {
+		saveResult = "duplicate"
+	}
+	ws.hub.metrics.saveDuration.WithLabelValues(saveResult).Observe(saveDuration)
 
 	ack := wsAckPayload{
 		ChatID:      cmd.chatID,
@@ -111,9 +121,11 @@ func (ws *wsEndpoint) handleWSCommand(ctx context.Context, socket *socketSession
 		Seq:         seq,
 		CreatedAt:   created.AsTime().UTC(),
 	}
+	ackResult := wsQueueUnavailable
 	if ctx.Err() == nil {
-		ws.replyWSEvent(socket, newWSEnvelope("message.ack", cmd.id, ack))
+		ackResult = ws.replyWSEvent(socket, newWSEnvelope("message.ack", cmd.id, ack))
 	}
+	ws.hub.metrics.ackDuration[ackResult].Observe(time.Since(inbound.receivedAt).Seconds())
 	if saved.GetDuplicate() {
 		return
 	}
@@ -208,7 +220,7 @@ func newWSEventID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", id[:4], id[4:6], id[6:8], id[8:10], id[10:])
 }
 
-func (ws *wsEndpoint) replyWSEvent(socket *socketSession, event wsEnvelope) {
+func (ws *wsEndpoint) replyWSEvent(socket *socketSession, event wsEnvelope) wsEnqueueResult {
 	data, err := json.Marshal(event)
 	if len(data) > wsMaxMessageBytes {
 		if problem, ok := event.Payload.(wsErrorPayload); ok {
@@ -219,11 +231,12 @@ func (ws *wsEndpoint) replyWSEvent(socket *socketSession, event wsEnvelope) {
 	}
 	if err != nil || len(data) > wsMaxMessageBytes {
 		ws.logger.Warn("could not encode WebSocket reply")
-		return
+		return wsReplyEncodingError
 	}
 	ws.hub.mu.Lock()
 	defer ws.hub.mu.Unlock()
-	if !ws.hub.closed && time.Now().Before(socket.expiresAt) {
-		socket.enqueue(data)
+	if ws.hub.closed || !time.Now().Before(socket.expiresAt) {
+		return wsQueueUnavailable
 	}
+	return socket.enqueue(data)
 }

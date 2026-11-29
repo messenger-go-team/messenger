@@ -58,6 +58,13 @@ func TestWSSlowSocketDoesNotDelayAnotherTab(t *testing.T) {
 	releaseWriter()
 	assertSocketClose(t, slow, websocket.CloseTryAgainLater)
 	waitForConnections(t, ws, 1)
+	assertChatMetrics(t, url, map[string]float64{
+		`chat_ws_fanout_socket_enqueues_total{result="queued"}`:           2*wsQueueSize + 2,
+		`chat_ws_fanout_socket_enqueues_total{result="queue_full"}`:       1,
+		`chat_ws_fanout_socket_enqueues_total{result="unavailable"}`:      1,
+		`chat_ws_overload_disconnects_total{reason="outbox_full"}`:        1,
+		`chat_ws_overload_disconnects_total{reason="command_queue_full"}`: 0,
+	})
 	assertNoBroadcast(t, ws, fanoutAlice, healthy)
 }
 

@@ -62,6 +62,7 @@ func newServiceHandler(ready *atomic.Bool, logger *slog.Logger, ws *wsEndpoint, 
 		Help: "Number of WebSocket connections registered in the Chat hub.",
 	}, func() float64 { return float64(ws.hub.size()) })
 	collectors := []prometheus.Collector{connections, ws.sendRejections}
+	collectors = append(collectors, ws.hub.metrics.collectors...)
 	if ws.redis != nil {
 		collectors = append(collectors, ws.redis.Collectors()...)
 	}
