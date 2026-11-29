@@ -57,6 +57,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const publishedEpochRef = useRef<number | null>(null)
   /** Актуальный access для сверки запоздалых 401 (без ожидания React state). */
   const accessTokenRef = useRef<string | null>(null)
+  /** Эпоха refresh-координатора на момент публикации сессии — для stale 401 между вкладками. */
+  const publishedCoordinatorEpochRef = useRef<number | null>(null)
   /**
    * Поколение применения refresh→/me: новое поколение отменяет поздние 200/401 предыдущего токена.
    * Одно поколение разделяют параллельные пути subscribeSuccess и unauthorized-handler.
@@ -94,6 +96,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const clearSession = useCallback(() => {
     clearRefreshTimer()
     accessTokenRef.current = null
+    publishedCoordinatorEpochRef.current = null
     setAccessToken(null)
     setUser(null)
   }, [clearRefreshTimer])
@@ -178,6 +181,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
 
       publishedEpochRef.current = epoch
+      publishedCoordinatorEpochRef.current = coordinatorRef.current.getSessionEpoch()
       writeLogoutPending(false)
       setLogoutError(null)
       accessTokenRef.current = token
@@ -289,17 +293,28 @@ export function AuthProvider({ children }: AuthProviderProps) {
       invalidateLocalAuth(sessionEpoch)
     })
 
-    // 401 только если Bearer совпадает с текущей сессией — запоздалый A не трогает B.
+    // 401: Bearer + эпо координатора исходной сессии (иначе ротация cookie B во вкладке A).
     setApiUnauthorizedHandler((requestToken) => {
       if (accessTokenRef.current !== requestToken) return
+      const expectedCoordinatorEpoch = publishedCoordinatorEpochRef.current
+      if (expectedCoordinatorEpoch === null) return
+      if (coordinator.getSessionEpoch() !== expectedCoordinatorEpoch) {
+        invalidateLocalAuth(coordinator.getSessionEpoch())
+        return
+      }
       void (async () => {
         try {
-          const session = await coordinator.requestRefresh()
+          const session = await coordinator.requestRefreshForEpoch(expectedCoordinatorEpoch)
           if (publishedEpochRef.current === null) return
           if (accessTokenRef.current !== requestToken) return
+          if (publishedCoordinatorEpochRef.current !== expectedCoordinatorEpoch) return
           await startPublishedSessionApply(session, epochRef.current)
-        } catch {
-          // finalFailure / cancel уже чистят сессию через подписки
+        } catch (error) {
+          if (error instanceof RefreshCancelledError) {
+            invalidateLocalAuth(coordinator.getSessionEpoch())
+            return
+          }
+          // finalFailure уже чистит сессию через подписки
         }
       })()
     })
@@ -355,10 +370,25 @@ export function AuthProvider({ children }: AuthProviderProps) {
           }
           return
         }
-        try {
-          await acceptSessionRef.current(session.access_token, session.expires_in, epoch)
-        } catch {
-          if (!cancelled && epochRef.current === epoch) clearSession()
+        // Временный сбой /me при загрузке — retry (как mid-session), не сразу на login (#47).
+        let attempt = 0
+        for (;;) {
+          if (cancelled || epochRef.current !== epoch) return
+          try {
+            await acceptSessionRef.current(session.access_token, session.expires_in, epoch)
+            return
+          } catch (error) {
+            if (cancelled || epochRef.current !== epoch) return
+            if (isTemporaryRefreshFailure(error)) {
+              await new Promise<void>((resolve) => {
+                window.setTimeout(resolve, refreshBackoffMs(attempt))
+              })
+              attempt += 1
+              continue
+            }
+            clearSession()
+            return
+          }
         }
       })
       .finally(() => {

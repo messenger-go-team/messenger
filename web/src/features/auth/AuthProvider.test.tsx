@@ -6,7 +6,10 @@ import { ApiError } from '@/api/client'
 import { LOGOUT_FAILED_MESSAGE } from '@/features/auth/authErrors'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { LOGOUT_PENDING_KEY } from '@/features/auth/logoutPending'
-import { resetSharedRefreshCoordinatorForTests } from '@/features/auth/refreshCoordinator'
+import {
+  getSharedRefreshCoordinator,
+  resetSharedRefreshCoordinatorForTests,
+} from '@/features/auth/refreshCoordinator'
 import { consumeSessionExpired } from '@/features/auth/sessionEnded'
 import { useAuth } from '@/features/auth/useAuth'
 import { notifyApiUnauthorized } from '@/api/unauthorized'
@@ -1180,6 +1183,68 @@ describe('AuthProvider session races', () => {
     expect(screen.getByText('in')).toBeInTheDocument()
     expect(screen.getByText('alice_1')).toBeInTheDocument()
     expect(refresh).toHaveBeenCalledTimes(2)
+    expect(consumeSessionExpired()).toBe(false)
+  })
+
+  it('retries bootstrap /me after temporary 503 without forcing login', async () => {
+    vi.useFakeTimers()
+    refresh.mockResolvedValue(session)
+    getMe
+      .mockRejectedValueOnce(new ApiError(503, 'unavailable', 'unavailable'))
+      .mockResolvedValue(profile)
+
+    render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>,
+    )
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByText('booting')).toBeInTheDocument()
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(getMe).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+
+    expect(screen.getByText('in')).toBeInTheDocument()
+    expect(screen.getByText('alice_1')).toBeInTheDocument()
+    expect(getMe).toHaveBeenCalledTimes(2)
+    expect(consumeSessionExpired()).toBe(false)
+  })
+
+  it('does not refresh when coordinator epoch moved before delayed session notice', async () => {
+    refresh.mockResolvedValue({ ...session, access_token: 'access-a' })
+    getMe.mockResolvedValue(profile)
+
+    render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>,
+    )
+    expect(await screen.findByTestId('access-token')).toHaveTextContent('access-a')
+    const refreshCount = refresh.mock.calls.length
+
+    // Та же вкладка-координатор: withSessionChange не шлёт BC самому себе —
+    // имитация задержанного session-cancelled, пока локально ещё виден аккаунт A.
+    const coordinator = getSharedRefreshCoordinator(() => refresh())
+    await act(async () => {
+      await coordinator.withSessionChange('account_switch', async () => undefined)
+    })
+    expect(screen.getByTestId('access-token')).toHaveTextContent('access-a')
+    expect(screen.getByText('in')).toBeInTheDocument()
+
+    await act(async () => {
+      notifyApiUnauthorized('access-a')
+    })
+
+    expect(await screen.findByText('out')).toBeInTheDocument()
+    expect(screen.getByTestId('access-token')).toHaveTextContent('none')
+    expect(screen.queryByText('alice_1')).not.toBeInTheDocument()
+    expect(refresh.mock.calls.length).toBe(refreshCount)
     expect(consumeSessionExpired()).toBe(false)
   })
 

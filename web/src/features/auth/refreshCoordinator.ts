@@ -723,12 +723,10 @@ export function createRefreshCoordinator(options: RefreshCoordinatorOptions) {
     })
   }
 
-  const requestRefresh = (): Promise<AccessTokenResponse> => {
+  const beginRefreshForEpoch = (epoch: number): Promise<AccessTokenResponse> => {
     if (disposed) return Promise.reject(new RefreshCancelledError('coordinator_disposed'))
     if (localInFlight) return localInFlight
 
-    syncEpochFromStore()
-    const epoch = sessionEpoch
     const opId = store.allocateOpId()
     const queuedAt = now()
     const abort = new AbortController()
@@ -751,6 +749,24 @@ export function createRefreshCoordinator(options: RefreshCoordinatorOptions) {
 
     localInFlight = slot.promise
     return slot.promise
+  }
+
+  const requestRefresh = (): Promise<AccessTokenResponse> => {
+    syncEpochFromStore()
+    return beginRefreshForEpoch(sessionEpoch)
+  }
+
+  /**
+   * Refresh только если общая эпоха всё ещё `expectedEpoch`.
+   * Нужен для запоздалых 401: иначе вкладка A прочитала бы эпоху B и ротировала cookie B.
+   * Повторная проверка — под Web Lock внутри `refreshWithLock` / `runRefresh`.
+   */
+  const requestRefreshForEpoch = (expectedEpoch: number): Promise<AccessTokenResponse> => {
+    syncEpochFromStore()
+    if (sessionEpoch !== expectedEpoch) {
+      return Promise.reject(new RefreshCancelledError('stale_session_epoch'))
+    }
+    return beginRefreshForEpoch(expectedEpoch)
   }
 
   /** Только под Web Lock (или после abort локального flight). */
@@ -785,6 +801,7 @@ export function createRefreshCoordinator(options: RefreshCoordinatorOptions) {
 
   return {
     requestRefresh,
+    requestRefreshForEpoch,
     /**
      * Logout / login: abort локального refresh, под Web Lock — bump epoch + cookie-операция.
      * Эпоха не публикуется до захвата lock, чтобы сосед не обновился по старой cookie.
