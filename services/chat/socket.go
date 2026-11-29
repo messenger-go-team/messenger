@@ -39,10 +39,12 @@ type socketSession struct {
 	presencePending map[string]presenceSnapshot
 
 	// Protected by the endpoint's typing mutex.
-	nextTypingAt   time.Time
-	pendingTyping  *typingRequest
-	redisTyping    map[string]redisTypingLease
-	typingSequence uint64
+	nextTypingAt     time.Time
+	pendingTyping    *typingRequest
+	redisTyping      map[string]redisTypingLease
+	redisTypingStops map[string]redisTypingStop
+	typingStopWake   chan struct{} // Initialized before the reader and workers start.
+	typingSequence   uint64
 }
 
 func newSocketSession(conn *websocket.Conn, identity jwtauth.Identity) *socketSession {
@@ -106,6 +108,16 @@ func (ws *wsEndpoint) serveSocket(socket *socketSession) {
 	receiptDone := make(chan struct{})
 	typingWake := make(chan struct{}, 1)
 	workerDone, writeDone, typingDone := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var typingStopDone <-chan struct{}
+	if ws.state != nil {
+		socket.typingStopWake = make(chan struct{}, 1)
+		done := make(chan struct{})
+		typingStopDone = done
+		go func() {
+			defer close(done)
+			ws.runRedisTypingStops(ctx, socket)
+		}()
+	}
 	go func() {
 		defer close(typingDone)
 		ws.runWSTyping(ctx, socket, typingWake)
@@ -137,6 +149,9 @@ func (ws *wsEndpoint) serveSocket(socket *socketSession) {
 		<-workerDone
 		<-receiptDone
 		<-typingDone
+		if typingStopDone != nil {
+			<-typingStopDone
+		}
 	}()
 
 	for {

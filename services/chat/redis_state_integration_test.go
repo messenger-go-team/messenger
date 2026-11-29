@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/url"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -359,7 +362,10 @@ func TestRedisTypingStopFencesLateMutation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	apply(2, time.Time{}) // A stop took effect before an older command arrived.
+	// A stop took effect before an older command arrived.
+	if err := a.stopRedisTyping(t.Context(), socket, redisTypingStop{chat: fanoutChat, peer: fanoutBob, seq: 2}); err != nil {
+		t.Fatal(err)
+	}
 	apply(1, time.Now().Add(typingTTL))
 	assertRedisTestFence(t, a, fanoutBob, bob)
 	apply(3, time.Now().Add(typingTTL))
@@ -515,5 +521,253 @@ func TestRedisTypingRetryAfterPublicationDenied(t *testing.T) {
 	writeTestTyping(t, alice, true)
 	if got := readWSTyping(t, bob, true); !got.After(before) {
 		t.Fatalf("retry should publish the updated expiry, got %s after %s", got, before)
+	}
+}
+
+func TestRedisPresenceHandoffWhileFirstLeaseIsHeld(t *testing.T) {
+	redisURL, client := redisIntegrationClient(t)
+	proxy := startRedisTestProxy(t, client.Options().Addr)
+	history := startTestHistoryRPC(t, presenceTestHistory{
+		list: func(_ context.Context, id string) ([]string, error) { return testPresencePair(id), nil },
+	})
+	timing := wsTiming{
+		pingInterval: 500 * time.Millisecond, pongTimeout: 200 * time.Millisecond,
+		writeTimeout: 300 * time.Millisecond, presenceRefresh: 65 * time.Millisecond,
+	}
+	prefix := "chatpresence_" + newWSEventID()
+	a, _, urlA := startRedisTestReplicaWithTiming(t, redisURL, prefix, history, timing)
+	b, _, urlB := startRedisTestReplicaWithTiming(t, proxy.redisURL(t, redisURL), prefix, history, timing)
+	bobOld, _ := dialTestUser(t, urlA, fanoutBob)
+	_ = readPresenceFrames(t, bobOld)
+	alice, _ := dialTestUser(t, urlA, fanoutAlice)
+	events := readPresenceFrames(t, alice)
+	expectPresence(t, events, fanoutBob, "online")
+
+	keys := a.state.presenceKeys()
+	waitRedisTest(t, "negative snapshots become authoritative", func() bool {
+		snapshots, err := a.redisPresenceViews(t.Context(), map[string]struct{}{fanoutCarol: {}})
+		_, known := snapshots[fanoutCarol]
+		return err == nil && known
+	})
+	if err := writePresenceLeases.Load(t.Context(), client).Err(); err != nil {
+		t.Fatal(err)
+	}
+	gate := proxy.holdCommand(t, "EVALSHA", writePresenceLeases.Hash())
+	bobNew, _ := dialTestUser(t, urlB, fanoutBob)
+	_ = readPresenceFrames(t, bobNew)
+	waitPresenceSignal(t, gate.started)
+
+	if err := bobOld.Close(); err != nil {
+		t.Fatal(err)
+	}
+	key := a.state.appendPresenceKeys(keys, fanoutBob)[2]
+	waitRedisTest(t, "old lease removed while the new write is held", func() bool {
+		n, err := client.ZCard(t.Context(), key).Result()
+		return err == nil && n == 0
+	})
+	if views, err := a.redisPresenceViews(t.Context(), map[string]struct{}{fanoutBob: {}}); err != nil || len(views) != 0 {
+		t.Fatalf("a reserved tab must leave presence unknown until confirmed, got %v (%v)", views, err)
+	}
+	for range 3 {
+		expectPresenceSilence(t, events)
+	}
+	gate.unblock()
+
+	// A fresh incoming observer must see the new tab after its normal lease
+	// takes over. Closing that last tab must then publish real last activity.
+	reconnected, _ := dialTestUser(t, urlA, fanoutAlice)
+	fresh := readPresenceFrames(t, reconnected)
+	expectPresence(t, fresh, fanoutBob, "online")
+	last := presenceLastSeen(b, fanoutBob).Truncate(time.Millisecond)
+	_ = bobNew.Close()
+	waitForConnections(t, b, 0)
+	seen, _ := expectPresence(t, fresh, fanoutBob, "offline")
+	if last.IsZero() || seen.Before(last) {
+		t.Fatalf("last_seen_at %s predates confirmed activity on the final tab %s", seen, last)
+	}
+}
+
+func TestRedisTypingCancelsHeldTrueOnSocket(t *testing.T) {
+	for _, action := range []string{"false", "disconnect"} {
+		t.Run(action, func(t *testing.T) {
+			redisURL, client := redisIntegrationClient(t)
+			proxy := startRedisTestProxy(t, client.Options().Addr)
+			checkingStop, releaseStop := make(chan struct{}), make(chan struct{})
+			unblockStop := sync.OnceFunc(func() { close(releaseStop) })
+			t.Cleanup(unblockStop)
+			var calls atomic.Int32
+			history := startTestMembershipRPC(t, func(ctx context.Context, _ *historyv1.GetChatMembersRequest) (*historyv1.GetChatMembersResponse, error) {
+				if calls.Add(1) == 2 {
+					close(checkingStop)
+					select {
+					case <-ctx.Done():
+						return nil, ctx.Err()
+					case <-releaseStop:
+					}
+				}
+				return &historyv1.GetChatMembersResponse{UserIds: []string{fanoutAlice, fanoutBob}}, nil
+			})
+			prefix := "chattyping_" + newWSEventID()
+			a, _, urlA := startRedisTestReplica(t, proxy.redisURL(t, redisURL), prefix, history)
+			b, broker, urlB := startRedisTestReplica(t, redisURL, prefix, history)
+			alice, _ := dialTestUser(t, urlA, fanoutAlice)
+			bob, _ := dialTestUser(t, urlB, fanoutBob)
+			waitForConnections(t, a, 1)
+			var socketID string
+			a.state.live.Range(func(key, _ any) bool {
+				socketID = key.(*socketSession).leaseID
+				return false
+			})
+			waitRedisTestSubscribers(t, client, broker.userChannel(fanoutBob), 1)
+			if err := updateRedisTyping.Load(t.Context(), client).Err(); err != nil {
+				t.Fatal(err)
+			}
+			gate := proxy.holdFirstCommand(t, "EVALSHA", updateRedisTyping.Hash())
+			writeTestTyping(t, alice, true)
+			waitPresenceSignal(t, gate.started)
+			if action == "false" {
+				writeTestTyping(t, alice, false)
+				assertNextWSFrameIsInvalidJSON(t, alice) // The reader processed the preceding false.
+			} else {
+				_ = alice.Close()
+				waitForConnections(t, a, 0)
+			}
+
+			key := a.state.prefix + "typing:live:" + fanoutChat + ":" + fanoutAlice + ":" + socketID
+			canceled := false
+			deadline := time.Now().Add(450 * time.Millisecond)
+			for time.Now().Before(deadline) {
+				sequence, err := client.Get(t.Context(), key).Result()
+				if err == nil && sequence == "2" {
+					canceled = true
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			gate.unblock()
+			if !canceled {
+				// The original implementation could publish true here despite
+				// already observing false or losing the socket.
+				frame := readRedisTestFrame(t, bob, time.Second)
+				t.Fatalf("%s did not reach Redis ahead of held true; received %s %s", action, frame.Type, frame.Payload)
+			}
+			waitPresenceSignal(t, checkingStop)
+			waitPresenceSignal(t, gate.forwarded)
+			waitRedisTest(t, "held typing operation returned", func() bool { return len(a.state.typeSlots) == 0 })
+			assertRedisTestFence(t, b, fanoutBob, bob)
+			if len(a.state.stopSlots) != 1 {
+				t.Fatal("cancel must fence the old true before waiting for History")
+			}
+			unblockStop()
+		})
+	}
+}
+
+func TestRedisPresenceAdmissionSaturationKeepsExistingAck(t *testing.T) {
+	redisURL, client := redisIntegrationClient(t)
+	proxy := startRedisTestProxy(t, client.Options().Addr)
+	history, saved := setupRedisTestHistory(t)
+	prefix := "chatpresence_" + newWSEventID()
+	a, _, urlA := startRedisTestReplica(t, proxy.redisURL(t, redisURL), prefix, history)
+	_, b, urlB := startRedisTestReplica(t, redisURL, prefix, history)
+	alice, _ := dialTestUser(t, urlA, fanoutAlice)
+	bob, _ := dialTestUser(t, urlB, fanoutBob)
+	waitRedisTestSubscribers(t, client, b.userChannel(fanoutBob), 1)
+	if err := reservePresenceUpgrade.Load(t.Context(), client).Err(); err != nil {
+		t.Fatal(err)
+	}
+	gate := proxy.holdCommand(t, "EVALSHA", reservePresenceUpgrade.Hash())
+	dialer := websocket.Dialer{HandshakeTimeout: 2 * time.Second}
+	wsURL := "ws" + strings.TrimPrefix(urlA, "http") + "/ws"
+	token := signTestUserToken(t, fanoutBob, time.Now().Add(time.Minute))
+	dials := make(chan error, redisStateConcurrency)
+	for range redisStateConcurrency {
+		go func() {
+			conn, resp, err := dialer.DialContext(t.Context(), wsURL, testWSHeaders(token))
+			if err == nil {
+				_ = conn.Close()
+			} else if resp != nil {
+				_ = resp.Body.Close()
+			}
+			dials <- err
+		}()
+	}
+	waitRedisTest(t, "all upgrade reservations held before Redis", func() bool {
+		return gate.reached.Load() == redisStateConcurrency && len(a.state.admitSlots) == redisStateConcurrency
+	})
+	conn, resp, err := dialer.DialContext(t.Context(), wsURL, testWSHeaders(token))
+	if err == nil {
+		_ = conn.Close()
+		t.Fatal("an upgrade bypassed the full Redis admission lane")
+	}
+	if resp == nil {
+		t.Fatal("missing HTTP 503 response")
+	}
+	defer func() { _ = resp.Body.Close() }()
+	assertHandshakeError(t, resp, http.StatusServiceUnavailable, "service_unavailable", token)
+	if a.hub.size() != 1 {
+		t.Fatal("a held reservation registered a WebSocket")
+	}
+
+	ack := sendRedisTestMessage(t, alice, newWSEventID(), 1, 500*time.Millisecond)
+	assertRedisTestMessage(t, ack, bob)
+	if saved.count() != 1 || len(a.state.admitSlots) != redisStateConcurrency {
+		t.Fatal("SaveMessage, ACK and delivery must complete before the Redis admissions are released")
+	}
+	gate.unblock()
+	for range redisStateConcurrency {
+		if err := <-dials; err != nil {
+			t.Fatalf("reserved upgrade did not recover: %v", err)
+		}
+	}
+	waitForConnections(t, a, 1)
+	waitRedisTest(t, "upgrade slots released", func() bool { return len(a.state.admitSlots) == 0 })
+	waitRedisTest(t, "reservations removed after immediate socket closes", func() bool {
+		n, err := client.ZCard(t.Context(), a.state.pendingPresenceKey(fanoutBob)).Result()
+		return err == nil && n == 0
+	})
+}
+
+func TestRedisPresenceInvalidUpgradeReleasesReservation(t *testing.T) {
+	redisURL, client := redisIntegrationClient(t)
+	proxy := startRedisTestProxy(t, client.Options().Addr)
+	a, _, endpoint := startRedisTestReplica(t, proxy.redisURL(t, redisURL), "chatpresence_"+newWSEventID(), nil)
+	if err := reservePresenceUpgrade.Load(t.Context(), client).Err(); err != nil {
+		t.Fatal(err)
+	}
+	gate := proxy.holdFirstCommand(t, "EVALSHA", reservePresenceUpgrade.Hash())
+	token := signTestUserToken(t, fanoutBob, time.Now().Add(time.Minute))
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, endpoint+"/ws", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header = testWSHeaders(token)
+	request.Header.Set("Upgrade", "websocket")
+	request.Header.Set("Connection", "Upgrade")
+	request.Header.Set("Sec-WebSocket-Version", "13")
+	request.Header.Set("Sec-WebSocket-Key", "not-a-websocket-key")
+	type result struct {
+		response *http.Response
+		err      error
+	}
+	results := make(chan result, 1)
+	go func() {
+		response, err := (&http.Client{Timeout: 2 * time.Second}).Do(request)
+		results <- result{response, err}
+	}()
+	waitPresenceSignal(t, gate.started)
+	gate.unblock()
+	got := <-results
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	defer func() { _ = got.response.Body.Close() }()
+	assertHandshakeError(t, got.response, http.StatusBadRequest, "invalid_handshake", token)
+	waitRedisTest(t, "failed upgrade released its Redis reservation", func() bool {
+		n, err := client.ZCard(t.Context(), a.state.pendingPresenceKey(fanoutBob)).Result()
+		return err == nil && n == 0
+	})
+	if a.hub.size() != 0 {
+		t.Fatal("the invalid handshake registered a socket")
 	}
 }

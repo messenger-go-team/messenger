@@ -24,6 +24,20 @@ end
 return epoch
 `)
 
+// A successful upgrade must already be visible to other replicas. A reserved
+// upgrade blocks an offline observation without counting as confirmed activity.
+var reservePresenceUpgrade = redis.NewScript(redisClockMillis + `
+local deadline = math.min(now + tonumber(ARGV[2]), tonumber(ARGV[3]))
+if deadline <= now then
+    return 0
+end
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
+redis.call('ZADD', KEYS[1], deadline, ARGV[1])
+local latest = redis.call('ZREVRANGE', KEYS[1], 0, 0, 'WITHSCORES')
+redis.call('PEXPIREAT', KEYS[1], latest[2])
+return 1
+`)
+
 // Each row addresses one socket, with a separate last-seen key so TTL cleanup
 // cannot replace the time of the last confirmed activity with the close time.
 var writePresenceLeases = redis.NewScript(redisClockMillis + `
@@ -31,9 +45,9 @@ if redis.call('GET', KEYS[1]) ~= ARGV[1] then
     return 0
 end
 local ttl, retention = tonumber(ARGV[2]), tonumber(ARGV[3])
-for i = 2, #KEYS, 2 do
-    local lease, last = KEYS[i], KEYS[i+1]
-    local offset = 4 + (i-2) / 2 * 3
+for i = 2, #KEYS, 3 do
+    local lease, last, pending = KEYS[i], KEYS[i+1], KEYS[i+2]
+    local offset = i + 2
     local id = ARGV[offset]
     local seen = math.min(now, tonumber(ARGV[offset+1]))
     local deadline = math.min(seen + ttl, tonumber(ARGV[offset+2]))
@@ -49,6 +63,7 @@ for i = 2, #KEYS, 2 do
     else
         redis.call('ZREM', lease, id)
     end
+    redis.call('ZREM', pending, id)
 end
 return 1
 `)
@@ -74,12 +89,12 @@ local complete = born and born + ttl <= now
     and redis.call('ZCOUNT', KEYS[2], '(' .. now, '+inf') > 0
     and redis.call('ZCOUNT', KEYS[2], '(' .. now, now + ttl - tonumber(ARGV[2])) == 0
 local rows = {}
-for i = 3, #KEYS, 2 do
+for i = 3, #KEYS, 3 do
     local latest = redis.call('ZREVRANGE', KEYS[i], 0, 0, 'WITHSCORES')
     local deadline = tonumber(latest[2]) or 0
     if epoch and deadline > now then
         rows[#rows+1] = deadline
-    elseif complete then
+    elseif complete and redis.call('ZCOUNT', KEYS[i+2], '(' .. now, '+inf') == 0 then
         rows[#rows+1] = -tonumber(redis.call('GET', KEYS[i+1]) or '0')
     else
         rows[#rows+1] = false
@@ -95,7 +110,6 @@ type presenceLease struct {
 }
 
 func (s *redisState) trackPresence(socket *socketSession, seen time.Time) {
-	socket.leaseID = newWSEventID()
 	socket.presenceSeen.Store(seen.UnixMilli())
 	s.live.Store(socket, struct{}{})
 }
@@ -122,7 +136,34 @@ func (s *redisState) presenceKeys() []string {
 }
 
 func (s *redisState) appendPresenceKeys(keys []string, user string) []string {
-	return append(keys, s.prefix+"presence:live:"+user, s.prefix+"presence:last:"+user)
+	return append(keys, s.prefix+"presence:live:"+user, s.prefix+"presence:last:"+user, s.pendingPresenceKey(user))
+}
+
+func (s *redisState) pendingPresenceKey(user string) string {
+	return s.prefix + "presence:pending:" + user
+}
+
+func (ws *wsEndpoint) reservePresence(ctx context.Context, socket *socketSession) error {
+	state := ws.state
+	select {
+	case state.admitSlots <- struct{}{}:
+		defer func() { <-state.admitSlots }()
+	default:
+		return errRedisStateBusy
+	}
+	ctx, cancel := context.WithTimeout(ctx, redisOperationTimeout)
+	defer cancel()
+	result, err := reservePresenceUpgrade.Run(ctx, state.presence, []string{state.pendingPresenceKey(socket.userID)},
+		socket.leaseID, ws.redisPresenceTTL().Milliseconds(), socket.expiresAt.UnixMilli()).Int()
+	if err != nil {
+		// A lost reply may hide a reservation. Removal is idempotent.
+		state.removePresence(socket)
+		return err
+	}
+	if result != 1 {
+		return errors.New("presence upgrade reservation expired")
+	}
+	return nil
 }
 
 func (ws *wsEndpoint) runRedisPresence(ctx context.Context) {
@@ -204,7 +245,7 @@ func (s *redisState) refreshLiveLeases(ctx context.Context, epochKey, epoch stri
 }
 
 func (s *redisState) writeLeases(ctx context.Context, epochKey, epoch string, ttl int64, leases []presenceLease) error {
-	keys := make([]string, 1, 1+2*len(leases))
+	keys := make([]string, 1, 1+3*len(leases))
 	keys[0] = epochKey
 	args := make([]any, 0, 3+3*len(leases))
 	args = append(args, epoch, ttl, presenceRetention.Milliseconds())

@@ -43,7 +43,9 @@ var updateRedisTyping = redis.NewScript(redisClockMillis + redisTypingTimestamp 
 local id, seq = ARGV[1], tonumber(ARGV[2])
 local deadline = math.min(tonumber(ARGV[3]), now + tonumber(ARGV[4]))
 local lease = KEYS[1]
-if seq <= tonumber(redis.call('GET', KEYS[2]) or '0') then
+local previous = tonumber(redis.call('GET', KEYS[2]) or '0')
+-- Stops can continue after recording their sequence separately.
+if seq < previous or (seq == previous and deadline ~= 0) then
     return 0
 end
 -- A later stop fences even a true whose Redis reply was lost.
@@ -75,19 +77,36 @@ return redis.call('PUBLISH', ARGV[5], cjson.encode({
 }))
 `)
 
+// Fence before any History RPC. A valid old update can still be in transit
+// after its Go context has been canceled.
+var fenceRedisTyping = redis.NewScript(`
+local seq = tonumber(ARGV[1])
+if seq <= tonumber(redis.call('GET', KEYS[1]) or '0') then
+    return 0
+end
+redis.call('SET', KEYS[1], seq, 'PX', ARGV[2])
+return 1
+`)
+
 type redisTypingLease struct {
 	peer      string
 	expiresAt time.Time
-	stop      bool
+	seq       uint64
+	cancel    context.CancelFunc
 }
 
 type redisTypingStop struct {
 	chat, peer string
 	seq        uint64
+	expiresAt  time.Time
 }
 
-// Called by the socket's typing worker only. Admission and snapshot reads
-// are separate from message fanout, and neither waits in a Redis work queue.
+func (s *redisState) typingKeys(socket *socketSession, chatID string) []string {
+	key := s.prefix + "typing:live:" + chatID + ":" + socket.userID
+	return []string{key, key + ":" + socket.leaseID, s.prefix + "typing:clock"}
+}
+
+// An update never occupies the slots reserved for canceling updates.
 func (ws *wsEndpoint) mutateRedisTyping(ctx context.Context, socket *socketSession,
 	chatID, peerID string, seq uint64, deadline time.Time,
 ) error {
@@ -98,53 +117,100 @@ func (ws *wsEndpoint) mutateRedisTyping(ctx context.Context, socket *socketSessi
 	default:
 		return errRedisStateBusy
 	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
 	if !validWSUUID(peerID) || strings.ToLower(peerID) != peerID {
 		return errInvalidTypingPeer
 	}
-	channel := ws.redis.userChannel(peerID)
-	expiry := int64(0)
-	if deadline.IsZero() {
-		// Always remove our own lease. A publication to the old peer needs
-		// a current membership check, even if the aggregate remains active.
-		if currentPeer, problem := ws.typingPeer(ctx, socket.userID, chatID); problem != "" || currentPeer != peerID {
-			channel = ""
-		}
-	} else {
-		expiry = deadline.UnixMilli()
+	return ws.publishRedisTyping(ctx, socket, state.typingKeys(socket, chatID), chatID,
+		ws.redis.userChannel(peerID), seq, deadline.UnixMilli())
+}
+
+func (ws *wsEndpoint) stopRedisTyping(ctx context.Context, socket *socketSession, stop redisTypingStop) error {
+	state := ws.state
+	select {
+	case state.stopSlots <- struct{}{}:
+		defer func() { <-state.stopSlots }()
+	default:
+		return errRedisStateBusy
 	}
-	key := state.prefix + "typing:live:" + chatID + ":" + socket.userID
-	return updateRedisTyping.Run(ctx, state.typing,
-		[]string{key, key + ":" + socket.leaseID, state.prefix + "typing:clock"},
+	keys := state.typingKeys(socket, stop.chat)
+	fenced, err := fenceRedisTyping.Run(ctx, state.typing, keys[1:2], stop.seq, 2*typingTTL.Milliseconds()).Int()
+	if err != nil || fenced != 1 {
+		return err
+	}
+
+	// Clean up our lease even when the old recipient is no longer allowed.
+	channel := ""
+	if peer, problem := ws.typingPeer(ctx, socket.userID, stop.chat); problem == "" && peer == stop.peer {
+		channel = ws.redis.userChannel(peer)
+	}
+	return ws.publishRedisTyping(ctx, socket, keys, stop.chat, channel, stop.seq, 0)
+}
+
+func (ws *wsEndpoint) publishRedisTyping(ctx context.Context, socket *socketSession, keys []string,
+	chatID, channel string, seq uint64, expiry int64,
+) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return updateRedisTyping.Run(ctx, ws.state.typing, keys,
 		socket.leaseID, seq, expiry, typingTTL.Milliseconds(), channel,
 		newWSEventID(), chatID, socket.userID,
 	).Err()
 }
 
-func (ws *wsEndpoint) flushRedisTypingStops(ctx context.Context, socket *socketSession, disconnect bool) {
-	ws.typing.mu.Lock()
-	var stops []redisTypingStop
-	now := time.Now()
-	for chatID, lease := range socket.redisTyping {
-		if !now.Before(lease.expiresAt) {
-			delete(socket.redisTyping, chatID)
-		} else if disconnect || lease.stop {
-			delete(socket.redisTyping, chatID)
-			socket.typingSequence++
-			stops = append(stops, redisTypingStop{chat: chatID, peer: lease.peer, seq: socket.typingSequence})
-		}
-	}
-	ws.typing.mu.Unlock()
-	if len(stops) == 0 {
+// Caller holds the typing mutex. The stop's sequence is assigned before the
+// next true can be admitted, even if the two workers reach Redis out of order.
+func (socket *socketSession) queueRedisTypingStop(chatID string, now time.Time) {
+	lease, active := socket.redisTyping[chatID]
+	if !active {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, redisOperationTimeout)
+	delete(socket.redisTyping, chatID)
+	if lease.cancel != nil {
+		lease.cancel()
+	}
+	if !now.Before(lease.expiresAt) {
+		return
+	}
+	if socket.redisTypingStops == nil {
+		socket.redisTypingStops = make(map[string]redisTypingStop)
+	}
+	socket.typingSequence++
+	socket.redisTypingStops[chatID] = redisTypingStop{
+		chat: chatID, peer: lease.peer, seq: socket.typingSequence, expiresAt: lease.expiresAt,
+	}
+}
+
+func (ws *wsEndpoint) runRedisTypingStops(ctx context.Context, socket *socketSession) {
+	defer ws.flushRedisTypingStops(ws.fanoutCtx, socket, true)
+	for ctx.Err() == nil {
+		select {
+		case <-ctx.Done():
+		case <-socket.typingStopWake:
+			ws.flushRedisTypingStops(ws.fanoutCtx, socket, false)
+		}
+	}
+}
+
+func (ws *wsEndpoint) flushRedisTypingStops(ctx context.Context, socket *socketSession, disconnect bool) {
+	ws.typing.mu.Lock()
+	now := time.Now()
+	if disconnect {
+		for chatID := range socket.redisTyping {
+			socket.queueRedisTypingStop(chatID, now)
+		}
+	}
+	stops := socket.redisTypingStops
+	socket.redisTypingStops = nil
+	ws.typing.mu.Unlock()
+
+	budget, cancel := context.WithTimeout(ctx, redisOperationTimeout)
 	defer cancel()
 	for _, stop := range stops {
-		if err := ws.mutateRedisTyping(ctx, socket, stop.chat, stop.peer, stop.seq, time.Time{}); err != nil {
-			ws.redis.errors.WithLabelValues("typing_stop").Inc()
+		if now.Before(stop.expiresAt) {
+			if err := ws.stopRedisTyping(budget, socket, stop); err != nil && ctx.Err() == nil {
+				ws.redis.errors.WithLabelValues("typing_stop").Inc()
+			}
 		}
 	}
 }

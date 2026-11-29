@@ -49,11 +49,8 @@ func (ws *wsEndpoint) queueTyping(socket *socketSession, cmd wsCommand, received
 			socket.pendingTyping = nil
 		}
 		if ws.state != nil {
-			if lease, active := socket.redisTyping[cmd.chatID]; active {
-				lease.stop = true
-				socket.redisTyping[cmd.chatID] = lease
-				wakeTyping(wake)
-			}
+			socket.queueRedisTypingStop(cmd.chatID, receivedAt)
+			wakeTyping(socket.typingStopWake)
 			return
 		}
 		group := ws.typing.byUser[socket.userID][cmd.chatID]
@@ -84,9 +81,6 @@ func wakeTyping(wake chan<- struct{}) {
 }
 
 func (ws *wsEndpoint) runWSTyping(ctx context.Context, socket *socketSession, wake <-chan struct{}) {
-	if ws.state != nil {
-		defer ws.flushRedisTypingStops(ws.fanoutCtx, socket, true)
-	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -98,9 +92,6 @@ func (ws *wsEndpoint) runWSTyping(ctx context.Context, socket *socketSession, wa
 			case <-ws.stopping:
 				return
 			default:
-			}
-			if ws.state != nil {
-				ws.flushRedisTypingStops(ctx, socket, false)
 			}
 			ws.typing.mu.Lock()
 			request := socket.pendingTyping
@@ -142,23 +133,31 @@ func (ws *wsEndpoint) handleTyping(ctx context.Context, socket *socketSession, r
 	if socket.redisTyping == nil {
 		socket.redisTyping = make(map[string]redisTypingLease)
 	}
-	// Track the attempt before Redis, since a lost reply can hide a commit.
-	socket.redisTyping[request.cmd.chatID] = redisTypingLease{peer: peerID, expiresAt: request.expiresAt}
-	socket.typingSequence++
-	seq := socket.typingSequence
-	ws.typing.mu.Unlock()
-
+	for id, lease := range socket.redisTyping {
+		if !now.Before(lease.expiresAt) {
+			delete(socket.redisTyping, id)
+		}
+	}
 	budget, cancel := context.WithDeadline(ctx, minTime(now.Add(redisOperationTimeout), request.expiresAt))
 	defer cancel()
-	err := ws.mutateRedisTyping(budget, socket, request.cmd.chatID, peerID, seq, request.expiresAt)
-	if err != nil && ctx.Err() == nil {
+	socket.typingSequence++
+	seq := socket.typingSequence
+	// Track the attempt before Redis, since a lost reply can hide a commit.
+	chatID := request.cmd.chatID
+	socket.redisTyping[chatID] = redisTypingLease{peer: peerID, expiresAt: request.expiresAt, seq: seq, cancel: cancel}
+	ws.typing.mu.Unlock()
+
+	err := ws.mutateRedisTyping(budget, socket, chatID, peerID, seq, request.expiresAt)
+	ws.typing.mu.Lock()
+	current := socket.redisTyping[chatID]
+	if current.seq == seq {
+		current.cancel = nil
+		socket.redisTyping[chatID] = current
+	}
+	ws.typing.mu.Unlock()
+	if err != nil && ctx.Err() == nil && current.seq == seq && typingRequestAlive(socket, request, time.Now()) {
 		ws.redis.errors.WithLabelValues("typing_update").Inc()
-		ws.typing.mu.Lock()
-		stopped := socket.redisTyping[request.cmd.chatID].stop
-		ws.typing.mu.Unlock()
-		if !stopped && typingRequestAlive(socket, request, time.Now()) {
-			ws.replyWSError(socket, request.cmd, "temporarily_unavailable")
-		}
+		ws.replyWSError(socket, request.cmd, "temporarily_unavailable")
 	}
 }
 
