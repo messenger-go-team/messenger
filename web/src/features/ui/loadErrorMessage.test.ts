@@ -8,13 +8,10 @@ it('maps network ApiError to offline copy', () => {
   )
 })
 
-it('maps 401 to session copy', () => {
-  expect(loadErrorMessage(new ApiError(401, 'unauthorized', 'x'), 'fallback')).toBe(
-    'Сессия истекла. Войдите снова.',
+it('keeps fallback for 401 and other errors (session banner is separate)', () => {
+  expect(loadErrorMessage(new ApiError(401, 'unauthorized', 'x'), 'Не удалось загрузить')).toBe(
+    'Не удалось загрузить',
   )
-})
-
-it('keeps fallback for other errors', () => {
   expect(loadErrorMessage(new ApiError(503, 'unavailable', 'x'), 'Не удалось загрузить')).toBe(
     'Не удалось загрузить',
   )

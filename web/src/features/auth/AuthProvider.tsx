@@ -10,7 +10,7 @@ import {
   type RegisterRequest,
   type User,
 } from '@/api/auth'
-import { ApiError } from '@/api/client'
+import { ApiError, isNetworkError } from '@/api/client'
 import { setApiUnauthorizedHandler } from '@/api/unauthorized'
 import {
   AuthFlowCancelledError,
@@ -37,6 +37,7 @@ interface AuthProviderProps {
 
 function isTemporaryRefreshFailure(error: unknown): boolean {
   if (error instanceof RefreshTimeoutError) return true
+  if (isNetworkError(error)) return true
   if (error instanceof ApiError && error.status >= 500) return true
   if (error instanceof TypeError) return true
   return false
@@ -204,34 +205,64 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   useEffect(() => {
     const coordinator = coordinatorRef.current
+
+    /** После успешного refresh подтягиваем /me; временный сбой — retry, финал — выход. */
+    const applyPublishedSession = async (
+      session: AccessTokenResponse,
+      epoch: number,
+      attempt = 0,
+    ) => {
+      try {
+        await acceptSessionRef.current(session.access_token, session.expires_in, epoch)
+      } catch (error) {
+        if (epochRef.current !== epoch) return
+        if (isTemporaryRefreshFailure(error)) {
+          await new Promise<void>((resolve) => {
+            window.setTimeout(resolve, refreshBackoffMs(attempt))
+          })
+          if (epochRef.current !== epoch) return
+          await applyPublishedSession(session, epoch, attempt + 1)
+          return
+        }
+        if (publishedEpochRef.current !== null) markSessionExpired()
+        invalidateLocalAuth()
+      }
+    }
+
     const unsubscribeSuccess = coordinator.subscribeSuccess((session) => {
       if (publishedEpochRef.current === null) return
       const epoch = epochRef.current
-      void acceptSessionRef.current(session.access_token, session.expires_in, epoch)
+      void applyPublishedSession(session, epoch).catch(() => undefined)
     })
     const unsubscribeInvalidated = coordinator.subscribeInvalidated((sessionEpoch) => {
-      // Только UI/epoch: не ставим logoutPending — иначе reload отозвал бы новую cookie соседа.
-      if (publishedEpochRef.current !== null) markSessionExpired()
+      // logout / account_switch соседней вкладки — не «сессия истекла».
       invalidateLocalAuth(sessionEpoch)
     })
     const unsubscribeFinal = coordinator.subscribeFinalFailure((_status, sessionEpoch) => {
       if (publishedEpochRef.current !== null) markSessionExpired()
       invalidateLocalAuth(sessionEpoch)
     })
+
+    // 401 с Bearer: ждём refresh (в т.ч. кэш без повторного notifySuccess) и применяем профиль.
+    setApiUnauthorizedHandler(() => {
+      void (async () => {
+        try {
+          const session = await coordinator.requestRefresh()
+          if (publishedEpochRef.current === null) return
+          await applyPublishedSession(session, epochRef.current)
+        } catch {
+          // finalFailure / cancel уже чистят сессию через подписки
+        }
+      })()
+    })
+
     return () => {
       unsubscribeSuccess()
       unsubscribeInvalidated()
       unsubscribeFinal()
+      setApiUnauthorizedHandler(null)
     }
   }, [invalidateLocalAuth])
-
-  // Глобальный 401 из REST → единый refresh (#47); final failure уже чистит сессию выше.
-  useEffect(() => {
-    setApiUnauthorizedHandler(() => {
-      void coordinatorRef.current.requestRefresh().catch(() => undefined)
-    })
-    return () => setApiUnauthorizedHandler(null)
-  }, [])
 
   useEffect(() => {
     let cancelled = false

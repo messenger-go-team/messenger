@@ -42,7 +42,8 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   }
 
   if (!response.ok) {
-    if (response.status === 401) {
+    // Только защищённые запросы с Bearer: login/refresh/logout 401 не трогают сессию (#47 review).
+    if (response.status === 401 && new Headers(options.headers).has('Authorization')) {
       notifyApiUnauthorized()
     }
 

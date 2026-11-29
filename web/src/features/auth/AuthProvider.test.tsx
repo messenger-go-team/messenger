@@ -7,7 +7,9 @@ import { LOGOUT_FAILED_MESSAGE } from '@/features/auth/authErrors'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { LOGOUT_PENDING_KEY } from '@/features/auth/logoutPending'
 import { resetSharedRefreshCoordinatorForTests } from '@/features/auth/refreshCoordinator'
+import { consumeSessionExpired } from '@/features/auth/sessionEnded'
 import { useAuth } from '@/features/auth/useAuth'
+import { notifyApiUnauthorized } from '@/api/unauthorized'
 
 const { refresh, login, logout, getMe, register } = vi.hoisted(() => ({
   refresh: vi.fn(),
@@ -1149,5 +1151,131 @@ describe('AuthProvider session races', () => {
     expect(await screen.findByText('nobody')).toBeInTheDocument()
     expect(screen.getByText('out')).toBeInTheDocument()
     expect(screen.queryByText('alice_1')).not.toBeInTheDocument()
+  })
+
+  it('retries bootstrap after network_error ApiError without forcing login', async () => {
+    vi.useFakeTimers()
+    refresh
+      .mockRejectedValueOnce(new ApiError(0, 'network_error', 'Failed to fetch'))
+      .mockResolvedValue(session)
+    getMe.mockResolvedValue(profile)
+
+    render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>,
+    )
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByText('booting')).toBeInTheDocument()
+    expect(refresh).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+
+    expect(screen.getByText('in')).toBeInTheDocument()
+    expect(screen.getByText('alice_1')).toBeInTheDocument()
+    expect(refresh).toHaveBeenCalledTimes(2)
+    expect(consumeSessionExpired()).toBe(false)
+  })
+
+  it('retries /me after refresh success on temporary 503 without unhandled rejection', async () => {
+    vi.useFakeTimers()
+    refresh.mockResolvedValue({ ...session, access_token: 'access-retry' })
+    getMe.mockResolvedValue(profile)
+
+    const unhandled: unknown[] = []
+    const onUnhandled = (event: PromiseRejectionEvent) => {
+      unhandled.push(event.reason)
+      event.preventDefault()
+    }
+    window.addEventListener('unhandledrejection', onUnhandled)
+
+    try {
+      render(
+        <AuthProvider>
+          <SessionProbe />
+        </AuthProvider>,
+      )
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(screen.getByText('in')).toBeInTheDocument()
+      const meAfterBoot = getMe.mock.calls.length
+
+      getMe.mockRejectedValueOnce(new ApiError(503, 'unavailable', 'unavailable'))
+      getMe.mockResolvedValue(profile)
+
+      await act(async () => {
+        notifyApiUnauthorized()
+        await vi.advanceTimersByTimeAsync(0)
+      })
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+
+      expect(screen.getByText('in')).toBeInTheDocument()
+      expect(screen.getByText('alice_1')).toBeInTheDocument()
+      expect(getMe.mock.calls.length).toBeGreaterThan(meAfterBoot)
+      expect(unhandled).toEqual([])
+      expect(consumeSessionExpired()).toBe(false)
+    } finally {
+      window.removeEventListener('unhandledrejection', onUnhandled)
+    }
+  })
+
+  it('marks session expired on final refresh failure but not on logout', async () => {
+    refresh.mockResolvedValue(session)
+    getMe.mockResolvedValue(profile)
+    logout.mockResolvedValue(undefined)
+
+    const view = render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>,
+    )
+    expect(await screen.findByText('in')).toBeInTheDocument()
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Выйти' }).click()
+    })
+    expect(await screen.findByText('out')).toBeInTheDocument()
+    expect(consumeSessionExpired()).toBe(false)
+
+    view.unmount()
+    resetSharedRefreshCoordinatorForTests()
+    sessionStorage.clear()
+    vi.useFakeTimers()
+
+    refresh
+      .mockResolvedValueOnce(session)
+      .mockRejectedValue(new ApiError(401, 'invalid_refresh_token', 'gone'))
+    getMe.mockResolvedValue(profile)
+
+    render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByText('in')).toBeInTheDocument()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_001)
+    })
+
+    await act(async () => {
+      notifyApiUnauthorized()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(screen.getByText('out')).toBeInTheDocument()
+    expect(consumeSessionExpired()).toBe(true)
   })
 })
