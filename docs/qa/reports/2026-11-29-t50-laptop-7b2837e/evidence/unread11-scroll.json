@@ -1,0 +1,123 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:38:06.230Z",
+  "cases": {
+    "UNREAD-11": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "FAAQWJTPT6ND6AOZRFZRRBBA5M"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "JUP6JATWOADRTVWUJUCQ6QOAZU"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "DXIYENETRCFWOFILWJHQGZWKYP"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "ZSYCTGIDRCISUVQBLJM63LGDOZ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/5b99e67a-456e-4e0b-8a63-a8e4db0f7c6a/messages/a6e5f7cb-3463-42bd-a786-d4ad3f4d984c/context",
+          "status": 200,
+          "code": null,
+          "request_id": "OFGZ6VMJGR5VVSEERPT44UD47H"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "YGPKDN4HAN4PATFODENC3EMHCF"
+        },
+        {
+          "method": "POST",
+          "path": "/later/b3fd475f-c69e-4316-97e9-7d0c976a4157/done",
+          "status": 204,
+          "code": null,
+          "request_id": "35VV5AOTLMFVQ2QSLOUPEOATVH"
+        }
+      ],
+      "checks": {
+        "baseline": 42,
+        "contextSeq": 200,
+        "pages": [
+          {
+            "after": 42,
+            "size": 100
+          },
+          {
+            "after": 142,
+            "size": 100
+          },
+          {
+            "after": 242,
+            "size": 8
+          }
+        ],
+        "firstMessagePresentInRecoveredData": true,
+        "originalFoundOnce": true,
+        "olderPagesUntilSeq43": [
+          {
+            "before": 176,
+            "oldest": 126,
+            "newest": 175
+          },
+          {
+            "before": 126,
+            "oldest": 76,
+            "newest": 125
+          },
+          {
+            "before": 76,
+            "oldest": 26,
+            "newest": 75
+          }
+        ],
+        "directContextNoRead": true,
+        "lastReadSeqBefore": 0,
+        "firstAfter": 42,
+        "stagedNewRows": 208,
+        "recoveredPages": [
+          {
+            "after": 42,
+            "from": 43,
+            "to": 142
+          },
+          {
+            "after": 142,
+            "from": 143,
+            "to": 242
+          },
+          {
+            "after": 242,
+            "from": 243,
+            "to": 250
+          }
+        ],
+        "seq43VisibleInClientHistory": true,
+        "diverted": 0
+      },
+      "status": "Passed"
+    }
+  },
+  "ended_at": "2026-11-28T23:38:17.932Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

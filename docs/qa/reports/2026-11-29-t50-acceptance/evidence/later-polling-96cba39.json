@@ -1,0 +1,296 @@
+{
+  "frontendSha": "96cba39a8095636fffddd1cab0ebd0f993a35ada",
+  "backendSha": "96cba39a8095636fffddd1cab0ebd0f993a35ada",
+  "cases": [
+    {
+      "id": "LATER-23-revoke",
+      "startedAt": "2026-11-29T11:43:36.142Z",
+      "finishedAt": "2026-11-29T11:44:43.916Z",
+      "availableState": "Passed inaccessible-target variant",
+      "requestTiming": {
+        "source": "Chrome DevTools Protocol Network.loadingFinished to Network.requestWillBeSent",
+        "priorRequestId": "MBZO5UT2L2RGMD74CZUUFJ73T5",
+        "priorFinishMonotonicSeconds": 7523.713637,
+        "nextRequestId": "RDZ5PEY4WI5DQOAOEJD7J3BUKY",
+        "nextStartMonotonicSeconds": 7553.717898,
+        "intervalMs": 30004.261000000042,
+        "limitMs": 30000,
+        "result": "Failed"
+      },
+      "backoffMs": [
+        5007
+      ],
+      "traffic": [
+        {
+          "status": 503,
+          "errorCode": "service_unavailable",
+          "requestId": "PUO7WQQUXNQOUAHQYHWIUC2X2A",
+          "startedMs": 1795952646640,
+          "finishedMs": 1795952646647
+        },
+        {
+          "status": 200,
+          "requestId": "MBZO5UT2L2RGMD74CZUUFJ73T5",
+          "startedMs": 1795952651654,
+          "finishedMs": 1795952651662,
+          "serverTime": "2026-11-29T11:44:11.650941Z",
+          "entries": []
+        },
+        {
+          "status": 200,
+          "requestId": "RDZ5PEY4WI5DQOAOEJD7J3BUKY",
+          "startedMs": 1795952681652,
+          "finishedMs": 1795952681663,
+          "serverTime": "2026-11-29T11:44:41.657702Z",
+          "entries": []
+        }
+      ],
+      "rule": {
+        "limit": 1,
+        "matches": 1
+      },
+      "cleanup": {
+        "rule": "Released the recorded test-user rule",
+        "membershipRestored": true,
+        "doneStatus": 204
+      }
+    },
+    {
+      "id": "LATER-12-series",
+      "startedAt": "2026-11-29T11:37:40.211Z",
+      "finishedAt": "2026-11-29T11:41:12.653Z",
+      "availableState": "Passed five-503 and backoff-reset variants",
+      "requestTiming": {
+        "source": "Chrome DevTools Protocol Network.loadingFinished to Network.requestWillBeSent",
+        "priorRequestId": "4PK47DINUT73HOLP2INRK5OTRS",
+        "priorFinishMonotonicSeconds": 7278.197639,
+        "nextRequestId": "P3PK5VKPGV4YUYS63V3CKQ7RUN",
+        "nextStartMonotonicSeconds": 7308.213218,
+        "intervalMs": 30015.57899999989,
+        "limitMs": 30000,
+        "result": "Failed"
+      },
+      "backoffMs": [
+        5010,
+        9993,
+        20014,
+        30002,
+        29990
+      ],
+      "traffic": [
+        {
+          "status": 503,
+          "errorCode": "service_unavailable",
+          "requestId": "MR7ZZJKTJHKLIBMK5UARD3INLV",
+          "startedMs": 1795952311128,
+          "finishedMs": 1795952311143
+        },
+        {
+          "status": 503,
+          "errorCode": "service_unavailable",
+          "requestId": "7G4PYEI4S6DKDHE54AQTDPKUO4",
+          "startedMs": 1795952316153,
+          "finishedMs": 1795952316159
+        },
+        {
+          "status": 503,
+          "errorCode": "service_unavailable",
+          "requestId": "T7MGUAMKCBR7HTZMI4O47MICDQ",
+          "startedMs": 1795952326152,
+          "finishedMs": 1795952326160
+        },
+        {
+          "status": 503,
+          "errorCode": "service_unavailable",
+          "requestId": "VP4DEO2V2DLZSNPOD6OUSFHACD",
+          "startedMs": 1795952346174,
+          "finishedMs": 1795952346181
+        },
+        {
+          "status": 503,
+          "errorCode": "service_unavailable",
+          "requestId": "DHH53HNOMGVQ5DNO3ZXMD3GZYM",
+          "startedMs": 1795952376183,
+          "finishedMs": 1795952376191
+        },
+        {
+          "status": 200,
+          "requestId": "4PK47DINUT73HOLP2INRK5OTRS",
+          "startedMs": 1795952406181,
+          "finishedMs": 1795952406189,
+          "serverTime": "2026-11-29T11:40:06.185694Z",
+          "entries": [
+            {
+              "id": "b68d2d27-803c-4ba1-b13e-3e16710daebe",
+              "status": "due",
+              "dueAt": "2026-11-29T11:38:31.113Z",
+              "messageId": "6219943f-ee53-4fe5-82cf-1f2885140123"
+            }
+          ]
+        },
+        {
+          "status": 200,
+          "requestId": "P3PK5VKPGV4YUYS63V3CKQ7RUN",
+          "startedMs": 1795952436205,
+          "finishedMs": 1795952436213,
+          "serverTime": "2026-11-29T11:40:36.203042Z",
+          "entries": [
+            {
+              "id": "b68d2d27-803c-4ba1-b13e-3e16710daebe",
+              "status": "due",
+              "dueAt": "2026-11-29T11:38:31.113Z",
+              "messageId": "6219943f-ee53-4fe5-82cf-1f2885140123"
+            }
+          ]
+        },
+        {
+          "status": 503,
+          "errorCode": "service_unavailable",
+          "requestId": "KT644MXRXC66W7BM4JZSTBX55A",
+          "startedMs": 1795952466210,
+          "finishedMs": 1795952466216
+        },
+        {
+          "status": 200,
+          "requestId": "FJYBREJEXVIJZDDEWJXJ7EVFH4",
+          "startedMs": 1795952471224,
+          "finishedMs": 1795952471231,
+          "serverTime": "2026-11-29T11:41:11.226919Z",
+          "entries": [
+            {
+              "id": "b68d2d27-803c-4ba1-b13e-3e16710daebe",
+              "status": "due",
+              "dueAt": "2026-11-29T11:38:31.113Z",
+              "messageId": "6219943f-ee53-4fe5-82cf-1f2885140123"
+            }
+          ]
+        }
+      ],
+      "rule": {
+        "limit": 5,
+        "matches": 5
+      },
+      "cleanup": {
+        "rule": "Released the recorded test-user rule",
+        "doneStatus": 204
+      }
+    },
+    {
+      "id": "LATER-12",
+      "startedAt": "2026-11-29T11:33:28.197Z",
+      "finishedAt": "2026-11-29T11:35:56.625Z",
+      "availableState": "Passed single-503 variant",
+      "requestTiming": {
+        "source": "Chrome DevTools Protocol Network.loadingFinished to Network.requestWillBeSent",
+        "priorRequestId": "M7UGIJD3GJ2VON2IZUPIE4IFKK",
+        "priorFinishMonotonicSeconds": 6930.690722,
+        "nextRequestId": "4B75ZAEEF26Y3CZ2OKZKBVYZPR",
+        "nextStartMonotonicSeconds": 6960.697174,
+        "intervalMs": 30006.451999999626,
+        "limitMs": 30000,
+        "result": "Failed"
+      },
+      "backoffMs": [
+        5006
+      ],
+      "traffic": [
+        {
+          "status": 503,
+          "errorCode": "service_unavailable",
+          "requestId": "OPVLWBGQFLGNXVALZPFU5IH6FL",
+          "startedMs": 1795952053724,
+          "finishedMs": 1795952053731
+        },
+        {
+          "status": 200,
+          "requestId": "M7UGIJD3GJ2VON2IZUPIE4IFKK",
+          "startedMs": 1795952058737,
+          "finishedMs": 1795952058744,
+          "serverTime": "2026-11-29T11:34:18.740905Z",
+          "entries": [
+            {
+              "id": "64422cd3-a198-418e-bcb7-65e995c57707",
+              "status": "due",
+              "dueAt": "2026-11-29T11:34:13.704Z",
+              "messageId": "336e81a0-87c0-4664-8be6-015142e865d2"
+            }
+          ]
+        },
+        {
+          "status": 200,
+          "requestId": "4B75ZAEEF26Y3CZ2OKZKBVYZPR",
+          "startedMs": 1795952088750,
+          "finishedMs": 1795952088758,
+          "serverTime": "2026-11-29T11:34:48.754331Z",
+          "entries": [
+            {
+              "id": "64422cd3-a198-418e-bcb7-65e995c57707",
+              "status": "due",
+              "dueAt": "2026-11-29T11:34:13.704Z",
+              "messageId": "336e81a0-87c0-4664-8be6-015142e865d2"
+            }
+          ]
+        }
+      ],
+      "rule": {
+        "limit": 1,
+        "matches": 1
+      },
+      "cleanup": {
+        "rule": "Released the recorded test-user rule",
+        "doneStatus": 204
+      }
+    },
+    {
+      "id": "LATER-23",
+      "startedAt": "2026-11-29T11:33:28.197Z",
+      "finishedAt": "2026-11-29T11:35:56.625Z",
+      "availableState": "Passed completion-in-other-session variant",
+      "requestTiming": {
+        "source": "Chrome DevTools Protocol Network.loadingFinished to Network.requestWillBeSent",
+        "priorRequestId": "LRSLLTNTZS347WTLR344ODVEAF",
+        "priorFinishMonotonicSeconds": 6996.577806,
+        "nextRequestId": "YDPAPI2HVE2MWA63R5E5EB3EWU",
+        "nextStartMonotonicSeconds": 7026.594595,
+        "intervalMs": 30016.788999999335,
+        "limitMs": 30000,
+        "result": "Failed"
+      },
+      "backoffMs": [
+        5004
+      ],
+      "traffic": [
+        {
+          "status": 503,
+          "errorCode": "service_unavailable",
+          "requestId": "6XF2VZDZUZQRPVUXD7DEQRTZHV",
+          "startedMs": 1795952119609,
+          "finishedMs": 1795952119616
+        },
+        {
+          "status": 200,
+          "requestId": "LRSLLTNTZS347WTLR344ODVEAF",
+          "startedMs": 1795952124620,
+          "finishedMs": 1795952124630,
+          "serverTime": "2026-11-29T11:35:24.626584Z",
+          "entries": []
+        },
+        {
+          "status": 200,
+          "requestId": "YDPAPI2HVE2MWA63R5E5EB3EWU",
+          "startedMs": 1795952154638,
+          "finishedMs": 1795952154647,
+          "serverTime": "2026-11-29T11:35:54.652303Z",
+          "entries": []
+        }
+      ],
+      "rule": {
+        "limit": 1,
+        "matches": 1
+      },
+      "cleanup": {
+        "rule": "Released the recorded test-user rule"
+      }
+    }
+  ]
+}

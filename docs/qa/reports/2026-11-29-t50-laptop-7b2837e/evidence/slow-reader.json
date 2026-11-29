@@ -1,0 +1,57 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:35:10.313Z",
+  "cases": {
+    "REC-07": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "KLHGBOEF5Q3BTXC7L5YU5WCA46"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "V6ZAV7P4N36HMJGEN3PSRZC75D"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "GLXX4633AHXHS64UMLUARNCUPG"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/4d50b6ee-20cb-40ef-973f-d9d9ea0beb65/messages?after_seq=800",
+          "status": 200,
+          "code": null,
+          "request_id": "IDJGMS5FMLRJKOCQEKQWS6IUSP"
+        }
+      ],
+      "checks": {
+        "slowReader": {
+          "sentAcknowledged": 800,
+          "observedClose": 1013,
+          "requiredClose": 1013,
+          "waitBeforeReleaseMs": 4500
+        },
+        "shutdown": {
+          "observedClose": 1001,
+          "expectedClose": 1001,
+          "reconnect": 101,
+          "idRecoveredOnce": "82b83e3a-f2e1-4c6d-90ce-d191d5e0ce33"
+        }
+      },
+      "status": "Supplement",
+      "note": "Slow-reader and graceful shutdown observed on a separate disposable fixture."
+    }
+  },
+  "ended_at": "2026-11-28T23:35:38.433Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

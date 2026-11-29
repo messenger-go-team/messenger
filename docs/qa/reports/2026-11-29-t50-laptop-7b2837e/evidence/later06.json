@@ -1,0 +1,138 @@
+{
+  "case": "LATER-06",
+  "environment": "https://127.0.0.1:19444",
+  "startedAt": "2026-11-28T22:54:33.705Z",
+  "images": {
+    "auth": "messenger-qa-auth:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "chat": "messenger-qa-chat:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "history": "messenger-qa-history:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "gateway": "messenger-qa-web:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "faults": "messenger-qa-tools:7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+  },
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "fixture": {
+    "runCode": "t50later01",
+    "chatId": "91eb4d2a-b740-4d0a-844d-586c4156aa4e",
+    "messageIds": [
+      "56f3aca5-731f-4fe7-8951-4348f9793678",
+      "307496fc-4542-460b-aa7e-17dbe5d0f65b"
+    ]
+  },
+  "sequential": [
+    {
+      "status": 201,
+      "requestId": "HJ734BYKXD5W4Q5ZDCCGFIVJJX",
+      "receivedAt": "2026-11-28T22:54:48.152Z",
+      "requestedDueAt": "2026-11-28T23:54:48.129Z",
+      "entry": {
+        "id": "0ec7eb8c-b872-43b0-bbcf-54e5a140f535",
+        "message_id": "56f3aca5-731f-4fe7-8951-4348f9793678",
+        "created_at": "2026-11-28T22:54:48.146667Z",
+        "updated_at": "2026-11-28T22:54:48.146667Z",
+        "due_at": "2026-11-28T23:54:48.129Z",
+        "status": "scheduled"
+      }
+    },
+    {
+      "status": 200,
+      "requestId": "QNQ6B7TEF6UTJMBLIRYIBH4M6I",
+      "receivedAt": "2026-11-28T22:54:48.161Z",
+      "requestedDueAt": "2026-11-29T00:54:48.129Z",
+      "entry": {
+        "id": "0ec7eb8c-b872-43b0-bbcf-54e5a140f535",
+        "message_id": "56f3aca5-731f-4fe7-8951-4348f9793678",
+        "created_at": "2026-11-28T22:54:48.146667Z",
+        "updated_at": "2026-11-28T22:54:48.157142Z",
+        "due_at": "2026-11-29T00:54:48.129Z",
+        "status": "scheduled"
+      }
+    },
+    {
+      "status": 200,
+      "requestId": "LLXO673YKPEBHLNAFIH5MEHFV2",
+      "receivedAt": "2026-11-28T22:54:48.169Z",
+      "requestedDueAt": null,
+      "entry": {
+        "id": "0ec7eb8c-b872-43b0-bbcf-54e5a140f535",
+        "message_id": "56f3aca5-731f-4fe7-8951-4348f9793678",
+        "created_at": "2026-11-28T22:54:48.146667Z",
+        "updated_at": "2026-11-28T22:54:48.165498Z",
+        "due_at": null,
+        "status": "unscheduled"
+      }
+    }
+  ],
+  "sequentialReadback": {
+    "status": 200,
+    "requestId": "4NWDLD43UYQBUSEQ7NX2OBRLW2",
+    "serverTime": "2026-11-28T22:54:48.171895Z",
+    "active": [
+      {
+        "id": "0ec7eb8c-b872-43b0-bbcf-54e5a140f535",
+        "message_id": "56f3aca5-731f-4fe7-8951-4348f9793678",
+        "created_at": "2026-11-28T22:54:48.146667Z",
+        "updated_at": "2026-11-28T22:54:48.165498Z",
+        "due_at": null,
+        "status": "unscheduled"
+      }
+    ]
+  },
+  "parallel": [
+    {
+      "status": 201,
+      "requestId": "KJTO7VJGP2HSMZA5NJWZ2FCI4H",
+      "receivedAt": "2026-11-28T22:54:48.185Z",
+      "requestedDueAt": "2026-11-28T23:54:48.129Z",
+      "entry": {
+        "id": "6066c093-bb30-4304-bd20-2afa26e842c7",
+        "message_id": "307496fc-4542-460b-aa7e-17dbe5d0f65b",
+        "created_at": "2026-11-28T22:54:48.181239Z",
+        "updated_at": "2026-11-28T22:54:48.181239Z",
+        "due_at": "2026-11-28T23:54:48.129Z",
+        "status": "scheduled"
+      }
+    },
+    {
+      "status": 200,
+      "requestId": "H3NFUKVTJTNBJ4BASXML66Z73R",
+      "receivedAt": "2026-11-28T22:54:48.190Z",
+      "requestedDueAt": "2026-11-29T00:54:48.129Z",
+      "entry": {
+        "id": "6066c093-bb30-4304-bd20-2afa26e842c7",
+        "message_id": "307496fc-4542-460b-aa7e-17dbe5d0f65b",
+        "created_at": "2026-11-28T22:54:48.181239Z",
+        "updated_at": "2026-11-28T22:54:48.187015Z",
+        "due_at": "2026-11-29T00:54:48.129Z",
+        "status": "scheduled"
+      }
+    }
+  ],
+  "parallelReadback": {
+    "status": 200,
+    "requestId": "6IM56HKNXLHTOAQT3V2TZKQVQY",
+    "serverTime": "2026-11-28T22:54:48.192763Z",
+    "active": [
+      {
+        "id": "6066c093-bb30-4304-bd20-2afa26e842c7",
+        "message_id": "307496fc-4542-460b-aa7e-17dbe5d0f65b",
+        "created_at": "2026-11-28T22:54:48.181239Z",
+        "updated_at": "2026-11-28T22:54:48.187015Z",
+        "due_at": "2026-11-29T00:54:48.129Z",
+        "status": "scheduled"
+      }
+    ]
+  },
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "result": "Passed",
+  "cleanup": [
+    {
+      "id": "0ec7eb8c-b872-43b0-bbcf-54e5a140f535",
+      "status": 204
+    },
+    {
+      "id": "6066c093-bb30-4304-bd20-2afa26e842c7",
+      "status": 204
+    }
+  ],
+  "finishedAt": "2026-11-28T22:54:48.213Z"
+}

@@ -1,0 +1,84 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:34:53.273Z",
+  "cases": {
+    "UNREAD-11": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "GBCYJNCVIZWQP2GZ6E3UZ6WR6J"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "VGQ2MIXJCRTAW2KHHEBOQ7DW6Q"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "ZAUKSGHTK2ZQYZ3U5TWHIKJSM4"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "IRWQUKYIT5AOJOINRXFRGLEJRL"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/811765d4-2b7a-472a-9381-e99d308b4076/messages/0eababfc-160a-4854-a6b9-dbf581161c4e/context",
+          "status": 200,
+          "code": null,
+          "request_id": "OFXUVNQYJB6GGXHQLNY66DJ5YD"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "76N7ELB3CQ7H6KMQGFOANCOB6V"
+        },
+        {
+          "method": "POST",
+          "path": "/later/7ffde29f-ae27-4e79-b661-c1ab0039028f/done",
+          "status": 204,
+          "code": null,
+          "request_id": "43XJCDDB4ATOGESTUWLIDQ5JFF"
+        }
+      ],
+      "checks": {
+        "baseline": 42,
+        "contextSeq": 200,
+        "pages": [
+          {
+            "after": 42,
+            "size": 100
+          },
+          {
+            "after": 142,
+            "size": 100
+          },
+          {
+            "after": 242,
+            "size": 8
+          }
+        ],
+        "firstMessagePresentInRecoveredData": true,
+        "originalFoundOnce": true
+      },
+      "status": "Not run",
+      "note": "expect(locator).toHaveCount(expected) failed"
+    }
+  },
+  "ended_at": "2026-11-28T23:35:09.422Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

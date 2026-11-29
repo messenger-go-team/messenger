@@ -1,0 +1,207 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:38:18.460Z",
+  "cases": {
+    "LATER-17": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "PV3ATYCJWK4ZHQOS7G3NQO4LGQ"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "AVY3CJ4MOBPA27EYDDCAICWONY"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/982b2886-d2b9-470c-ba64-a83986470148/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "Y7TOJL5HVSTZXOG7AA2UKMIBFJ"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "GJHC4J3536V7YAQ55ZEITVBLKU"
+        },
+        {
+          "method": "POST",
+          "path": "/later/075d9e92-b938-4757-a9ff-ffa6fc411b66/done",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "2QX3JAYLHGF53WFG74XK2TJICK"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "LCVWWL6HB2U34MFBLWFROX6Q4J"
+        },
+        {
+          "method": "POST",
+          "path": "/later/075d9e92-b938-4757-a9ff-ffa6fc411b66/done",
+          "status": 204,
+          "code": null,
+          "request_id": "FVPDXHYGCOXNWSSUZKM23GHK4U"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "IU2BG5UUNOOMNC6DSBUZJSKB5I"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "KZLVPAF7DPVP7GDQHIAGU63UPS"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/10efb70f-fd72-4a64-9a44-5cc80145a3c3/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "CEZH7CVLKHY652VQ23XO6YN57R"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "KO3CR6EE5LOWN7HYEPUEZ5JXUO"
+        },
+        {
+          "method": "POST",
+          "path": "/later/47d363a7-9c2c-4dfd-a748-2a7748a417ab/done",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "7MJ4QIX5UMHVSTJHE5CS2LYSNL"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "G6WQNWACNN3DP5CWBMPYPKBNCL"
+        },
+        {
+          "method": "POST",
+          "path": "/later/47d363a7-9c2c-4dfd-a748-2a7748a417ab/done",
+          "status": 204,
+          "code": null,
+          "request_id": "XXLM6DA64CMGV6EO4DJBFYA6WE"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "NLLYWG54U3LCC4ATA5H4BWGMHT"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "E2PKWLE3MEW6JXGYEAKY5VA6U5"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/703d14b8-d267-4845-afb6-e277bc7885b7/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "JWHHZPP6FMA6UF4T26QDSRXZOE"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "UXMCQSGNEGFTSVMMO4NYB3XUUX"
+        },
+        {
+          "method": "POST",
+          "path": "/later/ec6121a2-4a6c-4298-9281-900d068078b0/done",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "S6UN5NET7574GWT6MU6TLI23TR"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/703d14b8-d267-4845-afb6-e277bc7885b7/messages",
+          "status": 403,
+          "code": "chat_membership_required",
+          "request_id": "UWGQBWCJOTGUJDVRC6QCORTEF5"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "I6ZZGVPNLASTCM2O237R3Q7727"
+        },
+        {
+          "method": "POST",
+          "path": "/later/ec6121a2-4a6c-4298-9281-900d068078b0/done",
+          "status": 204,
+          "code": null,
+          "request_id": "MDGJANOJCL34EE7ATAENP4L7IL"
+        }
+      ],
+      "checks": {
+        "currentAction": "context",
+        "http": 404,
+        "toastSeen": true,
+        "staleTargetNodes": 1,
+        "openReminderButtons": 0,
+        "attempts": [
+          {
+            "action": "reschedule",
+            "status": 404,
+            "code": "not_found",
+            "uiMessage": "Сообщение недоступно",
+            "staleEntryRemoved": true,
+            "staleMessageVisible": false
+          },
+          {
+            "action": "complete",
+            "status": 404,
+            "code": "not_found",
+            "uiMessage": "Сообщение недоступно",
+            "staleEntryRemoved": true,
+            "staleMessageVisible": false
+          },
+          {
+            "action": "context",
+            "status": 404,
+            "code": "not_found",
+            "uiMessage": "Сообщение недоступно",
+            "staleEntryRemoved": true,
+            "staleMessageVisible": true
+          }
+        ],
+        "ordinaryHistoryStatus": 403,
+        "persistedRowId": "0ecabadc-d4c7-453a-90d3-769f77c054ba",
+        "visibleAfterRevoke": true,
+        "staleTextMatches": true,
+        "reproducedInFreshFixture": true
+      },
+      "status": "Failed",
+      "note": "После 404 контекста и 403 обычной истории ранее загруженный текст оставался видим в открытом чате."
+    }
+  },
+  "ended_at": "2026-11-28T23:38:44.941Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

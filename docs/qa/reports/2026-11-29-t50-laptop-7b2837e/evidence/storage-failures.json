@@ -1,0 +1,226 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:17:30.178Z",
+  "cases": {
+    "HIST-04": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "4DS7DILXUH2GBJMJEKJH5S7U35"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/49be0eb8-d4e6-4499-a48e-a185b3714cf6/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "K6CY3XLAIOKDEGCLR2WW2QNY6V"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "MXVFJFDNFJELNKSD2H2JS6YN22"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 503,
+          "code": "service_unavailable",
+          "request_id": "LFYFJL3EQFVQP35RPZI5J77YIT"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/49be0eb8-d4e6-4499-a48e-a185b3714cf6/messages",
+          "status": 503,
+          "code": "service_unavailable",
+          "request_id": "3P4HJFL4RELCOYVXMF4PQ2JXRS"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/49be0eb8-d4e6-4499-a48e-a185b3714cf6/read",
+          "status": 503,
+          "code": "service_unavailable",
+          "request_id": "X6AJYUQ77YRACYXQ6JE72QP3BQ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/49be0eb8-d4e6-4499-a48e-a185b3714cf6/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "VHMKTKIAHT6VAU7UV75YY3L7UO"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/49be0eb8-d4e6-4499-a48e-a185b3714cf6/read",
+          "status": 204,
+          "code": null,
+          "request_id": "VIW2XHRVYH4IOEQPN36ZXYUIUN"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "Q65DPIXLLXIJUVOO2UK22ZYKXR"
+        }
+      ],
+      "checks": {
+        "before": "2|0",
+        "unchangedUntilSuccess": true,
+        "failures": [
+          503,
+          503,
+          503
+        ],
+        "browserFailure": {
+          "unavailable": 503,
+          "retryControlVisible": true,
+          "sessionStillActive": true
+        },
+        "recovered": true,
+        "lastSeqAfter": "2|2"
+      },
+      "status": "Not run",
+      "note": "Ветки 503, отсутствие ложного выхода, повтор и сохранность данных проверены. Для полного HIST-04 ещё нужна потеря ответа read в UI после commit."
+    },
+    "LATER-22": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "YNL4CFU5JNYPXKCDFRZ2OLTSXW"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/c33d78f4-97b6-4cd9-a77d-74f268fbf310/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "7ZAHV3WHEAPE5CEFV54BNPU5H7"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "SEVEM44VWOVABSAH6SPZTOOF36"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 503,
+          "code": "service_unavailable",
+          "request_id": "M5VOKTB5FITHPOXFBYKYY6AWCS"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "N5MCYKOPKK2M4FNZFEPOLG2HVA"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 503,
+          "code": "service_unavailable",
+          "request_id": "H64KB7YNXSQ2CXWHKT6PUA2VMF"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "SSQ5EAM33FY54OFDPNY45D5DOL"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/62226700-c142-4961-b594-9cdc92de1e84",
+          "status": 503,
+          "code": "service_unavailable",
+          "request_id": "DFR22KSVIUPKQL2IUAUOTXIUMT"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/62226700-c142-4961-b594-9cdc92de1e84",
+          "status": 200,
+          "code": null,
+          "request_id": "AUX6Y3C3Z37GNA4AYIIBSACL5W"
+        },
+        {
+          "method": "POST",
+          "path": "/later/62226700-c142-4961-b594-9cdc92de1e84/done",
+          "status": 503,
+          "code": "service_unavailable",
+          "request_id": "OTRFLKYBZIVSB32HSGVZGDBWE4"
+        },
+        {
+          "method": "POST",
+          "path": "/later/62226700-c142-4961-b594-9cdc92de1e84/done",
+          "status": 204,
+          "code": null,
+          "request_id": "L43AAHVWMYHJ4KPJXJLC4QJTZJ"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "NB6UARVCWIKUVGKYDXZTIS3AM4"
+        },
+        {
+          "method": "POST",
+          "path": "/later/11b50a22-b17a-467d-bb07-f6ee28a98f66/done",
+          "status": 204,
+          "code": null,
+          "request_id": "QPD652VLRJCKFA5X3DSUFG5WJU"
+        }
+      ],
+      "checks": {
+        "transitions": [
+          {
+            "method": "POST",
+            "path": "/later",
+            "statusDuringFault": 503,
+            "stateUnchanged": true,
+            "recoveryStatus": 201
+          },
+          {
+            "method": "POST",
+            "path": "/later",
+            "statusDuringFault": 503,
+            "stateUnchanged": true,
+            "recoveryStatus": 200
+          },
+          {
+            "method": "PATCH",
+            "path": "/later/62226700-c142-4961-b594-9cdc92de1e84",
+            "statusDuringFault": 503,
+            "stateUnchanged": true,
+            "recoveryStatus": 200
+          },
+          {
+            "method": "POST",
+            "path": "/later/62226700-c142-4961-b594-9cdc92de1e84/done",
+            "statusDuringFault": 503,
+            "stateUnchanged": true,
+            "recoveryStatus": 204
+          }
+        ],
+        "exactBeforeAfterDBSnapshot": true,
+        "serviceUnavailable": true,
+        "activeRowsAfterRecoveredWrites": 1
+      },
+      "status": "Not run",
+      "note": "Все варианты 503 до commit и восстановление API подтверждены. В сценарии T48 ещё нужны истёкший JWT и пользовательские состояния при 503."
+    }
+  },
+  "ended_at": "2026-11-28T23:17:48.207Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}
