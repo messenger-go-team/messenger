@@ -1,0 +1,1211 @@
+{
+  "frontendSha": "96cba39a8095636fffddd1cab0ebd0f993a35ada",
+  "backendSha": "96cba39a8095636fffddd1cab0ebd0f993a35ada",
+  "composeProject": "messenger-qa-staging-pr176r96",
+  "origin": "https://127.0.0.1:19576",
+  "bundleAction": 46254402298,
+  "bundleArtifact": 15307421518,
+  "bundleSHA256": "857dc6e5f8a8ecdf2c55e4c690736ddb1fcd6c3a2e89b87682c7040c8c19ac79",
+  "platform": "Windows, Docker Desktop Linux containers, Chromium through Playwright",
+  "executedCases": [
+    {
+      "startedAt": "2026-11-29T11:22:30.522Z",
+      "endedAt": "2026-11-29T11:22:43.967Z",
+      "cases": {
+        "WS-04": {
+          "http": [
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "H3O53L24IJPAUP6HGE3D4KMU4Z"
+            }
+          ],
+          "checks": {
+            "selectedFailures": 18,
+            "stage2Omitted": true,
+            "socketUsableAfterInvalidInput": true,
+            "oneValidStored": true
+          },
+          "status": "Passed"
+        },
+        "WS-05": {
+          "http": [
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "YXGC3COKXGSVVOPOBWH5YIDVFK"
+            }
+          ],
+          "checks": {
+            "frames": [
+              {
+                "size": 65536,
+                "fragment": false,
+                "result": "ack"
+              },
+              {
+                "size": 65536,
+                "fragment": true,
+                "result": "ack"
+              },
+              {
+                "size": 65537,
+                "fragment": false,
+                "result": 1009
+              },
+              {
+                "size": 65537,
+                "fragment": true,
+                "result": 1009
+              }
+            ],
+            "binary": 1003,
+            "invalidUtf8": 1007,
+            "compressionNegotiated": false
+          },
+          "status": "Passed"
+        }
+      }
+    },
+    {
+      "startedAt": "2026-11-29T11:36:03.748Z",
+      "endedAt": "2026-11-29T11:36:19.168Z",
+      "cases": {
+        "WS-03": {
+          "http": [
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "6XKHRVICI2CXPHJQH3TFPTYPEA"
+            }
+          ],
+          "checks": {
+            "textUnchanged": true,
+            "literalMarkup": true,
+            "noHtmlNodeAdded": true,
+            "observedOnNewAndReload": true,
+            "serverMessageId": "74b8d411-4ee5-41eb-a5cd-307e24a07cae"
+          },
+          "status": "Not run",
+          "note": "Буквальный показ безопасных HTML-строк и entities проверен через WSS и History. Активные варианты из кейса не запускались."
+        }
+      }
+    },
+    {
+      "startedAt": "2026-11-29T11:38:50.845Z",
+      "endedAt": "2026-11-29T11:39:24.031Z",
+      "cases": {
+        "HIST-03": {
+          "http": [
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "ZKDCMJTGG7X2BDNBGTSMXWNC7U"
+            },
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "5EORDO2YJQEYDMPPZPZXICSXCA"
+            },
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "GDNSLGZ2NU2OTFZNS524EK7KFW"
+            },
+            {
+              "method": "POST",
+              "path": "/auth/register",
+              "status": 201,
+              "code": null,
+              "request_id": "OVZ4X3NNYP7T3X4VMMMACQGRUM"
+            },
+            {
+              "method": "POST",
+              "path": "/chats/personal",
+              "status": 201,
+              "code": null,
+              "request_id": "LIXCKHZCGJJWDYDSGWWASJ7SL6"
+            },
+            {
+              "method": "POST",
+              "path": "/chats/personal",
+              "status": 201,
+              "code": null,
+              "request_id": "TGTTEJ6M7CVA6WEOM4OJXBLNV6"
+            },
+            {
+              "method": "GET",
+              "path": "/chats/86761332-6ce8-4619-9caf-69a44c37e6b4/messages?after_seq=0&limit=100",
+              "status": 200,
+              "code": null,
+              "request_id": "Z5Q7T6Z55NO6PXYGY25Y5FQDAN"
+            },
+            {
+              "method": "GET",
+              "path": "/chats/86761332-6ce8-4619-9caf-69a44c37e6b4/messages?after_seq=0&limit=100",
+              "status": 200,
+              "code": null,
+              "request_id": "RDZI2KHBMU6EMBWG6BKTHN45JW"
+            },
+            {
+              "method": "GET",
+              "path": "/chats",
+              "status": 200,
+              "code": null,
+              "request_id": "5ZUJECNDHBALTXWBL2ZGR5N5JX"
+            },
+            {
+              "method": "GET",
+              "path": "/chats/86761332-6ce8-4619-9caf-69a44c37e6b4/messages?after_seq=0&limit=100",
+              "status": 200,
+              "code": null,
+              "request_id": "75JNYVOCHHFMRNK3ZRBK6TMI4N"
+            },
+            {
+              "method": "GET",
+              "path": "/chats",
+              "status": 200,
+              "code": null,
+              "request_id": "M7ZVEU5GY7DSJJQNNRD7PUPWOM"
+            },
+            {
+              "method": "GET",
+              "path": "/chats",
+              "status": 200,
+              "code": null,
+              "request_id": "4HEC2VEDYPNFCX7QOSYGZMJCCL"
+            },
+            {
+              "method": "GET",
+              "path": "/chats",
+              "status": 200,
+              "code": null,
+              "request_id": "JWYB5XQGKTFTUZ6SZHOV5AY327"
+            },
+            {
+              "method": "GET",
+              "path": "/chats",
+              "status": 200,
+              "code": null,
+              "request_id": "KLZGQREEWCXGKXDCFZO3Z66Z23"
+            },
+            {
+              "method": "GET",
+              "path": "/chats",
+              "status": 200,
+              "code": null,
+              "request_id": "3COQPOOMLPXX6USHU653T3SH7N"
+            },
+            {
+              "method": "GET",
+              "path": "/chats",
+              "status": 200,
+              "code": null,
+              "request_id": "VE2PWVV7QAB66LT2CD3MNQ7KT7"
+            }
+          ],
+          "checks": {
+            "equalTimes": [
+              "2026-11-29T00:01:00Z",
+              "2026-11-29T00:01:00Z"
+            ],
+            "order": [
+              "71ccd3ec-6dc0-4414-948f-45bf2bb2acac",
+              "86761332-6ce8-4619-9caf-69a44c37e6b4",
+              "dea2d5cb-4792-4674-8f58-38ed668a04f0"
+            ],
+            "emptyLast": true,
+            "apiUnreadBefore": 2,
+            "apiUnreadAfterGET": 2,
+            "otherChat": 1,
+            "excludedA_BForC": true,
+            "failedRead": {
+              "status": 503,
+              "seq": 2,
+              "serverUnread": 2
+            },
+            "knownLastReadMessage": "473bdf67-1a2a-4b25-99d1-3bc73a1cd34f",
+            "refetchedChats": {
+              "status": 200,
+              "unread": 2
+            },
+            "safeRetry": {
+              "seq": 3,
+              "status": 204,
+              "empty": true,
+              "AB": 0,
+              "AC": 1
+            }
+          },
+          "status": "Passed"
+        }
+      }
+    },
+    {
+      "startedAt": "2026-11-29T11:27:58.564Z",
+      "endedAt": "2026-11-29T11:29:08.316Z",
+      "cases": {
+        "LATER-09": {
+          "http": [
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "EPHLSYS3QYHVYYOVEA546RXG2U"
+            },
+            {
+              "method": "POST",
+              "path": "/later",
+              "status": 201,
+              "code": null,
+              "request_id": "O5PE2IYX2E54BOTVZW5GVOJF2D"
+            },
+            {
+              "method": "GET",
+              "path": "/later",
+              "status": 200,
+              "code": null,
+              "request_id": "M5H4SPGRZB3G5ZNZTJVKGJVMMW"
+            },
+            {
+              "method": "POST",
+              "path": "/later/b42e4319-a171-4184-ae6d-ad592b39dc85/done",
+              "status": 204,
+              "code": null,
+              "request_id": "6BLJBH3JBXHTHJCSGHIUK6SZFT"
+            }
+          ],
+          "checks": {
+            "aligned": {
+              "at": "2026-11-29T11:28:38.106Z",
+              "dueAt": "2026-11-29T11:29:01.989Z",
+              "actualServerTime": "2026-11-29T11:28:38.100396Z",
+              "controlledServerTime": "2026-11-29T11:28:31.989Z",
+              "delayMs": 30000
+            },
+            "entryId": "b42e4319-a171-4184-ae6d-ad592b39dc85",
+            "fresh": {
+              "at": "2026-11-29T11:29:08.168Z",
+              "status": 200,
+              "serverTime": "2026-11-29T11:29:08.144635Z",
+              "entries": [
+                {
+                  "id": "b42e4319-a171-4184-ae6d-ad592b39dc85",
+                  "state": "due"
+                }
+              ]
+            },
+            "notifiedAt": "2026-11-29T11:29:08.225Z",
+            "requests": [
+              {
+                "at": "2026-11-29T11:28:38.108Z",
+                "status": 200,
+                "serverTime": "2026-11-29T11:28:31.989Z",
+                "entries": [
+                  {
+                    "id": "b42e4319-a171-4184-ae6d-ad592b39dc85",
+                    "state": "scheduled"
+                  }
+                ]
+              },
+              {
+                "at": "2026-11-29T11:29:08.168Z",
+                "status": 200,
+                "serverTime": "2026-11-29T11:29:08.144635Z",
+                "entries": [
+                  {
+                    "id": "b42e4319-a171-4184-ae6d-ad592b39dc85",
+                    "state": "due"
+                  }
+                ]
+              }
+            ],
+            "concurrent": 1,
+            "persisted": true,
+            "visibility": "visible"
+          },
+          "status": "Passed"
+        }
+      }
+    },
+    {
+      "startedAt": "2026-11-29T11:41:57.408Z",
+      "endedAt": "2026-11-29T11:42:11.871Z",
+      "cases": {
+        "WEB-01": {
+          "http": [
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "7K2K2I2A32VJ6NUDLGHZNCEMAX"
+            },
+            {
+              "method": "POST",
+              "path": "/auth/register",
+              "status": 201,
+              "code": null,
+              "request_id": "Q2CJRMBKDHJ77OEJARXKGTBFPB"
+            },
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "ZDMDXBSJNJVELSGMYB7PYPLXKZ"
+            },
+            {
+              "method": "POST",
+              "path": "/chats/personal",
+              "status": 201,
+              "code": null,
+              "request_id": "OAOS4U33KPZM6JPD6YRYTWS4ZP"
+            }
+          ],
+          "checks": {
+            "widths": [
+              {
+                "width": 360,
+                "checks": [
+                  {
+                    "screen": "login",
+                    "width": 360,
+                    "client": 360,
+                    "scroll": 360,
+                    "viewport": 840
+                  },
+                  {
+                    "screen": "register",
+                    "width": 360,
+                    "client": 360,
+                    "scroll": 360,
+                    "viewport": 840
+                  },
+                  {
+                    "screen": "chats",
+                    "width": 360,
+                    "client": 360,
+                    "scroll": 360,
+                    "viewport": 840
+                  },
+                  {
+                    "screen": "contacts and search",
+                    "width": 360,
+                    "client": 360,
+                    "scroll": 360,
+                    "viewport": 840
+                  },
+                  {
+                    "screen": "thread, 350 contiguous characters",
+                    "width": 360,
+                    "client": 360,
+                    "scroll": 360,
+                    "viewport": 840
+                  },
+                  {
+                    "screen": "profile",
+                    "width": 360,
+                    "client": 360,
+                    "scroll": 360,
+                    "viewport": 840
+                  }
+                ],
+                "reducedViewport": {
+                  "width": 360,
+                  "client": 360,
+                  "scroll": 360,
+                  "viewport": 430,
+                  "editorBottom": 414,
+                  "fitsReducedViewport": true
+                }
+              },
+              {
+                "width": 768,
+                "checks": [
+                  {
+                    "screen": "login",
+                    "width": 768,
+                    "client": 768,
+                    "scroll": 768,
+                    "viewport": 840
+                  },
+                  {
+                    "screen": "register",
+                    "width": 768,
+                    "client": 768,
+                    "scroll": 768,
+                    "viewport": 840
+                  },
+                  {
+                    "screen": "chats",
+                    "width": 768,
+                    "client": 768,
+                    "scroll": 768,
+                    "viewport": 840
+                  },
+                  {
+                    "screen": "contacts and search",
+                    "width": 768,
+                    "client": 768,
+                    "scroll": 768,
+                    "viewport": 840
+                  },
+                  {
+                    "screen": "thread, 350 contiguous characters",
+                    "width": 768,
+                    "client": 768,
+                    "scroll": 768,
+                    "viewport": 840
+                  },
+                  {
+                    "screen": "profile",
+                    "width": 768,
+                    "client": 768,
+                    "scroll": 768,
+                    "viewport": 840
+                  }
+                ]
+              },
+              {
+                "width": 1440,
+                "checks": [
+                  {
+                    "screen": "login",
+                    "width": 1440,
+                    "client": 1440,
+                    "scroll": 1440,
+                    "viewport": 840
+                  },
+                  {
+                    "screen": "register",
+                    "width": 1440,
+                    "client": 1440,
+                    "scroll": 1440,
+                    "viewport": 840
+                  },
+                  {
+                    "screen": "chats",
+                    "width": 1440,
+                    "client": 1440,
+                    "scroll": 1440,
+                    "viewport": 840
+                  },
+                  {
+                    "screen": "contacts and search",
+                    "width": 1440,
+                    "client": 1440,
+                    "scroll": 1440,
+                    "viewport": 840
+                  },
+                  {
+                    "screen": "thread, 350 contiguous characters",
+                    "width": 1440,
+                    "client": 1440,
+                    "scroll": 1440,
+                    "viewport": 840
+                  },
+                  {
+                    "screen": "profile",
+                    "width": 1440,
+                    "client": 1440,
+                    "scroll": 1440,
+                    "viewport": 840
+                  }
+                ]
+              }
+            ]
+          },
+          "status": "Blocked",
+          "note": "Проверены три ширины и уменьшенный viewport. Нужна проверка экранной клавиатуры на устройстве."
+        }
+      }
+    },
+    {
+      "startedAt": "2026-11-29T11:31:48.557Z",
+      "endedAt": "2026-11-29T11:32:34.779Z",
+      "cases": {
+        "WEB-02": {
+          "http": [],
+          "checks": {
+            "tabsToLogin": 1,
+            "shiftTab": true,
+            "visibleFocus": true,
+            "rejected": 401,
+            "errorRussian": true,
+            "loginRetry": 200,
+            "editorFocus": true,
+            "offline": {
+              "draftKept": false,
+              "pending": 1,
+              "navigatorOnLine": false
+            },
+            "messageAfterReconnect": {
+              "id": "25782b40-1559-4273-8ac8-0f9fc5d249b8",
+              "seq": 2,
+              "uniqueClientKeys": 1,
+              "uiCopies": 1
+            }
+          },
+          "status": "Blocked",
+          "note": "Основная клавиатурная ветка проверена. Ожидание для Enter/Shift+Enter в чате требует UX-согласования."
+        },
+        "LATER-21": {
+          "http": [
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "FQMG346QO5AZJQEEHT6272BDE6"
+            },
+            {
+              "method": "POST",
+              "path": "/later",
+              "status": 201,
+              "code": null,
+              "request_id": "SZZIW4WZWG2YW4NDKGN6Q3TWQ5"
+            },
+            {
+              "method": "POST",
+              "path": "/later",
+              "status": 201,
+              "code": null,
+              "request_id": "4DSJBMI2NQR3YEZNHSI2YQJFUK"
+            },
+            {
+              "method": "POST",
+              "path": "/later",
+              "status": 201,
+              "code": null,
+              "request_id": "DT3ZR54RLGXN5ZIAXZO5LWVRUK"
+            },
+            {
+              "method": "POST",
+              "path": "/later/39db05c3-1180-48bb-884a-520339491bc3/done",
+              "status": 204,
+              "code": null,
+              "request_id": "3VWXAZVH6HOXZVQ5L4RJWOGU45"
+            },
+            {
+              "method": "POST",
+              "path": "/later/28a856ca-8a5b-43c9-b8b8-3308e6ef8cf8/done",
+              "status": 204,
+              "code": null,
+              "request_id": "5CHMSDJU2EWVTU322A56ASXB4S"
+            },
+            {
+              "method": "POST",
+              "path": "/later/c91f9448-b2cd-4341-bc55-743a1cfdcad6/done",
+              "status": 204,
+              "code": null,
+              "request_id": "DKXAEYDBTGQ64LBH4F2Q4KCQUP"
+            }
+          ],
+          "checks": {
+            "widths": [
+              {
+                "width": 360,
+                "checks": [
+                  {
+                    "screen": "chat menu and custom time",
+                    "width": 360,
+                    "client": 360,
+                    "scroll": 360,
+                    "viewport": 850
+                  },
+                  {
+                    "screen": "Later list",
+                    "width": 360,
+                    "client": 360,
+                    "scroll": 360,
+                    "viewport": 850
+                  }
+                ],
+                "menu": {
+                  "labels": [
+                    "Просто сохранить",
+                    "Через 1 час",
+                    "Вечеромсегодня в 19:00",
+                    "Выбрать время"
+                  ],
+                  "focusReturned": true
+                },
+                "groups": [
+                  "Сейчас",
+                  "Запланировано",
+                  "Без срока",
+                  "Напоминание"
+                ],
+                "rescheduleOpened": true
+              },
+              {
+                "width": 768,
+                "checks": [
+                  {
+                    "screen": "chat menu and custom time",
+                    "width": 768,
+                    "client": 768,
+                    "scroll": 768,
+                    "viewport": 850
+                  },
+                  {
+                    "screen": "Later list",
+                    "width": 768,
+                    "client": 768,
+                    "scroll": 768,
+                    "viewport": 850
+                  }
+                ],
+                "menu": {
+                  "labels": [
+                    "Просто сохранить",
+                    "Через 1 час",
+                    "Вечеромсегодня в 19:00",
+                    "Выбрать время"
+                  ],
+                  "focusReturned": true
+                },
+                "groups": [
+                  "Сейчас",
+                  "Запланировано",
+                  "Без срока",
+                  "Напоминание"
+                ],
+                "rescheduleOpened": true
+              },
+              {
+                "width": 1440,
+                "checks": [
+                  {
+                    "screen": "chat menu and custom time",
+                    "width": 1440,
+                    "client": 1440,
+                    "scroll": 1440,
+                    "viewport": 850
+                  },
+                  {
+                    "screen": "Later list",
+                    "width": 1440,
+                    "client": 1440,
+                    "scroll": 1440,
+                    "viewport": 850
+                  }
+                ],
+                "menu": {
+                  "labels": [
+                    "Просто сохранить",
+                    "Через 1 час",
+                    "Вечеромсегодня в 19:00",
+                    "Выбрать время"
+                  ],
+                  "focusReturned": true
+                },
+                "groups": [
+                  "Сейчас",
+                  "Запланировано",
+                  "Без срока",
+                  "Напоминание"
+                ],
+                "rescheduleOpened": true
+              }
+            ]
+          },
+          "status": "Not run",
+          "note": "В трёх раскладках проверены меню, выбор времени, группы и фокус. Остаются все состояния и сверка с макетами."
+        }
+      }
+    },
+    {
+      "startedAt": "2026-11-29T11:23:27.852Z",
+      "endedAt": "2026-11-29T11:23:38.523Z",
+      "cases": {
+        "CONTACT-13": {
+          "http": [
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "L5NZGO7BZFZR2ZZQZAIDJBCPM6"
+            }
+          ],
+          "checks": {
+            "mutations": [
+              {
+                "operation": "PUT",
+                "pendingDuplicates": 0,
+                "status": 204
+              },
+              {
+                "operation": "DELETE",
+                "pendingDuplicates": 0,
+                "status": 204
+              }
+            ],
+            "createNetworkErrorNoNavigation": true,
+            "unauthorizedFixtureResponse": 401,
+            "observed": [
+              {
+                "path": "/chats/personal",
+                "status": 401
+              },
+              {
+                "path": "/chats/personal",
+                "status": 200
+              }
+            ],
+            "status401RemainedActionError": true,
+            "authRefreshObserved": false,
+            "autoCreateRetried": false,
+            "stillContacts": true,
+            "manualRetryRecoveredExistingChat": true
+          },
+          "status": "Failed",
+          "note": "После реального отказа 401 создание чата перешло в обычную ошибку. Refresh и автоматический повтор не запустились. Ручной повтор с действующей сессией вернул тот же чат."
+        }
+      }
+    },
+    {
+      "startedAt": "2026-11-29T11:23:39.095Z",
+      "endedAt": "2026-11-29T11:24:06.580Z",
+      "cases": {
+        "LATER-17": {
+          "http": [
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "CVDTJSZOCFZCT3BER3M5TUHFLI"
+            },
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "HVW4KAJZDVHDRQMZI5DUFPY4PH"
+            },
+            {
+              "method": "GET",
+              "path": "/chats/fb8f2fcb-1349-4d68-8588-739817d400b7/messages?after_seq=0&limit=100",
+              "status": 200,
+              "code": null,
+              "request_id": "3QF2LTOL4WIKWH6RDLZCDHJ3UU"
+            },
+            {
+              "method": "POST",
+              "path": "/later",
+              "status": 201,
+              "code": null,
+              "request_id": "GFJRFDPP7PXHR5XFG4A6HBLPQ7"
+            },
+            {
+              "method": "POST",
+              "path": "/later/03917a04-0b1a-4c82-aaec-51afff17e218/done",
+              "status": 404,
+              "code": "not_found",
+              "request_id": "JAUPCZEYN5UZGESLTTCJCKKKI5"
+            },
+            {
+              "method": "GET",
+              "path": "/later",
+              "status": 200,
+              "code": null,
+              "request_id": "CXDKRUFIHRQGRPWHKJ2X74TSXQ"
+            },
+            {
+              "method": "POST",
+              "path": "/later/03917a04-0b1a-4c82-aaec-51afff17e218/done",
+              "status": 204,
+              "code": null,
+              "request_id": "J3SL7WXDTMSMVCEI2CBODWEJU3"
+            },
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "ULG45U2R5HH3CX2K4POGIGQGQZ"
+            },
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "YVW3BSHUUXS3GE3GAECTYVGY2L"
+            },
+            {
+              "method": "GET",
+              "path": "/chats/31650a1b-d1e5-4e70-95ce-fdb13b781707/messages?after_seq=0&limit=100",
+              "status": 200,
+              "code": null,
+              "request_id": "GV2AJ764KKNHCY62GHUEBAFTK5"
+            },
+            {
+              "method": "POST",
+              "path": "/later",
+              "status": 201,
+              "code": null,
+              "request_id": "YFXJNRVL2EXLSRV2D7YYKDG6WN"
+            },
+            {
+              "method": "POST",
+              "path": "/later/7851eac5-a3ef-48ba-886e-acd811fd59e4/done",
+              "status": 404,
+              "code": "not_found",
+              "request_id": "GUVNJBXA7UTOZY6DKWK6EMG4P7"
+            },
+            {
+              "method": "GET",
+              "path": "/later",
+              "status": 200,
+              "code": null,
+              "request_id": "QMS6JFDVVA5WO3D6FHA4YQ3FZS"
+            },
+            {
+              "method": "POST",
+              "path": "/later/7851eac5-a3ef-48ba-886e-acd811fd59e4/done",
+              "status": 204,
+              "code": null,
+              "request_id": "PFS44GLPFLOXKL3SXHKXRPBPHE"
+            },
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "NXTZM7BW33TMVCD4RIIQ4E4H3U"
+            },
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "RCFLP3YL6FF3CYKCKBJBQCYSKI"
+            },
+            {
+              "method": "GET",
+              "path": "/chats/c0338df3-aeca-485f-937a-3d6c59d922e3/messages?after_seq=0&limit=100",
+              "status": 200,
+              "code": null,
+              "request_id": "KWOOQRUTSG6TMSJLQ5ZCS5GLIM"
+            },
+            {
+              "method": "POST",
+              "path": "/later",
+              "status": 201,
+              "code": null,
+              "request_id": "6Q37RGFVSWIIIYDDQ3Y7G5BKJP"
+            },
+            {
+              "method": "POST",
+              "path": "/later/93852012-0f9b-429a-904f-1871ba30a5cc/done",
+              "status": 404,
+              "code": "not_found",
+              "request_id": "BNTPAGPKTBSDWXC2COOE7LRDEQ"
+            },
+            {
+              "method": "GET",
+              "path": "/chats/c0338df3-aeca-485f-937a-3d6c59d922e3/messages",
+              "status": 403,
+              "code": "chat_membership_required",
+              "request_id": "ZVDHZCCDCCTBE6UL3G5GRWTKUW"
+            },
+            {
+              "method": "GET",
+              "path": "/later",
+              "status": 200,
+              "code": null,
+              "request_id": "OV2P3XZKIFTMRNXTFZZVTLVLXI"
+            },
+            {
+              "method": "POST",
+              "path": "/later/93852012-0f9b-429a-904f-1871ba30a5cc/done",
+              "status": 204,
+              "code": null,
+              "request_id": "F5KCIO4VIEZSKMN2SOXHH6P3WA"
+            }
+          ],
+          "checks": {
+            "currentAction": "context",
+            "http": 404,
+            "toastSeen": true,
+            "staleTargetNodes": 1,
+            "openReminderButtons": 0,
+            "attempts": [
+              {
+                "action": "reschedule",
+                "status": 404,
+                "code": "not_found",
+                "uiMessage": "Сообщение недоступно",
+                "staleEntryRemoved": true,
+                "staleMessageVisible": false
+              },
+              {
+                "action": "complete",
+                "status": 404,
+                "code": "not_found",
+                "uiMessage": "Сообщение недоступно",
+                "staleEntryRemoved": true,
+                "staleMessageVisible": false
+              },
+              {
+                "action": "context",
+                "status": 404,
+                "code": "not_found",
+                "uiMessage": "Сообщение недоступно",
+                "staleEntryRemoved": true,
+                "staleMessageVisible": true
+              }
+            ],
+            "ordinaryHistoryStatus": 403,
+            "persistedRowId": "588c93a6-bf63-44e8-af65-f453a92e67f9",
+            "visibleAfterRevoke": true,
+            "staleTextMatches": true,
+            "reproducedInFreshFixture": true
+          },
+          "status": "Failed",
+          "note": "После 404 контекста и 403 обычной истории ранее загруженный текст оставался видим в открытом чате."
+        }
+      }
+    },
+    {
+      "startedAt": "2026-11-29T11:43:23.527Z",
+      "endedAt": "2026-11-29T11:43:35.269Z",
+      "cases": {
+        "UNREAD-04": {
+          "http": [
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "Z5YEMOZKVXK22NEBADTZFTF5KB"
+            },
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "5UIXQF4NBH74BXYLYKWRDND5N7"
+            },
+            {
+              "method": "POST",
+              "path": "/chats/3f25e733-ab06-4caf-ad62-dad963f53743/read",
+              "status": 204,
+              "code": null,
+              "request_id": "OXCH4OLU54VT4YSABB6PHQI2Z3"
+            },
+            {
+              "method": "GET",
+              "path": "/chats",
+              "status": 200,
+              "code": null,
+              "request_id": "36DTUSKXWI3SQ5JPYFAJI3QJA4"
+            },
+            {
+              "method": "GET",
+              "path": "/chats",
+              "status": 200,
+              "code": null,
+              "request_id": "AMFCKK5O6EY6QBK2EB34QU7RJC"
+            },
+            {
+              "method": "GET",
+              "path": "/chats",
+              "status": 200,
+              "code": null,
+              "request_id": "XZ642YBHUYLU5DUZYAIXSNEOVB"
+            },
+            {
+              "method": "GET",
+              "path": "/chats",
+              "status": 200,
+              "code": null,
+              "request_id": "HMSNXQQZJVRIWB5M7L74NWB3VG"
+            },
+            {
+              "method": "GET",
+              "path": "/chats",
+              "status": 200,
+              "code": null,
+              "request_id": "JOYP353JFHLWIFHRYBRUSERWQX"
+            },
+            {
+              "method": "GET",
+              "path": "/chats",
+              "status": 200,
+              "code": null,
+              "request_id": "ZVFBKNRYE4T3SWX636TFUF4U5A"
+            }
+          ],
+          "checks": {
+            "headless": false,
+            "hiddenAt": "2026-11-29T11:43:34.744Z",
+            "secondVisibility": "hidden",
+            "backgroundNew": [
+              2,
+              3
+            ],
+            "backgroundUnread": 2,
+            "readsInBackground": [],
+            "afterVisible": {
+              "at": "2026-11-29T11:43:34.954Z",
+              "seq": 3,
+              "status": 204,
+              "unread": 0,
+              "onlyOnDisplaying": true
+            },
+            "foregroundList": {
+              "seq": 4,
+              "postRead": 0,
+              "unread": 1
+            }
+          },
+          "status": "Passed"
+        }
+      }
+    },
+    {
+      "startedAt": "2026-11-29T11:46:07.340Z",
+      "endedAt": "2026-11-29T11:46:20.880Z",
+      "cases": {
+        "CONTACT-15": {
+          "http": [
+            {
+              "method": "POST",
+              "path": "/auth/login",
+              "status": 200,
+              "code": null,
+              "request_id": "FTE3XJBVBYNUDJHFGB2KACZJC2"
+            },
+            {
+              "method": "POST",
+              "path": "/auth/register",
+              "status": 201,
+              "code": null,
+              "request_id": "BZOKQQDFAE5CS3PESIXSCXLX4U"
+            },
+            {
+              "method": "GET",
+              "path": "/contacts",
+              "status": 200,
+              "code": null,
+              "request_id": "GRESP5BM2HPT26O7PIS6GMDBOG"
+            }
+          ],
+          "checks": {
+            "widths": [
+              {
+                "width": 360,
+                "checks": [
+                  {
+                    "screen": "empty contacts",
+                    "width": 360,
+                    "client": 360,
+                    "scroll": 360,
+                    "viewport": 820
+                  },
+                  {
+                    "screen": "filled contacts, prefix deduplicated",
+                    "width": 360,
+                    "client": 360,
+                    "scroll": 360,
+                    "viewport": 820
+                  }
+                ],
+                "tabsToSearch": 4,
+                "searchFocusVisible": true,
+                "add": {
+                  "status": 204,
+                  "tabs": 1
+                },
+                "chat": {
+                  "status": 201,
+                  "id": "60223179-e359-4641-afeb-5e62fc2ae14f"
+                },
+                "deleted": 204
+              },
+              {
+                "width": 768,
+                "checks": [
+                  {
+                    "screen": "empty contacts",
+                    "width": 768,
+                    "client": 768,
+                    "scroll": 768,
+                    "viewport": 820
+                  },
+                  {
+                    "screen": "filled contacts, prefix deduplicated",
+                    "width": 768,
+                    "client": 768,
+                    "scroll": 768,
+                    "viewport": 820
+                  }
+                ],
+                "tabsToSearch": 5,
+                "searchFocusVisible": true,
+                "add": {
+                  "status": 204,
+                  "tabs": 1
+                },
+                "chat": {
+                  "status": 200,
+                  "id": "60223179-e359-4641-afeb-5e62fc2ae14f"
+                },
+                "deleted": 204
+              },
+              {
+                "width": 1440,
+                "checks": [
+                  {
+                    "screen": "empty contacts",
+                    "width": 1440,
+                    "client": 1440,
+                    "scroll": 1440,
+                    "viewport": 820
+                  },
+                  {
+                    "screen": "filled contacts, prefix deduplicated",
+                    "width": 1440,
+                    "client": 1440,
+                    "scroll": 1440,
+                    "viewport": 820
+                  }
+                ],
+                "tabsToSearch": 5,
+                "searchFocusVisible": true,
+                "add": {
+                  "status": 204,
+                  "tabs": 1
+                },
+                "chat": {
+                  "status": 200,
+                  "id": "60223179-e359-4641-afeb-5e62fc2ae14f"
+                },
+                "deleted": 204
+              }
+            ]
+          },
+          "status": "Blocked",
+          "note": "Проверены действия и фокус в Chromium. Нужны сверка с макетом и экранная клавиатура устройства."
+        }
+      }
+    }
+  ]
+}

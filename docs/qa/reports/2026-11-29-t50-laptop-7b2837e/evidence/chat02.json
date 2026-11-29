@@ -1,0 +1,54 @@
+{
+  "case": "CHAT-02",
+  "environment": "https://127.0.0.1:19444",
+  "startedAt": "2026-11-28T22:54:52.188Z",
+  "images": {
+    "auth": "messenger-qa-auth:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "chat": "messenger-qa-chat:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "history": "messenger-qa-history:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "gateway": "messenger-qa-web:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "faults": "messenger-qa-tools:7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+  },
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "seedCode": "t50chat02",
+  "chatId": "8bcbdfc8-b1aa-4458-b618-a8b2db6c86ae",
+  "transfers": [
+    {
+      "id": "25a3e0bd-399f-41fa-b3f8-adfb20bcde10",
+      "senderId": "e47e951e-dd08-4867-86b5-6c89c555a544",
+      "seq": 1,
+      "createdAt": "2026-11-28T22:55:03.854699Z",
+      "body": "T50 CHAT-02 A bd456390-a9e5-4bb9-b433-5b0b6a21cd22"
+    },
+    {
+      "id": "cc573c09-a89b-4a28-8ef8-be5090c3d507",
+      "senderId": "5b784f6d-51a4-4c9a-8af9-8d15d0c30432",
+      "seq": 2,
+      "createdAt": "2026-11-28T22:55:04.034294Z",
+      "body": "T50 CHAT-02 B 68f1f8ef-912a-47f0-8e60-c0b4244d4d09"
+    }
+  ],
+  "history": [
+    {
+      "role": "A",
+      "status": 200,
+      "requestId": "5HUVIQAHG6S4A64W73CDNXR6WB",
+      "ids": [
+        "25a3e0bd-399f-41fa-b3f8-adfb20bcde10",
+        "cc573c09-a89b-4a28-8ef8-be5090c3d507"
+      ]
+    },
+    {
+      "role": "B",
+      "status": 200,
+      "requestId": "46GSCQHR36WG35IKV2DPIMTSUF",
+      "ids": [
+        "25a3e0bd-399f-41fa-b3f8-adfb20bcde10",
+        "cc573c09-a89b-4a28-8ef8-be5090c3d507"
+      ]
+    }
+  ],
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "result": "Passed",
+  "finishedAt": "2026-11-28T22:55:04.244Z"
+}

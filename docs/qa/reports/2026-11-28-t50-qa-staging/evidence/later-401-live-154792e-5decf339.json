@@ -1,0 +1,118 @@
+{
+  "scenario": "LATER-12, 401 auth recovery branch",
+  "origin": "https://qa-staging.tidingm.ru",
+  "startedAt": "2026-11-28T12:43:27.149Z",
+  "images": {
+    "auth": "messenger-qa-auth:154792efea89729ab37da864144c0b60af50c90f",
+    "chat": "messenger-qa-chat:154792efea89729ab37da864144c0b60af50c90f",
+    "history": "messenger-qa-history:154792efea89729ab37da864144c0b60af50c90f",
+    "gateway": "messenger-qa-web:154792efea89729ab37da864144c0b60af50c90f",
+    "faults": "messenger-qa-tools:154792efea89729ab37da864144c0b60af50c90f"
+  },
+  "revisionBefore": "154792efea89729ab37da864144c0b60af50c90f",
+  "fixture": {
+    "runCode": "t50lf401250497",
+    "chatId": "40838118-40b8-4244-9e8c-2f2926d835c8",
+    "messageId": "ae7aea39-1bdb-466e-8569-b8b8d17addb5"
+  },
+  "created": {
+    "status": 201,
+    "requestId": "ILGMFKXGLGRBK2NLUPLGD724CS",
+    "entryId": "db7e02cb-6952-415b-9aaf-ed456df8dfe6",
+    "dueAt": "2026-11-28T12:44:02.277Z"
+  },
+  "scheduled": {
+    "method": "GET",
+    "route": "/later",
+    "startedMs": 1795869818090,
+    "responseMs": 1795869818116,
+    "status": 200,
+    "requestId": "537K5CTTLBYDTB3WYVKWAHM2JS",
+    "fromServiceWorker": false,
+    "finishedMs": 1795869818121,
+    "serverTime": "2026-11-28T12:43:38.450207Z",
+    "entries": [
+      {
+        "id": "db7e02cb-6952-415b-9aaf-ed456df8dfe6",
+        "status": "scheduled",
+        "messageId": "ae7aea39-1bdb-466e-8569-b8b8d17addb5"
+      }
+    ],
+    "recorded": true
+  },
+  "expectedDueLocal": "2026-11-28T12:44:01.948Z",
+  "oneRequestAltered": true,
+  "deadlineRequestOffsetMs": 5,
+  "reissuedWithRenewedAccess": true,
+  "refreshStartAfter401Ms": 2,
+  "laterStartAfterRefreshMs": 28,
+  "browser": {
+    "visibilityChanges": [],
+    "reminder": [
+      {
+        "atMs": 1795869818252,
+        "visible": false,
+        "matches": false
+      },
+      {
+        "atMs": 1795869842065,
+        "visible": true,
+        "matches": true
+      }
+    ],
+    "visibility": "visible"
+  },
+  "revisionAfter": "154792efea89729ab37da864144c0b60af50c90f",
+  "result": "Passed 401 auth recovery variant",
+  "network": [
+    {
+      "method": "GET",
+      "route": "/later",
+      "startedMs": 1795869841953,
+      "responseMs": 1795869841980,
+      "status": 401,
+      "requestId": "P4XS5VTLVKMVV4BCIV3SA5BZY2",
+      "fromServiceWorker": false,
+      "finishedMs": 1795869841981,
+      "errorCode": "unauthorized",
+      "recorded": true
+    },
+    {
+      "method": "POST",
+      "route": "/auth/refresh",
+      "startedMs": 1795869841982,
+      "responseMs": 1795869842007,
+      "status": 200,
+      "requestId": "F4FXYV7HRGG4N2QM4SOMK2S4DN",
+      "fromServiceWorker": false,
+      "finishedMs": 1795869842007,
+      "refreshCookieSent": true,
+      "refreshCookieReturned": true,
+      "bearerIssued": true,
+      "recorded": true
+    },
+    {
+      "method": "GET",
+      "route": "/later",
+      "startedMs": 1795869842035,
+      "responseMs": 1795869842061,
+      "status": 200,
+      "requestId": "ZS7WGDTE4OV3LTR7BJN2FNB5TC",
+      "fromServiceWorker": false,
+      "finishedMs": 1795869842061,
+      "serverTime": "2026-11-28T12:44:02.393328Z",
+      "entries": [
+        {
+          "id": "db7e02cb-6952-415b-9aaf-ed456df8dfe6",
+          "status": "due",
+          "messageId": "ae7aea39-1bdb-466e-8569-b8b8d17addb5"
+        }
+      ],
+      "recorded": true
+    }
+  ],
+  "cleanup": {
+    "doneStatus": 204
+  },
+  "finishedAt": "2026-11-28T12:44:02.310Z"
+}

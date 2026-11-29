@@ -1,0 +1,48 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:34:15.930Z",
+  "cases": {
+    "REC-06": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "QZU3WS3U743HM3UG2AENE5K6I3"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "HWVJ5VJWSD4K3LGPGYZ3RB55KU"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/430f7f69-56b3-4e06-b0ae-f215f0f14f00/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "RGXW43W474ZBALNSW4I4SMHFZ7"
+        }
+      ],
+      "checks": {
+        "knownAckBeforeRestart": [
+          "d7d489ac-44b7-4247-827f-e0722745e62b",
+          "4eb48a90-15a3-42c9-b5bf-e5d98277f755"
+        ],
+        "pendingKnownCommittedId": "df4221be-9a5a-4c72-94d1-1044ccd33eb5",
+        "pendingCommittedId": "df4221be-9a5a-4c72-94d1-1044ccd33eb5",
+        "pendingResolvedAfterRestart": true,
+        "bothReconnectStatus": 101,
+        "matchesPerMessageInHistory": 1,
+        "matchesPerMessageInEachUI": 1,
+        "nextSeq": 4
+      },
+      "status": "Passed"
+    }
+  },
+  "ended_at": "2026-11-28T23:34:30.832Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

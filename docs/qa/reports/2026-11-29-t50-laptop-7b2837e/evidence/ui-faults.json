@@ -1,0 +1,270 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:31:56.722Z",
+  "cases": {
+    "UNREAD-04": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "QMUPTCSK6GTDF223A2U7QMY7OI"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "QZ5P24G4RVROO2QSLLHSLHNA3K"
+        }
+      ],
+      "checks": {
+        "afterSwitch": "visible"
+      },
+      "status": "Not run",
+      "note": "Headless browser did not mark the inactive tab hidden"
+    },
+    "UNREAD-07": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "PIPX2G5GIX2DRZPNNMUQCC5U3L"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "WJHXDQ3LOKTB6LEJNUZYEBJJX2"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "TKZLQ4VH2Q5M4TMIWHDGL5K4HF"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/377c2745-dbfa-41d9-83c2-540f1beb2d30/read",
+          "status": 204,
+          "code": null,
+          "request_id": "RVDPGSC4Z57UC7W3QYCJNCJGZI"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "EUAO337BKR3VU2IW4X4LQBYNEB"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "GP65VPXZ7LGHCIKXLFMU24M2UL"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "26D5F2LI6CYA5VTLG4LIFG3TP4"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "FR53FH6KPURJKG2UJAT7ZUUCG2"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/9405ea5c-19a6-4100-871d-eb7ca948b216/read",
+          "status": 204,
+          "code": null,
+          "request_id": "5HH7YUBRECYYGPKTWL2QQL5KSS"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "VSHHKKOQSZ6RAVRDNKNUKSVSEK"
+        }
+      ],
+      "checks": {
+        "browserVariants": [
+          {
+            "variant": "pre-commit",
+            "response": 503,
+            "lastRead": 0,
+            "uiUnread": 2
+          },
+          {
+            "variant": "lost-response",
+            "response": 502,
+            "lastRead": 2,
+            "uiUnread": 0
+          }
+        ],
+        "sameReadRetry": 204,
+        "finalReadCursor": 2,
+        "finalUnread": 0
+      },
+      "status": "Passed"
+    },
+    "LATER-22": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "O55WM3D6CDR6XL2LSOIVYHF6VA"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/8a16c394-659b-451c-b3a4-deacc4abe44b/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "V4Q6IHQGT7OEFN73WOKGUI5RL2"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "EHOWAXCZTPSVT7C4ANVSYGEDLD"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "LCVB7L74CA5ANKK67Y735UIAKZ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/c7f819e1-611c-4768-9787-425803e8b21d/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "AYV74D6O4EH4OWIEINFEUCOPVX"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "NMNUIY4KB36YVPMXYYJ6452MKJ"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "HA2ZAJUSLG3253SLH5JDK52KKC"
+        },
+        {
+          "method": "POST",
+          "path": "/later/714d49d0-6000-43b2-8eed-aa4da47fedbe/done",
+          "status": 204,
+          "code": null,
+          "request_id": "ZUZYGSK6AZ6QAYRLYYP6YZDO45"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "LVPJHMQPYUYILPQJTGF45QSWYZ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/38d05175-37f6-4da0-9fbd-82bbefda2298/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "TBGWNEUISM4HPAC2XSRFI43RZM"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "PHKYGCQHAVLBSLIOPYHHF4BJEE"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "3X6BXOF5CT4KLCNCXBTPKVVGEV"
+        },
+        {
+          "method": "POST",
+          "path": "/later/b9d2a695-ef54-479c-9ecf-1d80de4f8774/done",
+          "status": 204,
+          "code": null,
+          "request_id": "E3FG5YVJ2LUICRKXVYRCL4X37I"
+        }
+      ],
+      "checks": {
+        "steps": [
+          {
+            "operation": "save",
+            "schemaChecked": true,
+            "status": 503,
+            "noSuccessInUI": true
+          },
+          {
+            "operation": "patch",
+            "schemaChecked": true,
+            "status": 503,
+            "noSuccessInUI": true
+          },
+          {
+            "operation": "done",
+            "schemaChecked": true,
+            "status": 503,
+            "noSuccessInUI": true
+          }
+        ]
+      },
+      "status": "Supplement",
+      "note": "Browser paths under 503 exercised separately."
+    },
+    "LATER-01": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "W6WFM4KFEAE3JZRX25F54QEZDG"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "CWOPGMN734IZLLO4NWI4HHWZMF"
+        }
+      ],
+      "checks": {
+        "pendingVisible": true,
+        "serverIdNotAssumed": true,
+        "menuCount": 0,
+        "pendingCannotSave": true
+      },
+      "status": "Supplement"
+    }
+  },
+  "ended_at": "2026-11-28T23:32:55.028Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}
