@@ -111,6 +111,12 @@ func (h *connectionHub) unregister(socket *socketSession) {
 	if _, registered := user.sockets[socket]; !registered {
 		return
 	}
+	// A stalled write can end before the writer handles the overload signal.
+	select {
+	case <-socket.overloaded:
+		socket.recordOverload(h.metrics.outboundOverload)
+	default:
+	}
 	socket.clearPendingPresence()
 	delete(user.sockets, socket)
 	h.active--

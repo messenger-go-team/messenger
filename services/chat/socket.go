@@ -246,7 +246,6 @@ func (ws *wsEndpoint) writeSocket(socket *socketSession, pending *atomic.Pointer
 			ws.sendClose(conn, websocket.CloseGoingAway, "server shutting down")
 			return
 		case <-socket.overloaded:
-			socket.recordOverload(ws.hub.metrics.outboundOverload)
 			ws.sendClose(conn, websocket.CloseTryAgainLater, "outbound queue full")
 			return
 		default:

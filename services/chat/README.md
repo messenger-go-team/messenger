@@ -105,7 +105,7 @@ Chat отдаёт Prometheus-метрики на внутреннем `GET /metr
 | `chat_ws_message_ack_enqueue_duration_seconds` | От чтения кадра `message.send` до решения о постановке ACK в очередь сокета. Включает ожидание команды и сохранение | `result` = `queued`, `queue_full`, `unavailable`, `encoding_error` |
 | `chat_ws_message_fanout_duration_seconds` | Получение участников из History и попытка передать `message.new` в Broker | `result` = `accepted`, `history_error`, `broker_queue_full`, `broker_error` |
 | `chat_ws_fanout_socket_enqueues_total` | Попытки постановки событий рассылки в выходную очередь каждого подходящего локального сокета | `result` = `queued`, `queue_full`, `unavailable` |
-| `chat_ws_overload_disconnects_total` | Закрытия при перегрузке по первой попытке отправить код 1013, один раз на сокет | `reason` = `command_queue_full`, `outbox_full` |
+| `chat_ws_overload_disconnects_total` | Отключения при переполнении очереди, один раз на сокет | `reason` = `command_queue_full`, `outbox_full` |
 
 `stored` и `duplicate` означают валидный ответ History. Повтор учитывается
 отдельно и может получить новый ACK без новой рассылки. Запросы, отклонённые
@@ -119,7 +119,10 @@ Redis Broker. После приёма ошибки фоновой публика
 `chat_redis_broker_dropped_events_total`. При доставке через Redis
 `chat_ws_fanout_socket_enqueues_total` растёт на принимающей реплике.
 `queue_full` фиксирует первое переполнение, а `unavailable` учитывает
-следующие попытки до закрытия сокета.
+следующие попытки до закрытия сокета. При удалении сокета из hub счётчик
+отключений учитывает переполненный outbox, в том числе при таймауте
+уже начатой записи. При одновременном переполнении обеих очередей
+учитывается одна причина.
 
 Для серверного p95 постановки ACK в очередь используйте
 `histogram_quantile(0.95, sum by (instance, le) (rate(chat_ws_message_ack_enqueue_duration_seconds_bucket{result="queued"}[5m])))`.

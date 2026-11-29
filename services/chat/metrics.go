@@ -45,7 +45,7 @@ func newChatMetrics() *chatMetrics {
 	}, []string{"result"})
 	overload := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "chat_ws_overload_disconnects_total",
-		Help: "WebSocket connections closed for overload, classified by the first close attempt with code 1013.",
+		Help: "WebSocket disconnects associated with a full queue, counted once per connection.",
 	}, []string{"reason"})
 
 	for _, result := range []string{"stored", "duplicate", "unavailable", "deadline_exceeded", "canceled", "rejected", "error", "invalid_response"} {
@@ -94,7 +94,7 @@ func saveFailureResult(err error) string {
 	}
 }
 
-// The reader and writer can both detect overload on the same socket.
+// Inbound overflow and hub removal can both observe overload on the same socket.
 func (s *socketSession) recordOverload(counter prometheus.Counter) {
 	if s.overloadRecorded.CompareAndSwap(false, true) {
 		counter.Inc()

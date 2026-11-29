@@ -68,6 +68,54 @@ func TestWSSlowSocketDoesNotDelayAnotherTab(t *testing.T) {
 	assertNoBroadcast(t, ws, fanoutAlice, healthy)
 }
 
+func TestWSTimedOutWriteCountsOverloadOnlyWithFullOutbox(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		publications int
+		overloads    float64
+	}{
+		{name: "write timeout without overflow", publications: 1},
+		{name: "write timeout with overflow", publications: wsQueueSize + 1, overloads: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			timing := defaultWSTiming()
+			timing.writeTimeout = 300 * time.Millisecond
+			ws, conn, transport := startTestBlockedWriteSocket(t, timing)
+			// Keep metric scrapes off the transport whose writes are blocked.
+			metrics := httptest.NewServer(newServiceHandler(ws.ready, ws.logger, ws, nil))
+			defer metrics.Close()
+			url := metrics.URL
+			beginTestBlockedWrite(t, ws, transport)
+
+			for range tc.publications {
+				if err := ws.broker.Publish(t.Context(), []string{fanoutAlice}, []byte(`{"type":"message.new"}`)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			const queueFull = `chat_ws_fanout_socket_enqueues_total{result="queue_full"}`
+			const outboxFull = `chat_ws_overload_disconnects_total{reason="outbox_full"}`
+			assertChatMetrics(t, url, map[string]float64{
+				`chat_active_websocket_connections`: 1,
+				queueFull:                           tc.overloads,
+				outboxFull:                          0,
+			})
+
+			// The transport already received the write deadline. Release it
+			// after that deadline so the underlying TCP write times out.
+			time.Sleep(timing.writeTimeout)
+			close(transport.releaseWrites)
+			assertSocketClose(t, conn, websocket.CloseAbnormalClosure)
+			waitForConnections(t, ws, 0)
+			assertChatMetrics(t, url, map[string]float64{
+				`chat_active_websocket_connections`:                               0,
+				`chat_ws_overload_disconnects_total{reason="command_queue_full"}`: 0,
+				queueFull:  tc.overloads,
+				outboxFull: tc.overloads,
+			})
+		})
+	}
+}
+
 func TestWSDisconnectUnblocksPendingWrite(t *testing.T) {
 	ws, conn, transport := startTestBlockedWriteSocket(t, defaultWSTiming())
 	beginTestBlockedWrite(t, ws, transport)
