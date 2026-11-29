@@ -36,28 +36,50 @@ local function timestamp(micros)
 end
 `
 
+// Preparing a true never modifies the aggregate or publishes an event.
+// Redis can finish this command even after the source socket has canceled it.
+var prepareRedisTyping = redis.NewScript(redisClockMillis + `
+local seq = tonumber(ARGV[1])
+local deadline = math.min(tonumber(ARGV[2]), now + tonumber(ARGV[3]))
+local pending = redis.call('GET', KEYS[2])
+local pending_seq = pending and tonumber(string.match(pending, '^(%d+):')) or 0
+if deadline <= now or seq <= math.max(pending_seq, tonumber(redis.call('GET', KEYS[1]) or '0')) then
+    return 0
+end
+redis.call('SET', KEYS[2], seq .. ':' .. deadline, 'PXAT', deadline)
+return 1
+`)
+
 // Aggregate and publish in one Redis turn so an older mutation cannot be
 // enqueued after a newer one on a different replica. The event is ordinary WS
 // JSON, including for subscribers on the previous broker implementation.
 var updateRedisTyping = redis.NewScript(redisClockMillis + redisTypingTimestamp + `
 local id, seq = ARGV[1], tonumber(ARGV[2])
-local deadline = math.min(tonumber(ARGV[3]), now + tonumber(ARGV[4]))
+local deadline = tonumber(ARGV[3])
 local lease = KEYS[1]
 local previous = tonumber(redis.call('GET', KEYS[2]) or '0')
 -- Stops can continue after recording their sequence separately.
 if seq < previous or (seq == previous and deadline ~= 0) then
     return 0
 end
--- A later stop fences even a true whose Redis reply was lost.
+if deadline ~= 0 then
+    local staged = redis.call('GET', KEYS[4])
+    if not staged then
+        return 0
+    end
+    local staged_seq, staged_deadline = string.match(staged, '^(%d+):(%d+)$')
+    if tonumber(staged_seq) ~= seq or tonumber(staged_deadline) <= now then
+        return 0
+    end
+    deadline = tonumber(staged_deadline)
+end
 redis.call('SET', KEYS[2], seq, 'PX', 2 * tonumber(ARGV[4]))
 redis.call('ZREMRANGEBYSCORE', lease, '-inf', now)
 local before = redis.call('ZREVRANGE', lease, 0, 0, 'WITHSCORES')
 if deadline > now then
     redis.call('ZADD', lease, deadline, id)
-elseif deadline == 0 then
-    redis.call('ZREM', lease, id)
 else
-    return 0
+    redis.call('ZREM', lease, id)
 end
 local after = redis.call('ZREVRANGE', lease, 0, 0, 'WITHSCORES')
 local expires = tonumber(after[2])
@@ -103,7 +125,8 @@ type redisTypingStop struct {
 
 func (s *redisState) typingKeys(socket *socketSession, chatID string) []string {
 	key := s.prefix + "typing:live:" + chatID + ":" + socket.userID
-	return []string{key, key + ":" + socket.leaseID, s.prefix + "typing:clock"}
+	sequence := key + ":" + socket.leaseID
+	return []string{key, sequence, s.prefix + "typing:clock", sequence + ":pending"}
 }
 
 // An update never occupies the slots reserved for canceling updates.
@@ -120,8 +143,23 @@ func (ws *wsEndpoint) mutateRedisTyping(ctx context.Context, socket *socketSessi
 	if !validWSUUID(peerID) || strings.ToLower(peerID) != peerID {
 		return errInvalidTypingPeer
 	}
-	return ws.publishRedisTyping(ctx, socket, state.typingKeys(socket, chatID), chatID,
-		ws.redis.userChannel(peerID), seq, deadline.UnixMilli())
+	keys := state.typingKeys(socket, chatID)
+	prepared, err := prepareRedisTyping.Run(ctx, state.typing, []string{keys[1], keys[3]},
+		seq, deadline.UnixMilli(), typingTTL.Milliseconds()).Int()
+	if err != nil || prepared != 1 {
+		return err
+	}
+
+	// Recheck at the source after Redis replies, before handing off anything
+	// publishable. Cancellation does not depend on the stop reaching Redis.
+	ws.typing.mu.Lock()
+	current := socket.redisTyping[chatID]
+	approved := current.seq == seq && socket.pendingTyping == nil && ctx.Err() == nil && time.Now().Before(deadline)
+	ws.typing.mu.Unlock()
+	if !approved {
+		return nil
+	}
+	return ws.publishRedisTyping(ctx, socket, keys, chatID, ws.redis.userChannel(peerID), seq, deadline.UnixMilli())
 }
 
 func (ws *wsEndpoint) stopRedisTyping(ctx context.Context, socket *socketSession, stop redisTypingStop) error {

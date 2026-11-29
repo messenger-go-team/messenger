@@ -376,7 +376,15 @@ func (ws *wsEndpoint) writePresenceEvent(socket *socketSession) error {
 		lastSeen := view.lastSeen.UTC()
 		payload.LastSeenAt = &lastSeen
 	}
-	data, err := json.Marshal(newWSEnvelope("presence", newWSEventID(), payload))
+	event := newWSEnvelope("presence", newWSEventID(), payload)
+	// Redis and Chat may use different wall clocks.
+	if payload.LastSeenAt != nil && event.TS.Before(*payload.LastSeenAt) {
+		event.TS = *payload.LastSeenAt
+	}
+	if !event.TS.After(socket.presenceEventTS) {
+		event.TS = socket.presenceEventTS.Add(time.Nanosecond)
+	}
+	data, err := json.Marshal(event)
 	if err != nil {
 		ws.logger.Warn("could not encode WebSocket presence")
 		return nil
@@ -392,6 +400,7 @@ func (ws *wsEndpoint) writePresenceEvent(socket *socketSession) error {
 	if err := writeSocketText(socket, data, deadline); err != nil {
 		return err
 	}
+	socket.presenceEventTS = event.TS
 	ws.hub.markPresenceSent(socket, id, snapshot)
 	return nil
 }

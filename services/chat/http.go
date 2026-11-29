@@ -79,7 +79,7 @@ func newServiceHandler(ready *atomic.Bool, logger *slog.Logger, ws *wsEndpoint, 
 			})
 			available = err == nil && result.GetStatus() == healthpb.HealthCheckResponse_SERVING
 		}
-		if !available || !ready.Load() || (ws.redis != nil && !ws.redis.Ready()) {
+		if !available || !ready.Load() || (ws.redis != nil && (!ws.redis.Ready() || !ws.state.presenceReady())) {
 			writeHealth(w, r, http.StatusServiceUnavailable, "{\"status\":\"not_ready\"}\n")
 			return
 		}

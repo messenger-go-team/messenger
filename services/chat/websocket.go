@@ -104,6 +104,7 @@ func (ws *wsEndpoint) setRedisBroker(b *redisBroker) {
 	b.state = ws.state
 	ws.hub.redisState = ws.state
 	b.workers.Go(func() { ws.runRedisPresence(b.ctx) })
+	b.workers.Go(func() { ws.runPresenceAdmissionProbe(b.ctx) })
 }
 
 func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {

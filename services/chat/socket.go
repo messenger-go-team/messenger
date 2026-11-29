@@ -37,6 +37,7 @@ type socketSession struct {
 	presenceReady   chan struct{}
 	presenceSent    map[string]presenceView
 	presencePending map[string]presenceSnapshot
+	presenceEventTS time.Time // Owned by the socket writer.
 
 	// Protected by the endpoint's typing mutex.
 	nextTypingAt     time.Time

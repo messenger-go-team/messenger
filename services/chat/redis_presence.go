@@ -151,13 +151,20 @@ func (ws *wsEndpoint) reservePresence(ctx context.Context, socket *socketSession
 	default:
 		return errRedisStateBusy
 	}
-	ctx, cancel := context.WithTimeout(ctx, redisOperationTimeout)
+	if !state.admission.acceptsProbeKey() {
+		return errRedisStateBusy
+	}
+	budget, cancel := context.WithTimeout(ctx, redisOperationTimeout)
 	defer cancel()
-	result, err := reservePresenceUpgrade.Run(ctx, state.presence, []string{state.pendingPresenceKey(socket.userID)},
+	key := state.pendingPresenceKey(socket.userID)
+	result, err := reservePresenceUpgrade.Run(budget, state.presence, []string{key},
 		socket.leaseID, ws.redisPresenceTTL().Milliseconds(), socket.expiresAt.UnixMilli()).Int()
 	if err != nil {
 		// A lost reply may hide a reservation. Removal is idempotent.
 		state.removePresence(socket)
+		if ctx.Err() == nil {
+			state.admission.recordFailure(key)
+		}
 		return err
 	}
 	if result != 1 {

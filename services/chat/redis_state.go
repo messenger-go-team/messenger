@@ -22,13 +22,14 @@ type redisState struct {
 	typeSlots  chan struct{}
 	stopSlots  chan struct{}
 	closed     chan presenceLease
+	admission  redisPresenceHealth
 	live       sync.Map // *socketSession -> struct{}
 }
 
 func newRedisState(broker *redisBroker) *redisState {
 	options := *broker.client.Options()
-	// Readers and upgrades have separate slots. One connection remains for lease maintenance.
-	options.PoolSize = 2*redisStateConcurrency + 1
+	// Reserve a connection each for lease maintenance and the admission probe.
+	options.PoolSize = 2*redisStateConcurrency + 2
 	options.MaxActiveConns = options.PoolSize
 	options.PipelinePoolSize = -1
 	presence := redis.NewClient(&options)
@@ -45,6 +46,7 @@ func newRedisState(broker *redisBroker) *redisState {
 		typeSlots:  make(chan struct{}, redisStateConcurrency),
 		stopSlots:  make(chan struct{}, redisStateConcurrency),
 		closed:     make(chan presenceLease, redisQueueSize),
+		admission:  redisPresenceHealth{failed: make(map[string]struct{})},
 	}
 }
 
