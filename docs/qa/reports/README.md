@@ -4,6 +4,12 @@
 
 Обновление 27 ноября 2026: [T51](https://github.com/messenger-go-team/messenger/issues/51) закрыта через смерженный [PR #111](https://github.com/messenger-go-team/messenger/pull/111). Доступны принятый [smoke-чек-лист](../smoke.md) и [фактический ретест на 731d8fe](2026-11-27-t51-smk09-retest.md). Этот отдельный автоматизированный браузерный прогон не заменяет всю ручную матрицу T50 и не переносит её кейсы в Passed. Промежуточные результаты оформляются с `Refs #50`; полная приёмка остаётся в T50.
 
+## Текущий отчёт T50
+
+29 ноября выполнены дополнительные проверки в локальном Compose `96cba39` и на общем staging `29ac8e1`. **80 Passed, 4 Failed, 6 Blocked, 1 Not run из 91.** Путь Later при открытом и повторно открытом приложении, приватность и переход за пределы страницы подтверждены на общем staging. Зафиксированы [#179](https://github.com/messenger-go-team/messenger/issues/179), [#183](https://github.com/messenger-go-team/messenger/issues/183) и [#184](https://github.com/messenger-go-team/messenger/issues/184). [Отчёт](2026-11-29-t50-acceptance/mvp-report.md) · [Сводная ведомость](2026-11-29-t50-acceptance/mvp-register.md).
+
+Управляемые сбои, изменение тестовых данных и проверки БД выполняются в [локальном Compose из CI](../../../deploy/qa-staging/README.md). Внешний HTTPS/WSS и основные пользовательские сценарии проверяются на общем staging. [Критерии #50](https://github.com/messenger-go-team/messenger/issues/50).
+
 ## Промежуточные результаты
 
 29 ноября на локальном QA-staging проверена сборка `7b2837e`. **76 Passed, 5 Failed, 3 Blocked, 7 Not run из 91.** LATER-12 и LATER-23 повторно подтвердили #179. Локальные отклонения WS-05, LATER-17 и CONTACT-13 описаны в отчёте. [Отчёт](2026-11-29-t50-laptop-7b2837e/mvp-report-template.md) · [Ведомость](2026-11-29-t50-laptop-7b2837e/mvp-register.md).
@@ -12,7 +18,7 @@
 
 27 ноября выполнен промежуточный прогон на публичном staging со сборкой `2ac007c`. Из 91 кейса Passed 7, Failed 0, Blocked 30, Not run 54. После ревью в MSG-03 добавлена сверка записи из History после конфликта. Для полного LATER-06 нужен повтор с сохранением точных дат из ответов. [Отчёт](2026-11-27-t50-mvp/mvp-report-template.md) · [Ведомость](2026-11-27-t50-mvp/mvp-register.md) · [Доказательства](2026-11-27-t50-mvp/evidence.json).
 
-Первый браузерный прогон на выделенном QA-staging с SHA `014ed36` подтверждён отдельной записью в #50. Для каждого нового отчёта указывать фактическую ревизию стенда и SHA фронтенда и бэкенда. Управляемые сбои и изменение серверных данных выполнять на выделенном QA-staging. [Первый прогон](https://github.com/messenger-go-team/messenger/issues/50#issuecomment-7238769165) · [Инструкция для 154792e](https://github.com/messenger-go-team/messenger/blob/154792efea89729ab37da864144c0b60af50c90f/deploy/qa-staging/README.md#L83-L107).
+Первый браузерный прогон на выделенном QA-staging с SHA `014ed36` подтверждён отдельной записью в #50. Для каждого нового отчёта указывать фактическую ревизию стенда и SHA фронтенда и бэкенда. В этом историческом прогоне управляемые сбои и изменение серверных данных выполнялись на выделенном QA-staging. [Первый прогон](https://github.com/messenger-go-team/messenger/issues/50#issuecomment-7238769165) · [Инструкция для 154792e](https://github.com/messenger-go-team/messenger/blob/154792efea89729ab37da864144c0b60af50c90f/deploy/qa-staging/README.md#L83-L107).
 
 22 ноября 2026 выполнен [частичный API-прогон Bruno](2026-11-22-staging-api-bruno.md): 53/53 запроса, 159/159 тестов. Полная ручная приёмка MVP не выполнена; исходная ведомость ниже остаётся Not run. Сведения о готовности стенда в разделе подготовки далее относятся к 20 ноября, актуальные ограничения указаны в отчёте.
 
