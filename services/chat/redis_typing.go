@@ -37,16 +37,18 @@ end
 `
 
 // Preparing a true never modifies the aggregate or publishes an event.
-// Redis can finish this command even after the source socket has canceled it.
+// Redis times the publication window from this preparation, independently
+// of the sender's clock and of the Redis connection's lifetime.
 var prepareRedisTyping = redis.NewScript(redisClockMillis + `
 local seq = tonumber(ARGV[1])
 local deadline = math.min(tonumber(ARGV[2]), now + tonumber(ARGV[3]))
+local publish_by = math.min(deadline, now + tonumber(ARGV[4]))
 local pending = redis.call('GET', KEYS[2])
 local pending_seq = pending and tonumber(string.match(pending, '^(%d+):')) or 0
 if deadline <= now or seq <= math.max(pending_seq, tonumber(redis.call('GET', KEYS[1]) or '0')) then
     return 0
 end
-redis.call('SET', KEYS[2], seq .. ':' .. deadline, 'PXAT', deadline)
+redis.call('SET', KEYS[2], seq .. ':' .. deadline .. ':' .. publish_by, 'PXAT', deadline)
 return 1
 `)
 
@@ -67,8 +69,14 @@ if deadline ~= 0 then
     if not staged then
         return 0
     end
-    local staged_seq, staged_deadline = string.match(staged, '^(%d+):(%d+)$')
-    if tonumber(staged_seq) ~= seq or tonumber(staged_deadline) <= now then
+    local staged_seq, staged_deadline, publish_by = string.match(staged, '^(%d+):(%d+):(%d+)$')
+    if tonumber(staged_seq) ~= seq then
+        return 0
+    end
+    -- A command can outlive the caller's timeout or its TCP connection.
+    -- Consume this preparation without touching a newer one.
+    redis.call('PEXPIREAT', KEYS[4], now)
+    if tonumber(publish_by) <= now then
         return 0
     end
     deadline = tonumber(staged_deadline)
@@ -145,7 +153,7 @@ func (ws *wsEndpoint) mutateRedisTyping(ctx context.Context, socket *socketSessi
 	}
 	keys := state.typingKeys(socket, chatID)
 	prepared, err := prepareRedisTyping.Run(ctx, state.typing, []string{keys[1], keys[3]},
-		seq, deadline.UnixMilli(), typingTTL.Milliseconds()).Int()
+		seq, deadline.UnixMilli(), typingTTL.Milliseconds(), redisOperationTimeout.Milliseconds()).Int()
 	if err != nil || prepared != 1 {
 		return err
 	}

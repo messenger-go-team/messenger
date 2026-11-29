@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -975,4 +976,135 @@ func TestRedisPresenceTimestampCoversLastSeen(t *testing.T) {
 	if !online.After(offline) {
 		t.Fatalf("next status went backwards in time: online=%s, offline=%s", online, offline)
 	}
+}
+
+func TestRedisTypingDelayedFinalPublication(t *testing.T) {
+	for _, action := range []string{"false", "disconnect"} {
+		for _, expired := range []bool{false, true} {
+			name := action + "/within-budget"
+			if expired {
+				name = action + "/expired"
+			}
+			t.Run(name, func(t *testing.T) {
+				redisURL, client := redisIntegrationClient(t)
+				proxy := startRedisTestProxy(t, client.Options().Addr)
+				history, _ := setupRedisTestHistory(t)
+				prefix := "chattyping_" + newWSEventID()
+				a, _, urlA := startRedisTestReplica(t, proxy.redisURL(t, redisURL), prefix, history)
+				b, broker, urlB := startRedisTestReplica(t, redisURL, prefix, history)
+				alice, _ := dialTestUser(t, urlA, fanoutAlice)
+				bob, _ := dialTestUser(t, urlB, fanoutBob)
+				waitRedisTestSubscribers(t, client, broker.userChannel(fanoutBob), 1)
+
+				waitForConnections(t, a, 1)
+				var socket *socketSession
+				a.state.live.Range(func(key, _ any) bool {
+					socket = key.(*socketSession)
+					return false
+				})
+				keys := a.state.typingKeys(socket, fanoutChat)
+				for _, script := range []*redis.Script{updateRedisTyping, fenceRedisTyping} {
+					if err := script.Load(t.Context(), client).Err(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				publication := proxy.holdFirstCommand(t, "EVALSHA", updateRedisTyping.Hash())
+				writeTestTyping(t, alice, true)
+				waitPresenceSignal(t, publication.started)
+				finalEntered := time.Now()
+				prepared, err := client.Get(t.Context(), keys[3]).Result()
+				if err != nil {
+					t.Fatalf("expected prepared signal before final publication: %v", err)
+				}
+				fields := strings.Split(prepared, ":")
+				if len(fields) < 2 {
+					t.Fatalf("cannot read expiry of test preparation: %q", prepared)
+				}
+				expires, err := strconv.ParseInt(fields[1], 10, 64)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				stop := proxy.holdFirstCommand(t, "EVALSHA", fenceRedisTyping.Hash())
+				if action == "false" {
+					writeTestTyping(t, alice, false)
+					assertNextWSFrameIsInvalidJSON(t, alice)
+				} else {
+					_ = alice.Close()
+					waitForConnections(t, a, 0)
+				}
+				waitPresenceSignal(t, stop.started)
+				if n, err := client.Exists(t.Context(), keys[0], keys[1]).Result(); err != nil || n != 0 {
+					t.Fatalf("Redis already received a blocked publication or cancellation: %d (%v)", n, err)
+				}
+
+				if expired {
+					// Redis prepared the candidate before this timestamp. Hold
+					// it longer than the publication budget, within typingTTL.
+					time.Sleep(time.Until(finalEntered.Add(redisOperationTimeout + 30*time.Millisecond)))
+				}
+				publication.unblock()
+				waitPresenceSignal(t, publication.forwarded)
+				if !expired {
+					if got := readWSTyping(t, bob, true); !got.Equal(time.UnixMilli(expires)) {
+						t.Fatalf("delayed publication changed expiry: %s, want %s", got, time.UnixMilli(expires))
+					}
+					stop.unblock()
+					readWSTyping(t, bob, false)
+					assertRedisTestFence(t, b, fanoutBob, bob)
+					return
+				}
+
+				waitRedisTest(t, "Redis actually evaluated the expired publication", func() bool {
+					n, err := client.Exists(t.Context(), keys[3]).Result()
+					if err != nil {
+						return false
+					}
+					active, err := client.ZCard(t.Context(), keys[0]).Result()
+					return err == nil && (n == 0 || active != 0)
+				})
+				assertRedisTestFence(t, b, fanoutBob, bob)
+				if n, err := client.Exists(t.Context(), keys[0], keys[1]).Result(); err != nil || n != 0 {
+					t.Fatalf("expired final publication changed the shared lease: %d (%v)", n, err)
+				}
+				stop.unblock()
+			})
+		}
+	}
+}
+
+func TestRedisTypingLateFinalDoesNotConsumeNewPreparation(t *testing.T) {
+	redisURL, client := redisIntegrationClient(t)
+	proxy := startRedisTestProxy(t, client.Options().Addr)
+	history, _ := setupRedisTestHistory(t)
+	prefix := "chattyping_" + newWSEventID()
+	a, _, urlA := startRedisTestReplica(t, proxy.redisURL(t, redisURL), prefix, history)
+	b, broker, urlB := startRedisTestReplica(t, redisURL, prefix, history)
+	alice, _ := dialTestUser(t, urlA, fanoutAlice)
+	bob, _ := dialTestUser(t, urlB, fanoutBob)
+	waitRedisTestSubscribers(t, client, broker.userChannel(fanoutBob), 1)
+	if err := updateRedisTyping.Load(t.Context(), client).Err(); err != nil {
+		t.Fatal(err)
+	}
+
+	old := proxy.holdFirstCommand(t, "EVALSHA", updateRedisTyping.Hash())
+	first := writeTestTyping(t, alice, true)
+	waitPresenceSignal(t, old.started)
+	nextAt := time.Now().Add(typingMinGap)
+	expectRetryableTypingError(t, alice, first)
+	time.Sleep(time.Until(nextAt))
+	current := proxy.holdFirstCommand(t, "EVALSHA", updateRedisTyping.Hash())
+	writeTestTyping(t, alice, true)
+	waitPresenceSignal(t, current.started)
+
+	old.unblock()
+	waitPresenceSignal(t, old.forwarded)
+	assertRedisTestFence(t, b, fanoutBob, bob)
+	current.unblock()
+	readWSTyping(t, bob, true)
+	writeTestTyping(t, alice, false)
+	readWSTyping(t, bob, false)
+	waitRedisTest(t, "Redis typing workers released their slots", func() bool {
+		return len(a.state.typeSlots) == 0 && len(a.state.stopSlots) == 0
+	})
 }
