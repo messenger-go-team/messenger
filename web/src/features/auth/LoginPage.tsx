@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/features/auth/useAuth'
 import { isAuthFlowCancelled, messageFromAuthError } from '@/features/auth/authErrors'
+import { consumeSessionExpired } from '@/features/auth/sessionEnded'
 import { dismissVirtualKeyboard } from '@/lib/dismissVirtualKeyboard'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { readRememberedUsername, writeRememberedUsername } from '@/features/auth/rememberUsername'
@@ -28,6 +29,7 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<{ username?: string; password?: string }>({})
   const [formError, setFormError] = useState<string | null>(null)
+  const [sessionExpired] = useState(() => consumeSessionExpired())
   const [submitting, setSubmitting] = useState(false)
   const [retryingLogout, setRetryingLogout] = useState(false)
 
@@ -85,6 +87,11 @@ export function LoginPage() {
       footer="Нажимая «Вход» вы принимаете политику конфиденциальности, пользовательское соглашение и правило персональных рекомендаций"
     >
       <form className="flex flex-col gap-8" onSubmit={onSubmit} noValidate>
+        {sessionExpired ? (
+          <p className="text-sm text-destructive" role="alert" data-testid="session-expired-notice">
+            Сессия истекла. Войдите снова.
+          </p>
+        ) : null}
         {logoutError ? (
           <div className="flex flex-col gap-2" role="alert">
             <p className="text-sm text-destructive">{logoutError}</p>

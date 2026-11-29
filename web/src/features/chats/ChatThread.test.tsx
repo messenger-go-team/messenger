@@ -155,7 +155,7 @@ describe('ChatThread', () => {
     const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
     renderThread(auth, mockWs)
 
-    expect(screen.getByText(/Загрузка сообщений/i)).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Загрузка сообщений' })).toBeInTheDocument()
     await act(async () => {
       release()
     })

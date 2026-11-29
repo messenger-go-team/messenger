@@ -41,3 +41,28 @@ it('reports non-JSON API errors', async () => {
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('Unavailable', { status: 503 }))
   await expect(apiRequest('/me')).rejects.toMatchObject({ status: 503, code: 'unknown_error' })
 })
+
+// Сетевой сбой fetch не должен всплывать как необработанный TypeError (#47).
+it('maps network failures to ApiError network_error', async () => {
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+  await expect(apiRequest('/chats')).rejects.toMatchObject({
+    status: 0,
+    code: 'network_error',
+  })
+})
+
+it('notifies unauthorized handler on HTTP 401', async () => {
+  const { setApiUnauthorizedHandler } = await import('./unauthorized')
+  const onUnauthorized = vi.fn()
+  setApiUnauthorizedHandler(onUnauthorized)
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    new Response(JSON.stringify({ code: 'unauthorized', message: 'expired' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  )
+
+  await expect(apiRequest('/chats')).rejects.toMatchObject({ status: 401 })
+  expect(onUnauthorized).toHaveBeenCalledTimes(1)
+  setApiUnauthorizedHandler(null)
+})

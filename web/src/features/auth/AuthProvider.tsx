@@ -11,6 +11,7 @@ import {
   type User,
 } from '@/api/auth'
 import { ApiError } from '@/api/client'
+import { setApiUnauthorizedHandler } from '@/api/unauthorized'
 import {
   AuthFlowCancelledError,
   isLogoutSettled,
@@ -25,6 +26,7 @@ import {
   RefreshCancelledError,
   RefreshTimeoutError,
 } from '@/features/auth/refreshCoordinator'
+import { markSessionExpired } from '@/features/auth/sessionEnded'
 
 /** Обновляем access-токен за минуту до истечения `expires_in`. */
 const REFRESH_SKEW_MS = 60_000
@@ -209,9 +211,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
     })
     const unsubscribeInvalidated = coordinator.subscribeInvalidated((sessionEpoch) => {
       // Только UI/epoch: не ставим logoutPending — иначе reload отозвал бы новую cookie соседа.
+      if (publishedEpochRef.current !== null) markSessionExpired()
       invalidateLocalAuth(sessionEpoch)
     })
     const unsubscribeFinal = coordinator.subscribeFinalFailure((_status, sessionEpoch) => {
+      if (publishedEpochRef.current !== null) markSessionExpired()
       invalidateLocalAuth(sessionEpoch)
     })
     return () => {
@@ -220,6 +224,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
       unsubscribeFinal()
     }
   }, [invalidateLocalAuth])
+
+  // Глобальный 401 из REST → единый refresh (#47); final failure уже чистит сессию выше.
+  useEffect(() => {
+    setApiUnauthorizedHandler(() => {
+      void coordinatorRef.current.requestRefresh().catch(() => undefined)
+    })
+    return () => setApiUnauthorizedHandler(null)
+  }, [])
 
   useEffect(() => {
     let cancelled = false

@@ -595,7 +595,7 @@ describe('LaterPage', () => {
       }),
     )
     expect(screen.queryByText(MESSAGE.body)).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Загрузка')
+    expect(screen.getByRole('status', { name: /Загрузка/i })).toBeInTheDocument()
     expect(await screen.findByText('Пока пусто')).toBeVisible()
   })
 })

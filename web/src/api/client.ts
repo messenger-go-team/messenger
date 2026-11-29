@@ -1,3 +1,5 @@
+import { notifyApiUnauthorized } from '@/api/unauthorized'
+
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
 
 /** Типизированная ошибка HTTP API с сохранением статуса и машинного кода backend. */
@@ -14,19 +16,36 @@ export class ApiError extends Error {
   }
 }
 
+/** Сетевой сбой (offline / DNS / CORS abort) — status 0. */
+export function isNetworkError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'network_error'
+}
+
 /**
  * Выполняет запрос к настроенному API и преобразует контрактную ошибку в `ApiError`.
  * `credentials: include` нужен для HttpOnly refresh cookie и намеренно имеет приоритет над options.
  * Для успешного 204 возвращает `undefined`; generic `T` описывает ожидаемую схему, но не валидирует JSON runtime.
+ * Сетевые сбои fetch → `ApiError(network_error)`; HTTP 401 уведомляет глобальный handler (#47).
  */
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    credentials: 'include',
-    headers: new Headers(options.headers),
-  })
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      credentials: 'include',
+      headers: new Headers(options.headers),
+    })
+  } catch (error) {
+    const message =
+      error instanceof Error && error.message.trim() ? error.message : 'Failed to fetch'
+    throw new ApiError(0, 'network_error', message)
+  }
 
   if (!response.ok) {
+    if (response.status === 401) {
+      notifyApiUnauthorized()
+    }
+
     // Ошибка может прийти без JSON (например, от proxy), поэтому сохраняем безопасный fallback.
     const errorBody: unknown = await response.json().catch(() => null)
 
