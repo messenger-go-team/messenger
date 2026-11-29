@@ -23,10 +23,11 @@ func (b memoryBroker) Publish(ctx context.Context, userIDs []string, event []byt
 }
 
 type connectionHub struct {
-	mu     sync.Mutex
-	users  map[string]*hubUser
-	active int
-	closed bool
+	mu      sync.Mutex
+	users   map[string]*hubUser
+	active  int
+	closed  bool
+	metrics *chatMetrics
 
 	// The broker hook records subscription intent without network I/O.
 	localUserChanged func(userID string, present bool)
@@ -54,6 +55,7 @@ func newConnectionHub() *connectionHub {
 		users:    make(map[string]*hubUser),
 		watchers: make(map[string]map[*hubUser]struct{}),
 		offline:  make(map[string]presenceActivity),
+		metrics:  newChatMetrics(),
 	}
 }
 
@@ -109,6 +111,12 @@ func (h *connectionHub) unregister(socket *socketSession) {
 	if _, registered := user.sockets[socket]; !registered {
 		return
 	}
+	// A stalled write can end before the writer handles the overload signal.
+	select {
+	case <-socket.overloaded:
+		socket.recordOverload(h.metrics.outboundOverload)
+	default:
+	}
 	socket.clearPendingPresence()
 	delete(user.sockets, socket)
 	h.active--
@@ -161,7 +169,8 @@ func (h *connectionHub) publish(ctx context.Context, userIDs []string, event []b
 		}
 		for socket := range user.sockets {
 			if now.Before(socket.expiresAt) {
-				socket.enqueue(event)
+				result := socket.enqueue(event)
+				h.metrics.fanoutEnqueues[result].Inc()
 			}
 		}
 	}
