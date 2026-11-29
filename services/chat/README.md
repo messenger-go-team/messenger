@@ -93,6 +93,74 @@ Chat регистрирует соединение по `sub` проверенн
 WebSocket можно открыть с тестовым JWT без PostgreSQL и Redis. Для определения
 участников при рассылке нужен доступ к gRPC History по приватной сети.
 
+## Метрики доставки WebSocket
+
+Chat отдаёт Prometheus-метрики на внутреннем `GET /metrics`. В Grafana
+реплики различаются по scrape-метке `instance`.
+
+| Метрика | Где измеряется | Значения меток |
+| --- | --- | --- |
+| `chat_active_websocket_connections` | Сокеты, зарегистрированные в локальном hub | Без меток |
+| `chat_ws_message_save_duration_seconds` | Клиентский вызов `SaveMessage` из Chat в History. `_count` считает результаты попыток | `result` = `stored`, `duplicate`, `unavailable`, `deadline_exceeded`, `canceled`, `rejected`, `error`, `invalid_response` |
+| `chat_ws_message_ack_enqueue_duration_seconds` | От чтения кадра `message.send` до решения о постановке ACK в очередь сокета. Включает ожидание команды и сохранение | `result` = `queued`, `queue_full`, `unavailable`, `encoding_error` |
+| `chat_ws_message_fanout_duration_seconds` | Получение участников из History и попытка передать `message.new` в Broker | `result` = `accepted`, `history_error`, `broker_queue_full`, `broker_error` |
+| `chat_ws_fanout_socket_enqueues_total` | Попытки постановки событий рассылки в выходную очередь каждого подходящего локального сокета | `result` = `queued`, `queue_full`, `unavailable` |
+| `chat_ws_overload_disconnects_total` | Отключения при переполнении очереди, один раз на сокет | `reason` = `command_queue_full`, `outbox_full` |
+
+`stored` и `duplicate` означают валидный ответ History. Повтор учитывается
+отдельно и может получить новый ACK без новой рассылки. Запросы, отклонённые
+локальным rate limiter, видны в `chat_ws_message_send_rejected_total`.
+Ошибки и таймауты RPC показывают результат вызова с точки зрения Chat.
+Например, после таймаута повтор может подтвердить уже сохранённое сообщение.
+
+`accepted` означает приём Memory Broker или постановку события в очередь
+Redis Broker. После приёма ошибки фоновой публикации учитывают
+`chat_redis_broker_errors_total{operation="publish"}` и
+`chat_redis_broker_dropped_events_total`. При доставке через Redis
+`chat_ws_fanout_socket_enqueues_total` растёт на принимающей реплике.
+`queue_full` фиксирует первое переполнение, а `unavailable` учитывает
+следующие попытки до закрытия сокета. При удалении сокета из hub счётчик
+отключений учитывает переполненный outbox, в том числе при таймауте
+уже начатой записи. При одновременном переполнении обеих очередей
+учитывается одна причина.
+
+Для серверного p95 постановки ACK в очередь используйте
+`histogram_quantile(0.95, sum by (instance, le) (rate(chat_ws_message_ack_enqueue_duration_seconds_bucket{result="queued"}[5m])))`.
+Задержку от отправки до `message.new` у получателя измеряем на клиенте в k6
+во время [нагрузочного прогона #156](https://github.com/messenger-go-team/messenger/issues/156).
+У меток фиксированные значения. Число рядов не зависит от числа клиентов,
+чатов или текстов ошибок.
+
+С внутреннего порта Chat проверьте HTTP 200 и вывод семейств метрик:
+
+```bash
+(
+  set -eu
+  body=$(mktemp)
+  trap 'rm -f -- "$body"' EXIT
+  status=$(curl --fail --silent --show-error --output "$body" --write-out '%{http_code}' \
+    http://127.0.0.1:8080/metrics)
+  if [[ "$status" != 200 ]]; then
+    printf 'GET /metrics: HTTP %s, expected 200\n' "$status" >&2
+    exit 1
+  fi
+
+  for family in \
+    chat_active_websocket_connections \
+    chat_ws_message_save_duration_seconds \
+    chat_ws_message_ack_enqueue_duration_seconds \
+    chat_ws_message_fanout_duration_seconds \
+    chat_ws_fanout_socket_enqueues_total \
+    chat_ws_overload_disconnects_total
+  do
+    if ! grep -q "^# TYPE ${family} " "$body"; then
+      printf 'Missing metric family: %s\n' "$family" >&2
+      exit 1
+    fi
+  done
+)
+```
+
 ## Режим Redis для двух реплик
 
 | Переменная | Значение |

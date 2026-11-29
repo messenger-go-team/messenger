@@ -1,0 +1,87 @@
+{
+  "project": "messenger-qa-staging-t50local",
+  "origin": "https://127.0.0.1:19444",
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "recordedAt": "2026-11-28T23:44:05.590Z",
+  "initialWebSHA": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "engine": "Docker Desktop Linux containers on Windows",
+  "node": "v24.16.0",
+  "chromium": "Playwright Chromium",
+  "boundToLoopback": true,
+  "services": {
+    "auth": {
+      "image": "messenger-qa-auth:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+      "revisionLabel": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+      "cpu": 0.15,
+      "memoryBytes": 268435456,
+      "memoryAndSwapBytes": 268435456,
+      "restarts": 3
+    },
+    "chat": {
+      "image": "messenger-qa-chat:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+      "revisionLabel": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+      "cpu": 0.25,
+      "memoryBytes": 134217728,
+      "memoryAndSwapBytes": 134217728,
+      "restarts": 0
+    },
+    "history": {
+      "image": "messenger-qa-history:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+      "revisionLabel": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+      "cpu": 0.2,
+      "memoryBytes": 134217728,
+      "memoryAndSwapBytes": 134217728,
+      "restarts": 0
+    },
+    "gateway": {
+      "image": "messenger-qa-web:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+      "revisionLabel": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+      "cpu": 0.1,
+      "memoryBytes": 67108864,
+      "memoryAndSwapBytes": 67108864,
+      "restarts": 0
+    },
+    "faults": {
+      "image": "messenger-qa-tools:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+      "revisionLabel": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+      "cpu": 0.15,
+      "memoryBytes": 67108864,
+      "memoryAndSwapBytes": 67108864,
+      "restarts": 0
+    },
+    "laptop-edge": {
+      "image": "messenger-qa-web:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+      "revisionLabel": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+      "cpu": 0.1,
+      "memoryBytes": 33554432,
+      "memoryAndSwapBytes": 33554432,
+      "restarts": 0
+    },
+    "postgres": {
+      "image": "messenger-qa-postgres:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+      "revisionLabel": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+      "cpu": 0.4,
+      "memoryBytes": 268435456,
+      "memoryAndSwapBytes": 268435456,
+      "restarts": 0
+    }
+  },
+  "activeGates": 0,
+  "activeFaultRules": 0,
+  "authSetupOOM": [
+    {
+      "type": "docker oom event",
+      "recordedAt": "2026-11-28T23:08:51.000Z"
+    },
+    {
+      "type": "docker oom event",
+      "recordedAt": "2026-11-28T23:09:20.000Z"
+    }
+  ],
+  "cleanup": {
+    "composeStopped": true,
+    "syntheticDatabaseVolumePreserved": true,
+    "verifiedAt": "2026-11-28T23:44:07.961Z"
+  }
+}

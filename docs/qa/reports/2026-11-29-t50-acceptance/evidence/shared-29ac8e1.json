@@ -1,0 +1,209 @@
+{
+  "origin": "https://staging.tidingm.ru",
+  "frontendSha": "29ac8e11bca4929a64d7a0c12659984b61c3faaf",
+  "backendDeploySha": "29ac8e11bca4929a64d7a0c12659984b61c3faaf",
+  "backendEvidence": {
+    "deploymentId": 8134849392,
+    "workflowRun": 46183879063,
+    "jobId": 141099393294,
+    "reportedActiveSha": "29ac8e11bca4929a64d7a0c12659984b61c3faaf",
+    "source": "STAGING_RESULT deployed and successful GitHub Deployment, latest before and after browser run",
+    "observedRecheckAt": "2026-11-29T11:32:28Z"
+  },
+  "deployment": 46183879063,
+  "artifact": 15276964428,
+  "startedAt": "2026-11-29T11:29:33.784Z",
+  "cases": {
+    "later-closed": {
+      "start": "2026-11-29T11:29:34.384Z",
+      "accounts": {
+        "a": "03d58e42-d149-46d6-9bc4-11045571d794",
+        "b": "3754552e-e8c0-4c70-a11a-c81117df8d6d",
+        "chat": "bf50c78e-cd95-4227-b848-5003c89a9765",
+        "runCode": "t5056ca4743"
+      },
+      "message": {
+        "message": "3f6c7179-3c0d-43d4-a370-043afe29400b",
+        "seq": 1,
+        "ackAt": "2026-11-29T11:29:37.047Z",
+        "newAt": "2026-11-29T11:29:37.047Z",
+        "wss": [
+          101,
+          101
+        ]
+      },
+      "save": {
+        "at": "2026-11-29T11:29:37.498Z",
+        "status": 201,
+        "id": "ee028b63-a2b2-4540-a4d0-041d5ad79913",
+        "dueAt": "2026-11-29T11:30:00Z"
+      },
+      "closedAt": "2026-11-29T11:29:37.505Z",
+      "aWhileActive": {
+        "at": "2026-11-29T11:29:37.583Z",
+        "status": 200,
+        "result": "absent"
+      },
+      "reopenedAt": "2026-11-29T11:30:00.953Z",
+      "notification": {
+        "at": "2026-11-29T11:30:01.392Z",
+        "freshGet": {
+          "status": 200,
+          "at": "2026-11-29T11:30:01.117Z",
+          "serverTime": "2026-11-29T11:30:00.193739Z",
+          "entries": [
+            {
+              "id": "ee028b63-a2b2-4540-a4d0-041d5ad79913",
+              "status": "due",
+              "dueAt": "2026-11-29T11:30:00Z"
+            }
+          ]
+        },
+        "button": "Открыть"
+      },
+      "openedMessage": {
+        "at": "2026-11-29T11:30:01.471Z",
+        "id": "3f6c7179-3c0d-43d4-a370-043afe29400b",
+        "copies": 1
+      },
+      "done": {
+        "status": 204,
+        "emptyBody": true,
+        "afterReload": true,
+        "at": "2026-11-29T11:30:01.800Z"
+      },
+      "aAfterDone": {
+        "status": 200,
+        "result": "absent"
+      },
+      "status": "Passed",
+      "end": "2026-11-29T11:30:01.862Z"
+    },
+    "later-open": {
+      "start": "2026-11-29T11:30:01.863Z",
+      "accounts": {
+        "a": "6600b319-4900-43e2-b087-a3df3b52aac2",
+        "b": "650fe2e7-4bc1-4488-9232-41bac6b0089c",
+        "chat": "d7b270e7-f67c-48f6-b99b-8911cb9b7b06",
+        "runCode": "t50b57b95b8"
+      },
+      "message": {
+        "message": "f25c85ff-01a9-45af-8ec8-0b8043709052",
+        "seq": 1,
+        "ackAt": "2026-11-29T11:30:04.770Z",
+        "newAt": "2026-11-29T11:30:04.770Z",
+        "wss": [
+          101,
+          101
+        ]
+      },
+      "save": {
+        "at": "2026-11-29T11:30:05.110Z",
+        "status": 201,
+        "id": "7c781545-98a9-4c3c-9486-f957178fc872",
+        "dueAt": "2026-11-29T11:31:00Z"
+      },
+      "aWhileActive": {
+        "at": "2026-11-29T11:30:05.131Z",
+        "status": 200,
+        "result": "absent"
+      },
+      "visible": true,
+      "notification": {
+        "at": "2026-11-29T11:31:01.605Z",
+        "freshGet": {
+          "status": 200,
+          "at": "2026-11-29T11:31:00.954Z",
+          "serverTime": "2026-11-29T11:31:00.037708Z",
+          "entries": [
+            {
+              "id": "7c781545-98a9-4c3c-9486-f957178fc872",
+              "status": "due",
+              "dueAt": "2026-11-29T11:31:00Z"
+            }
+          ]
+        },
+        "button": "Открыть"
+      },
+      "openedMessage": {
+        "at": "2026-11-29T11:31:01.630Z",
+        "id": "f25c85ff-01a9-45af-8ec8-0b8043709052",
+        "copies": 1
+      },
+      "done": {
+        "status": 204,
+        "emptyBody": true,
+        "afterReload": true,
+        "at": "2026-11-29T11:31:01.989Z"
+      },
+      "aAfterDone": {
+        "status": 200,
+        "result": "absent"
+      },
+      "status": "Passed",
+      "end": "2026-11-29T11:31:02.054Z"
+    },
+    "later-outside": {
+      "start": "2026-11-29T11:31:02.055Z",
+      "accounts": {
+        "a": "4ec1b557-9b49-4a23-a970-36f8e07d6445",
+        "b": "c76f293e-6654-45f0-ba5f-da2fcbfaaff9",
+        "chat": "901d9d90-cc8c-4a7e-b1b5-514900cac2dd",
+        "runCode": "t5056bcdc00"
+      },
+      "target": {
+        "id": "d18b0c89-25ec-4126-ab8a-9d8802b38312",
+        "seq": 1
+      },
+      "save": {
+        "at": "2026-11-29T11:31:03.763Z",
+        "status": 201,
+        "id": "8fd3bb11-8001-4c8d-9b4f-6aefa27373d0",
+        "dueAt": null
+      },
+      "fill": {
+        "count": 51,
+        "last": 52
+      },
+      "initialWindow": {
+        "start": 3,
+        "end": 52,
+        "count": 50,
+        "containsTarget": false
+      },
+      "context": {
+        "status": 200,
+        "at": "2026-11-29T11:31:20.688Z",
+        "id": "d18b0c89-25ec-4126-ab8a-9d8802b38312",
+        "copies": 1
+      },
+      "done": {
+        "status": 204,
+        "emptyBody": true,
+        "afterReload": true,
+        "at": "2026-11-29T11:31:21.048Z"
+      },
+      "status": "Passed",
+      "end": "2026-11-29T11:31:21.053Z"
+    }
+  },
+  "assetsBefore": {
+    "at": "2026-11-29T11:29:34.141Z",
+    "files": {
+      "/app/index.html": "8fb30f6010ea525cebeeb0fb745a03b68bcde60280d705837c2e472ca361d084",
+      "/app/assets/index-CFfrU1iB.js": "1c5682ede0d84e7569ee08c5e817bbaf1a70e110458eac1fd7f172f9acdfd286",
+      "/app/assets/index-CodNwQz6.css": "7b6bc73018e3b4e8886bd302fbb368da38c9928987d10d587a648649e8b74fbe"
+    }
+  },
+  "browser": "159.0.8154.6",
+  "assetsAfter": {
+    "at": "2026-11-29T11:31:21.305Z",
+    "files": {
+      "/app/index.html": "8fb30f6010ea525cebeeb0fb745a03b68bcde60280d705837c2e472ca361d084",
+      "/app/assets/index-CFfrU1iB.js": "1c5682ede0d84e7569ee08c5e817bbaf1a70e110458eac1fd7f172f9acdfd286",
+      "/app/assets/index-CodNwQz6.css": "7b6bc73018e3b4e8886bd302fbb368da38c9928987d10d587a648649e8b74fbe"
+    }
+  },
+  "endedAt": "2026-11-29T11:31:21.306Z",
+  "artifactSHA256": "b5fc998c592d969df68b62169ddb0c2e1bdc89e9a9e6c74d74d16fb13f4ea521"
+}

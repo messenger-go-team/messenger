@@ -1,0 +1,97 @@
+{
+  "case": "LATER-05 staging browser portion",
+  "environment": "https://qa-staging.tidingm.ru",
+  "startedAt": "2026-11-28T12:08:53.165Z",
+  "images": {
+    "auth": "messenger-qa-auth:154792efea89729ab37da864144c0b60af50c90f",
+    "chat": "messenger-qa-chat:154792efea89729ab37da864144c0b60af50c90f",
+    "history": "messenger-qa-history:154792efea89729ab37da864144c0b60af50c90f",
+    "gateway": "messenger-qa-web:154792efea89729ab37da864144c0b60af50c90f",
+    "faults": "messenger-qa-tools:154792efea89729ab37da864144c0b60af50c90f"
+  },
+  "revisionBefore": "154792efea89729ab37da864144c0b60af50c90f",
+  "seedCode": "t50groups01",
+  "empty": {
+    "status": 200,
+    "requestId": "BKIRNVS4VDOGDTEEHX6TEXPOFD",
+    "serverTime": "2026-11-28T12:09:03.221911Z",
+    "entries": []
+  },
+  "emptyLabel": "Пока пусто",
+  "before": {
+    "status": 200,
+    "requestId": "FVTMDX2VBEAVQ6RU5ECSHY5L3H",
+    "serverTime": "2026-11-28T12:09:03.540797Z",
+    "entries": [
+      {
+        "id": "a82b7ed1-a29e-4413-9de7-30ca42c985ca",
+        "status": "due",
+        "dueAt": "2026-11-28T12:08:03.303Z",
+        "messageId": "3b31f3f8-d44f-4eb3-bbc9-376977a87af0"
+      },
+      {
+        "id": "f78a150f-ef11-4c67-9d49-73a66a684d92",
+        "status": "scheduled",
+        "dueAt": "2026-11-28T12:09:28.303Z",
+        "messageId": "2683f451-d07d-41e9-badb-cff9e8fdf37e"
+      },
+      {
+        "id": "9440e357-9df0-4ff5-8257-6051d8aa2ec5",
+        "status": "unscheduled",
+        "dueAt": null,
+        "messageId": "cf4d33cb-a52c-4b99-a4c3-051c28196529"
+      }
+    ]
+  },
+  "labelsBefore": [
+    "Сейчас",
+    "Запланировано",
+    "Без срока"
+  ],
+  "after": {
+    "status": 200,
+    "requestId": "TKGRIHM6DHGHC3DJMAVDJZP2LN",
+    "serverTime": "2026-11-28T12:09:30.835467Z",
+    "entries": [
+      {
+        "id": "a82b7ed1-a29e-4413-9de7-30ca42c985ca",
+        "status": "due",
+        "dueAt": "2026-11-28T12:08:03.303Z",
+        "messageId": "3b31f3f8-d44f-4eb3-bbc9-376977a87af0"
+      },
+      {
+        "id": "f78a150f-ef11-4c67-9d49-73a66a684d92",
+        "status": "due",
+        "dueAt": "2026-11-28T12:09:28.303Z",
+        "messageId": "2683f451-d07d-41e9-badb-cff9e8fdf37e"
+      },
+      {
+        "id": "9440e357-9df0-4ff5-8257-6051d8aa2ec5",
+        "status": "unscheduled",
+        "dueAt": null,
+        "messageId": "cf4d33cb-a52c-4b99-a4c3-051c28196529"
+      }
+    ]
+  },
+  "labelsAfter": [
+    "Сейчас",
+    "Без срока"
+  ],
+  "revisionAfter": "154792efea89729ab37da864144c0b60af50c90f",
+  "result": "Passed",
+  "cleanup": [
+    {
+      "id": "a82b7ed1-a29e-4413-9de7-30ca42c985ca",
+      "status": 204
+    },
+    {
+      "id": "f78a150f-ef11-4c67-9d49-73a66a684d92",
+      "status": 204
+    },
+    {
+      "id": "9440e357-9df0-4ff5-8257-6051d8aa2ec5",
+      "status": 204
+    }
+  ],
+  "finishedAt": "2026-11-28T12:09:30.711Z"
+}

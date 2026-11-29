@@ -1,0 +1,113 @@
+{
+  "case": "WS-06",
+  "environment": "https://qa-staging.tidingm.ru",
+  "startedAt": "2026-11-28T12:11:00.826Z",
+  "variants": [
+    {
+      "kind": "hold-ack",
+      "seedCode": "t50wsfirst",
+      "chatId": "a7b2dee4-9c07-4266-82c4-7cfbd9493edd",
+      "clientMsgId": "fc18eebd-aa64-4b0a-9805-ab40417a679d",
+      "beforeRelease": [
+        "message.new"
+      ],
+      "afterRelease": [
+        "message.new",
+        "message.ack"
+      ],
+      "messageId": "c7c24c85-866b-40d2-842c-8b0fb487dbe9",
+      "seq": 1,
+      "observers": [
+        {
+          "role": "A1",
+          "wsStatus": 101,
+          "eventTypes": [
+            "message.new",
+            "message.ack"
+          ],
+          "storageId": "c7c24c85-866b-40d2-842c-8b0fb487dbe9"
+        },
+        {
+          "role": "A2",
+          "wsStatus": 101,
+          "eventTypes": [
+            "message.new"
+          ],
+          "storageId": "c7c24c85-866b-40d2-842c-8b0fb487dbe9"
+        },
+        {
+          "role": "B1",
+          "wsStatus": 101,
+          "eventTypes": [
+            "message.new"
+          ],
+          "storageId": "c7c24c85-866b-40d2-842c-8b0fb487dbe9"
+        },
+        {
+          "role": "B2",
+          "wsStatus": 101,
+          "eventTypes": [
+            "message.new"
+          ],
+          "storageId": "c7c24c85-866b-40d2-842c-8b0fb487dbe9"
+        }
+      ],
+      "result": "Passed"
+    },
+    {
+      "kind": "hold-new",
+      "seedCode": "t50wssecond",
+      "chatId": "33dc40ca-ba41-4c9a-a00d-4cb6cc604e44",
+      "clientMsgId": "d9715dba-b0f9-4bb2-8cfb-fe70e4d0ee9a",
+      "beforeRelease": [
+        "message.ack"
+      ],
+      "afterRelease": [
+        "message.ack",
+        "message.new"
+      ],
+      "messageId": "4786fbef-0da8-4466-aa6e-b35559f1d670",
+      "seq": 1,
+      "observers": [
+        {
+          "role": "A1",
+          "wsStatus": 101,
+          "eventTypes": [
+            "message.ack",
+            "message.new"
+          ],
+          "storageId": "4786fbef-0da8-4466-aa6e-b35559f1d670"
+        },
+        {
+          "role": "A2",
+          "wsStatus": 101,
+          "eventTypes": [
+            "message.new"
+          ],
+          "storageId": "4786fbef-0da8-4466-aa6e-b35559f1d670"
+        },
+        {
+          "role": "B1",
+          "wsStatus": 101,
+          "eventTypes": [
+            "message.new"
+          ],
+          "storageId": "4786fbef-0da8-4466-aa6e-b35559f1d670"
+        },
+        {
+          "role": "B2",
+          "wsStatus": 101,
+          "eventTypes": [
+            "message.new"
+          ],
+          "storageId": "4786fbef-0da8-4466-aa6e-b35559f1d670"
+        }
+      ],
+      "result": "Passed"
+    }
+  ],
+  "revisionBefore": "154792efea89729ab37da864144c0b60af50c90f",
+  "revisionAfter": "154792efea89729ab37da864144c0b60af50c90f",
+  "result": "Passed",
+  "finishedAt": "2026-11-28T12:11:38.986Z"
+}

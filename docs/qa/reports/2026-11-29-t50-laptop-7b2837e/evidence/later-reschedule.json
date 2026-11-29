@@ -1,0 +1,140 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:12:03.460Z",
+  "cases": {
+    "LATER-07": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "4ERF7OW27FHWKHUZGC6FZWFHYZ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/888db160-dc0a-41df-9d55-bf0c999ef168/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "VORXIUN5OUAZBBPP3AWV3C3TOF"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "ACOXV4EIJZHEYGSNRMSSS4RG3D"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/e640d19e-34eb-4f80-9d9d-e8ee1ae72b67",
+          "status": 200,
+          "code": null,
+          "request_id": "EBM2QVTKDOYJ7EAYSZVDZLG6WX"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "EH452MO4MCIOYXCJTOQE3FF27O"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/e640d19e-34eb-4f80-9d9d-e8ee1ae72b67",
+          "status": 200,
+          "code": null,
+          "request_id": "KDXIHYY43UZH2PU3DKGXLRZC43"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "VI2TOMNGPKDVFB2ENQ7ZC7DBDZ"
+        },
+        {
+          "method": "PATCH",
+          "path": "/later/e640d19e-34eb-4f80-9d9d-e8ee1ae72b67",
+          "status": 200,
+          "code": null,
+          "request_id": "F55NBNESWQELO55STSDBIELJ2P"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "DDPVHRSQ7YRAKQL7K7Q32Z2XJS"
+        },
+        {
+          "method": "POST",
+          "path": "/later/e640d19e-34eb-4f80-9d9d-e8ee1ae72b67/done",
+          "status": 204,
+          "code": null,
+          "request_id": "AUKBGNB7WZDPCSDIMJYVQU3AGJ"
+        }
+      ],
+      "checks": {
+        "probe": {
+          "base": {
+            "id": "e640d19e-34eb-4f80-9d9d-e8ee1ae72b67",
+            "message_id": "56ffa13d-6f79-4f12-b782-861f3d4f8d5f",
+            "due_at": "2026-11-28T23:10:09.451Z",
+            "created_at": "2026-11-28T23:12:09.458052Z",
+            "updated_at": "2026-11-28T23:12:09.458052Z",
+            "status": "due"
+          },
+          "out": {
+            "id": "e640d19e-34eb-4f80-9d9d-e8ee1ae72b67",
+            "message_id": "56ffa13d-6f79-4f12-b782-861f3d4f8d5f",
+            "due_at": "2026-11-28T23:11:09.462Z",
+            "created_at": "2026-11-28T23:12:09.458052Z",
+            "updated_at": "2026-11-28T23:12:09.49522Z",
+            "status": "due"
+          },
+          "due": "2026-11-28T23:11:09.462Z",
+          "expectedStatus": "due"
+        },
+        "initial": {
+          "id": "e640d19e-34eb-4f80-9d9d-e8ee1ae72b67",
+          "message_id": "56ffa13d-6f79-4f12-b782-861f3d4f8d5f",
+          "due_at": "2026-11-28T23:10:09.451Z",
+          "created_at": "2026-11-28T23:12:09.458052Z",
+          "updated_at": "2026-11-28T23:12:09.458052Z",
+          "status": "due"
+        },
+        "transitions": [
+          {
+            "id": "e640d19e-34eb-4f80-9d9d-e8ee1ae72b67",
+            "message_id": "56ffa13d-6f79-4f12-b782-861f3d4f8d5f",
+            "due_at": "2026-11-29T00:12:09.462Z",
+            "created_at": "2026-11-28T23:12:09.458052Z",
+            "updated_at": "2026-11-28T23:12:09.468037Z",
+            "status": "scheduled"
+          },
+          {
+            "id": "e640d19e-34eb-4f80-9d9d-e8ee1ae72b67",
+            "message_id": "56ffa13d-6f79-4f12-b782-861f3d4f8d5f",
+            "due_at": null,
+            "created_at": "2026-11-28T23:12:09.458052Z",
+            "updated_at": "2026-11-28T23:12:09.482481Z",
+            "status": "unscheduled"
+          },
+          {
+            "id": "e640d19e-34eb-4f80-9d9d-e8ee1ae72b67",
+            "message_id": "56ffa13d-6f79-4f12-b782-861f3d4f8d5f",
+            "due_at": "2026-11-28T23:11:09.462Z",
+            "created_at": "2026-11-28T23:12:09.458052Z",
+            "updated_at": "2026-11-28T23:12:09.49522Z",
+            "status": "due"
+          }
+        ]
+      },
+      "status": "Passed"
+    }
+  },
+  "ended_at": "2026-11-28T23:12:09.511Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

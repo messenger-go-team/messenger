@@ -1,0 +1,53 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:43:09.266Z",
+  "cases": {
+    "CONTACT-13": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "QC7RJDVUDC4N5TB7O5BR3YM7FU"
+        }
+      ],
+      "checks": {
+        "mutations": [
+          {
+            "operation": "PUT",
+            "pendingDuplicates": 0,
+            "status": 204
+          },
+          {
+            "operation": "DELETE",
+            "pendingDuplicates": 0,
+            "status": 204
+          }
+        ],
+        "createNetworkErrorNoNavigation": true,
+        "unauthorizedFixtureResponse": 401,
+        "observed": [
+          {
+            "path": "/chats/personal",
+            "status": 401
+          },
+          {
+            "path": "/chats/personal",
+            "status": 200
+          }
+        ],
+        "status401RemainedActionError": true,
+        "authRefreshObserved": false,
+        "autoCreateRetried": false,
+        "stillContacts": true,
+        "manualRetryRecoveredExistingChat": true
+      },
+      "status": "Failed",
+      "note": "После реального отказа 401 создание чата перешло в обычную ошибку. Refresh и автоматический повтор не запустились. Ручной повтор с действующей сессией вернул тот же чат."
+    }
+  },
+  "ended_at": "2026-11-28T23:43:19.192Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

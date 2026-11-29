@@ -1,0 +1,62 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:38:45.455Z",
+  "cases": {
+    "REC-05": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "HFRBAN6EM6KQKW2QU6Y2SOI7AK"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "3OJDI2VU2DRKIUKG7BLCKD3MK3"
+        }
+      ],
+      "checks": {
+        "observations": [
+          {
+            "trigger": "focus",
+            "restRequests": [
+              {
+                "after": "0",
+                "time": 1795909134236
+              }
+            ],
+            "observedAfterMs": 40,
+            "messageId": "204bf40a-67d2-4f57-999d-a4ba4d797649",
+            "noReconnect": true,
+            "noMessageNew": true
+          },
+          {
+            "trigger": "periodic",
+            "restRequests": [
+              {
+                "after": "0",
+                "time": 1795909136686
+              },
+              {
+                "after": "1",
+                "time": 1795909166285
+              }
+            ],
+            "observedAfterMs": 29651,
+            "messageId": "b5f4e60a-626d-499f-8c77-bfb5de96b574",
+            "noReconnect": true,
+            "noMessageNew": true
+          }
+        ]
+      },
+      "status": "Passed"
+    }
+  },
+  "ended_at": "2026-11-28T23:39:26.826Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

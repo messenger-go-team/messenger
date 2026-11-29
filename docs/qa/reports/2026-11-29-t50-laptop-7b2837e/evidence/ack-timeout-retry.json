@@ -1,0 +1,54 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:21:57.355Z",
+  "cases": {
+    "REC-03": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "5CFXN342Z7UETJXET3UW3XHFXA"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "6INORLV4PZBF7SCI25KY2BFZGJ"
+        }
+      ],
+      "checks": {
+        "timeoutObservedMs": 10009,
+        "firstId": "a6f20ab7-13a5-4426-95a9-052aecbe4479",
+        "firstRetryId": "dec47ff3-317b-4db2-a1fc-d4ea8d8fc0cb",
+        "confirmedAttemptId": "56788543-fb36-4e97-82ef-c209b480ba24",
+        "payloadStable": true,
+        "firstRecovery": {
+          "id": "OWWNAMWNL5GRSIPMWTPJJHZWIX",
+          "after": 0,
+          "hasMoreAfter": false,
+          "messages": [
+            {
+              "id": "3c7efc24-67d2-4f78-97a4-7e728b7a3835",
+              "seq": 1,
+              "containsClientId": false
+            }
+          ]
+        },
+        "serverIdFromAck": "3c7efc24-67d2-4f78-97a4-7e728b7a3835",
+        "serverSeqFromAck": 1,
+        "uiRows": 1,
+        "databaseRows": 1,
+        "confirmedViaAckOnly": true,
+        "closedSockets": 2
+      },
+      "status": "Blocked",
+      "note": "Потеря двух подтверждений, таймер, автоматические повторы и объединение по ID после истории проверены. Вариант с полученным new проверен в MSG-01. Политика terminal failed и ручного повтора из шага 5 ещё требует согласования в контракте."
+    }
+  },
+  "ended_at": "2026-11-28T23:22:31.435Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

@@ -1,0 +1,32 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:33:44.845Z",
+  "cases": {
+    "UNREAD-04": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "JVKP7YDVA6RHLJ7F5C3UAVIPKZ"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "PALIPPUBDVTQTE4WTQIY57RJNR"
+        }
+      ],
+      "checks": {
+        "afterSwitch": "visible"
+      },
+      "status": "Not run",
+      "note": "Headless browser did not mark the inactive tab hidden"
+    }
+  },
+  "ended_at": "2026-11-28T23:33:58.987Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

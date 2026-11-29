@@ -1,0 +1,34 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:01:56.258Z",
+  "cases": {
+    "AUTH-09": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/refresh",
+          "status": 401,
+          "code": "invalid_refresh_token",
+          "request_id": "QVTXHLQXN4RX35SFDIZY4UHYJF"
+        }
+      ],
+      "checks": {
+        "logout": 204,
+        "setCookieNames": [
+          "refresh_token"
+        ],
+        "hasExpirationAttrs": true,
+        "removedRefreshPath": "/auth",
+        "replay": 401,
+        "observationAfterCloseMs": 38000,
+        "newWSHandshakes": 0,
+        "loginRequired": true,
+        "accessWasIssued": true
+      },
+      "status": "Passed"
+    }
+  },
+  "ended_at": "2026-11-28T23:02:59.617Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}
