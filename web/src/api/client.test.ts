@@ -51,7 +51,7 @@ it('maps network failures to ApiError network_error', async () => {
   })
 })
 
-it('notifies unauthorized handler on HTTP 401 only with Authorization', async () => {
+it('notifies unauthorized handler with Bearer token only when Authorization present', async () => {
   const { setApiUnauthorizedHandler } = await import('./unauthorized')
   const onUnauthorized = vi.fn()
   setApiUnauthorizedHandler(onUnauthorized)
@@ -67,8 +67,9 @@ it('notifies unauthorized handler on HTTP 401 only with Authorization', async ()
   expect(onUnauthorized).not.toHaveBeenCalled()
 
   await expect(
-    apiRequest('/chats', { headers: { Authorization: 'Bearer expired' } }),
+    apiRequest('/chats', { headers: { Authorization: 'Bearer expired-token' } }),
   ).rejects.toMatchObject({ status: 401 })
   expect(onUnauthorized).toHaveBeenCalledTimes(1)
+  expect(onUnauthorized).toHaveBeenCalledWith('expired-token')
   setApiUnauthorizedHandler(null)
 })

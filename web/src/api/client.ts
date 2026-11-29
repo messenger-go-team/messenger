@@ -27,6 +27,14 @@ export function isNetworkError(error: unknown): boolean {
  * Для успешного 204 возвращает `undefined`; generic `T` описывает ожидаемую схему, но не валидирует JSON runtime.
  * Сетевые сбои fetch → `ApiError(network_error)`; HTTP 401 уведомляет глобальный handler (#47).
  */
+function bearerFromHeaders(headersInit: HeadersInit | undefined): string | null {
+  const value = new Headers(headersInit).get('Authorization')
+  if (!value) return null
+  const match = /^Bearer\s+(.+)$/i.exec(value.trim())
+  const token = match?.[1]?.trim()
+  return token || null
+}
+
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   let response: Response
   try {
@@ -42,9 +50,10 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
   }
 
   if (!response.ok) {
-    // Только защищённые запросы с Bearer: login/refresh/logout 401 не трогают сессию (#47 review).
-    if (response.status === 401 && new Headers(options.headers).has('Authorization')) {
-      notifyApiUnauthorized()
+    // Только Bearer текущего запроса: login/refresh без Authorization не трогают сессию.
+    const bearer = response.status === 401 ? bearerFromHeaders(options.headers) : null
+    if (bearer) {
+      notifyApiUnauthorized(bearer)
     }
 
     // Ошибка может прийти без JSON (например, от proxy), поэтому сохраняем безопасный fallback.

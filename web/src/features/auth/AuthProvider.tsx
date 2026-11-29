@@ -55,8 +55,20 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const cookieOwnerRef = useRef<number | null>(null)
   /** Эпоха, чей профиль уже показан. Повторный /me этой эпохи cookie не отзывает. */
   const publishedEpochRef = useRef<number | null>(null)
+  /** Актуальный access для сверки запоздалых 401 (без ожидания React state). */
+  const accessTokenRef = useRef<string | null>(null)
+  /**
+   * Поколение применения refresh→/me: новое поколение отменяет поздние 200/401 предыдущего токена.
+   * Одно поколение разделяют параллельные пути subscribeSuccess и unauthorized-handler.
+   */
+  const sessionApplyGenerationRef = useRef(0)
+  const inflightSessionApplyRef = useRef<{
+    token: string
+    generation: number
+    promise: Promise<void>
+  } | null>(null)
   const acceptSessionRef = useRef<
-    (token: string, expiresInSeconds: number, epoch: number) => Promise<void>
+    (token: string, expiresInSeconds: number, epoch: number, generation?: number) => Promise<void>
   >(async () => undefined)
   const rotateSessionRef = useRef<(epoch: number) => Promise<void>>(async () => undefined)
   const coordinatorRef = useRef(getSharedRefreshCoordinator((signal) => refreshRequest({ signal })))
@@ -81,6 +93,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const clearSession = useCallback(() => {
     clearRefreshTimer()
+    accessTokenRef.current = null
     setAccessToken(null)
     setUser(null)
   }, [clearRefreshTimer])
@@ -95,6 +108,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
       cookieOwnerRef.current = null
       publishedEpochRef.current = null
+      sessionApplyGenerationRef.current += 1
+      inflightSessionApplyRef.current = null
       clearSession()
     },
     [clearSession],
@@ -141,18 +156,23 @@ export function AuthProvider({ children }: AuthProviderProps) {
   )
 
   const acceptSession = useCallback(
-    async (token: string, expiresInSeconds: number, epoch: number) => {
-      if (epochRef.current !== epoch) return
+    async (token: string, expiresInSeconds: number, epoch: number, generation?: number) => {
+      const isCurrentApply = () =>
+        epochRef.current === epoch &&
+        (generation === undefined || sessionApplyGenerationRef.current === generation)
+
+      if (!isCurrentApply()) return
 
       let profile: User
       try {
         profile = await getMe(token)
       } catch (error) {
         await abandonOwnedCookie(epoch)
-        if (epochRef.current !== epoch) return
+        // Поздний отказ устаревшего токена не должен ронять уже восстановленную сессию.
+        if (!isCurrentApply()) return
         throw error
       }
-      if (epochRef.current !== epoch) {
+      if (!isCurrentApply()) {
         await abandonOwnedCookie(epoch)
         return
       }
@@ -160,6 +180,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       publishedEpochRef.current = epoch
       writeLogoutPending(false)
       setLogoutError(null)
+      accessTokenRef.current = token
       setAccessToken(token)
       setUser(profile)
       clearRefreshTimer()
@@ -206,33 +227,58 @@ export function AuthProvider({ children }: AuthProviderProps) {
   useEffect(() => {
     const coordinator = coordinatorRef.current
 
-    /** После успешного refresh подтягиваем /me; временный сбой — retry, финал — выход. */
-    const applyPublishedSession = async (
+    /**
+     * Один refresh → одно поколение /me (subscribeSuccess и 401-handler дедупятся по token).
+     * Поздние ответы предыдущего поколения игнорируются.
+     */
+    const startPublishedSessionApply = (
       session: AccessTokenResponse,
       epoch: number,
-      attempt = 0,
-    ) => {
-      try {
-        await acceptSessionRef.current(session.access_token, session.expires_in, epoch)
-      } catch (error) {
-        if (epochRef.current !== epoch) return
-        if (isTemporaryRefreshFailure(error)) {
-          await new Promise<void>((resolve) => {
-            window.setTimeout(resolve, refreshBackoffMs(attempt))
-          })
-          if (epochRef.current !== epoch) return
-          await applyPublishedSession(session, epoch, attempt + 1)
-          return
+    ): Promise<void> => {
+      const token = session.access_token
+      const inflight = inflightSessionApplyRef.current
+      if (inflight?.token === token) return inflight.promise
+
+      const generation = ++sessionApplyGenerationRef.current
+      const promise = (async () => {
+        let attempt = 0
+        for (;;) {
+          if (epochRef.current !== epoch || sessionApplyGenerationRef.current !== generation) {
+            return
+          }
+          try {
+            await acceptSessionRef.current(token, session.expires_in, epoch, generation)
+            return
+          } catch (error) {
+            if (epochRef.current !== epoch || sessionApplyGenerationRef.current !== generation) {
+              return
+            }
+            if (isTemporaryRefreshFailure(error)) {
+              await new Promise<void>((resolve) => {
+                window.setTimeout(resolve, refreshBackoffMs(attempt))
+              })
+              attempt += 1
+              continue
+            }
+            if (publishedEpochRef.current !== null) markSessionExpired()
+            invalidateLocalAuth()
+            return
+          }
         }
-        if (publishedEpochRef.current !== null) markSessionExpired()
-        invalidateLocalAuth()
-      }
+      })()
+
+      inflightSessionApplyRef.current = { token, generation, promise }
+      void promise.finally(() => {
+        if (inflightSessionApplyRef.current?.promise === promise) {
+          inflightSessionApplyRef.current = null
+        }
+      })
+      return promise
     }
 
     const unsubscribeSuccess = coordinator.subscribeSuccess((session) => {
       if (publishedEpochRef.current === null) return
-      const epoch = epochRef.current
-      void applyPublishedSession(session, epoch).catch(() => undefined)
+      void startPublishedSessionApply(session, epochRef.current).catch(() => undefined)
     })
     const unsubscribeInvalidated = coordinator.subscribeInvalidated((sessionEpoch) => {
       // logout / account_switch соседней вкладки — не «сессия истекла».
@@ -243,13 +289,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
       invalidateLocalAuth(sessionEpoch)
     })
 
-    // 401 с Bearer: ждём refresh (в т.ч. кэш без повторного notifySuccess) и применяем профиль.
-    setApiUnauthorizedHandler(() => {
+    // 401 только если Bearer совпадает с текущей сессией — запоздалый A не трогает B.
+    setApiUnauthorizedHandler((requestToken) => {
+      if (accessTokenRef.current !== requestToken) return
       void (async () => {
         try {
           const session = await coordinator.requestRefresh()
           if (publishedEpochRef.current === null) return
-          await applyPublishedSession(session, epochRef.current)
+          if (accessTokenRef.current !== requestToken) return
+          await startPublishedSessionApply(session, epochRef.current)
         } catch {
           // finalFailure / cancel уже чистят сессию через подписки
         }
@@ -327,6 +375,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     async (credentials: LoginRequest) => {
       const previousOwner = cookieOwnerRef.current
       const epoch = ++epochRef.current
+      sessionApplyGenerationRef.current += 1
+      inflightSessionApplyRef.current = null
       clearRefreshTimer()
       const shouldAbandon = previousOwner !== null && publishedEpochRef.current !== previousOwner
       // Синхронная отметка до await — reload не должен поднять отменённый вход.
@@ -369,6 +419,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     async (data: RegisterRequest) => {
       const previousOwner = cookieOwnerRef.current
       const epoch = ++epochRef.current
+      sessionApplyGenerationRef.current += 1
+      inflightSessionApplyRef.current = null
       clearRefreshTimer()
       const shouldAbandon = previousOwner !== null && publishedEpochRef.current !== previousOwner
       if (shouldAbandon) {
@@ -410,10 +462,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const logout = useCallback(async () => {
     ++epochRef.current
+    sessionApplyGenerationRef.current += 1
+    inflightSessionApplyRef.current = null
     cookieOwnerRef.current = null
     publishedEpochRef.current = null
     clearRefreshTimer()
     writeLogoutPending(true)
+    accessTokenRef.current = null
     setAccessToken(null)
     setUser(null)
     await enqueue(async () => {

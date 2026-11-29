@@ -47,6 +47,7 @@ function SessionProbe() {
       <p>{auth.isReady ? 'ready' : 'booting'}</p>
       <p>{auth.isAuthenticated ? 'in' : 'out'}</p>
       <p>{auth.user?.username ?? 'nobody'}</p>
+      <p data-testid="access-token">{auth.accessToken ?? 'none'}</p>
       {auth.logoutError ? (
         <>
           <p role="alert">{auth.logoutError}</p>
@@ -1210,7 +1211,7 @@ describe('AuthProvider session races', () => {
       getMe.mockResolvedValue(profile)
 
       await act(async () => {
-        notifyApiUnauthorized()
+        notifyApiUnauthorized('access-retry')
         await vi.advanceTimersByTimeAsync(0)
       })
 
@@ -1226,6 +1227,141 @@ describe('AuthProvider session races', () => {
     } finally {
       window.removeEventListener('unhandledrejection', onUnhandled)
     }
+  })
+
+  it('ignores late /me 200 for an older refresh token after a newer one is applied', async () => {
+    vi.useFakeTimers()
+    const lateMe = deferred<User>()
+    refresh.mockResolvedValueOnce({ ...session, access_token: 'access-1' })
+    getMe.mockImplementation(async (token: string) => {
+      if (token === 'access-2') return lateMe.promise
+      return profile
+    })
+
+    render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByTestId('access-token')).toHaveTextContent('access-1')
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_001)
+    })
+    refresh.mockResolvedValueOnce({ ...session, access_token: 'access-2' })
+    await act(async () => {
+      notifyApiUnauthorized('access-1')
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(getMe).toHaveBeenCalledWith('access-2')
+    expect(screen.getByTestId('access-token')).toHaveTextContent('access-1')
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_001)
+    })
+    refresh.mockResolvedValueOnce({ ...session, access_token: 'access-3' })
+    await act(async () => {
+      notifyApiUnauthorized('access-1')
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByTestId('access-token')).toHaveTextContent('access-3')
+
+    await act(async () => {
+      lateMe.resolve(profile)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(screen.getByText('in')).toBeInTheDocument()
+    expect(screen.getByTestId('access-token')).toHaveTextContent('access-3')
+    expect(consumeSessionExpired()).toBe(false)
+  })
+
+  it('ignores late /me 401 for an older refresh token after a newer one is applied', async () => {
+    vi.useFakeTimers()
+    const lateMe = deferred<User>()
+    refresh.mockResolvedValueOnce({ ...session, access_token: 'access-1' })
+    getMe.mockImplementation(async (token: string) => {
+      if (token === 'access-2') return lateMe.promise
+      return profile
+    })
+
+    render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByTestId('access-token')).toHaveTextContent('access-1')
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_001)
+    })
+    refresh.mockResolvedValueOnce({ ...session, access_token: 'access-2' })
+    await act(async () => {
+      notifyApiUnauthorized('access-1')
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(getMe).toHaveBeenCalledWith('access-2')
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_001)
+    })
+    refresh.mockResolvedValueOnce({ ...session, access_token: 'access-3' })
+    await act(async () => {
+      notifyApiUnauthorized('access-1')
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByTestId('access-token')).toHaveTextContent('access-3')
+
+    await act(async () => {
+      lateMe.reject(new ApiError(401, 'unauthorized', 'gone'))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(screen.getByText('in')).toBeInTheDocument()
+    expect(screen.getByTestId('access-token')).toHaveTextContent('access-3')
+    expect(consumeSessionExpired()).toBe(false)
+  })
+
+  it('does not refresh when a late 401 carries a previous account token', async () => {
+    refresh.mockResolvedValue({ ...session, access_token: 'access-a' })
+    getMe.mockResolvedValue(profile)
+    login.mockResolvedValue({ ...session, access_token: 'access-b' })
+    logout.mockResolvedValue(undefined)
+
+    render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>,
+    )
+    expect(await screen.findByTestId('access-token')).toHaveTextContent('access-a')
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Выйти' }).click()
+    })
+    expect(await screen.findByText('out')).toBeInTheDocument()
+
+    const refreshCountAfterLogout = refresh.mock.calls.length
+    await act(async () => {
+      screen.getByRole('button', { name: 'Войти' }).click()
+    })
+    expect(await screen.findByTestId('access-token')).toHaveTextContent('access-b')
+    const refreshCountAfterLogin = refresh.mock.calls.length
+
+    await act(async () => {
+      notifyApiUnauthorized('access-a')
+    })
+
+    expect(screen.getByTestId('access-token')).toHaveTextContent('access-b')
+    expect(screen.getByText('in')).toBeInTheDocument()
+    expect(refresh.mock.calls.length).toBe(refreshCountAfterLogin)
+    expect(refreshCountAfterLogin).toBe(refreshCountAfterLogout)
+    expect(consumeSessionExpired()).toBe(false)
   })
 
   it('marks session expired on final refresh failure but not on logout', async () => {
@@ -1271,7 +1407,7 @@ describe('AuthProvider session races', () => {
     })
 
     await act(async () => {
-      notifyApiUnauthorized()
+      notifyApiUnauthorized('access-1')
       await vi.advanceTimersByTimeAsync(0)
     })
 

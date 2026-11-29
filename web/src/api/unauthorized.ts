@@ -1,5 +1,8 @@
-/** Глобальный колбэк на HTTP 401 из `apiRequest` (регистрирует AuthProvider). */
-type UnauthorizedHandler = () => void
+/**
+ * Глобальный колбэк на HTTP 401 из защищённого `apiRequest`.
+ * Передаёт Bearer-токен исходного запроса — Auth сверяет его с текущей сессией.
+ */
+type UnauthorizedHandler = (accessToken: string) => void
 
 let handler: UnauthorizedHandler | null = null
 
@@ -8,7 +11,8 @@ export function setApiUnauthorizedHandler(next: UnauthorizedHandler | null): voi
   handler = next
 }
 
-/** Вызывается из `apiRequest` при ответе 401 — без импорта features → api. */
-export function notifyApiUnauthorized(): void {
-  handler?.()
+/** Вызывается из `apiRequest` при 401 с Authorization — без импорта features → api. */
+export function notifyApiUnauthorized(accessToken: string): void {
+  if (!accessToken) return
+  handler?.(accessToken)
 }
