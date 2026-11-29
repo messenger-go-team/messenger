@@ -1,0 +1,373 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:20:13.714Z",
+  "cases": {
+    "WS-03": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "CM3KG2ZVUSAU633WE3Q4OFJSC5"
+        }
+      ],
+      "checks": {
+        "textUnchanged": true,
+        "literalMarkup": true,
+        "noHtmlNodeAdded": true,
+        "observedOnNewAndReload": true,
+        "serverMessageId": "8f91d090-5c60-4624-bdd8-bf8675129403"
+      },
+      "status": "Not run",
+      "note": "Буквальный показ безопасных HTML-строк и entities проверен через WSS и History. Активные варианты из кейса не запускались."
+    },
+    "LATER-16": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "GEDJBGC6KSFA6DJRWN22JXOXSN"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "YHPNBHCKQ27MZGABMFOJN5XWVT"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/d9341363-ac66-4316-9717-1f398ee35b08/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "ZZ2T3SOAWBM2MHU6PBARS4AFXM"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "VN5OUDIIIWQ7OGKH47RO2YP22Z"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "RTZPEFUDIN5LWXBXM4Q2GK4B23"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "5N5UQWHWAZDHCNTZR7YNISBST2"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/075bc163-a493-4183-80c6-6017278403ca/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "R35FIHNMTRCQJ6MMPP6FGDULSH"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "KRYZDT3EYBZQPUVJXFZKWCHGFL"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "T372CFHREEQIMBA3VRPMJEL5BX"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "4ZHYRMXRMVWG5ZSC2LN2RJYT7H"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/56668672-1f48-47c3-b14c-9cb42ebafd27/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "ET5GT3NPFAPCQIV43FFYGNCLGC"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "6YZE5EDMC7OWCZDOHWMGFKI6K5"
+        },
+        {
+          "method": "POST",
+          "path": "/later/6cb956a8-2277-400a-ba6a-2007bd5442c4/done",
+          "status": 204,
+          "code": null,
+          "request_id": "D2SJIX6BQ2JZ3CVARJRI66QVQU"
+        }
+      ],
+      "checks": {
+        "variants": [
+          {
+            "mode": "message",
+            "entry": "2b0714cf-4732-4934-b7f8-907221ccd066",
+            "exposedRecords": 0,
+            "exposedReminder": false,
+            "observedPastDeadline": "2026-11-28T23:20:39.057Z",
+            "dueAt": "2026-11-28T23:20:38.520Z"
+          },
+          {
+            "mode": "chat",
+            "entry": "389b3de6-07cc-48ab-b4a9-45d41867c262",
+            "exposedRecords": 0,
+            "exposedReminder": false,
+            "observedPastDeadline": "2026-11-28T23:20:57.257Z",
+            "dueAt": "2026-11-28T23:20:56.722Z"
+          },
+          {
+            "mode": "access",
+            "entry": "6cb956a8-2277-400a-ba6a-2007bd5442c4",
+            "exposedRecords": 0,
+            "exposedReminder": false,
+            "observedPastDeadline": "2026-11-28T23:21:15.245Z",
+            "dueAt": "2026-11-28T23:21:14.727Z"
+          }
+        ]
+      },
+      "status": "Passed"
+    },
+    "LATER-17": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "HPTYFDLXFNTX57JTTBSVWXKVBR"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "PVDBC4U5HUT3HILNGS3TN2YAAI"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/88762755-f2b7-44e4-a69d-e45b95ddb919/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "HOQUC5L5EXU5VJJJAMKH72QBTO"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "KDWQTDJIAURQWZTTSFFOD65XBA"
+        },
+        {
+          "method": "POST",
+          "path": "/later/2dacde10-b34d-4580-8a64-d7a014961ac1/done",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "YWV2IPEUH23HWFYONEXYPNH7NM"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "ML5DZ3LJNWXDFCVHKGAUYBT3XL"
+        },
+        {
+          "method": "POST",
+          "path": "/later/2dacde10-b34d-4580-8a64-d7a014961ac1/done",
+          "status": 204,
+          "code": null,
+          "request_id": "64BNV5YDBVRLE6XQCRFXXJJWVI"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "Z5RAZDDWB77XF2EANTXCBSFSKO"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "F7Y6256QZPHAZSFBH6V65R6GRM"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/141546e4-4387-4852-89ad-928fdb6808bd/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "ILO27EICPCA3IFCS6GUPKJPPMF"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "OHOIATHVQGLCGX3UJDSTBKZTGT"
+        },
+        {
+          "method": "POST",
+          "path": "/later/e415ea40-20a1-4f38-875e-499a8513b0d4/done",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "VBPHHQY3XBSZYC54JCTT7E7GSM"
+        },
+        {
+          "method": "GET",
+          "path": "/later",
+          "status": 200,
+          "code": null,
+          "request_id": "WPHIAN5WYEJKAEFJCJAFEQKXFU"
+        },
+        {
+          "method": "POST",
+          "path": "/later/e415ea40-20a1-4f38-875e-499a8513b0d4/done",
+          "status": 204,
+          "code": null,
+          "request_id": "4FKOULP6OLO5CNG6CNTRDUQWEG"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "W7ONOZE3HR5XBUVOWCGNWSNCAQ"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "BXE7A3P6IVEVYR6KWGHJDM73XJ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/58b1531d-753f-4c8a-aeb9-6dbaa8c07e38/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "XNAXWDZZ6JE54CBKIFBX2YSZTC"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "UWGAYM4TIMF25EIJNO4M6QTBHH"
+        },
+        {
+          "method": "POST",
+          "path": "/later/8131a129-0f73-4fd6-a59a-6adf90314e6a/done",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "E7FGRKK26LVRE6LJHQ7CCZCGG6"
+        },
+        {
+          "method": "POST",
+          "path": "/later/8131a129-0f73-4fd6-a59a-6adf90314e6a/done",
+          "status": 204,
+          "code": null,
+          "request_id": "HYFMGYH7TZVFWZIPHPENCLYF2K"
+        }
+      ],
+      "checks": {
+        "attempts": [
+          {
+            "action": "reschedule",
+            "status": 404,
+            "code": "not_found",
+            "uiMessage": "Сообщение недоступно",
+            "staleEntryRemoved": true
+          },
+          {
+            "action": "complete",
+            "status": 404,
+            "code": "not_found",
+            "uiMessage": "Сообщение недоступно",
+            "staleEntryRemoved": true
+          }
+        ]
+      },
+      "status": "Not run",
+      "note": "expect(locator).toHaveCount(expected) failed"
+    },
+    "LATER-20": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "KKJNYWJS3SOGRLM3IVS4VG435N"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "OFNRBSWQS3AFA6LDTRDFNANIKW"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/5635e63c-3f47-4299-baa3-95208f833582/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "UQSSWZ2IXDR3LJ3I6QQZFQVL2X"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "PGOJ3R3TCVIH55WPV4YWLEEZRM"
+        },
+        {
+          "method": "POST",
+          "path": "/later",
+          "status": 201,
+          "code": null,
+          "request_id": "QBCAIS5WUE4UYB5ZHQ37GQEWB7"
+        },
+        {
+          "method": "POST",
+          "path": "/later/a83726c4-d27f-4ec7-9736-acf68a767cdf/done",
+          "status": 204,
+          "code": null,
+          "request_id": "IIHL2FS2KFGVJZEHJP4E3IAEBE"
+        },
+        {
+          "method": "POST",
+          "path": "/later/c239804c-b481-401f-b617-3b928d8402c3/done",
+          "status": 204,
+          "code": null,
+          "request_id": "4XTL2RCWHWIR6R7TOA6XQXNQSH"
+        }
+      ],
+      "checks": {},
+      "status": "Not run",
+      "note": "response.json: Protocol error (Network.getResponseBody): No resource with given identifier found"
+    }
+  },
+  "ended_at": "2026-11-28T23:21:56.713Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

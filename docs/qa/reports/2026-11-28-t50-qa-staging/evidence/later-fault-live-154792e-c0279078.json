@@ -1,0 +1,102 @@
+{
+  "origin": "https://qa-staging.tidingm.ru",
+  "startedAt": "2026-11-28T12:25:46.664Z",
+  "revisionBefore": "154792efea89729ab37da864144c0b60af50c90f",
+  "cases": {
+    "LATER-23-revoke": {
+      "fixture": {
+        "runCode": "t50lfm39409a",
+        "chatId": "50cfc320-7a78-4bec-8b90-8688564f62f3",
+        "messageId": "4b8020ec-db06-44cc-b173-2ea91effb7d7"
+      },
+      "created": {
+        "status": 201,
+        "requestId": "DOIMIJDR7ZMDPIVN3MHAQA4LVQ",
+        "entryId": "fdc3d791-5d78-427c-a923-3448ae00e56f",
+        "dueAt": "2026-11-28T12:26:20.822Z"
+      },
+      "scheduled": {
+        "serverTime": "2026-11-28T12:25:56.984601Z",
+        "entries": [
+          {
+            "id": "fdc3d791-5d78-427c-a923-3448ae00e56f",
+            "status": "scheduled",
+            "dueAt": "2026-11-28T12:26:20.822Z",
+            "messageId": "4b8020ec-db06-44cc-b173-2ea91effb7d7"
+          }
+        ]
+      },
+      "expectedDueLocal": "2026-11-28T12:26:20.468Z",
+      "membershipRevoked": true,
+      "ruleArmedBeforeDue": true,
+      "deadlineRequestOffsetMs": 7,
+      "retryDelaysMs": [
+        5010
+      ],
+      "retryDelayMs": 5010,
+      "pollIntervalMs": 30004,
+      "browser": {
+        "availability": [],
+        "reminder": [
+          {
+            "ms": 1795868756657,
+            "visible": false,
+            "matchesTarget": false
+          }
+        ],
+        "visibility": "visible"
+      },
+      "rule": {
+        "limit": 1,
+        "matches": 1
+      },
+      "result": "Passed inaccessible-target variant",
+      "remaining": [],
+      "network": [
+        {
+          "startedMs": 1795868780475,
+          "headersMs": 1795868780498,
+          "status": 503,
+          "requestId": "HEY2ULA7ZRA6OLLC2YGYRISGM4",
+          "finishedMs": 1795868780498,
+          "errorCode": "service_unavailable",
+          "recorded": true
+        },
+        {
+          "startedMs": 1795868785508,
+          "headersMs": 1795868785532,
+          "status": 200,
+          "requestId": "F2EC7NA4CBPPNAZHUWYVIHICPO",
+          "finishedMs": 1795868785532,
+          "serverTime": "2026-11-28T12:26:25.884223Z",
+          "entries": [],
+          "recorded": true
+        },
+        {
+          "startedMs": 1795868815536,
+          "headersMs": 1795868815569,
+          "status": 200,
+          "requestId": "TBD4C7ZJ5OXX5HVBLIOMSQJEF4",
+          "finishedMs": 1795868815569,
+          "serverTime": "2026-11-28T12:26:55.917342Z",
+          "entries": [],
+          "recorded": true
+        }
+      ],
+      "cleanup": {
+        "rule": "Released the recorded test-user rule",
+        "membershipRestored": true,
+        "doneStatus": 204
+      }
+    }
+  },
+  "images": {
+    "auth": "messenger-qa-auth:154792efea89729ab37da864144c0b60af50c90f",
+    "chat": "messenger-qa-chat:154792efea89729ab37da864144c0b60af50c90f",
+    "history": "messenger-qa-history:154792efea89729ab37da864144c0b60af50c90f",
+    "gateway": "messenger-qa-web:154792efea89729ab37da864144c0b60af50c90f",
+    "faults": "messenger-qa-tools:154792efea89729ab37da864144c0b60af50c90f"
+  },
+  "revisionAfter": "154792efea89729ab37da864144c0b60af50c90f",
+  "finishedAt": "2026-11-28T12:27:11.462Z"
+}

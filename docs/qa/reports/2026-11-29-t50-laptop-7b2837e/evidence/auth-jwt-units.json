@@ -1,0 +1,80 @@
+{
+  "revision": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "command": "go test ./pkg/jwtauth ./services/auth/internal/auth -run '^Test(Verify|RejectInvalidClaims|RejectWrongSignatureOrAlgorithm|FractionalDateBoundaries|AccessTokenUsesInjectedClock)$' -count=1 -v",
+  "results": [
+    {
+      "test": "TestVerify",
+      "result": "PASS",
+      "subtests": [
+        "TestVerify/valid",
+        "TestVerify/upper_case_UUID",
+        "TestVerify/other_UUID_version"
+      ]
+    },
+    {
+      "test": "TestRejectInvalidClaims",
+      "result": "PASS",
+      "subtests": [
+        "TestRejectInvalidClaims/missing_sub",
+        "TestRejectInvalidClaims/empty_sub",
+        "TestRejectInvalidClaims/non_UUID_sub",
+        "TestRejectInvalidClaims/nil_UUID",
+        "TestRejectInvalidClaims/UUID_without_hyphens",
+        "TestRejectInvalidClaims/non_string_sub",
+        "TestRejectInvalidClaims/missing_exp",
+        "TestRejectInvalidClaims/null_exp",
+        "TestRejectInvalidClaims/expired",
+        "TestRejectInvalidClaims/expires_now",
+        "TestRejectInvalidClaims/invalid_exp_type",
+        "TestRejectInvalidClaims/string_exp",
+        "TestRejectInvalidClaims/missing_iat",
+        "TestRejectInvalidClaims/null_iat",
+        "TestRejectInvalidClaims/invalid_iat_type",
+        "TestRejectInvalidClaims/string_iat",
+        "TestRejectInvalidClaims/future_iat",
+        "TestRejectInvalidClaims/future_nbf",
+        "TestRejectInvalidClaims/null_nbf"
+      ]
+    },
+    {
+      "test": "TestRejectWrongSignatureOrAlgorithm",
+      "result": "PASS",
+      "subtests": [
+        "TestRejectWrongSignatureOrAlgorithm/tampered",
+        "TestRejectWrongSignatureOrAlgorithm/prefixed",
+        "TestRejectWrongSignatureOrAlgorithm/malformed",
+        "TestRejectWrongSignatureOrAlgorithm/empty",
+        "TestRejectWrongSignatureOrAlgorithm/wrong_key",
+        "TestRejectWrongSignatureOrAlgorithm/HS384",
+        "TestRejectWrongSignatureOrAlgorithm/HS512",
+        "TestRejectWrongSignatureOrAlgorithm/none"
+      ]
+    },
+    {
+      "test": "TestFractionalDateBoundaries",
+      "result": "PASS",
+      "subtests": [
+        "TestFractionalDateBoundaries/nbf_before",
+        "TestFractionalDateBoundaries/nbf_equal",
+        "TestFractionalDateBoundaries/iat_before",
+        "TestFractionalDateBoundaries/iat_equal",
+        "TestFractionalDateBoundaries/exp_before",
+        "TestFractionalDateBoundaries/exp_equal",
+        "TestFractionalDateBoundaries/exp_after",
+        "TestFractionalDateBoundaries/nanosecond_before_expiry",
+        "TestFractionalDateBoundaries/nanosecond_at_expiry",
+        "TestFractionalDateBoundaries/subnanosecond_before_expiry",
+        "TestFractionalDateBoundaries/subnanosecond_after_expiry",
+        "TestFractionalDateBoundaries/subnanosecond_nbf_before",
+        "TestFractionalDateBoundaries/subnanosecond_nbf_after",
+        "TestFractionalDateBoundaries/exponent",
+        "TestFractionalDateBoundaries/exp_after_iat_in_same_second"
+      ]
+    },
+    {
+      "test": "TestAccessTokenUsesInjectedClock",
+      "result": "PASS",
+      "subtests": []
+    }
+  ]
+}

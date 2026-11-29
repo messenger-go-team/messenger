@@ -1,0 +1,6 @@
+{
+  "revision": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "command": "go test ./services/history -run '^TestLaterListTimeBoundaryAndOrdering$' -count=1 -v",
+  "separateDisposablePostgres": true,
+  "result": "PASS"
+}

@@ -1,0 +1,283 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:15:04.237Z",
+  "cases": {
+    "WS-05": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "FA7E52SPIH52ZALAN5MSLI22E7"
+        }
+      ],
+      "checks": {
+        "results": [
+          {
+            "sizeBytes": 65536,
+            "fragmented": false,
+            "observed": "message.ack",
+            "expected": "message.ack"
+          },
+          {
+            "sizeBytes": 65536,
+            "fragmented": true,
+            "observed": "message.ack",
+            "expected": "message.ack"
+          },
+          {
+            "sizeBytes": 65537,
+            "fragmented": false,
+            "observed": 1006,
+            "expected": 1009
+          },
+          {
+            "sizeBytes": 65537,
+            "fragmented": true,
+            "observed": 1009,
+            "expected": 1009
+          },
+          {
+            "sizeBytes": 65537,
+            "fragmented": false,
+            "observed": 1006,
+            "expected": 1009
+          },
+          {
+            "label": "binary",
+            "expected": 1003,
+            "observed": 1003
+          },
+          {
+            "label": "non-UTF-8",
+            "expected": 1007,
+            "observed": 1007
+          }
+        ],
+        "noPersistenceForRejectedSize": true,
+        "onlyTwoValidMessages": true
+      },
+      "status": "Failed",
+      "note": "Клиент через локальный HTTPS-прокси получил иной код закрытия, см. точные измерения по кадрам. Серверная запись для 65 537 байт отсутствует."
+    },
+    "MSG-01": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "LAZZZXRB5W5LU2QXQOPDFDXR4X"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "UFN3LEOFFFDJG3GNUQUOC64TXE"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/a58eacbb-6f98-4d42-9a58-245930bc8eeb/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "YCRNYFKJURCVDAZ4MTOPDRR67X"
+        }
+      ],
+      "checks": {
+        "firstCommand": "6ebe2b5d-bdcb-4b79-ac36-871d620d6ef2",
+        "retryCommand": "f0341785-96e4-4143-b06b-66bfe073bfe2",
+        "missingInitialAck": true,
+        "firstSaveId": "f25af188-2bf9-4012-b4f2-60747884efd6",
+        "ackSeq": 1,
+        "created_at": "2026-11-28T23:15:21.744329Z",
+        "historyBodyHash": "da1a723ae7e6cc8fcb03e850a0e7ed9f19e8e30d6223a1dc6c6bbc7a62d9bf31",
+        "databaseRows": 1,
+        "visibleRows": {
+          "A": 1,
+          "B": 1
+        },
+        "newConnection": true
+      },
+      "status": "Passed"
+    },
+    "MSG-05": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "T6LBEEYRQWYBJ76VNPCZZGROQT"
+        }
+      ],
+      "checks": {
+        "heldBeforeCommit": true,
+        "noAckOrVisibleRowBeforeCommit": true,
+        "recoveredAfterHold": "7ecd4291-a0b3-40ca-a39b-cc45075201e9",
+        "rollback": {
+          "code": "temporarily_unavailable",
+          "retryable": true,
+          "rows": 0,
+          "retryId": "21476759-fccf-4729-98a2-c8848aa8080a"
+        },
+        "unknownOutcome": {
+          "firstRecord": "cc9b4e80-3919-4954-9757-176434fe94ed",
+          "replayedAck": "cc9b4e80-3919-4954-9757-176434fe94ed",
+          "rows": 1
+        }
+      },
+      "status": "Not run",
+      "note": "Задержка, rollback и повтор подтверждены. В варианте неопределённого исхода нужна точная фиксация потери ack до получения первым клиентом."
+    },
+    "HIST-01": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "Z2PMI3TAQHN5VIGZYVVPB3EWVS"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "KPMXSST7MNTQUFJ3GG7Z3N6MMA"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/410bcc52-bc04-4ae6-a9d4-a8bc639b6bfb/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "UXGNVLS64DE3LY7UQU3DQWITSG"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "DZHTAKYELBJ4LJ6N4CANBDCY2Y"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/410bcc52-bc04-4ae6-a9d4-a8bc639b6bfb/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "LPOYJYNRYAI6UBTYYQOYQ75763"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "WIOAGGRDXSQNMELYKCLD4YITTW"
+        }
+      ],
+      "checks": {
+        "offlineBeforeFirstLogin": true,
+        "recordsAfterReload": [
+          {
+            "round": 1,
+            "records": [
+              "00a6a376-4495-4840-b594-c01ebe5deebd",
+              "cae08ecb-94eb-48f2-9cbb-c5451869deba",
+              "ba353ada-f0b3-49af-b184-46b1b4543604",
+              "ab0affaf-1248-404b-b204-b7ea47a2e4ef"
+            ],
+            "lastId": "ab0affaf-1248-404b-b204-b7ea47a2e4ef",
+            "lastTime": "2026-11-28T23:15:39.425817Z"
+          },
+          {
+            "round": 2,
+            "records": [
+              "00a6a376-4495-4840-b594-c01ebe5deebd",
+              "cae08ecb-94eb-48f2-9cbb-c5451869deba",
+              "ba353ada-f0b3-49af-b184-46b1b4543604",
+              "ab0affaf-1248-404b-b204-b7ea47a2e4ef"
+            ],
+            "lastId": "ab0affaf-1248-404b-b204-b7ea47a2e4ef",
+            "lastTime": "2026-11-28T23:15:39.425817Z"
+          }
+        ]
+      },
+      "status": "Not run",
+      "note": "Офлайн, авторы/seq/время, история и reload подтверждены. Порядок GET /chats в наборе с несколькими чатами ещё требуется."
+    },
+    "REC-03": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "HSNR5IWHVJ54ZTN64LCP5SIQOK"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "SUXIU22WSJKBDZIO54BOF2A2QL"
+        }
+      ],
+      "checks": {},
+      "status": "Check failed",
+      "note": "Timed out waiting for automatic retry after ack timeout"
+    },
+    "REC-05": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "7CWEDMEVEBDA2F5GMXENYLYVGU"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "JAPNBVYDJYY6GPHPPGTZ2GBRS6"
+        }
+      ],
+      "checks": {
+        "observations": [
+          {
+            "trigger": "focus",
+            "restRequests": [
+              {
+                "after": "0",
+                "time": 1795907809437
+              }
+            ],
+            "observedAfterMs": 29664,
+            "messageId": "25f4d725-f62d-490d-9a2e-37d0f059397a",
+            "noReconnect": true,
+            "noMessageNew": true
+          },
+          {
+            "trigger": "periodic",
+            "restRequests": [
+              {
+                "after": "1",
+                "time": 1795907841635
+              }
+            ],
+            "observedAfterMs": 29618,
+            "messageId": "84af1cd6-5ab3-4642-8d2c-90cfea0f832d",
+            "noReconnect": true,
+            "noMessageNew": true
+          }
+        ]
+      },
+      "status": "Passed"
+    }
+  },
+  "ended_at": "2026-11-28T23:17:22.234Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

@@ -1,0 +1,67 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:39:45.908Z",
+  "cases": {
+    "CONTACT-08": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "CYZGKBXLIVAQUI5SHJLCSHFEJD"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/register",
+          "status": 201,
+          "code": null,
+          "request_id": "L6QV4SWCRZI6IRDGTMCWQBTPB7"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/register",
+          "status": 201,
+          "code": null,
+          "request_id": "WTNVQAIENSVBP4LQDXFZIOFQGS"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/register",
+          "status": 201,
+          "code": null,
+          "request_id": "HDPBPWTHHM4GQBDOJE2KA73PZX"
+        },
+        {
+          "method": "PUT",
+          "path": "/contacts/49976d34-1364-4f0c-9f7d-4b9091523e8f",
+          "status": 204,
+          "code": null,
+          "request_id": "F7JU6VK6N5WKX7XPGIH2UYLFOH"
+        },
+        {
+          "method": "PUT",
+          "path": "/contacts/68ccc425-70af-44a0-895e-f86d4cfee0d9",
+          "status": 204,
+          "code": null,
+          "request_id": "4XH4V3B5D73ZSDF6FFKV7H24IO"
+        }
+      ],
+      "checks": {
+        "requests": [
+          "Global_9584d47",
+          "Global_9584d",
+          "Alice_9584d47"
+        ],
+        "invalidNotSent": 3,
+        "filterAndHelp": true,
+        "staleResponseDidNotRestoreOldRows": true,
+        "lateResponseDelivered": true
+      },
+      "status": "Passed"
+    }
+  },
+  "ended_at": "2026-11-28T23:39:57.473Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}
