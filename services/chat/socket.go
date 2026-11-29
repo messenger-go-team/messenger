@@ -19,8 +19,9 @@ const (
 )
 
 type wsInboundCommand struct {
-	command wsCommand
-	problem string
+	command    wsCommand
+	problem    string
+	receivedAt time.Time
 }
 
 type socketSession struct {
@@ -30,6 +31,8 @@ type socketSession struct {
 	expiresAt  time.Time
 	outgoing   chan []byte
 	overloaded chan struct{}
+
+	overloadRecorded atomic.Bool
 
 	// Protected by the hub mutex, except for the readiness channel.
 	presenceSeen    atomic.Int64 // Unix milliseconds for the Redis lease worker.
@@ -60,16 +63,18 @@ func newSocketSession(conn *websocket.Conn, identity jwtauth.Identity) *socketSe
 }
 
 // enqueue is called under the hub lock. The writer owns the network writes.
-func (s *socketSession) enqueue(event []byte) {
+func (s *socketSession) enqueue(event []byte) wsEnqueueResult {
 	select {
 	case <-s.overloaded:
-		return
+		return wsQueueUnavailable
 	default:
 	}
 	select {
 	case s.outgoing <- event:
+		return wsQueued
 	default:
 		close(s.overloaded)
+		return wsQueueFull
 	}
 }
 
@@ -181,7 +186,7 @@ func (ws *wsEndpoint) serveSocket(socket *socketSession) {
 			}
 			continue
 		}
-		inbound := wsInboundCommand{command: command, problem: problem}
+		inbound := wsInboundCommand{command: command, problem: problem, receivedAt: receivedAt}
 		if isWSReceiptType(command.kind) {
 			if problem != "" {
 				ws.replyWSError(socket, command, problem)
@@ -203,6 +208,7 @@ func (ws *wsEndpoint) serveSocket(socket *socketSession) {
 			return
 		case commands <- inbound:
 		default:
+			socket.recordOverload(ws.hub.metrics.inboundOverload)
 			ws.sendClose(conn, websocket.CloseTryAgainLater, "inbound queue full")
 			return
 		}

@@ -652,6 +652,35 @@ func TestRedisBrokerSlowPublishDoesNotDelayFollowingMessageAck(t *testing.T) {
 	if saved.count() != 2 {
 		t.Fatalf("second SaveMessage did not complete while PUBLISH was held: %d saved", saved.count())
 	}
+	waitRedisTest(t, "second message in the Redis publication queue", func() bool {
+		return len(brokerA.publications) == 1
+	})
+	data, err := json.Marshal(newWSEnvelope(wsDeliveredType, newWSEventID(), wsReceiptPayload{
+		ChatID: fanoutChat, UserID: fanoutAlice, Seq: 1,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range cap(brokerA.publications) - 1 {
+		if err := brokerA.Publish(t.Context(), []string{fanoutAlice}, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// The full Broker queue changes fanout telemetry without changing the ACK.
+	sendRedisTestMessage(t, alice, newWSEventID(), 3, 550*time.Millisecond)
+	if elapsed := time.Since(start); elapsed >= redisOperationTimeout || saved.count() != 3 {
+		t.Fatalf("third save and ACK must complete with the Broker queue held: %s, %d saved", elapsed, saved.count())
+	}
+	waitRedisTest(t, "full Broker queue recorded after ACK", func() bool {
+		return redisTestMetric(t, urlA, `chat_ws_message_fanout_duration_seconds_count{result="broker_queue_full"}`) == 1
+	})
+	assertChatMetrics(t, urlA, map[string]float64{
+		`chat_ws_message_ack_enqueue_duration_seconds_count{result="queued"}`: 3,
+		`chat_ws_message_fanout_duration_seconds_count{result="accepted"}`:    2,
+		`chat_ws_overload_disconnects_total{reason="outbox_full"}`:            0,
+	})
+	gate.unblock()
 }
 
 func TestRedisBrokerRemainsUnreadyWhileRecipientPublicationIsDenied(t *testing.T) {
@@ -695,6 +724,11 @@ func TestRedisBrokerRemainsUnreadyWhileRecipientPublicationIsDenied(t *testing.T
 	})
 	assertNextWSFrameIsInvalidJSON(t, b)
 	assertRedisTestFence(t, wsA, fanoutAlice, a)
+	assertChatMetrics(t, urlA, map[string]float64{
+		`chat_ws_message_save_duration_seconds_count{result="stored"}`:          1,
+		`chat_ws_message_fanout_duration_seconds_count{result="accepted"}`:      1,
+		`chat_ws_message_fanout_duration_seconds_count{result="history_error"}`: 0,
+	})
 
 	until := time.Now().Add(3 * redisProbeInterval)
 	for time.Now().Before(until) {
