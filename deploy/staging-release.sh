@@ -49,11 +49,36 @@ schema() {
     "
 }
 
+chat_replicas() {
+    local revision=$1 replicas=1
+    if [[ -f $revision/chat.replicas ]]; then
+        replicas=$(<"$revision/chat.replicas") || return 1
+    fi
+    [[ $replicas == 1 || $replicas == 2 ]] || return 1
+    printf '%s\n' "$replicas"
+}
+
+running_containers() {
+    local service=$1 replicas=$2 ids
+    local -a containers
+    ids=$("${compose[@]}" ps --status running -q "$service") || return 1
+    [[ -n $ids ]] || return 1
+    mapfile -t containers <<< "$ids"
+    [[ ${#containers[@]} == "$replicas" ]] || return 1
+    printf '%s\n' "${containers[@]}"
+}
+
 container_image() {
-    local container
-    container=$("${compose[@]}" ps --status running -q "$1") || return 1
-    [[ -n $container && $container != *$'\n'* ]] || return 1
-    docker inspect --format '{{.Image}}' "$container"
+    local service=$1 replicas=$2 expected_sha=${3:-unknown} containers container details image sha common=
+    containers=$(running_containers "$service" "$replicas") || return 1
+    while IFS= read -r container; do
+        details=$(docker inspect --format '{{.Image}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$container") || return 1
+        read -r image sha <<< "$details"
+        [[ -n $image && ( -z $common || $common == "$image" ) ]] || return 1
+        [[ $expected_sha == unknown || $sha == "$expected_sha" ]] || return 1
+        common=$image
+    done <<< "$containers"
+    printf '%s\n' "$common"
 }
 
 atomic_copy() {
@@ -63,24 +88,47 @@ atomic_copy() {
 }
 
 write_overlay() {
-    local tag=$1 service
+    local tag=$1 replicas=$2 service
     printf 'services:\n'
     for service in "${services[@]}"; do
         printf '  %s:\n    image: %s\n    pull_policy: never\n' "$service" "$project-cd-$service:$tag"
+        if [[ $service == chat && $replicas == 2 ]]; then
+            cat <<'YAML'
+    scale: 2
+    environment:
+      CHAT_BROKER: redis
+      REDIS_URL: redis://redis:6379/0
+    healthcheck:
+      test: ["CMD", "/chat", "healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+YAML
+        fi
     done
 }
 
 health() {
-    local service path attempt
+    local revision=$1 service path attempt replicas chat_count containers container data name sha address
+    chat_count=$(chat_replicas "$revision") || return 1
     for service in "${services[@]}"; do
-        for path in healthz readyz; do
-            for ((attempt=1; attempt<=20; attempt++)); do
-                if docker exec "$ingress" wget -T 2 -qO /dev/null "http://$service:8080/$path"; then break; fi
-                sleep 1
+        replicas=1
+        if [[ $service == chat ]]; then replicas=$chat_count; fi
+        containers=$(running_containers "$service" "$replicas") || return 1
+        while IFS= read -r container; do
+            data=$(docker inspect --format "{{.Name}} {{(index .NetworkSettings.Networks \"$network\").IPAddress}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" "$container") || return 1
+            read -r name address sha <<< "$data"
+            [[ $address =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+            name=${name#/}
+            for path in healthz readyz; do
+                for ((attempt=1; attempt<=20; attempt++)); do
+                    if docker exec "$ingress" wget -T 2 -qO /dev/null "http://$address:8080/$path"; then break; fi
+                    sleep 1
+                done
+                (( attempt <= 20 )) || { log "$name /$path failed" >&2; return 1; }
+                log "$name /$path OK (revision ${sha:-unknown})"
             done
-            (( attempt <= 20 )) || { log "$service /$path failed" >&2; return 1; }
-            log "$service /$path OK"
-        done
+        done <<< "$containers"
     done
 }
 
@@ -153,16 +201,45 @@ confirm_web() {
 }
 
 runtime_matches() {
-    local revision=$1 service expected
+    local revision=$1 service expected replicas chat_count sha
+    chat_count=$(chat_replicas "$revision") || return 1
     for service in "${services[@]}"; do
+        replicas=1
+        sha=unknown
+        if [[ $service == chat ]]; then
+            replicas=$chat_count
+            if [[ $replicas == 2 ]]; then
+                sha=$(<"$revision/REVISION") || return 1
+                [[ $sha =~ ^[a-f0-9]{40}$ ]] || return 1
+            fi
+        fi
         expected=$(<"$revision/$service.image") || return 1
-        [[ $(container_image "$service") == "$expected" ]] || return 1
+        [[ $(container_image "$service" "$replicas" "$sha") == "$expected" ]] || {
+            log "$service: expected $replicas running container(s) with the selected image" >&2
+            return 1
+        }
     done
+}
+
+verify_replica_ingress() {
+    local config
+    config=$(docker exec "$ingress" nginx -T 2>&1) || return 1
+    [[ $config == *"server chat:8080 resolve;"* && $config == *"least_conn;"* ]] || {
+        log 'install the rootless Nginx replica configuration before deploying two Chat replicas' >&2
+        return 1
+    }
 }
 
 verify_runtime() {
     local revision=$1 expected actual attempt later_status receipts_status=404 web_ref
     runtime_matches "$revision" && cmp -s "$revision/public-locations.conf" "$active_snippet" || return 1
+    local replicas redis
+    replicas=$(chat_replicas "$revision") || return 1
+    if [[ $replicas == 2 ]]; then
+        verify_replica_ingress || return 1
+        redis=$(running_containers redis 1) || return 1
+        [[ $(docker inspect --format '{{.State.Health.Status}}' "$redis") == healthy ]] || return 1
+    fi
     expected=$(<"$revision/marker") || return 1
     for ((attempt=1; attempt<=10; attempt++)); do
         actual=$(docker exec "$ingress" wget -T 2 -qO- http://127.0.0.1:8081/) || actual=
@@ -170,9 +247,9 @@ verify_runtime() {
         sleep 1
     done
     (( attempt <= 10 )) || { log 'Nginx did not load the selected config' >&2; return 1; }
-    health || return 1
+    health "$revision" || return 1
     later_status=$(<"$revision/later.status") || return 1
-    https_status /me 401 && https_status /internal/users/test 404 &&
+    https_status /me 401 && https_status /chats 401 && https_status /internal/users/test 404 &&
         https_status /later "$later_status" || return 1
     if [[ -f $revision/receipts.status ]]; then
         receipts_status=$(<"$revision/receipts.status") || return 1
@@ -182,21 +259,30 @@ verify_runtime() {
         web_ref=$(<"$revision/web.release") || return 1
         [[ $(readlink "$web_root/current") == "$web_ref" ]] && probe_web "$web_ref" || return 1
     fi
-    "$wss_probe" "$url" "$wss_credentials"
+    local authenticated_later=200
+    if [[ $later_status == 404 ]]; then authenticated_later=404; fi
+    STAGING_EXPECT_LATER_STATUS=$authenticated_later "$wss_probe" "$url" "$wss_credentials" &&
+        runtime_matches "$revision"
 }
 
 activate() {
-    local revision=$1 marker signature
+    local revision=$1 marker signature replicas
+    replicas=$(chat_replicas "$revision") || return 1
     atomic_copy "$revision/compose.yaml" "$overlay" 0600 || return 1
     local target=("${compose[@]}" --file "$overlay")
     "${target[@]}" config --quiet || return 1
-    "${target[@]}" up -d --no-deps --no-build --pull never --force-recreate "${services[@]}" || return 1
+    if [[ $replicas == 2 ]]; then
+        "${target[@]}" up -d --no-deps --no-build --pull never --wait --wait-timeout 40 redis || return 1
+    fi
+    "${target[@]}" up -d --no-deps --no-build --pull never --force-recreate --wait --wait-timeout 60 --scale "chat=$replicas" "${services[@]}" || return 1
     runtime_matches "$revision" || return 1
-    health || return 1
+    health "$revision" || return 1
     atomic_copy "$revision/public-locations.conf" "$active_snippet" 0644 || return 1
     # Equivalent recovery snapshots must report the same active marker.
     signature=$(cd "$revision" &&
-        sha256sum public-locations.conf auth.image chat.image history.image | sha256sum | cut -d ' ' -f 1) || return 1
+        sha256sum public-locations.conf auth.image chat.image history.image &&
+        if [[ -f chat.replicas ]]; then sha256sum chat.replicas; fi) || return 1
+    signature=$(printf '%s\n' "$signature" | sha256sum | cut -d ' ' -f 1) || return 1
     marker=$(mktemp "$snippets/.release.XXXXXXXX") || return 1
     printf '%s\n' "$signature" > "$revision/marker" &&
         printf 'return 200 "%s";\n' "$signature" > "$marker" &&
@@ -305,7 +391,7 @@ rollback() {
     valid_ref "$target" || die 'invalid rollback snapshot'
     prepare_web_rollback "$state/$target" || die 'cannot prepare web rollback snapshot'
     switch_to "$target"
-    log 'previous images, Nginx snippet and saved web version restored'
+    log "previous images, Nginx snippet and saved web version restored (revision $(<"$state/$target/REVISION"))"
 }
 
 docker network inspect "$network" --format '{{index .Labels "com.docker.compose.project"}}' | grep -Fx "$project" >/dev/null \
@@ -389,7 +475,8 @@ case "$before" in
     1:false,1:false|1:false,2:false|1:false,3:false|1:false,4:false) ;;
     *) die "unexpected DB schema: $before" ;;
 esac
-docker exec "$ingress" nginx -t
+verify_replica_ingress
+"${compose[@]}" up -d --no-deps --no-build --pull never --wait --wait-timeout 40 redis
 
 run=$(mktemp -d "$state/rel.XXXXXXXX")
 id=${run##*/}
@@ -416,12 +503,21 @@ fi
 install -m 0600 "$active_snippet" "$run/previous/public-locations.conf"
 install -m 0600 "$candidate" "$run/next/public-locations.conf"
 previous_revision=unknown
+previous_replicas=1
+if [[ -n ${current:-} ]]; then
+    previous_replicas=$(chat_replicas "$state/$current") || die 'invalid previous Chat replica count'
+fi
 if [[ -f $state/current ]] && runtime_matches "$state/$current" &&
     cmp -s "$state/$current/public-locations.conf" "$active_snippet"; then
     previous_revision=$(<"$state/$current/REVISION")
 fi
+if [[ $previous_replicas == 2 && $previous_revision == unknown ]]; then
+    die 'cannot capture the verified two-replica rollback target'
+fi
 printf '%s\n' "$previous_revision" > "$run/previous/REVISION"
 printf '%s\n' "$sha" > "$run/next/REVISION"
+printf '%s\n' "$previous_replicas" > "$run/previous/chat.replicas"
+printf '2\n' > "$run/next/chat.replicas"
 if [[ -n $backend_digest ]]; then
     printf '%s\n' "$backend_digest" > "$run/next/backend.digest"
 fi
@@ -440,7 +536,9 @@ printf '%s\n' "$previous_receipts" > "$run/previous/receipts.status"
 printf '401\n' > "$run/next/receipts.status"
 for service in "${services[@]}"; do
     image="$project-$service:$sha"
-    previous=$(container_image "$service") || die "$service must be running to capture rollback"
+    replicas=1
+    if [[ $service == chat ]]; then replicas=$previous_replicas; fi
+    previous=$(container_image "$service" "$replicas") || die "$service must have $replicas matching running container(s) to capture rollback"
     revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")
     [[ $revision == "$sha" ]] || die "$image has a missing or mismatched revision label"
     next=$(docker image inspect --format '{{.Id}}' "$image")
@@ -449,8 +547,8 @@ for service in "${services[@]}"; do
     docker image tag "$previous" "$project-cd-$service:$id-previous"
     docker image tag "$next" "$project-cd-$service:$id-next"
 done
-write_overlay "$id-previous" > "$run/previous/compose.yaml"
-write_overlay "$id-next" > "$run/next/compose.yaml"
+write_overlay "$id-previous" "$previous_replicas" > "$run/previous/compose.yaml"
+write_overlay "$id-next" 2 > "$run/next/compose.yaml"
 "${compose[@]}" --file "$run/next/compose.yaml" config --quiet
 
 if [[ $before != '1:false,4:false' ]]; then
