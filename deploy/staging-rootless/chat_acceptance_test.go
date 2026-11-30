@@ -59,6 +59,15 @@ func TestChatReplicasThroughStagingIngress(t *testing.T) {
 		`{{index .Config.Labels "com.docker.compose.project"}}`, edge); got != project {
 		t.Fatalf("container %s belongs to %q, expected %q", edge, got, project)
 	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			logCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			defer stop()
+			if result, err := exec.CommandContext(logCtx, "docker", "logs", "--tail", "30", edge).CombinedOutput(); err == nil {
+				t.Logf("isolated Nginx log:\n%s", result)
+			}
+		}
+	})
 	findContainers := func(service string, count int) []string {
 		t.Helper()
 		names := strings.Fields(stagingDocker(t, ctx, "ps", "--filter", "label=com.docker.compose.project="+project,
@@ -172,7 +181,9 @@ func TestChatReplicasThroughStagingIngress(t *testing.T) {
 		t.Fatalf("affected WSS close = %v, expected 1001", closed)
 	}
 	missed := send(survivor, "after replica stop")
-	reconnected := connectStagingSocket(t, ctx, origin, user.Token)
+	// The first upgrade can race with the Docker DNS update. The browser
+	// retries failed upgrades with backoff, so verify recovery within a budget.
+	reconnected := connectStagingSocket(t, ctx, origin, user.Token, time.Second, 2*time.Second, 4*time.Second)
 	var history struct {
 		Messages []acceptanceMessage `json:"messages"`
 	}
@@ -242,20 +253,40 @@ func TestChatReplicasThroughStagingIngress(t *testing.T) {
 	t.Log("Redis outage failed both Chat readiness checks while liveness and Auth, History, Later remained available; both replicas recovered")
 }
 
-func connectStagingSocket(t *testing.T, ctx context.Context, origin, token string) *acceptanceSocket {
+func connectStagingSocket(t *testing.T, ctx context.Context, origin, token string, retryDelays ...time.Duration) *acceptanceSocket {
 	t.Helper()
 	dialer := websocket.Dialer{
 		HandshakeTimeout: 5 * time.Second,
 		Subprotocols:     []string{"messenger.v1", "bearer." + token},
 	}
-	conn, response, err := dialer.DialContext(ctx, "wss"+strings.TrimPrefix(origin, "https")+"/ws",
-		http.Header{"Origin": {origin}})
-	if err != nil {
-		if response != nil {
-			_ = response.Body.Close()
-			t.Fatalf("WSS upgrade returned %d: %v", response.StatusCode, err)
+	dialCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	var conn *websocket.Conn
+	var response *http.Response
+	for attempt := 0; ; attempt++ {
+		var err error
+		conn, response, err = dialer.DialContext(dialCtx, "wss"+strings.TrimPrefix(origin, "https")+"/ws",
+			http.Header{"Origin": {origin}})
+		if err == nil {
+			break
 		}
-		t.Fatalf("WSS upgrade failed: %v", err)
+		if response == nil {
+			t.Fatalf("WSS upgrade failed: %v", err)
+		}
+		_ = response.Body.Close()
+		status := response.StatusCode
+		if attempt == len(retryDelays) ||
+			(status != http.StatusBadGateway && status != http.StatusServiceUnavailable && status != http.StatusGatewayTimeout) {
+			t.Fatalf("WSS upgrade returned %d: %v", status, err)
+		}
+		t.Logf("WSS reconnect attempt %d returned %d, retrying after %s", attempt+1, status, retryDelays[attempt])
+		timer := time.NewTimer(retryDelays[attempt])
+		select {
+		case <-timer.C:
+		case <-dialCtx.Done():
+			timer.Stop()
+			t.Fatal("WSS reconnect exceeded its 12-second test budget")
+		}
 	}
 	t.Cleanup(func() { _ = conn.Close() })
 	ws := &acceptanceSocket{
