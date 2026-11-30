@@ -1,0 +1,54 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:01:56.258Z",
+  "cases": {
+    "WS-04": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "NOR3SJKXR7GNN4DXXA7DFBCH3B"
+        }
+      ],
+      "checks": {
+        "selectedFailures": 18,
+        "stage2Omitted": true,
+        "socketUsableAfterInvalidInput": true,
+        "oneValidStored": true
+      },
+      "status": "Passed"
+    },
+    "WS-05": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "2VCCMVJKHZEENSRV6DEOGKHQMB"
+        }
+      ],
+      "checks": {
+        "frames": [
+          {
+            "size": 65536,
+            "fragment": false,
+            "result": "ack"
+          },
+          {
+            "size": 65536,
+            "fragment": true,
+            "result": "ack"
+          }
+        ]
+      },
+      "status": "Check failed",
+      "note": "size 65537 fragmented false actual close 1006"
+    }
+  },
+  "ended_at": "2026-11-28T23:02:30.462Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

@@ -103,6 +103,11 @@ func TestWSBroadcastStopsOnHistoryError(t *testing.T) {
 			assertNoBroadcast(t, ws, fanoutBob, bob)
 		})
 	}
+	assertChatMetrics(t, url, map[string]float64{
+		`chat_ws_message_fanout_duration_seconds_count{result="history_error"}`: 4,
+		`chat_ws_message_fanout_duration_seconds_count{result="accepted"}`:      0,
+		`chat_ws_message_fanout_duration_seconds_count{result="broker_error"}`:  0,
+	})
 }
 
 func TestWSConcurrentPublishAndDisconnect(t *testing.T) {

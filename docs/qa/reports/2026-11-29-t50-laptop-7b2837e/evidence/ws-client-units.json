@@ -1,0 +1,6 @@
+{
+  "revision": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "command": "npm --prefix web test -- src/ws/reconnect.test.ts src/ws/client.test.ts src/features/auth/AuthProvider.test.tsx",
+  "filesPassed": 3,
+  "testsPassed": 82
+}

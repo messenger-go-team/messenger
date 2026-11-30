@@ -1,0 +1,189 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:22:33.053Z",
+  "cases": {
+    "MSG-05": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "D2U2X5CNYKV547PQ4OCTVQFRAK"
+        }
+      ],
+      "checks": {
+        "heldBeforeCommit": true,
+        "noAckOrVisibleRowBeforeCommit": true,
+        "recoveredAfterHold": "ba414869-0638-4d94-9645-42ecd6168f80",
+        "rollback": {
+          "code": "temporarily_unavailable",
+          "retryable": true,
+          "rows": 0,
+          "retryId": "a53b5e58-6222-4ff1-812d-7b64dc886a8d"
+        },
+        "unknownOutcome": {
+          "initialAckSuppressed": true,
+          "firstRecord": "a0d2f090-3253-44da-9b4c-9ede8947a393",
+          "replayedAck": "a0d2f090-3253-44da-9b4c-9ede8947a393",
+          "rows": 1
+        }
+      },
+      "status": "Passed"
+    },
+    "HIST-01": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "MW7RHEYOSGOMMMDXDHMTVWWJD5"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "QHMMJUF6SSZ6SHIK5QCTDVSHHZ"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "RAPWZYVGI7VCXIXBNG6JKMY43K"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/register",
+          "status": 201,
+          "code": null,
+          "request_id": "V6HPDFWYWFCKBRAIQWHLEIOVPL"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/personal",
+          "status": 201,
+          "code": null,
+          "request_id": "7BEZKRVBWC3RVNKY7D77T37MHT"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/personal",
+          "status": 201,
+          "code": null,
+          "request_id": "5JYVLSC3T3IICV3SLJMPJMEOFP"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/8a4b5684-60c5-4c42-b569-1328593b23cc/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "U4DM36G7AURMZB5XYKFAG3XXY7"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "QEEA4QJRML3ECHFEUGCFP7K4ES"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/8a4b5684-60c5-4c42-b569-1328593b23cc/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "EFT2AYZYTYN3NFLGHE5U5SEWGR"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "SCM3NT5O4YMSQK5M5B2EQYY55J"
+        }
+      ],
+      "checks": {
+        "offlineBeforeFirstLogin": true,
+        "recordsAfterReload": [
+          {
+            "round": 1,
+            "records": [
+              "ad58185d-8443-4e47-97b7-e11a6771426b",
+              "a65f791b-16f5-473d-b3b3-5694ceb5f426",
+              "b729c2b7-4483-4ad7-a80e-b735498c80b3",
+              "21ac08de-164b-499a-b913-bfba05eb75eb"
+            ],
+            "lastId": "21ac08de-164b-499a-b913-bfba05eb75eb",
+            "lastTime": "2026-11-28T23:23:10.380962Z"
+          },
+          {
+            "round": 2,
+            "records": [
+              "ad58185d-8443-4e47-97b7-e11a6771426b",
+              "a65f791b-16f5-473d-b3b3-5694ceb5f426",
+              "b729c2b7-4483-4ad7-a80e-b735498c80b3",
+              "21ac08de-164b-499a-b913-bfba05eb75eb"
+            ],
+            "lastId": "21ac08de-164b-499a-b913-bfba05eb75eb",
+            "lastTime": "2026-11-28T23:23:10.380962Z"
+          }
+        ],
+        "descendingChatOrder": [
+          "8a4b5684-60c5-4c42-b569-1328593b23cc",
+          "7d6d53d9-e81c-4ab0-b425-877ca1a1b2ab",
+          "ce56106c-116c-46dd-b4f3-0683ca35764d"
+        ],
+        "emptyChatLast": true
+      },
+      "status": "Passed"
+    },
+    "REC-06": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "HBCJBAJV5BQVWPJERG2T6AJQRB"
+        }
+      ],
+      "checks": {},
+      "status": "Not run",
+      "note": "peer message.new"
+    },
+    "WS-05-PATH": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "HEOICAPALR4G2VLS4QB74IEY7L"
+        }
+      ],
+      "checks": {
+        "paths": [
+          {
+            "name": "local TLS frontend",
+            "closeCode": 1009,
+            "persistedRecords": 0,
+            "size": 65537
+          },
+          {
+            "name": "Compose gateway HTTP",
+            "closeCode": 1006,
+            "persistedRecords": 0,
+            "size": 65537
+          }
+        ]
+      },
+      "status": "Confirmed measurement",
+      "note": "Сравнение путей для диагностики WS-05."
+    }
+  },
+  "ended_at": "2026-11-28T23:23:57.219Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

@@ -1,0 +1,52 @@
+{
+  "origin": "https://127.0.0.1:19444",
+  "beganAt": "2026-11-28T22:54:33.705Z",
+  "case": "REC-06 first browser run",
+  "initialState": "RUNNING",
+  "images": {
+    "auth": "messenger-qa-auth:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "chat": "messenger-qa-chat:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "history": "messenger-qa-history:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "gateway": "messenger-qa-web:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "faults": "messenger-qa-tools:7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+  },
+  "sshStatus": "READY",
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "seedCode": "t50first",
+  "chatId": "9d14c0b8-c20f-41d3-8011-e71dbdecd81e",
+  "firstMessage": {
+    "chat_id": "9d14c0b8-c20f-41d3-8011-e71dbdecd81e",
+    "client_msg_id": "bc7f0eb8-4739-4a4c-9ca0-3f5b5efe89de",
+    "message_id": "00821ef1-5448-4da1-b89c-24ddf554ad63",
+    "seq": 3,
+    "created_at": "2026-11-28T22:54:49.840865Z"
+  },
+  "reconnect": [
+    {
+      "role": "A",
+      "status": 101
+    },
+    {
+      "role": "B",
+      "status": 101
+    }
+  ],
+  "history": {
+    "status": 200,
+    "requestId": "FEXFSQ5GOILOWM67IXSP6BSNT5",
+    "id": "00821ef1-5448-4da1-b89c-24ddf554ad63",
+    "seq": 3,
+    "count": 1
+  },
+  "nextMessage": {
+    "chat_id": "9d14c0b8-c20f-41d3-8011-e71dbdecd81e",
+    "client_msg_id": "4793118c-d1a2-4ca4-934f-5341e87e7136",
+    "message_id": "41b38740-6d2f-47fe-910f-32a4be043e52",
+    "seq": 4,
+    "created_at": "2026-11-28T22:54:51.467416Z"
+  },
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "result": "Passed",
+  "cleanup": "Initial stand state preserved",
+  "finishedAt": "2026-11-28T22:54:51.664Z"
+}

@@ -1,0 +1,159 @@
+{
+  "origin": "https://qa-staging.tidingm.ru",
+  "startedAt": "2026-11-28T12:17:47.026Z",
+  "revisionBefore": "154792efea89729ab37da864144c0b60af50c90f",
+  "cases": {
+    "LATER-12-series": {
+      "step": "observe backoff reset after a later failure",
+      "fixture": {
+        "runCode": "t50lfs6da61a",
+        "chatId": "129f64c2-25a8-43e9-8916-265a6be5300d",
+        "messageId": "6f6d71c2-5301-4b20-a57c-0a1a9d070a72"
+      },
+      "created": {
+        "status": 201,
+        "requestId": "HAONIYLUYRPVCCDR4LVHW76XQG",
+        "entryId": "42650af2-454e-49ce-ba02-251632587a93",
+        "dueAt": "2026-11-28T12:18:20.849Z"
+      },
+      "scheduled": {
+        "serverTime": "2026-11-28T12:17:57.017802Z",
+        "entries": [
+          {
+            "id": "42650af2-454e-49ce-ba02-251632587a93",
+            "status": "scheduled",
+            "dueAt": "2026-11-28T12:18:20.849Z",
+            "messageId": "6f6d71c2-5301-4b20-a57c-0a1a9d070a72"
+          }
+        ]
+      },
+      "expectedDueLocal": "2026-11-28T12:18:20.487Z",
+      "ruleArmedBeforeDue": true,
+      "deadlineRequestOffsetMs": 16,
+      "retryDelaysMs": [
+        5016,
+        10005,
+        20010,
+        30009,
+        30011
+      ],
+      "pollIntervalMs": 30015,
+      "browser": {
+        "availability": [],
+        "reminder": [
+          {
+            "ms": 1795868276684,
+            "visible": false,
+            "matchesTarget": false
+          },
+          {
+            "ms": 1795868395703,
+            "visible": true,
+            "matchesTarget": true
+          }
+        ],
+        "visibility": "visible"
+      },
+      "rule": {
+        "limit": 5,
+        "matches": 5
+      },
+      "result": "Incomplete",
+      "failureType": "Execution interrupted",
+      "network": [
+        {
+          "startedMs": 1795868300503,
+          "headersMs": 1795868300525,
+          "status": 503,
+          "requestId": "3SYOYQXSIRSIGGL6YJNNURNS56",
+          "finishedMs": 1795868300525,
+          "errorCode": "service_unavailable",
+          "recorded": true
+        },
+        {
+          "startedMs": 1795868305541,
+          "headersMs": 1795868305563,
+          "status": 503,
+          "requestId": "YS3BOL6MJ4GN76S5YXQZNRGDHJ",
+          "finishedMs": 1795868305564,
+          "errorCode": "service_unavailable",
+          "recorded": true
+        },
+        {
+          "startedMs": 1795868315569,
+          "headersMs": 1795868315592,
+          "status": 503,
+          "requestId": "L7CVM5FQKTU5CNIWWERTKNGNE5",
+          "finishedMs": 1795868315592,
+          "errorCode": "service_unavailable",
+          "recorded": true
+        },
+        {
+          "startedMs": 1795868335602,
+          "headersMs": 1795868335626,
+          "status": 503,
+          "requestId": "RE2EGPQSPMXGK3WSNS6NKDW2HA",
+          "finishedMs": 1795868335626,
+          "errorCode": "service_unavailable",
+          "recorded": true
+        },
+        {
+          "startedMs": 1795868365635,
+          "headersMs": 1795868365659,
+          "status": 503,
+          "requestId": "QQ5LPJN5N3GLYEYAZBYRJEP5DP",
+          "finishedMs": 1795868365659,
+          "errorCode": "service_unavailable",
+          "recorded": true
+        },
+        {
+          "startedMs": 1795868395670,
+          "headersMs": 1795868395697,
+          "status": 200,
+          "requestId": "QZ2TYHVITDD5NO4DTVMVDH5ZF7",
+          "finishedMs": 1795868395697,
+          "serverTime": "2026-11-28T12:19:56.055196Z",
+          "entries": [
+            {
+              "id": "42650af2-454e-49ce-ba02-251632587a93",
+              "status": "due",
+              "dueAt": "2026-11-28T12:18:20.849Z",
+              "messageId": "6f6d71c2-5301-4b20-a57c-0a1a9d070a72"
+            }
+          ],
+          "recorded": true
+        },
+        {
+          "startedMs": 1795868425712,
+          "headersMs": 1795868425735,
+          "status": 200,
+          "requestId": "TDWT2EGUCGSTGHFXRJ47I7Q5M7",
+          "finishedMs": 1795868425735,
+          "serverTime": "2026-11-28T12:20:26.095582Z",
+          "entries": [
+            {
+              "id": "42650af2-454e-49ce-ba02-251632587a93",
+              "status": "due",
+              "dueAt": "2026-11-28T12:18:20.849Z",
+              "messageId": "6f6d71c2-5301-4b20-a57c-0a1a9d070a72"
+            }
+          ],
+          "recorded": true
+        }
+      ],
+      "cleanup": {
+        "rule": "Release unconfirmed; rule has a bounded timeout",
+        "doneStatus": 204
+      }
+    }
+  },
+  "images": {
+    "auth": "messenger-qa-auth:154792efea89729ab37da864144c0b60af50c90f",
+    "chat": "messenger-qa-chat:154792efea89729ab37da864144c0b60af50c90f",
+    "history": "messenger-qa-history:154792efea89729ab37da864144c0b60af50c90f",
+    "gateway": "messenger-qa-web:154792efea89729ab37da864144c0b60af50c90f",
+    "faults": "messenger-qa-tools:154792efea89729ab37da864144c0b60af50c90f"
+  },
+  "revisionAfter": "154792efea89729ab37da864144c0b60af50c90f",
+  "finishedAt": "2026-11-28T12:20:51.460Z"
+}

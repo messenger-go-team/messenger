@@ -1,0 +1,234 @@
+{
+  "origin": "https://qa-staging.tidingm.ru",
+  "startedAt": "2026-11-28T12:42:07.812Z",
+  "revisionBefore": "154792efea89729ab37da864144c0b60af50c90f",
+  "cases": {
+    "LATER-12": {
+      "fixture": {
+        "runCode": "t50lf12f81fe7",
+        "chatId": "3cda7092-14f3-44fa-a45c-ff1bbc99058e",
+        "messageId": "8f8b887f-eee1-4e23-82ce-799f8634757f"
+      },
+      "created": {
+        "status": 201,
+        "requestId": "QFEZX2VWQQO3G4AUVY2THKLFDY",
+        "entryId": "55726c5d-b5a3-4b51-9819-3070d59591dd",
+        "dueAt": "2026-11-28T12:42:44.570Z"
+      },
+      "scheduled": {
+        "serverTime": "2026-11-28T12:42:20.757366Z",
+        "entries": [
+          {
+            "id": "55726c5d-b5a3-4b51-9819-3070d59591dd",
+            "status": "scheduled",
+            "dueAt": "2026-11-28T12:42:44.57Z",
+            "messageId": "8f8b887f-eee1-4e23-82ce-799f8634757f"
+          }
+        ]
+      },
+      "expectedDueLocal": "2026-11-28T12:42:44.237Z",
+      "ruleArmedBeforeDue": true,
+      "deadlineRequestOffsetMs": 13,
+      "retryDelaysMs": [
+        5008
+      ],
+      "retryDelayMs": 5008,
+      "pollIntervalMs": 30006,
+      "precisePolling": {
+        "source": "Chrome DevTools Protocol Network.loadingFinished to Network.requestWillBeSent",
+        "priorRequestId": "X43HIT5MF7D64L5RVPVN5O5UUQ",
+        "priorFinishMonotonicSeconds": 1450634.612418,
+        "nextRequestId": "SMEF6K5WEWOAHSP7JA7YKVFLXS",
+        "nextStartMonotonicSeconds": 1450664.61827,
+        "intervalMs": 30005.852000089362,
+        "limitMs": 30000,
+        "result": "Failed"
+      },
+      "browser": {
+        "availability": [],
+        "reminder": [
+          {
+            "ms": 1795869740455,
+            "visible": false,
+            "matchesTarget": false
+          },
+          {
+            "ms": 1795869769319,
+            "visible": true,
+            "matchesTarget": true
+          }
+        ],
+        "visibility": "visible"
+      },
+      "rule": {
+        "limit": 1,
+        "matches": 1
+      },
+      "result": "Failed 30-second upper bound",
+      "remaining": [
+        "multiple transient failures",
+        "backoff reset",
+        "401 auth recovery"
+      ],
+      "functionalResult": "Passed single-503 variant",
+      "network": [
+        {
+          "startedMs": 1795869764250,
+          "headersMs": 1795869764281,
+          "status": 503,
+          "requestId": "Q7XSTCHISFI2T4TDBPHK22AHSR",
+          "finishedMs": 1795869764281,
+          "errorCode": "service_unavailable",
+          "recorded": true
+        },
+        {
+          "startedMs": 1795869769289,
+          "headersMs": 1795869769314,
+          "status": 200,
+          "requestId": "X43HIT5MF7D64L5RVPVN5O5UUQ",
+          "finishedMs": 1795869769314,
+          "serverTime": "2026-11-28T12:42:49.65078Z",
+          "entries": [
+            {
+              "id": "55726c5d-b5a3-4b51-9819-3070d59591dd",
+              "status": "due",
+              "dueAt": "2026-11-28T12:42:44.57Z",
+              "messageId": "8f8b887f-eee1-4e23-82ce-799f8634757f"
+            }
+          ],
+          "recorded": true
+        },
+        {
+          "startedMs": 1795869799320,
+          "headersMs": 1795869799346,
+          "status": 200,
+          "requestId": "SMEF6K5WEWOAHSP7JA7YKVFLXS",
+          "finishedMs": 1795869799346,
+          "serverTime": "2026-11-28T12:43:19.681604Z",
+          "entries": [
+            {
+              "id": "55726c5d-b5a3-4b51-9819-3070d59591dd",
+              "status": "due",
+              "dueAt": "2026-11-28T12:42:44.57Z",
+              "messageId": "8f8b887f-eee1-4e23-82ce-799f8634757f"
+            }
+          ],
+          "recorded": true
+        }
+      ],
+      "cleanup": {
+        "rule": "Released the recorded test-user rule",
+        "doneStatus": 204
+      }
+    },
+    "LATER-23": {
+      "fixture": {
+        "runCode": "t50lf23cb9d8d",
+        "chatId": "c04b1ad0-2703-44f8-9137-06f4489c39da",
+        "messageId": "4f16920d-33c3-4df4-9fa2-ba2c00224026"
+      },
+      "created": {
+        "status": 201,
+        "requestId": "EPI5T4IVZ6U5HGZINB6YC5LV47",
+        "entryId": "13fa952c-87fe-4035-9216-5bb031ef4157",
+        "dueAt": "2026-11-28T12:44:04.219Z"
+      },
+      "scheduled": {
+        "serverTime": "2026-11-28T12:43:40.417577Z",
+        "entries": [
+          {
+            "id": "13fa952c-87fe-4035-9216-5bb031ef4157",
+            "status": "scheduled",
+            "dueAt": "2026-11-28T12:44:04.219Z",
+            "messageId": "4f16920d-33c3-4df4-9fa2-ba2c00224026"
+          }
+        ]
+      },
+      "expectedDueLocal": "2026-11-28T12:44:03.883Z",
+      "otherSessionDone": {
+        "status": 204,
+        "requestId": "CPUBFVGBMKPP7NDPD6D7XQXMTC"
+      },
+      "ruleArmedBeforeDue": true,
+      "deadlineRequestOffsetMs": 15,
+      "retryDelaysMs": [
+        5011
+      ],
+      "retryDelayMs": 5011,
+      "pollIntervalMs": 30008,
+      "precisePolling": {
+        "source": "Chrome DevTools Protocol Network.loadingFinished to Network.requestWillBeSent",
+        "priorRequestId": "KF6VWN7ISDYAVCZPFDYVFBO5BI",
+        "priorFinishMonotonicSeconds": 1450714.253967,
+        "nextRequestId": "WF64PBFMJA6U4LFQY2FEZ35AHR",
+        "nextStartMonotonicSeconds": 1450744.261722,
+        "intervalMs": 30007.755000144243,
+        "limitMs": 30000,
+        "result": "Failed"
+      },
+      "browser": {
+        "availability": [],
+        "reminder": [
+          {
+            "ms": 1795869820106,
+            "visible": false,
+            "matchesTarget": false
+          }
+        ],
+        "visibility": "visible"
+      },
+      "rule": {
+        "limit": 1,
+        "matches": 1
+      },
+      "result": "Failed 30-second upper bound",
+      "remaining": [
+        "separate variant with inaccessible target"
+      ],
+      "functionalResult": "Passed completion-in-other-session variant",
+      "network": [
+        {
+          "startedMs": 1795869843898,
+          "headersMs": 1795869843921,
+          "status": 503,
+          "requestId": "2LNQDRUCCSRY5U3SK3Y2LYOS7R",
+          "finishedMs": 1795869843921,
+          "errorCode": "service_unavailable",
+          "recorded": true
+        },
+        {
+          "startedMs": 1795869848932,
+          "headersMs": 1795869848956,
+          "status": 200,
+          "requestId": "KF6VWN7ISDYAVCZPFDYVFBO5BI",
+          "finishedMs": 1795869848956,
+          "serverTime": "2026-11-28T12:44:09.292726Z",
+          "entries": [],
+          "recorded": true
+        },
+        {
+          "startedMs": 1795869878964,
+          "headersMs": 1795869878988,
+          "status": 200,
+          "requestId": "WF64PBFMJA6U4LFQY2FEZ35AHR",
+          "finishedMs": 1795869878988,
+          "serverTime": "2026-11-28T12:44:39.323422Z",
+          "entries": [],
+          "recorded": true
+        }
+      ],
+      "cleanup": {
+        "rule": "Released the recorded test-user rule"
+      }
+    }
+  },
+  "images": {
+    "auth": "messenger-qa-auth:154792efea89729ab37da864144c0b60af50c90f",
+    "chat": "messenger-qa-chat:154792efea89729ab37da864144c0b60af50c90f",
+    "history": "messenger-qa-history:154792efea89729ab37da864144c0b60af50c90f",
+    "gateway": "messenger-qa-web:154792efea89729ab37da864144c0b60af50c90f",
+    "faults": "messenger-qa-tools:154792efea89729ab37da864144c0b60af50c90f"
+  },
+  "revisionAfter": "154792efea89729ab37da864144c0b60af50c90f",
+  "finishedAt": "2026-11-28T12:44:52.804Z"
+}

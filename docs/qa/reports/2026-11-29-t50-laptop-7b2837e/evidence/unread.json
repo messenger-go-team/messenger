@@ -1,0 +1,1026 @@
+{
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "origin": "https://127.0.0.1:19444",
+  "started_at": "2026-11-28T23:00:39.074Z",
+  "cases": {
+    "UNREAD-01": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "2MTTWSJMPSNR3OZXUI7IPDVXBT"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "HT36OGJACG3HVTYGZU5NMU7OQ7"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "A7TY4NTYJIKOLZEAC3PLK7TICF"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/personal",
+          "status": 201,
+          "code": null,
+          "request_id": "ABPUKZXLVZOHQLIYYXJNQC5HRC"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "FRP62BCAUZMD5PW7Y5DGE3QWCQ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "CLPSJ6MFUNYRUQTCIZJNVAG24O"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "MG7SDDQN2O25P755L4CO6EXSA6"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "IIDG57UHV45DQPSUTSJKNKF4IG"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "4HMAIG23XKICZ6QCZLUDD24P33"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "SSOQSGJTZYDFMLESP5XDR537KP"
+        }
+      ],
+      "checks": {
+        "afterOwnSend": {
+          "aUnread": 2,
+          "bUnread": 1,
+          "acUnread": 0
+        },
+        "cursorA": 0,
+        "cursorB": 0,
+        "chatIsolation": true
+      },
+      "status": "Passed"
+    },
+    "UNREAD-02": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "MKJHAWFWIK5YCNX2XX6FE6J3RC"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "UENVJLU6YRUVIGG7ANZZI4O6PH"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "RCWXHEB6LIYNRWFVOTA2LIQKOE"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/personal",
+          "status": 201,
+          "code": null,
+          "request_id": "5MRBVGB34L2YGWF6EISX5FBTLX"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "XDXLDRERFBMEEGDYTX63YOK42A"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/94f8dc12-534f-4c09-9fbe-a7199c517778/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "P5OYRZGZUC32DQ7BIBMC2JT5YQ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "DFKRAY3MS4DEHAGX6UBCRALNOJ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "Q6LZ3VLF4BM24Q7BW2FDUDKZGR"
+        }
+      ],
+      "checks": {
+        "directHistory": 200,
+        "unreadBefore": 2,
+        "unreadAfter": 2,
+        "lastRead": 0,
+        "backgroundReadPosts": 0,
+        "prefetchStatus": 200
+      },
+      "status": "Not run",
+      "note": "GET истории не изменил счётчик или курсор. Успешная предзагрузка отмечена отдельно, если её запрос наблюдался."
+    },
+    "UNREAD-05": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "MV2YSSM6TD2XX37KDQHVHJD3R4"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "YNHQ3HN232WXVHDA3SMNFFVTYI"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "BK7VULHOV52IWXA5AFN6NA5BZ3"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/personal",
+          "status": 201,
+          "code": null,
+          "request_id": "CYMRWIKWK544N6BUDLRGMZIMRL"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/23054c95-1f82-4865-aba1-f491f2478a29/read",
+          "status": 204,
+          "code": null,
+          "request_id": "2677Z6Z6A2ABFKR5VUWIKJZADT"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "S6EXKR45B2NLTBEXBC6B7LCT2G"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "6ZTUTWTSN2BCJW32GNW2QFB22F"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "CZP27VT2CJRCXSSLLMPUF3V4Q5"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "TUSIMSZ5P3GY676HIGOPLLN67Q"
+        }
+      ],
+      "checks": {
+        "responseStatuses": [
+          204,
+          204,
+          204
+        ],
+        "submittedSeq": [
+          5,
+          2,
+          0
+        ],
+        "lastReadSeq": 5,
+        "unread": 0
+      },
+      "status": "Passed"
+    },
+    "UNREAD-06": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "7PL3E2DBHNSEUIUYVN7WYRHX4B"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "MYO43KWOSTFT674OZOFJRJ5IKG"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "2GEZ7QEUNODLYE6MIT2MVUZQC2"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/personal",
+          "status": 201,
+          "code": null,
+          "request_id": "X2NXVY7UKKUPG6PTEI4CJ4TCKL"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "WDK24R7ILAAQJP6Y5DRWUXEJOI"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/8624df5a-b5d3-4f2e-b225-d2b603acf048/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "XVCCT6UUUC54LK6NVYYAYTGO3D"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/8624df5a-b5d3-4f2e-b225-d2b603acf048/read",
+          "status": 204,
+          "code": null,
+          "request_id": "M6RBHGIM434ABP2EDOXGUC6THQ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "WAGWPPYGP2PKHZHN3FOLKSOXIN"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "Q7ADLRM27EJA2Z2ETNQMXZPBDZ"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "JRNXLSY3YHFRX6H4K2JVWIPSLL"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "SKRNPTYELY74NJQESEBKX57KXE"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/personal",
+          "status": 201,
+          "code": null,
+          "request_id": "TJUKD6HIA5HKEPAKCPMPCPYUVX"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "L3WHV6KG2DOBVTUL5Y2YNCNZHC"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/04f25e0e-d6b0-45ea-9a85-bfc7cd949e5c/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "T6ESOFSAY3VWWOT4YHFWG2S3VA"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "476DSHEFZTLDMOESH2EUV7O72N"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/04f25e0e-d6b0-45ea-9a85-bfc7cd949e5c/read",
+          "status": 204,
+          "code": null,
+          "request_id": "7YW5NDKCTN3QXAFB7FTWXD72JK"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "HWL672FQSE6DXFIYWUBIRKU3MN"
+        }
+      ],
+      "checks": {
+        "variants": {
+          "read-first": {
+            "databaseCheckpoint": "read held row lock",
+            "blockedTransactions": 1,
+            "readStatus": 204,
+            "saveSeq": 3,
+            "afterBoth": {
+              "lastSeq": 3,
+              "lastReadSeq": 2,
+              "unread": 1
+            }
+          },
+          "message-first": {
+            "queueMatchedBeforeDB": true,
+            "beforeReadCommit": "3|0",
+            "readStatus": 204,
+            "saveSeq": 3,
+            "afterBoth": {
+              "lastSeq": 3,
+              "lastReadSeq": 2,
+              "unread": 1
+            }
+          }
+        }
+      },
+      "status": "Passed"
+    },
+    "UNREAD-07": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "ZSIZ3YHW6KMKBRPHTHXGADWPGW"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "32QSGICQ7Q5VFUGSJRWKUSCRDW"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "GKTVH3FO3GPR3FJ7AIDWCCL5GS"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/personal",
+          "status": 201,
+          "code": null,
+          "request_id": "G2S2TRHARWD33JQCZOFYLAX6SR"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "2AGVHKTTQQ2ETR5UYOLHOAYX26"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/3184191d-ee3f-479b-b918-50b8866a3f8f/read",
+          "status": 503,
+          "code": "service_unavailable",
+          "request_id": "DJ4PNHMCBCUUB6B2BZC6RQD46Z"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "7P2S5UNV4BZPWZGXY4HF34DBEG"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/3184191d-ee3f-479b-b918-50b8866a3f8f/read",
+          "status": 502,
+          "code": null,
+          "request_id": null
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "RR7LNZSEN77SUOM2YHKQTSMGSN"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/3184191d-ee3f-479b-b918-50b8866a3f8f/read",
+          "status": 204,
+          "code": null,
+          "request_id": "XDZ3AM5IJLZRETUCXFHGYAOPMS"
+        }
+      ],
+      "checks": {
+        "preCommitStatus": 503,
+        "preCommitCursor": 0,
+        "lostCommittedReplyStatus": 502,
+        "reconciledCursor": 2,
+        "reconciledUnread": 0,
+        "safeRepeat": 204
+      },
+      "status": "Not run",
+      "note": "Обе ветки отказа и безопасный повтор подтверждены по API/БД. Сходимость счётчика в UI в тех же ветках остаётся."
+    },
+    "UNREAD-08": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "VAXES5Y3Y5K2AY3J6PJHT2GZT3"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "T3OQUMA24NCXP4VSDHAGARH7UU"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "QMATQ55MJWXH44VU45GJOREQSU"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/personal",
+          "status": 201,
+          "code": null,
+          "request_id": "MYH3TGFUUJ7T2D6DCW4HF7J3JY"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/e03e0e07-1b11-432d-85fc-e13d94f57dad/read",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "JVWLWZ5LP5XWRJTDSYVX3BJAFS"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "I7JNX4HUOASKDOZU65IF4W7VJK"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/e03e0e07-1b11-432d-85fc-e13d94f57dad/read",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "FEZQGW226UHQMYHOST4IEP2HLG"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "5UCATR3UA5KUGLCJ43RZPOOKMU"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/e03e0e07-1b11-432d-85fc-e13d94f57dad/read",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "DKQZAWDI2CJITBZA4UWV3ET2JL"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "IH4BZVCV54ECMXGSIFCHLT264F"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/e03e0e07-1b11-432d-85fc-e13d94f57dad/read",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "GCXZFTJ5YBDYUTJ5X2HXQTFAXM"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "PWN3H2XJAFTN4EE7S26VLTJ5K4"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/e03e0e07-1b11-432d-85fc-e13d94f57dad/read",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "HNZYGLINQE4PJVZYQELTGZD7RP"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "CU63ZDK5DRR3KCMCZVXKOLRCRB"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/e03e0e07-1b11-432d-85fc-e13d94f57dad/read",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "IUKZX46OCZBHDMBHXZJDDXZIBG"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "NUGUF6V2JUX3AO2GP6KT5SGEVC"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/e03e0e07-1b11-432d-85fc-e13d94f57dad/read",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "RQOPOGVQSHDDGREPTFDJUR2JPH"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "YXU6OATAMCX2BDNHZMZQNNWRPI"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/e03e0e07-1b11-432d-85fc-e13d94f57dad/read",
+          "status": 422,
+          "code": "validation_error",
+          "request_id": "LQME2MYDHMNVBK3C7CVWFNQQ67"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "YEXBR22POEBJILXC4CQQZU3WV2"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/e03e0e07-1b11-432d-85fc-e13d94f57dad/read",
+          "status": 204,
+          "code": null,
+          "request_id": "3DOX3CH32Q2VMMUYKHTKDI46BE"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/e03e0e07-1b11-432d-85fc-e13d94f57dad/read",
+          "status": 204,
+          "code": null,
+          "request_id": "YNFNAZMLIXEPSNIMVOFTGCVPP6"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "S5MLF63TDQA7OC36FYN3LTKMZN"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/e03e0e07-1b11-432d-85fc-e13d94f57dad/read",
+          "status": 204,
+          "code": null,
+          "request_id": "VIMNSL2SETONFXF3C5LYFMA3CP"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "6G3PY3ET7ZQ5GYOFIOQT3BVDEN"
+        }
+      ],
+      "checks": {
+        "invalid422Count": 8,
+        "validSeq": [
+          0,
+          5,
+          0
+        ],
+        "readCursor": 5,
+        "unread": 0
+      },
+      "status": "Passed"
+    },
+    "UNREAD-09": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "PMNBIHXVPTPZIVUPMDTFXDME7M"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "PRLVVMJYMPE7BBKZMH3VJ6OOPR"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "2OUORVSQFSCKK2YNBGJM4FSH64"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/personal",
+          "status": 201,
+          "code": null,
+          "request_id": "5UMW362BNHL7XSX2OWCLMIYQI2"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "R7AXPR7FDOFS7L3JVE44ZQV3SZ"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/530ca68a-75e0-4214-8ffe-2b7f965bf047/read",
+          "status": 403,
+          "code": "chat_membership_required",
+          "request_id": "R7ZFQMRZQTC52UFI5JP7NCA6AK"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/530ca68a-75e0-4214-8ffe-2b7f965bf047/read",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "IMZWR4V47SCE5V5KF4YH56ATUD"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/530ca68a-75e0-4214-8ffe-2b7f965bf047/read",
+          "status": 401,
+          "code": "unauthorized",
+          "request_id": "7MP7ZDRZSLMKB2JMVK3XS2CUBG"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/908e4b24-6f37-4c35-a7fb-7d2a547fa335/read",
+          "status": 404,
+          "code": "not_found",
+          "request_id": "NA5GRNGP4KUDFYSH5MW43E7MG5"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "QFMXEH2ZYGN5CR2Q5TJ2GKIXLC"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "SG2FG4D2WQJUMR6NJE2MT6TJEH"
+        }
+      ],
+      "checks": {
+        "unrelated": 403,
+        "missingAndBadJWT": 401,
+        "unknownChat": 404,
+        "unchanged": true
+      },
+      "status": "Not run",
+      "note": "Шаги 403/401/404 проверены. Прогон с истёкшим JWT отложен."
+    },
+    "UNREAD-10": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "GIEQFLEYRSDBCVCEAY2QQOWSFE"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "TCTTMDGN45FUITB2XK2CVQBUER"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "NMBNQLYNOAS3WOEKWZNBCEFEOT"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/personal",
+          "status": 201,
+          "code": null,
+          "request_id": "YP6KZUY4RRFXTEIPPDD4VVDVQR"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "HE75KRNTWCDEGFZAHB6PIH2QN2"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "WB53QMCRNUP44M7RKOANAVYYR3"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "DRAAFEBOOA2UYEFUPQG2Q6EJTP"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "ZEAWEILQRRPWAQW5WES4XJAVUJ"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/3c12cf91-3f23-4fb1-8349-4f4416d4a57e/read",
+          "status": 204,
+          "code": null,
+          "request_id": "GCTGKAO6L73MRC7XZRIJEAEXWL"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "BUACVIA4LMHPMO2QH2QFGNKJQZ"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "Z3TGTAJQJWHJVQCLRNDQ5UXAPU"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "OCLRJKHHJWOWKQCWI2ZIH7SWA4"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "YU7KVSOB7AUEVJ6CLSTLDGPXGS"
+        }
+      ],
+      "checks": {
+        "read": 204,
+        "observationMs": 500,
+        "readEvents": 0,
+        "cursorA": 2,
+        "cursorB": 0,
+        "unreadA": 0,
+        "unreadB": 1,
+        "otherChatUnchanged": true
+      },
+      "status": "Passed"
+    },
+    "UNREAD-11": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "J3AJBBST7UYSUVJLX7HF5V7WHI"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "QEUKWMOBHHRDOEBBPLXOEWSQJT"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "G2WHN3OGQLOB3MSRI2RMTV7K6H"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/personal",
+          "status": 201,
+          "code": null,
+          "request_id": "2OTPOYCEB3YJJFN7DIGE56T464"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/6a5aec4c-0531-4ffe-b653-a200be3146bc/messages?after_seq=0&limit=100",
+          "status": 200,
+          "code": null,
+          "request_id": "23UWAB7JV3JVQY2UMVMRTH2E24"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "DIK53BCINFRZV72X5DP4XWOKGD"
+        },
+        {
+          "method": "GET",
+          "path": "/chats/6a5aec4c-0531-4ffe-b653-a200be3146bc/messages/c22280a9-9ceb-4372-9076-c072895f32f4/context",
+          "status": 200,
+          "code": null,
+          "request_id": "OND26NBNP6TNQLYNVNK7OB23RN"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "L6VBNGNVZXULTF3MKS4LTIFQAI"
+        }
+      ],
+      "checks": {
+        "directContext": 200,
+        "before": "2|0",
+        "lastReadUnchanged": true,
+        "unread": 2
+      },
+      "status": "Not run",
+      "note": "API context проверен. В UI ещё нужен управляемый исходный курсор 42 и три recovery-страницы после открытия seq=200."
+    },
+    "UNREAD-12": {
+      "http": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "PFOPQ4CHHGFWCU3DO3XJ6FYS3R"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "5HCPHJRULO2ONE4OUUFZJGBGMT"
+        },
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200,
+          "code": null,
+          "request_id": "XR4I2UAZAD4WHRUXSTETLMA2I6"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/personal",
+          "status": 201,
+          "code": null,
+          "request_id": "3ARMEKP2GVT3Y2DMFRSNYRVZUN"
+        },
+        {
+          "method": "POST",
+          "path": "/chats/55377b8a-408c-4cfd-8d15-ce07a1edb39e/read",
+          "status": 204,
+          "code": null,
+          "request_id": "NTMBVZJ6YXE7HDKF6433VFM6SH"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "GW5ZQIYHSEHUW5AVN2SFOIW7UT"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "HKWOO47TOKODH43J6G2F4J4TTN"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "Q3PJHJHOFDQOMJIMNZX7ORN3YF"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "UPJ63OOABXUQON43LWK7L3ENFA"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "KWKYAFSH7VJURZPUJA7LA4JRDB"
+        },
+        {
+          "method": "GET",
+          "path": "/chats",
+          "status": 200,
+          "code": null,
+          "request_id": "A3MD4RP4S3C7EFD276J6XY4YJP"
+        }
+      ],
+      "checks": {
+        "reloadCounts": {
+          "AB": 2,
+          "AC": 3
+        },
+        "afterVisibleAC": {
+          "AB": 2,
+          "AC": 0
+        },
+        "handshakeCount": 2
+      },
+      "status": "Passed"
+    }
+  },
+  "ended_at": "2026-11-28T23:02:48.462Z",
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+}

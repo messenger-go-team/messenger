@@ -1,0 +1,419 @@
+{
+  "case": "LATER-13",
+  "expectedRevision": "154792efea89729ab37da864144c0b60af50c90f",
+  "environment": "https://qa-staging.tidingm.ru",
+  "startedAt": "2026-11-28T12:13:28.286Z",
+  "checkpoints": {
+    "fixture": {
+      "status": "Observed",
+      "data": {
+        "runCode": "t50cdb661a2",
+        "chatId": "0cd922e4-f2f6-4eb7-bd76-421b9fa3a670",
+        "count": 401,
+        "targetId": "33080691-995d-4065-b22d-434d2d8fb5dc",
+        "targetSeq": 201,
+        "neighborIds": [
+          "cb856962-9cc7-4370-8264-63d1fda449aa",
+          "7240d40d-0da4-4320-866e-c4b4f5bd5c95"
+        ]
+      },
+      "saved": {
+        "status": 201,
+        "entryId": "98dcc3e7-ab7b-44fa-848a-2ea65fad7a93",
+        "requestId": "PJYULYJWFXKXC2HOI5JQDWA6WE"
+      }
+    },
+    "directContext": {
+      "status": "Observed",
+      "windows": [
+        {
+          "status": 200,
+          "requestId": "ITCHADAV5JVJ5JKMUY7NEJYA44",
+          "query": {
+            "limit": "1"
+          },
+          "count": 1,
+          "firstSeq": 201,
+          "lastSeq": 201,
+          "nextBefore": 201,
+          "nextAfter": 201,
+          "hasBefore": true,
+          "hasAfter": true,
+          "targetMessageId": "33080691-995d-4065-b22d-434d2d8fb5dc"
+        },
+        {
+          "status": 200,
+          "requestId": "HSYQFOI4UIYD7OKI2ZYRDVBIDR",
+          "query": {
+            "limit": "3"
+          },
+          "count": 3,
+          "firstSeq": 200,
+          "lastSeq": 202,
+          "nextBefore": 200,
+          "nextAfter": 202,
+          "hasBefore": true,
+          "hasAfter": true,
+          "targetMessageId": "33080691-995d-4065-b22d-434d2d8fb5dc"
+        }
+      ]
+    },
+    "olderInitial": {
+      "status": "Observed"
+    },
+    "olderJump": {
+      "status": "Observed"
+    },
+    "olderPagination": {
+      "status": "Observed"
+    },
+    "newerInitial": {
+      "status": "Observed"
+    },
+    "newerJump": {
+      "status": "Incomplete",
+      "reason": "check ended before all expected observations"
+    },
+    "cleanupLaterEntry": {
+      "status": "Observed",
+      "httpStatus": 204
+    },
+    "finalRevision": {
+      "status": "Observed"
+    }
+  },
+  "browser": {
+    "older": {
+      "background": [
+        {
+          "afterSeq": "0",
+          "responseSeen": true,
+          "status": 200,
+          "requestId": "UM5ZJUFQGIETYPE3VXZC5KDYVG",
+          "query": {
+            "limit": "100",
+            "after_seq": "0"
+          },
+          "count": 100,
+          "firstSeq": 1,
+          "lastSeq": 100,
+          "nextBefore": 1,
+          "nextAfter": 100,
+          "hasBefore": false,
+          "hasAfter": true
+        },
+        {
+          "afterSeq": "100",
+          "responseSeen": true,
+          "status": 200,
+          "requestId": "HRTG7GHQPN2B2WK2LCW6LR6HSK",
+          "query": {
+            "limit": "100",
+            "after_seq": "100"
+          },
+          "count": 100,
+          "firstSeq": 101,
+          "lastSeq": 200,
+          "nextBefore": 101,
+          "nextAfter": 200,
+          "hasBefore": true,
+          "hasAfter": true
+        },
+        {
+          "afterSeq": "200",
+          "responseSeen": true,
+          "status": 200,
+          "requestId": "VTBJWAJQBF2A5GCMRKL4VKWV4K",
+          "query": {
+            "limit": "100",
+            "after_seq": "200"
+          },
+          "count": 100,
+          "firstSeq": 201,
+          "lastSeq": 300,
+          "nextBefore": 201,
+          "nextAfter": 300,
+          "hasBefore": true,
+          "hasAfter": true
+        },
+        {
+          "afterSeq": "300",
+          "responseSeen": true,
+          "status": 200,
+          "requestId": "TWB6HFXW7JPGNM4MHIB65ZZEWV",
+          "query": {
+            "limit": "100",
+            "after_seq": "300"
+          },
+          "count": 100,
+          "firstSeq": 301,
+          "lastSeq": 400,
+          "nextBefore": 301,
+          "nextAfter": 400,
+          "hasBefore": true,
+          "hasAfter": true
+        },
+        {
+          "afterSeq": "400",
+          "responseSeen": true,
+          "status": 200,
+          "requestId": "EAGBNBLL2BQBKD4C37SE6TQ5LX",
+          "query": {
+            "limit": "100",
+            "after_seq": "400"
+          },
+          "count": 1,
+          "firstSeq": 401,
+          "lastSeq": 401,
+          "nextBefore": 401,
+          "nextAfter": 401,
+          "hasBefore": true,
+          "hasAfter": false
+        }
+      ],
+      "pages": [
+        {
+          "status": 200,
+          "requestId": "GGSCH3BFSUIIO7HM672KUM6E2F",
+          "query": {
+            "limit": "50",
+            "before_seq": "177"
+          },
+          "count": 50,
+          "firstSeq": 127,
+          "lastSeq": 176,
+          "nextBefore": 127,
+          "nextAfter": 176,
+          "hasBefore": true,
+          "hasAfter": true,
+          "requestedCursor": 177,
+          "thread": {
+            "firstSeq": 127,
+            "lastSeq": 226,
+            "count": 100
+          }
+        }
+      ],
+      "initialResponse": {
+        "status": 200,
+        "requestId": "CECHJEDNHDFB746NAKXMJMXN4Z",
+        "query": {
+          "limit": "50"
+        },
+        "count": 50,
+        "firstSeq": 352,
+        "lastSeq": 401,
+        "nextBefore": 352,
+        "nextAfter": 401,
+        "hasBefore": true,
+        "hasAfter": false
+      },
+      "initialThread": {
+        "firstSeq": 352,
+        "lastSeq": 401,
+        "count": 50
+      },
+      "context": {
+        "status": 200,
+        "requestId": "MCCI52OH7IFWO3IIU3PXZIW3HU",
+        "query": {
+          "limit": "50"
+        },
+        "count": 50,
+        "firstSeq": 177,
+        "lastSeq": 226,
+        "nextBefore": 177,
+        "nextAfter": 226,
+        "hasBefore": true,
+        "hasAfter": true,
+        "targetMessageId": "33080691-995d-4065-b22d-434d2d8fb5dc"
+      },
+      "targetVisible": true,
+      "targetHighlighted": true,
+      "contextThread": {
+        "firstSeq": 177,
+        "lastSeq": 226,
+        "count": 50
+      }
+    },
+    "newer": {
+      "background": [
+        {
+          "afterSeq": "0",
+          "responseSeen": true,
+          "status": 200,
+          "requestId": "CXO7B7OYST4B54H7BSTWRBPUG4",
+          "query": {
+            "limit": "100",
+            "after_seq": "0"
+          },
+          "count": 100,
+          "firstSeq": 1,
+          "lastSeq": 100,
+          "nextBefore": 1,
+          "nextAfter": 100,
+          "hasBefore": false,
+          "hasAfter": true
+        },
+        {
+          "afterSeq": "100",
+          "responseSeen": true,
+          "status": 200,
+          "requestId": "HYXY4PGCSADUNP3SWHP733EV6V",
+          "query": {
+            "limit": "100",
+            "after_seq": "100"
+          },
+          "count": 100,
+          "firstSeq": 101,
+          "lastSeq": 200,
+          "nextBefore": 101,
+          "nextAfter": 200,
+          "hasBefore": true,
+          "hasAfter": true
+        },
+        {
+          "afterSeq": "200",
+          "responseSeen": true,
+          "status": 200,
+          "requestId": "3V4DSXATJTZPU634UCCBVQAISM",
+          "query": {
+            "limit": "100",
+            "after_seq": "200"
+          },
+          "count": 100,
+          "firstSeq": 201,
+          "lastSeq": 300,
+          "nextBefore": 201,
+          "nextAfter": 300,
+          "hasBefore": true,
+          "hasAfter": true
+        },
+        {
+          "afterSeq": "300",
+          "responseSeen": true,
+          "status": 200,
+          "requestId": "4WA3TSZ5CDG3QM7P5COMDUVQJQ",
+          "query": {
+            "limit": "100",
+            "after_seq": "300"
+          },
+          "count": 100,
+          "firstSeq": 301,
+          "lastSeq": 400,
+          "nextBefore": 301,
+          "nextAfter": 400,
+          "hasBefore": true,
+          "hasAfter": true
+        },
+        {
+          "afterSeq": "400",
+          "responseSeen": true,
+          "status": 200,
+          "requestId": "PWZYZMH35KM6F53K4CKKLRGFNG",
+          "query": {
+            "limit": "100",
+            "after_seq": "400"
+          },
+          "count": 1,
+          "firstSeq": 401,
+          "lastSeq": 401,
+          "nextBefore": 401,
+          "nextAfter": 401,
+          "hasBefore": true,
+          "hasAfter": false
+        }
+      ],
+      "pages": [],
+      "initialResponse": {
+        "status": 200,
+        "requestId": "JTPQMLINC54F3VMWLYXVSH4EU2",
+        "query": {
+          "limit": "50"
+        },
+        "count": 50,
+        "firstSeq": 352,
+        "lastSeq": 401,
+        "nextBefore": 352,
+        "nextAfter": 401,
+        "hasBefore": true,
+        "hasAfter": false
+      },
+      "initialThread": {
+        "firstSeq": 352,
+        "lastSeq": 401,
+        "count": 50
+      },
+      "context": {
+        "status": 200,
+        "requestId": "XMHNYXVBQ4BEMFJJ3UJXXK6FFM",
+        "query": {
+          "limit": "50"
+        },
+        "count": 50,
+        "firstSeq": 177,
+        "lastSeq": 226,
+        "nextBefore": 177,
+        "nextAfter": 226,
+        "hasBefore": true,
+        "hasAfter": true,
+        "targetMessageId": "33080691-995d-4065-b22d-434d2d8fb5dc"
+      }
+    }
+  },
+  "revisionBefore": "154792efea89729ab37da864144c0b60af50c90f",
+  "imagesBefore": {
+    "auth": "messenger-qa-auth:154792efea89729ab37da864144c0b60af50c90f",
+    "chat": "messenger-qa-chat:154792efea89729ab37da864144c0b60af50c90f",
+    "history": "messenger-qa-history:154792efea89729ab37da864144c0b60af50c90f",
+    "gateway": "messenger-qa-web:154792efea89729ab37da864144c0b60af50c90f",
+    "faults": "messenger-qa-tools:154792efea89729ab37da864144c0b60af50c90f"
+  },
+  "revisionAfter": "154792efea89729ab37da864144c0b60af50c90f",
+  "imagesAfter": {
+    "auth": "messenger-qa-auth:154792efea89729ab37da864144c0b60af50c90f",
+    "chat": "messenger-qa-chat:154792efea89729ab37da864144c0b60af50c90f",
+    "history": "messenger-qa-history:154792efea89729ab37da864144c0b60af50c90f",
+    "gateway": "messenger-qa-web:154792efea89729ab37da864144c0b60af50c90f",
+    "faults": "messenger-qa-tools:154792efea89729ab37da864144c0b60af50c90f"
+  },
+  "precondition": {
+    "earlierHistoryResponsesBeforeContext": [
+      {
+        "direction": "older",
+        "afterSeq": "0"
+      },
+      {
+        "direction": "older",
+        "afterSeq": "100"
+      },
+      {
+        "direction": "older",
+        "afterSeq": "200"
+      },
+      {
+        "direction": "older",
+        "afterSeq": "300"
+      },
+      {
+        "direction": "newer",
+        "afterSeq": "0"
+      },
+      {
+        "direction": "newer",
+        "afterSeq": "100"
+      },
+      {
+        "direction": "newer",
+        "afterSeq": "200"
+      },
+      {
+        "direction": "newer",
+        "afterSeq": "300"
+      }
+    ],
+    "note": "A fresh context and exact visible window are recorded independently from background History sync."
+  },
+  "result": "Partial",
+  "finishedAt": "2026-11-28T12:13:51.621Z"
+}
