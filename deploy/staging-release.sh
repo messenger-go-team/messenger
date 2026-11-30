@@ -281,7 +281,7 @@ activate() {
     # Equivalent recovery snapshots must report the same active marker.
     signature=$(cd "$revision" &&
         sha256sum public-locations.conf auth.image chat.image history.image &&
-        if [[ -f chat.replicas ]]; then sha256sum chat.replicas; fi) || return 1
+        if [[ $replicas == 2 ]]; then sha256sum chat.replicas; fi) || return 1
     signature=$(printf '%s\n' "$signature" | sha256sum | cut -d ' ' -f 1) || return 1
     marker=$(mktemp "$snippets/.release.XXXXXXXX") || return 1
     printf '%s\n' "$signature" > "$revision/marker" &&

@@ -111,11 +111,37 @@ func probeRoute(ctx context.Context, client *http.Client, target url.URL, token,
 		if mediaType, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type")); mediaType != "application/json" {
 			return fmt.Errorf("authenticated %s returned a non-JSON response", path)
 		}
-		// The list for a dedicated test account is bounded by the normal API limit.
-		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<20))
+		const maxBodyBytes = 1 << 20
+		body, err := io.ReadAll(io.LimitReader(res.Body, maxBodyBytes+1))
+		if err != nil || len(body) > maxBodyBytes || !validRouteResponse(path, body) {
+			return fmt.Errorf("authenticated %s returned an invalid response", path)
+		}
 	}
 	fmt.Printf("staging HTTPS: authenticated %s returned HTTP %d\n", path, res.StatusCode)
 	return nil
+}
+
+func validRouteResponse(path string, body []byte) bool {
+	var response struct {
+		ID         string            `json:"id"`
+		Username   string            `json:"username"`
+		Chats      []json.RawMessage `json:"chats"`
+		Entries    []json.RawMessage `json:"entries"`
+		ServerTime time.Time         `json:"server_time"`
+	}
+	if err := json.Unmarshal(body, &response); err != nil {
+		return false
+	}
+	switch path {
+	case "/me":
+		return response.ID != "" && response.Username != ""
+	case "/chats":
+		return response.Chats != nil
+	case "/later":
+		return response.Entries != nil && !response.ServerTime.IsZero()
+	default:
+		return false
+	}
 }
 
 func run(args []string) error {

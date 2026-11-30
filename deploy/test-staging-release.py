@@ -316,7 +316,14 @@ http {{
             db_container = out(*compose, "ps", "-q", "postgres")
             assert running_revisions() == [HISTORY_V2_SHA] * len(SERVICES)
             chat_id = sql("SELECT id FROM history.chats")
-            peer_id = "00000000-0000-4000-8000-000000000002"
+            peer = urllib.request.Request(
+                origin + "/auth/register",
+                json.dumps({"username": "staging_peer", "password": secrets.token_urlsafe(24)}).encode(),
+                {"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(peer, context=context, timeout=5) as response:
+                assert response.status == 201
+                peer_id = json.load(response)["id"]
             sql(f"""
                 INSERT INTO history.chat_members(chat_id,user_id,role,last_read_seq,last_delivered_seq)
                 VALUES ('{chat_id}','{probe_user}','member',3,5),
@@ -407,6 +414,28 @@ http {{
             assert_migrated_data()
             print("PASS: rollback to v2 binaries preserves readiness, v4 schema and public cursors", flush=True)
 
+            # Model a saved snapshot from the old CD: its hash has no replica-count
+            # file. A failed first dual release must keep this marker usable.
+            legacy_pointer = (state / "current").read_text()
+            legacy = state / legacy_pointer.strip()
+            (legacy / "chat.replicas").unlink()
+            files = ("public-locations.conf", "auth.image", "chat.image", "history.image")
+            legacy_lines = "".join(
+                f"{hashlib.sha256((legacy / filename).read_bytes()).hexdigest()}  {filename}\n"
+                for filename in files
+            )
+            legacy_marker = hashlib.sha256(legacy_lines.encode()).hexdigest()
+            (legacy / "marker").write_text(legacy_marker + "\n")
+            assert "public WSS returned HTTP 404" in deploy(D, d, 1)
+            assert (state / "current").read_text() == legacy_pointer
+            assert not (state / "pending").exists()
+            loaded = out("docker", "exec", edge, "wget", "-qO-", "http://127.0.0.1:8081/")
+            assert loaded == legacy_marker, "failed first dual release changed the legacy runtime marker"
+            assert running_revisions() == [HISTORY_V2_SHA] * len(SERVICES)
+            assert_web(HISTORY_V2_SHA)
+            assert_migrated_data()
+            print("PASS: failed first dual release preserves the legacy runtime marker", flush=True)
+
             deploy(A, a, 0)
             assert_receipts(public_cursors)
             assets_a = captured_assets()
@@ -472,6 +501,17 @@ if (web / "current/REVISION").read_text().strip() == {B!r}:
             assert (state / "current").read_text() == b_pointer
             assert assert_web(B) == b_web
             assert not (state / "pending").exists()
+            # Both endpoints return 401 without a token and JSON 200 with a
+            # token. The authenticated smoke must distinguish their responses.
+            (d / "deploy/nginx/snippets/public-locations.conf").write_text(original.replace(
+                "location = /later {\n    proxy_pass http://history_backend;",
+                "location = /later {\n    proxy_pass http://history_backend/chats;",
+            ))
+            later_failure = deploy(D, d, 1)
+            assert "authenticated /later returned an invalid response" in later_failure
+            assert (state / "current").read_text() == b_pointer
+            assert_dual_sha(B, later_failure)
+            assert_web(B)
             assert deploy(B, b, 0).splitlines()[-1] == f"STAGING_RESULT already_active {B} {b_activation}"
 
             # A repeat must repair the verified copy even when the live files still work.

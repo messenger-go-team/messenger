@@ -52,7 +52,7 @@ func TestChatReplicasThroughStagingIngress(t *testing.T) {
 	if !regexp.MustCompile("^messenger36-stage-test[0-9a-f]{8}$").MatchString(project) {
 		t.Fatal("expected an isolated Compose project created by test-staging-release.py")
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	edge := project + "-inner"
 	replicas := []string{project + "-chat-1", project + "-chat-2"}
@@ -221,11 +221,18 @@ func TestChatReplicasThroughStagingIngress(t *testing.T) {
 	for _, name := range replicas {
 		waitStagingHealth(t, ctx, name, "unhealthy")
 	}
+	for _, upstream := range upstreams {
+		stagingDocker(t, ctx, "exec", edge, "wget", "-T", "2", "-qO", "/dev/null", "http://"+upstream+"/healthz")
+	}
+	for _, route := range []string{"/me", "/chats", "/later"} {
+		var body json.RawMessage
+		api("GET", route, users[0].Token, http.StatusOK, nil, &body)
+	}
 	stagingDocker(t, ctx, "start", redis)
 	for _, name := range replicas {
 		waitStagingHealth(t, ctx, name, "healthy")
 	}
-	t.Log("both Chat healthchecks detected the Redis outage and recovered")
+	t.Log("Redis outage failed both Chat readiness checks while liveness and Auth, History, Later remained available; both replicas recovered")
 }
 
 func connectStagingSocket(t *testing.T, ctx context.Context, origin, token string) *acceptanceSocket {
