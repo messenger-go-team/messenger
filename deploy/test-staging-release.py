@@ -307,9 +307,11 @@ http {{
 
             def assert_dual_sha(sha, log):
                 assert running_revisions() == [sha] * (len(SERVICES) + 1)
-                assert len(running_chat()) == 2
-                for index in (1, 2):
-                    assert f"{project}-chat-{index} /readyz OK (revision {sha})" in log, log
+                chat = running_chat()
+                assert len(chat) == 2
+                names = out("docker", "inspect", "--format", "{{.Name}}", *chat).splitlines()
+                for name in names:
+                    assert f"{name.removeprefix('/')} /readyz OK (revision {sha})" in log, log
                 for route in ("/me", "/chats", "/later"):
                     assert f"authenticated {route} returned HTTP 200" in log, log
 

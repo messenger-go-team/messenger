@@ -55,19 +55,27 @@ func TestChatReplicasThroughStagingIngress(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	edge := project + "-inner"
-	replicas := []string{project + "-chat-1", project + "-chat-2"}
-	for _, name := range append([]string{edge, project + "-redis-1"}, replicas...) {
-		if got := stagingDocker(t, ctx, "inspect", "--format",
-			`{{index .Config.Labels "com.docker.compose.project"}}`, name); got != project {
-			t.Fatalf("container %s belongs to %q, expected %q", name, got, project)
+	if got := stagingDocker(t, ctx, "inspect", "--format",
+		`{{index .Config.Labels "com.docker.compose.project"}}`, edge); got != project {
+		t.Fatalf("container %s belongs to %q, expected %q", edge, got, project)
+	}
+	findContainers := func(service string, count int) []string {
+		t.Helper()
+		names := strings.Fields(stagingDocker(t, ctx, "ps", "--filter", "label=com.docker.compose.project="+project,
+			"--filter", "label=com.docker.compose.service="+service, "--format", "{{.Names}}"))
+		if len(names) != count {
+			t.Fatalf("expected %d %s containers, got %v", count, service, names)
 		}
+		return names
 	}
+	replicas := findContainers("chat", 2)
+	redis := findContainers("redis", 1)[0]
 	network := project + "_default"
-	upstreams := make([]string, 0, len(replicas))
-	for _, name := range replicas {
+	backendAddress := func(name string) string {
 		template := fmt.Sprintf(`{{(index .NetworkSettings.Networks %q).IPAddress}}`, network)
-		upstreams = append(upstreams, stagingDocker(t, ctx, "inspect", "--format", template, name)+":8080")
+		return stagingDocker(t, ctx, "inspect", "--format", template, name) + ":8080"
 	}
+	upstreams := []string{backendAddress(replicas[0]), backendAddress(replicas[1])}
 
 	client := &http.Client{Timeout: 5 * time.Second}
 	api := func(method, path, token string, status int, body, dest any) {
@@ -213,7 +221,6 @@ func TestChatReplicasThroughStagingIngress(t *testing.T) {
 	t.Logf("two initial WSS peers %s and %s; close 1001, recovered seq=%d and resumed live delivery via %s",
 		upstreams[0], upstreams[1], missed.Seq, upstreams[1])
 	stagingDocker(t, ctx, "start", replicas[0])
-	redis := project + "-redis-1"
 	for _, name := range replicas {
 		waitStagingHealth(t, ctx, name, "healthy")
 	}
@@ -221,8 +228,8 @@ func TestChatReplicasThroughStagingIngress(t *testing.T) {
 	for _, name := range replicas {
 		waitStagingHealth(t, ctx, name, "unhealthy")
 	}
-	for _, upstream := range upstreams {
-		stagingDocker(t, ctx, "exec", edge, "wget", "-T", "2", "-qO", "/dev/null", "http://"+upstream+"/healthz")
+	for _, name := range replicas {
+		stagingDocker(t, ctx, "exec", edge, "wget", "-T", "2", "-qO", "/dev/null", "http://"+backendAddress(name)+"/healthz")
 	}
 	for _, route := range []string{"/me", "/chats", "/later"} {
 		var body json.RawMessage
