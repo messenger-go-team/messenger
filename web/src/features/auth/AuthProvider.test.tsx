@@ -1269,6 +1269,51 @@ describe('AuthProvider session races', () => {
     expect(consumeSessionExpired()).toBe(false)
   })
 
+  it('does not refresh on manual retry when coordinator epoch moved between tabs', async () => {
+    vi.useFakeTimers()
+    refresh.mockResolvedValue({ ...session, access_token: 'access-a' })
+    getMe.mockRejectedValue(new ApiError(503, 'unavailable', 'unavailable'))
+
+    render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>,
+    )
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000)
+    })
+
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+    const refreshCount = refresh.mock.calls.length
+
+    // Та же вкладка-координатор: withSessionChange не шлёт BC себе —
+    // имитация задержанного session-cancelled при уже сменённой общей эпохе.
+    const coordinator = getSharedRefreshCoordinator(() => refresh())
+    await act(async () => {
+      await coordinator.withSessionChange('account_switch', async () => undefined)
+    })
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Повторить' }).click()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(screen.getByText('ready')).toBeInTheDocument()
+    expect(screen.getByText('out')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Повторить' })).not.toBeInTheDocument()
+    expect(screen.queryByText('alice_1')).not.toBeInTheDocument()
+    expect(refresh.mock.calls.length).toBe(refreshCount)
+    expect(consumeSessionExpired()).toBe(false)
+  })
+
   it('finishes bootstrap ready without session when another tab logs out during retry', async () => {
     vi.useFakeTimers()
     refresh.mockResolvedValue(session)
