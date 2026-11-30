@@ -11,6 +11,8 @@ const guestAuth: AuthContextValue = {
   isReady: true,
   isAuthenticated: false,
   logoutError: null,
+  sessionLoadError: null,
+  retrySessionLoad: async () => undefined,
   login: async () => undefined,
   register: async () => undefined,
   logout: async () => undefined,

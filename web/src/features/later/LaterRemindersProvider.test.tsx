@@ -62,6 +62,8 @@ function auth(user: User | null, token = 'token-1'): AuthContextValue {
     isReady: true,
     isAuthenticated: Boolean(user),
     logoutError: null,
+    sessionLoadError: null,
+    retrySessionLoad: async () => undefined,
     login: async () => undefined,
     register: async () => undefined,
     logout: async () => undefined,

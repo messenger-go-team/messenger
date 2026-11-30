@@ -51,6 +51,14 @@ function SessionProbe() {
       <p>{auth.isAuthenticated ? 'in' : 'out'}</p>
       <p>{auth.user?.username ?? 'nobody'}</p>
       <p data-testid="access-token">{auth.accessToken ?? 'none'}</p>
+      {auth.sessionLoadError ? (
+        <>
+          <p role="alert">{auth.sessionLoadError}</p>
+          <button type="button" onClick={() => void auth.retrySessionLoad()}>
+            Повторить
+          </button>
+        </>
+      ) : null}
       {auth.logoutError ? (
         <>
           <p role="alert">{auth.logoutError}</p>
@@ -1213,6 +1221,82 @@ describe('AuthProvider session races', () => {
     expect(screen.getByText('in')).toBeInTheDocument()
     expect(screen.getByText('alice_1')).toBeInTheDocument()
     expect(getMe).toHaveBeenCalledTimes(2)
+    expect(consumeSessionExpired()).toBe(false)
+  })
+
+  it('shows manual retry after bootstrap /me keeps failing temporarily', async () => {
+    vi.useFakeTimers()
+    refresh.mockResolvedValue(session)
+    getMe
+      .mockRejectedValueOnce(new ApiError(503, 'unavailable', 'unavailable'))
+      .mockRejectedValueOnce(new ApiError(503, 'unavailable', 'unavailable'))
+      .mockRejectedValueOnce(new ApiError(503, 'unavailable', 'unavailable'))
+      .mockResolvedValue(profile)
+
+    render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>,
+    )
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000)
+    })
+
+    expect(screen.getByText('booting')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+    expect(getMe).toHaveBeenCalledTimes(3)
+    expect(screen.queryByText('alice_1')).not.toBeInTheDocument()
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Повторить' }).click()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(screen.getByText('in')).toBeInTheDocument()
+    expect(screen.getByText('alice_1')).toBeInTheDocument()
+    expect(getMe).toHaveBeenCalledTimes(4)
+    expect(consumeSessionExpired()).toBe(false)
+  })
+
+  it('does not run scheduled refresh after coordinator epoch moved between tabs', async () => {
+    vi.useFakeTimers()
+    refresh.mockResolvedValue({ ...session, access_token: 'access-a' })
+    getMe.mockResolvedValue(profile)
+
+    render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(screen.getByTestId('access-token')).toHaveTextContent('access-a')
+    const refreshCount = refresh.mock.calls.length
+
+    const coordinator = getSharedRefreshCoordinator(() => refresh())
+    await act(async () => {
+      await coordinator.withSessionChange('account_switch', async () => undefined)
+    })
+    expect(screen.getByText('in')).toBeInTheDocument()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(840_000)
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(screen.getByText('out')).toBeInTheDocument()
+    expect(screen.getByTestId('access-token')).toHaveTextContent('none')
+    expect(screen.queryByText('alice_1')).not.toBeInTheDocument()
+    expect(refresh.mock.calls.length).toBe(refreshCount)
     expect(consumeSessionExpired()).toBe(false)
   })
 

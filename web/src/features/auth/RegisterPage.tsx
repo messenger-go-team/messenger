@@ -9,6 +9,7 @@ import { useAuth } from '@/features/auth/useAuth'
 import { isAuthFlowCancelled, messageFromAuthError } from '@/features/auth/authErrors'
 import { dismissVirtualKeyboard } from '@/lib/dismissVirtualKeyboard'
 import { AuthLayout } from '@/features/auth/AuthLayout'
+import { SessionBootstrapStatus } from '@/features/auth/SessionBootstrapStatus'
 import { hasFieldErrors, validateCredentials } from '@/features/auth/validation'
 
 /**
@@ -16,7 +17,7 @@ import { hasFieldErrors, validateCredentials } from '@/features/auth/validation'
  * Поле Email в макете опционально для MVP: OpenAPI его не принимает и не валидирует.
  */
 export function RegisterPage() {
-  const { register, isAuthenticated, isReady } = useAuth()
+  const { register, isAuthenticated, isReady, sessionLoadError } = useAuth()
   const navigate = useNavigate()
   const emailId = useId()
   const usernameId = useId()
@@ -38,12 +39,8 @@ export function RegisterPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  if (!isReady) {
-    return (
-      <p role="status" className="p-8 text-center text-sm text-muted-foreground">
-        Проверяем сессию…
-      </p>
-    )
+  if (!isReady || sessionLoadError) {
+    return <SessionBootstrapStatus variant="auth" />
   }
 
   if (isAuthenticated) {

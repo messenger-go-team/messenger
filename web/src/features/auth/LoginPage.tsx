@@ -11,12 +11,13 @@ import { isAuthFlowCancelled, messageFromAuthError } from '@/features/auth/authE
 import { consumeSessionExpired } from '@/features/auth/sessionEnded'
 import { dismissVirtualKeyboard } from '@/lib/dismissVirtualKeyboard'
 import { AuthLayout } from '@/features/auth/AuthLayout'
+import { SessionBootstrapStatus } from '@/features/auth/SessionBootstrapStatus'
 import { readRememberedUsername, writeRememberedUsername } from '@/features/auth/rememberUsername'
 import { hasFieldErrors, validateCredentials } from '@/features/auth/validation'
 
 /** Экран входа по username и паролю (SPEC FR-AUTH / FR-WEB-1). */
 export function LoginPage() {
-  const { login, logout, logoutError, isAuthenticated, isReady } = useAuth()
+  const { login, logout, logoutError, isAuthenticated, isReady, sessionLoadError } = useAuth()
   const navigate = useNavigate()
   const usernameId = useId()
   const passwordId = useId()
@@ -42,12 +43,8 @@ export function LoginPage() {
     }
   }
 
-  if (!isReady) {
-    return (
-      <p role="status" className="p-8 text-center text-sm text-muted-foreground">
-        Проверяем сессию…
-      </p>
-    )
+  if (!isReady || sessionLoadError) {
+    return <SessionBootstrapStatus variant="auth" />
   }
 
   if (isAuthenticated) {

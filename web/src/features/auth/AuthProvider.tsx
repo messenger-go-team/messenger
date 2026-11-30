@@ -27,9 +27,13 @@ import {
   RefreshTimeoutError,
 } from '@/features/auth/refreshCoordinator'
 import { markSessionExpired } from '@/features/auth/sessionEnded'
+import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 
 /** Обновляем access-токен за минуту до истечения `expires_in`. */
 const REFRESH_SKEW_MS = 60_000
+/** Автоповторы bootstrap refresh/`/me` до ручного «Повторить». */
+const MAX_BOOTSTRAP_TEMPORARY_ATTEMPTS = 3
+const SESSION_LOAD_ERROR_FALLBACK = 'Не удалось загрузить профиль. Повторите попытку.'
 
 interface AuthProviderProps {
   children: ReactNode
@@ -48,6 +52,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<User | null>(null)
   const [isReady, setIsReady] = useState(false)
   const [logoutError, setLogoutError] = useState<string | null>(null)
+  const [sessionLoadError, setSessionLoadError] = useState<string | null>(null)
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const epochRef = useRef(0)
   const queueTailRef = useRef(Promise.resolve())
@@ -69,6 +74,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     generation: number
     promise: Promise<void>
   } | null>(null)
+  /** Access после успешного bootstrap refresh, пока /me не принят (ручной повтор). */
+  const pendingBootstrapSessionRef = useRef<AccessTokenResponse | null>(null)
+  const bootstrapEpochRef = useRef(0)
   const acceptSessionRef = useRef<
     (token: string, expiresInSeconds: number, epoch: number, generation?: number) => Promise<void>
   >(async () => undefined)
@@ -97,6 +105,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     clearRefreshTimer()
     accessTokenRef.current = null
     publishedCoordinatorEpochRef.current = null
+    pendingBootstrapSessionRef.current = null
+    setSessionLoadError(null)
     setAccessToken(null)
     setUser(null)
   }, [clearRefreshTimer])
@@ -200,13 +210,27 @@ export function AuthProvider({ children }: AuthProviderProps) {
     async (epoch: number, attempt = 0) => {
       try {
         await enqueue(async () => {
-          await refreshShared()
+          if (epochRef.current !== epoch) return
+          const expectedCoordinatorEpoch = publishedCoordinatorEpochRef.current
+          if (expectedCoordinatorEpoch === null) return
+          const coordinator = coordinatorRef.current
+          if (coordinator.getSessionEpoch() !== expectedCoordinatorEpoch) {
+            invalidateLocalAuth(coordinator.getSessionEpoch())
+            return
+          }
+          // Как 401: не sync на эпоху B из store — иначе плановый refresh ротирует cookie B.
+          await coordinator.requestRefreshForEpoch(expectedCoordinatorEpoch)
           if (epochRef.current !== epoch) {
             await revokeIfCurrentCookieIsStale()
           }
         })
       } catch (error) {
-        if (error instanceof RefreshCancelledError) return
+        if (error instanceof RefreshCancelledError) {
+          if (epochRef.current === epoch) {
+            invalidateLocalAuth(coordinatorRef.current.getSessionEpoch())
+          }
+          return
+        }
         if (isFinalRefreshFailure(error)) {
           if (epochRef.current === epoch) clearSession()
           return
@@ -218,7 +242,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
         }, refreshBackoffMs(attempt))
       }
     },
-    [clearRefreshTimer, clearSession, enqueue, refreshShared, revokeIfCurrentCookieIsStale],
+    [
+      clearRefreshTimer,
+      clearSession,
+      enqueue,
+      invalidateLocalAuth,
+      revokeIfCurrentCookieIsStale,
+    ],
   )
 
   useEffect(() => {
@@ -282,6 +312,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
     const unsubscribeSuccess = coordinator.subscribeSuccess((session) => {
       if (publishedEpochRef.current === null) return
+      const expectedCoordinatorEpoch = publishedCoordinatorEpochRef.current
+      if (
+        expectedCoordinatorEpoch === null ||
+        coordinator.getSessionEpoch() !== expectedCoordinatorEpoch
+      ) {
+        invalidateLocalAuth(coordinator.getSessionEpoch())
+        return
+      }
       void startPublishedSessionApply(session, epochRef.current).catch(() => undefined)
     })
     const unsubscribeInvalidated = coordinator.subscribeInvalidated((sessionEpoch) => {
@@ -327,6 +365,59 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   }, [invalidateLocalAuth])
 
+  const applyBootstrapSession = useCallback(
+    async (session: AccessTokenResponse, epoch: number): Promise<'ok' | 'retryable' | 'fatal'> => {
+      let attempt = 0
+      for (;;) {
+        if (epochRef.current !== epoch) return 'fatal'
+        try {
+          await acceptSessionRef.current(session.access_token, session.expires_in, epoch)
+          pendingBootstrapSessionRef.current = null
+          setSessionLoadError(null)
+          return 'ok'
+        } catch (error) {
+          if (epochRef.current !== epoch) return 'fatal'
+          if (
+            isTemporaryRefreshFailure(error) &&
+            attempt + 1 < MAX_BOOTSTRAP_TEMPORARY_ATTEMPTS
+          ) {
+            await new Promise<void>((resolve) => {
+              window.setTimeout(resolve, refreshBackoffMs(attempt))
+            })
+            attempt += 1
+            continue
+          }
+          if (isTemporaryRefreshFailure(error)) {
+            pendingBootstrapSessionRef.current = session
+            bootstrapEpochRef.current = epoch
+            setSessionLoadError(loadErrorMessage(error, SESSION_LOAD_ERROR_FALLBACK))
+            return 'retryable'
+          }
+          clearSession()
+          return 'fatal'
+        }
+      }
+    },
+    [clearSession],
+  )
+
+  const retrySessionLoad = useCallback(async () => {
+    const session = pendingBootstrapSessionRef.current
+    const epoch = bootstrapEpochRef.current
+    if (!session || epochRef.current !== epoch) {
+      setSessionLoadError(null)
+      pendingBootstrapSessionRef.current = null
+      setIsReady(true)
+      return
+    }
+    setSessionLoadError(null)
+    const result = await applyBootstrapSession(session, epoch)
+    if (result === 'ok' || result === 'fatal') {
+      setIsReady(true)
+    }
+    // retryable: isReady остаётся false, sessionLoadError снова показан
+  }, [applyBootstrapSession])
+
   useEffect(() => {
     let cancelled = false
     const epoch = epochRef.current
@@ -354,6 +445,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
             return null
           }
           if (!isTemporaryRefreshFailure(error)) return null
+          if (attempt + 1 >= MAX_BOOTSTRAP_TEMPORARY_ATTEMPTS) return null
           await new Promise<void>((resolve) => {
             window.setTimeout(resolve, refreshBackoffMs(attempt))
           })
@@ -370,36 +462,25 @@ export function AuthProvider({ children }: AuthProviderProps) {
           }
           return
         }
-        // Временный сбой /me при загрузке — retry (как mid-session), не сразу на login (#47).
-        let attempt = 0
-        for (;;) {
-          if (cancelled || epochRef.current !== epoch) return
-          try {
-            await acceptSessionRef.current(session.access_token, session.expires_in, epoch)
-            return
-          } catch (error) {
-            if (cancelled || epochRef.current !== epoch) return
-            if (isTemporaryRefreshFailure(error)) {
-              await new Promise<void>((resolve) => {
-                window.setTimeout(resolve, refreshBackoffMs(attempt))
-              })
-              attempt += 1
-              continue
-            }
-            clearSession()
-            return
-          }
+        const result = await applyBootstrapSession(session, epoch)
+        if (cancelled || epochRef.current !== epoch) return
+        if (result === 'retryable') {
+          // Оставляем isReady=false — экран загрузки с «Повторить», без ухода на login.
+          return
         }
       })
       .finally(() => {
-        if (!cancelled) setIsReady(true)
+        if (cancelled) return
+        // Исчерпаны автоповторы /me — остаёмся на экране загрузки с «Повторить».
+        if (pendingBootstrapSessionRef.current) return
+        setIsReady(true)
       })
 
     return () => {
       cancelled = true
       clearRefreshTimer()
     }
-  }, [clearRefreshTimer, clearSession, enqueue, refreshShared, settleLogout])
+  }, [applyBootstrapSession, clearRefreshTimer, clearSession, enqueue, refreshShared, settleLogout])
 
   const login = useCallback(
     async (credentials: LoginRequest) => {
@@ -515,11 +596,23 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isReady,
       isAuthenticated: Boolean(accessToken && user),
       logoutError,
+      sessionLoadError,
+      retrySessionLoad,
       login,
       register,
       logout,
     }),
-    [user, accessToken, isReady, logoutError, login, register, logout],
+    [
+      user,
+      accessToken,
+      isReady,
+      logoutError,
+      sessionLoadError,
+      retrySessionLoad,
+      login,
+      register,
+      logout,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

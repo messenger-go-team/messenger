@@ -26,6 +26,8 @@ async function authValue(): Promise<AuthContextValue> {
     isReady: true,
     isAuthenticated: true,
     logoutError: null,
+    sessionLoadError: null,
+    retrySessionLoad: async () => undefined,
     login: async () => undefined,
     register: async () => undefined,
     logout: async () => undefined,
