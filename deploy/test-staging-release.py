@@ -193,7 +193,7 @@ def main():
             # The release consumes a prepared Redis image, just as on the VPS.
             run("docker", "compose", "-p", project, "-f", str(work / "compose.yaml"),
                 "pull", "--policy", "missing", "redis")
-            run(*compose, "up", "-d", "--wait", "--wait-timeout", "90", "postgres")
+            run(*compose, "up", "-d", "--wait", "--wait-timeout", "90", "postgres", "redis")
             run("docker", "run", "--rm", "--network", network,
                 "-e", "POSTGRES_DB=messenger_stage", "-e", "POSTGRES_HOST=postgres", "-e", "POSTGRES_PORT=5432",
                 "-e", "POSTGRES_USER=postgres", "-e", "POSTGRES_PASSWORD=lab-owner", "-e", "POSTGRES_SSLMODE=disable",
@@ -267,12 +267,12 @@ http {{
             script = ("bash", str(REPO / "deploy/staging-release.sh"))
             state = work / ".release-state"
 
-            def deploy(sha, path, expect, *, probe=None):
+            def deploy(sha, path, expect, *, probe=None, extra_env=None):
                 prepared_probe = path / "staging-wss-probe"
                 if probe is None and prepared_probe.is_file():
                     probe = prepared_probe
                 release_env = env if probe is None else env | {"STAGING_WSS_PROBE": str(probe)}
-                result = subprocess.run([*script, "deploy", sha, str(path)], env=release_env, text=True,
+                result = subprocess.run([*script, "deploy", sha, str(path)], env=release_env | (extra_env or {}), text=True,
                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
                 print(result.stdout, end="", flush=True)
                 assert result.returncode == expect, result.stdout
@@ -477,6 +477,70 @@ if (web / "current/REVISION").read_text().strip() == {B!r}:
             finally:
                 verified.chmod(0o700)
             print("PASS: automatic rollback survives unreadable verified after candidate smoke")
+
+            # Drift in the declared Redis config must leave the live container alone.
+            redis_id = out(*compose, "ps", "-q", "redis")
+            fixture["services"]["redis"]["labels"] = {"test.staging.config": "changed"}
+            (work / "compose.yaml").write_text(json.dumps(fixture))
+            # Inject the failure after real candidate containers have started.
+            wrappers = work / "fault-bin"
+            wrappers.mkdir()
+            docker = wrappers / "docker"
+            docker.write_text("""#!/usr/bin/env bash
+set -euo pipefail
+"$REAL_DOCKER" "$@"
+if [[ $1 == compose && " $* " == *" up "* && " $* " == *" --wait "* &&
+      " $* " == *" --scale chat=2 "* && ! -f $FAULT_FIRED ]]; then
+    ids=$("$REAL_DOCKER" ps --no-trunc --filter "label=com.docker.compose.project=$STAGING_PROJECT" --format '{{.ID}}')
+    auth=$("$REAL_DOCKER" ps --filter "label=com.docker.compose.project=$STAGING_PROJECT" \
+        --filter label=com.docker.compose.service=auth --format '{{.ID}}')
+    history=$("$REAL_DOCKER" ps --filter "label=com.docker.compose.project=$STAGING_PROJECT" \
+        --filter label=com.docker.compose.service=history --format '{{.ID}}')
+    for container in "$auth" "$history"; do
+        revision=$("$REAL_DOCKER" inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$container")
+        [[ $revision == "$CANDIDATE_SHA" ]]
+    done
+    printf '%s\\n' "$ids" > "$FAULT_FIRED"
+    "$REAL_DOCKER" stop "$FAULT_REDIS"
+    echo 'fixture: Redis stopped after both candidate REST containers started'
+fi
+""")
+            docker.chmod(0o700)
+            fired = work / "redis-fault-fired"
+            a_pointer = (state / "current").read_text()
+            failed = deploy(B, b, 1, extra_env={
+                "PATH": f"{wrappers}:{os.environ['PATH']}", "REAL_DOCKER": shutil.which("docker"),
+                "CANDIDATE_SHA": B, "FAULT_REDIS": redis_id, "FAULT_FIRED": str(fired),
+            })
+            assert fired.is_file() and "fixture: Redis stopped" in failed
+            assert "Auth and History restored and Nginx reloaded; rollback incomplete" in failed
+            assert (state / "current").read_text() == a_pointer
+            assert (state / "pending").exists()
+            assert out(*compose, "ps", "-a", "-q", "redis") == redis_id
+            assert out("docker", "inspect", "--format", "{{.State.Status}}", redis_id) == "exited"
+            for service in ("auth", "history"):
+                container = out(*compose, "ps", "-q", service)
+                assert container not in fired.read_text().splitlines()
+                assert out("docker", "inspect", "--format",
+                           '{{index .Config.Labels "org.opencontainers.image.revision"}}', container) == A
+            with urllib.request.urlopen(login, context=context, timeout=3) as response:
+                fresh_token = json.load(response)["access_token"]
+            for route in ("/me", "/chats", "/later"):
+                request = urllib.request.Request(origin + route, headers={"Authorization": f"Bearer {fresh_token}"})
+                with urllib.request.urlopen(request, context=context, timeout=3) as response:
+                    assert response.status == 200 and isinstance(json.load(response), dict)
+            run("docker", "start", redis_id)
+            for _ in range(25):
+                if out("docker", "inspect", "--format", "{{.State.Health.Status}}", redis_id) == "healthy":
+                    break
+                time.sleep(1)
+            else:
+                raise AssertionError("Redis did not recover")
+            completed = run(*script, "rollback", env=env, capture_output=True)
+            assert_dual_sha(A, completed.stdout)
+            assert not (state / "pending").exists()
+            assert out(*compose, "ps", "-q", "redis") == redis_id
+            print("PASS: Redis outage during deploy restored previous REST; retry completed rollback", flush=True)
 
             b_log = deploy(B, b, 0)
             assert_dual_sha(B, b_log)

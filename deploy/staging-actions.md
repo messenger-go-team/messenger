@@ -93,9 +93,8 @@ GitHub Deployments отражает подтверждённые выкаты ч
 
 Под учёткой `messenger-stage` используйте её rootless Docker. Проверьте,
 что образ Nginx поддерживает параметр резолвинга `resolve` в upstream
-(OSS Nginx 1.27.3 или новее). Загрузите образ Redis заранее с
-`docker pull redis:8-alpine`. Скопируйте шаблоны, сохранив локальные
-настройки проекта и путь к `.env`. Проверьте итоговый Compose и замените
+(OSS Nginx 1.27.3 или новее). Образ Redis закреплён по digest в шаблоне
+Compose. Скопируйте шаблоны, сохранив локальные настройки проекта и путь к `.env`. Проверьте итоговый Compose и замените
 только ingress. В командах ниже рабочий каталог `~/messenger36-stage`,
 имя проекта `messenger36-stage` и существующий override.
 
@@ -104,13 +103,16 @@ docker compose -p messenger36-stage -f compose.yaml -f compose.release.yaml conf
 docker compose -p messenger36-stage -f compose.yaml -f compose.release.yaml \
   up -d --no-deps --force-recreate --pull never ingress
 docker exec messenger36-ingress nginx -t
+docker compose -p messenger36-stage -f compose.yaml pull redis
+docker compose -p messenger36-stage -f compose.yaml up -d --no-recreate --pull never --wait redis
 ```
 
 Пересоздание перечитывает bind mount `nginx.conf` после замены файла.
 При ошибке верните сохранённые файлы и снова запустите ingress.
 На существующей сборке проверьте HTTPS и WSS. После возврата CD в
-рабочий режим первый релиз запустит Redis и переключит Chat на две
-реплики. Проверьте публичный сценарий по [чек-листу QA](../docs/staging.md#две-реплики-chat).
+рабочий режим первый релиз проверит уже запущенный Redis и переключит
+Chat на две реплики. Обновляйте Redis отдельной операцией в согласованное
+окно. Проверьте публичный сценарий по [чек-листу QA](../docs/staging.md#две-реплики-chat).
 
 ## Переключение staging и возврат
 

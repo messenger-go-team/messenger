@@ -110,8 +110,10 @@ YAML
 
 health() {
     local revision=$1 service path attempt replicas chat_count containers container data name sha address
+    shift
+    if [[ $# == 0 ]]; then set -- "${services[@]}"; fi
     chat_count=$(chat_replicas "$revision") || return 1
-    for service in "${services[@]}"; do
+    for service in "$@"; do
         replicas=1
         if [[ $service == chat ]]; then replicas=$chat_count; fi
         containers=$(running_containers "$service" "$replicas") || return 1
@@ -202,8 +204,10 @@ confirm_web() {
 
 runtime_matches() {
     local revision=$1 service expected replicas chat_count sha
+    shift
+    if [[ $# == 0 ]]; then set -- "${services[@]}"; fi
     chat_count=$(chat_replicas "$revision") || return 1
-    for service in "${services[@]}"; do
+    for service in "$@"; do
         replicas=1
         sha=unknown
         if [[ $service == chat ]]; then
@@ -230,15 +234,28 @@ verify_replica_ingress() {
     }
 }
 
+redis_ready() {
+    local redis
+    redis=$(running_containers redis 1) &&
+        [[ $(docker inspect --format '{{.State.Health.Status}}' "$redis") == healthy ]] || {
+        log 'Redis is unavailable or unhealthy' >&2
+        return 1
+    }
+}
+
+reload_ingress() {
+    docker exec "$ingress" nginx -t &&
+        docker exec "$ingress" nginx -s reload
+}
+
 verify_runtime() {
     local revision=$1 expected actual attempt later_status receipts_status=404 web_ref
     runtime_matches "$revision" && cmp -s "$revision/public-locations.conf" "$active_snippet" || return 1
-    local replicas redis
+    local replicas
     replicas=$(chat_replicas "$revision") || return 1
     if [[ $replicas == 2 ]]; then
         verify_replica_ingress || return 1
-        redis=$(running_containers redis 1) || return 1
-        [[ $(docker inspect --format '{{.State.Health.Status}}' "$redis") == healthy ]] || return 1
+        redis_ready || return 1
     fi
     expected=$(<"$revision/marker") || return 1
     for ((attempt=1; attempt<=10; attempt++)); do
@@ -266,17 +283,33 @@ verify_runtime() {
 }
 
 activate() {
-    local revision=$1 marker signature replicas
+    local revision=$1 mode=${2:-deploy} marker signature replicas
     replicas=$(chat_replicas "$revision") || return 1
     atomic_copy "$revision/compose.yaml" "$overlay" 0600 || return 1
     local target=("${compose[@]}" --file "$overlay")
+    local up=(up -d --no-deps --no-build --pull never --force-recreate)
     "${target[@]}" config --quiet || return 1
-    if [[ $replicas == 2 ]]; then
-        "${target[@]}" up -d --no-deps --no-build --pull never --wait --wait-timeout 40 redis || return 1
+    if [[ $mode == recover ]]; then
+        local service
+        for service in auth history; do
+            if ! runtime_matches "$revision" "$service"; then
+                "${target[@]}" "${up[@]}" "$service" || return 1
+            fi
+        done
+        runtime_matches "$revision" auth history && health "$revision" auth history || return 1
+        atomic_copy "$revision/public-locations.conf" "$active_snippet" 0644 &&
+            reload_ingress || return 1
+        "${target[@]}" "${up[@]}" --scale "chat=$replicas" chat || return 1
+        if [[ $replicas == 2 ]] && ! redis_ready; then
+            log 'Auth and History restored and Nginx reloaded; rollback incomplete until Chat is ready' >&2
+            return 1
+        fi
+    else
+        if [[ $replicas == 2 ]]; then redis_ready || return 1; fi
+        "${target[@]}" "${up[@]}" --wait --wait-timeout 60 --scale "chat=$replicas" "${services[@]}" || return 1
+        if [[ $replicas == 2 ]]; then redis_ready || return 1; fi
     fi
-    "${target[@]}" up -d --no-deps --no-build --pull never --force-recreate --wait --wait-timeout 60 --scale "chat=$replicas" "${services[@]}" || return 1
-    runtime_matches "$revision" || return 1
-    health "$revision" || return 1
+    runtime_matches "$revision" && health "$revision" || return 1
     atomic_copy "$revision/public-locations.conf" "$active_snippet" 0644 || return 1
     # Equivalent recovery snapshots must report the same active marker.
     signature=$(cd "$revision" &&
@@ -287,8 +320,7 @@ activate() {
     printf '%s\n' "$signature" > "$revision/marker" &&
         printf 'return 200 "%s";\n' "$signature" > "$marker" &&
         chmod 0644 "$marker" && mv -fT "$marker" "$marker_snippet" || return 1
-    docker exec "$ingress" nginx -t || return 1
-    docker exec "$ingress" nginx -s reload || return 1
+    reload_ingress || return 1
     activate_web "$revision" || return 1
     verify_runtime "$revision"
 }
@@ -351,7 +383,7 @@ recover_pending() {
     log "restoring $recovery and preserving the current DB schema"
     # Restore the web pointer even if the subsequent backend recovery fails.
     activate_web "$state/$recovery" || die "web recovery failed; snapshot retained at $state/$recovery"
-    activate "$state/$recovery" || die "recovery failed; snapshot retained at $state/$recovery"
+    activate "$state/$recovery" recover || die "rollback incomplete; retry rollback; snapshot retained at $state/$recovery"
     if [[ -f $state/current && -f $state/$recovery/web.release ]]; then
         active=$(<"$state/current")
         valid_ref "$active" || die 'invalid active release after recovery'
@@ -476,7 +508,7 @@ case "$before" in
     *) die "unexpected DB schema: $before" ;;
 esac
 verify_replica_ingress
-"${compose[@]}" up -d --no-deps --no-build --pull never --wait --wait-timeout 40 redis
+redis_ready
 
 run=$(mktemp -d "$state/rel.XXXXXXXX")
 id=${run##*/}
