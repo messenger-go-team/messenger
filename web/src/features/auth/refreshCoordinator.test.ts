@@ -1293,6 +1293,28 @@ describe('createRefreshCoordinator', () => {
     tabB.dispose()
   })
 
+  it('force refresh bypasses recent success cache and POSTs again', async () => {
+    const refresh = vi
+      .fn()
+      .mockResolvedValueOnce(session('cached'))
+      .mockResolvedValueOnce(session('forced'))
+    const locks = createSerialLockManager()
+    const hub = createChannelHub()
+    const store = createMemoryRefreshStore()
+    const tab = createTab(refresh, locks, hub, store)
+
+    await expect(tab.requestRefresh()).resolves.toMatchObject({ access_token: 'cached' })
+    await expect(tab.requestRefresh()).resolves.toMatchObject({ access_token: 'cached' })
+    expect(refresh).toHaveBeenCalledTimes(1)
+
+    await expect(tab.requestRefresh({ force: true })).resolves.toMatchObject({
+      access_token: 'forced',
+    })
+    expect(refresh).toHaveBeenCalledTimes(2)
+
+    tab.dispose()
+  })
+
   it('rejects requestRefreshForEpoch without POST when shared epoch already moved', async () => {
     const refresh = vi.fn(async () => session('should-not-run'))
     const locks = createSerialLockManager()

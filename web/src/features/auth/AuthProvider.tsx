@@ -124,6 +124,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       sessionApplyGenerationRef.current += 1
       inflightSessionApplyRef.current = null
       clearSession()
+      // Bootstrap мог зависнуть на «Повторить» (isReady=false) — завершаем без сессии.
+      setIsReady(true)
     },
     [clearSession],
   )
@@ -242,13 +244,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         }, refreshBackoffMs(attempt))
       }
     },
-    [
-      clearRefreshTimer,
-      clearSession,
-      enqueue,
-      invalidateLocalAuth,
-      revokeIfCurrentCookieIsStale,
-    ],
+    [clearRefreshTimer, clearSession, enqueue, invalidateLocalAuth, revokeIfCurrentCookieIsStale],
   )
 
   useEffect(() => {
@@ -377,10 +373,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           return 'ok'
         } catch (error) {
           if (epochRef.current !== epoch) return 'fatal'
-          if (
-            isTemporaryRefreshFailure(error) &&
-            attempt + 1 < MAX_BOOTSTRAP_TEMPORARY_ATTEMPTS
-          ) {
+          if (isTemporaryRefreshFailure(error) && attempt + 1 < MAX_BOOTSTRAP_TEMPORARY_ATTEMPTS) {
             await new Promise<void>((resolve) => {
               window.setTimeout(resolve, refreshBackoffMs(attempt))
             })
@@ -402,21 +395,48 @@ export function AuthProvider({ children }: AuthProviderProps) {
   )
 
   const retrySessionLoad = useCallback(async () => {
-    const session = pendingBootstrapSessionRef.current
+    const pending = pendingBootstrapSessionRef.current
     const epoch = bootstrapEpochRef.current
-    if (!session || epochRef.current !== epoch) {
+    if (!pending || epochRef.current !== epoch) {
       setSessionLoadError(null)
       pendingBootstrapSessionRef.current = null
       setIsReady(true)
       return
     }
     setSessionLoadError(null)
+    // Сохранённый access мог истечь — force refresh (без кэша JWT), затем /me.
+    let session: AccessTokenResponse
+    try {
+      session = await coordinatorRef.current.requestRefresh({ force: true })
+      if (epochRef.current !== epoch) {
+        setIsReady(true)
+        return
+      }
+      pendingBootstrapSessionRef.current = session
+    } catch (error) {
+      if (epochRef.current !== epoch) {
+        setIsReady(true)
+        return
+      }
+      if (error instanceof RefreshCancelledError || isFinalRefreshFailure(error)) {
+        clearSession()
+        setIsReady(true)
+        return
+      }
+      if (isTemporaryRefreshFailure(error)) {
+        setSessionLoadError(loadErrorMessage(error, SESSION_LOAD_ERROR_FALLBACK))
+        return
+      }
+      clearSession()
+      setIsReady(true)
+      return
+    }
     const result = await applyBootstrapSession(session, epoch)
     if (result === 'ok' || result === 'fatal') {
       setIsReady(true)
     }
     // retryable: isReady остаётся false, sessionLoadError снова показан
-  }, [applyBootstrapSession])
+  }, [applyBootstrapSession, clearSession])
 
   useEffect(() => {
     let cancelled = false

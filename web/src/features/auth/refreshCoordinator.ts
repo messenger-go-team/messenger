@@ -636,32 +636,35 @@ export function createRefreshCoordinator(options: RefreshCoordinatorOptions) {
     opId: number,
     signal: AbortSignal,
     queuedAt: number,
+    force = false,
   ): Promise<AccessTokenResponse> => {
     syncEpochFromStore()
     if (signal.aborted || epoch !== sessionEpoch) throw abortError(signal)
 
-    const cached = readFreshSuccess(epoch)
-    if (cached) return cached
-    const finalFailure = adoptStoreFinalFailure(epoch, queuedAt)
-    if (finalFailure) throw finalFailure
+    if (!force) {
+      const cached = readFreshSuccess(epoch)
+      if (cached) return cached
+      const finalFailure = adoptStoreFinalFailure(epoch, queuedAt)
+      if (finalFailure) throw finalFailure
 
-    const fromLeader = await waitForLeaderBroadcast(epoch, signal, queuedAt)
-    syncEpochFromStore()
-    if (signal.aborted || epoch !== sessionEpoch) throw abortError(signal)
-    if (fromLeader) return fromLeader
+      const fromLeader = await waitForLeaderBroadcast(epoch, signal, queuedAt)
+      syncEpochFromStore()
+      if (signal.aborted || epoch !== sessionEpoch) throw abortError(signal)
+      if (fromLeader) return fromLeader
 
-    // Success лидера (свежий или пока мы стояли в очереди) без JWT — без второго POST.
-    const leaderMeta = leaderSuccessMeta(epoch)
-    const joinLeader = leaderMeta && isUsableOutcomeAt(leaderMeta.at, recentSuccessMs, queuedAt)
-    if (joinLeader && leaderMeta) {
-      const late = readSuccessForOp(epoch, leaderMeta.opId) ?? readFreshSuccess(epoch)
-      if (late) return late
-      throw new RefreshTimeoutError('refresh_leader_jwt_timeout')
+      // Success лидера (свежий или пока мы стояли в очереди) без JWT — без второго POST.
+      const leaderMeta = leaderSuccessMeta(epoch)
+      const joinLeader = leaderMeta && isUsableOutcomeAt(leaderMeta.at, recentSuccessMs, queuedAt)
+      if (joinLeader && leaderMeta) {
+        const late = readSuccessForOp(epoch, leaderMeta.opId) ?? readFreshSuccess(epoch)
+        if (late) return late
+        throw new RefreshTimeoutError('refresh_leader_jwt_timeout')
+      }
+
+      // Final 401 лидера после TTL, но завершённый пока мы в очереди — без второго POST.
+      const leaderFailure = adoptStoreFinalFailure(epoch, queuedAt)
+      if (leaderFailure) throw leaderFailure
     }
-
-    // Final 401 лидера после TTL, но завершённый пока мы в очереди — без второго POST.
-    const leaderFailure = adoptStoreFinalFailure(epoch, queuedAt)
-    if (leaderFailure) throw leaderFailure
 
     localStartedOpId = opId
     const refreshPromise = refresh(signal)
@@ -714,17 +717,19 @@ export function createRefreshCoordinator(options: RefreshCoordinatorOptions) {
     opId: number,
     signal: AbortSignal,
     queuedAt: number,
+    force = false,
   ): Promise<AccessTokenResponse> => {
     return withLock(LOCK_NAME, signal, async () => {
       await Promise.race([channelReady, whenAborted(signal)])
       syncEpochFromStore()
       if (signal.aborted || epoch !== sessionEpoch) throw abortError(signal)
-      return runRefresh(epoch, opId, signal, queuedAt)
+      return runRefresh(epoch, opId, signal, queuedAt, force)
     })
   }
 
-  const beginRefreshForEpoch = (epoch: number): Promise<AccessTokenResponse> => {
+  const beginRefreshForEpoch = (epoch: number, force = false): Promise<AccessTokenResponse> => {
     if (disposed) return Promise.reject(new RefreshCancelledError('coordinator_disposed'))
+    // force не присоединяется к завершённому кэшу, но разделяет уже идущий POST.
     if (localInFlight) return localInFlight
 
     const opId = store.allocateOpId()
@@ -738,7 +743,7 @@ export function createRefreshCoordinator(options: RefreshCoordinatorOptions) {
     const slot: { promise: Promise<AccessTokenResponse> | null } = { promise: null }
     slot.promise = (async () => {
       try {
-        return await refreshWithLock(epoch, opId, abort.signal, queuedAt)
+        return await refreshWithLock(epoch, opId, abort.signal, queuedAt, force)
       } finally {
         clearTimeout(timer)
         if (localAbort === abort) localAbort = null
@@ -751,9 +756,9 @@ export function createRefreshCoordinator(options: RefreshCoordinatorOptions) {
     return slot.promise
   }
 
-  const requestRefresh = (): Promise<AccessTokenResponse> => {
+  const requestRefresh = (options?: { force?: boolean }): Promise<AccessTokenResponse> => {
     syncEpochFromStore()
-    return beginRefreshForEpoch(sessionEpoch)
+    return beginRefreshForEpoch(sessionEpoch, options?.force === true)
   }
 
   /**
@@ -761,12 +766,15 @@ export function createRefreshCoordinator(options: RefreshCoordinatorOptions) {
    * Нужен для запоздалых 401: иначе вкладка A прочитала бы эпоху B и ротировала cookie B.
    * Повторная проверка — под Web Lock внутри `refreshWithLock` / `runRefresh`.
    */
-  const requestRefreshForEpoch = (expectedEpoch: number): Promise<AccessTokenResponse> => {
+  const requestRefreshForEpoch = (
+    expectedEpoch: number,
+    options?: { force?: boolean },
+  ): Promise<AccessTokenResponse> => {
     syncEpochFromStore()
     if (sessionEpoch !== expectedEpoch) {
       return Promise.reject(new RefreshCancelledError('stale_session_epoch'))
     }
-    return beginRefreshForEpoch(expectedEpoch)
+    return beginRefreshForEpoch(expectedEpoch, options?.force === true)
   }
 
   /** Только под Web Lock (или после abort локального flight). */

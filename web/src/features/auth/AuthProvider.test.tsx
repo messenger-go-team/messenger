@@ -1226,7 +1226,9 @@ describe('AuthProvider session races', () => {
 
   it('shows manual retry after bootstrap /me keeps failing temporarily', async () => {
     vi.useFakeTimers()
-    refresh.mockResolvedValue(session)
+    refresh
+      .mockResolvedValueOnce(session)
+      .mockResolvedValue({ ...session, access_token: 'access-retry' })
     getMe
       .mockRejectedValueOnce(new ApiError(503, 'unavailable', 'unavailable'))
       .mockRejectedValueOnce(new ApiError(503, 'unavailable', 'unavailable'))
@@ -1261,8 +1263,50 @@ describe('AuthProvider session races', () => {
 
     expect(screen.getByText('in')).toBeInTheDocument()
     expect(screen.getByText('alice_1')).toBeInTheDocument()
+    expect(refresh).toHaveBeenCalledTimes(2)
     expect(getMe).toHaveBeenCalledTimes(4)
+    expect(getMe).toHaveBeenLastCalledWith('access-retry')
     expect(consumeSessionExpired()).toBe(false)
+  })
+
+  it('finishes bootstrap ready without session when another tab logs out during retry', async () => {
+    vi.useFakeTimers()
+    refresh.mockResolvedValue(session)
+    getMe.mockRejectedValue(new ApiError(503, 'unavailable', 'unavailable'))
+
+    render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>,
+    )
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000)
+    })
+
+    expect(screen.getByText('booting')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+
+    const coordinator = getSharedRefreshCoordinator(() => refresh())
+    await act(async () => {
+      // Соседняя вкладка: отдельный BroadcastChannel доставляет session-cancelled.
+      const nextEpoch = coordinator.getSessionEpoch() + 1
+      const peer = new BroadcastChannel('messenger:auth-refresh')
+      peer.postMessage({ v: 1, type: 'session-cancelled', sessionEpoch: nextEpoch })
+      peer.close()
+      await Promise.resolve()
+    })
+
+    expect(screen.getByText('ready')).toBeInTheDocument()
+    expect(screen.getByText('out')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Повторить' })).not.toBeInTheDocument()
+    expect(screen.queryByText('alice_1')).not.toBeInTheDocument()
   })
 
   it('does not run scheduled refresh after coordinator epoch moved between tabs', async () => {
