@@ -34,6 +34,7 @@ type wsEndpoint struct {
 	presenceRPC    *presenceBatcher
 	broker         Broker
 	redis          *redisBroker
+	state          *redisState
 	typing         typingTracker
 	history        historyv1.HistoryServiceClient
 	historyTimeout time.Duration
@@ -99,6 +100,11 @@ func (ws *wsEndpoint) setRedisBroker(b *redisBroker) {
 	ws.redis = b
 	ws.broker = b
 	ws.hub.localUserChanged = b.SetLocalUser
+	ws.state = newRedisState(b)
+	b.state = ws.state
+	ws.hub.redisState = ws.state
+	b.workers.Go(func() { ws.runRedisPresence(b.ctx) })
+	b.workers.Go(func() { ws.runPresenceAdmissionProbe(b.ctx) })
 }
 
 func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -126,6 +132,26 @@ func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer ws.active.Done()
 
+	socket := newSocketSession(nil, identity)
+	var registered bool
+	if ws.state != nil {
+		socket.leaseID = newWSEventID()
+		// Establish the pending lease before Gorilla sends HTTP 101. An
+		// invisible new socket could otherwise race the last remote close.
+		if err := ws.reservePresence(r.Context(), socket); err != nil {
+			if r.Context().Err() == nil {
+				ws.redis.errors.WithLabelValues("presence_admission").Inc()
+			}
+			writeHandshakeError(w, http.StatusServiceUnavailable)
+			return
+		}
+		defer func() {
+			if !registered {
+				ws.state.removePresence(socket)
+			}
+		}()
+	}
+
 	// Pass only the selected subprotocol and our response request ID to 101.
 	headers := http.Header{}
 	headers.Set("Sec-WebSocket-Protocol", wsProtocol)
@@ -135,7 +161,7 @@ func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = conn.Close() }()
-	socket := newSocketSession(conn, identity)
+	socket.conn = conn
 	user, registered := ws.hub.register(ws.fanoutCtx, socket)
 	if !registered {
 		if !time.Now().Before(socket.expiresAt) {
