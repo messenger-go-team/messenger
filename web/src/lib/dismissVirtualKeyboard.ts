@@ -5,6 +5,9 @@ const APP_HEIGHT_VAR = '--app-height'
  * Композер в flex-колонке едет вместе с низом #root.
  */
 export function syncShellToVisualViewport(): void {
+  // Таймеры dismissVirtualKeyboard могут дойти после teardown jsdom в Vitest.
+  if (typeof window === 'undefined' || typeof document === 'undefined') return
+
   const vv = window.visualViewport
   const height = Math.round(vv?.height ?? window.innerHeight)
   const offsetTop = Math.round(vv?.offsetTop ?? 0)
