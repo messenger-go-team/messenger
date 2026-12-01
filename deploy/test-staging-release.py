@@ -471,6 +471,43 @@ if (web / "current/REVISION").read_text().strip() == {B!r}:
         sys.exit("test must run without a permission bypass")
 """)
             chmod_probe.chmod(0o700)
+            pre_switch_wrappers = work / "pre-switch-fault-bin"
+            pre_switch_wrappers.mkdir()
+            pre_switch_docker = pre_switch_wrappers / "docker"
+            pre_switch_docker.write_text("""#!/usr/bin/env bash
+set -euo pipefail
+if [[ $1 == compose && " $* " == *" up "* && " $* " == *" --wait "* &&
+      " $* " == *" --scale chat=2 "* ]]; then
+    echo 'fixture: failed candidate up before changing containers'
+    exit 97
+fi
+exec "$REAL_DOCKER" "$@"
+""")
+            pre_switch_docker.chmod(0o700)
+            pre_switch = subprocess.run(
+                [go, "test", "-v", "-count=1", "-run", "^TestChatReplicasThroughStagingIngress$",
+                 "./deploy/staging-rootless"],
+                env=env | {
+                    "PATH": f"{pre_switch_wrappers}:{os.environ['PATH']}",
+                    "REAL_DOCKER": shutil.which("docker"),
+                    "STAGING_CHAT_E2E_ORIGIN": origin,
+                    "STAGING_CHAT_E2E_PROJECT": project,
+                    "STAGING_CHAT_E2E_PRE_SWITCH_FAILURE": "1",
+                    "STAGING_CHAT_E2E_RELEASE_STATE": str(state),
+                    "STAGING_CHAT_E2E_RELEASE_SCRIPT": str(REPO / "deploy/staging-release.sh"),
+                    "STAGING_CHAT_E2E_CANDIDATE_SHA": B,
+                    "STAGING_CHAT_E2E_CANDIDATE_DIR": str(b),
+                }, capture_output=True, text=True,
+            )
+            print(pre_switch.stdout, end="", flush=True)
+            print(pre_switch.stderr, end="", flush=True)
+            assert pre_switch.returncode == 0, pre_switch.stdout + pre_switch.stderr
+            assert "pre-switch recovery preserved both Chat replicas and existing WSS" in pre_switch.stdout
+            assert_dual_sha(A, pre_switch.stdout)
+            assert (state / "current").read_text() == previous_activation
+            assert not (state / "pending").exists()
+            assert_web(A)
+            print("PASS: failure after pending but before service switch preserves both live WSS", flush=True)
             try:
                 failed = deploy(B, b, 1, probe=chmod_probe)
                 smoke = failed.index(f"web SHA {B} passed HTTPS smoke")

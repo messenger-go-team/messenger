@@ -225,6 +225,32 @@ runtime_matches() {
     done
 }
 
+chat_configuration_matches() (
+    local revision=$1 replicas containers container image_ref config_hash actual_hash override
+    replicas=$(chat_replicas "$revision") || return 1
+    runtime_matches "$revision" chat || return 1
+    containers=$(running_containers chat "$replicas") || return 1
+    image_ref=$(docker inspect --format '{{.Config.Image}}' "${containers%%$'\n'*}") || return 1
+    [[ $image_ref == "$project-cd-chat:"* && ${image_ref#*:} =~ ^[a-zA-Z0-9._-]+$ ]] || return 1
+    while IFS= read -r container; do
+        [[ $(docker inspect --format '{{.Config.Image}}' "$container") == "$image_ref" ]] || return 1
+    done <<< "$containers"
+
+    # Snapshot tags are unique per release. Normalize only the image reference
+    # to the running tag, then compare Compose's full service hash so drift in
+    # environment, healthcheck, networks or other Chat settings still triggers an update.
+    override=$(mktemp "$root/.compose-chat-image.XXXXXXXX.yaml") || return 1
+    trap 'rm -f "$override"' EXIT
+    printf 'services:\n  chat:\n    image: %s\n' "$image_ref" > "$override" || return 1
+    config_hash=$("${compose[@]}" --file "$revision/compose.yaml" --file "$override" config --hash chat) || return 1
+    config_hash=${config_hash##* }
+    [[ $config_hash =~ ^[a-f0-9]{64}$ ]] || return 1
+    while IFS= read -r container; do
+        actual_hash=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$container") || return 1
+        [[ $actual_hash == "$config_hash" ]] || return 1
+    done <<< "$containers"
+)
+
 verify_replica_ingress() {
     local config
     config=$(docker exec "$ingress" nginx -T 2>&1) || return 1
@@ -300,9 +326,11 @@ activate() {
         runtime_matches "$revision" auth history && health "$revision" auth history || return 1
         atomic_copy "$revision/public-locations.conf" "$active_snippet" 0644 &&
             reload_ingress || return 1
-        # Compose recreates changed images/configuration, but leaves already
-        # restored Chat containers and their live WSS connections untouched.
-        "${target[@]}" "${recover_up[@]}" --scale "chat=$replicas" chat || return 1
+        if chat_configuration_matches "$revision"; then
+            log 'Chat already matches the recovery snapshot; preserving running replicas'
+        else
+            "${target[@]}" "${recover_up[@]}" --scale "chat=$replicas" chat || return 1
+        fi
         if [[ $replicas == 2 ]] && ! redis_ready; then
             log 'Auth and History restored and Nginx reloaded; rollback incomplete until Chat is ready' >&2
             return 1

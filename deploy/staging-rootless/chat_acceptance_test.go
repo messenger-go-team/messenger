@@ -80,6 +80,7 @@ func TestChatReplicasThroughStagingIngress(t *testing.T) {
 	}
 	replicas := findContainers("chat", 2)
 	redis := findContainers("redis", 1)[0]
+	postgres := findContainers("postgres", 1)[0]
 	network := project + "_default"
 	backendAddress := func(name string) string {
 		template := fmt.Sprintf(`{{(index .NetworkSettings.Networks %q).IPAddress}}`, network)
@@ -166,31 +167,54 @@ func TestChatReplicasThroughStagingIngress(t *testing.T) {
 	checkLive(b, send(a, "A to B"), "A to B")
 	last := send(b, "B to A")
 	checkLive(a, last, "B to A")
+	chatState := func() string {
+		t.Helper()
+		ids := strings.Fields(stagingDocker(t, ctx, "ps", "--filter",
+			"label=com.docker.compose.project="+project, "--filter", "label=com.docker.compose.service=chat",
+			"--format", "{{.ID}}"))
+		if len(ids) != 2 {
+			t.Fatalf("expected two running Chat replicas, got %v", ids)
+		}
+		sort.Strings(ids)
+		lines := make([]string, 0, len(ids))
+		for _, id := range ids {
+			lines = append(lines, stagingDocker(t, ctx, "inspect", "--format",
+				"{{.Id}} {{.State.StartedAt}}", id))
+		}
+		return strings.Join(lines, "\n")
+	}
+	state := os.Getenv("STAGING_CHAT_E2E_RELEASE_STATE")
+	releaseScript := os.Getenv("STAGING_CHAT_E2E_RELEASE_SCRIPT")
+
+	if os.Getenv("STAGING_CHAT_E2E_PRE_SWITCH_FAILURE") == "1" {
+		sha, releasePath := os.Getenv("STAGING_CHAT_E2E_CANDIDATE_SHA"), os.Getenv("STAGING_CHAT_E2E_CANDIDATE_DIR")
+		if state == "" || releaseScript == "" || sha == "" || releasePath == "" {
+			t.Fatal("pre-switch failure test requires the release state, candidate and script")
+		}
+		before := chatState()
+		command := exec.CommandContext(ctx, "bash", releaseScript, "deploy", sha, releasePath)
+		output, err := command.CombinedOutput()
+		t.Logf("pre-switch failed deploy output:\n%s", output)
+		if err == nil || !strings.Contains(string(output), "fixture: failed candidate up before changing containers") {
+			t.Fatalf("expected injected failure before the candidate changed services, error=%v", err)
+		}
+		if _, err := os.Stat(state + "/pending"); !os.IsNotExist(err) {
+			t.Fatalf("automatic rollback left pending after pre-switch failure: %v", err)
+		}
+		if after := chatState(); after != before {
+			t.Fatalf("pre-switch recovery restarted Chat containers:\nbefore:\n%s\nafter:\n%s", before, after)
+		}
+		last = send(a, "WSS stayed open through pre-switch recovery")
+		checkLive(b, last, "WSS stayed open through pre-switch recovery")
+		t.Log("pre-switch recovery preserved both Chat replicas and existing WSS")
+	}
 
 	if os.Getenv("STAGING_CHAT_E2E_PENDING_RECOVERY") == "1" {
-		state := os.Getenv("STAGING_CHAT_E2E_RELEASE_STATE")
-		releaseScript := os.Getenv("STAGING_CHAT_E2E_RELEASE_SCRIPT")
 		if state == "" || releaseScript == "" {
 			t.Fatal("pending recovery test requires the isolated release state and script")
 		}
 		if _, err := os.Stat(state + "/pending"); err != nil {
 			t.Fatalf("expected the injected incomplete rollback: %v", err)
-		}
-		chatState := func() string {
-			t.Helper()
-			ids := strings.Fields(stagingDocker(t, ctx, "ps", "--filter",
-				"label=com.docker.compose.project="+project, "--filter", "label=com.docker.compose.service=chat",
-				"--format", "{{.ID}}"))
-			if len(ids) != 2 {
-				t.Fatalf("expected two running Chat replicas, got %v", ids)
-			}
-			sort.Strings(ids)
-			lines := make([]string, 0, len(ids))
-			for _, id := range ids {
-				lines = append(lines, stagingDocker(t, ctx, "inspect", "--format",
-					"{{.Id}} {{.State.StartedAt}}", id))
-			}
-			return strings.Join(lines, "\n")
 		}
 		before := chatState()
 		command := exec.CommandContext(ctx, "bash", releaseScript, "rollback")
@@ -295,6 +319,8 @@ func TestChatReplicasThroughStagingIngress(t *testing.T) {
 		waitStagingHealth(t, ctx, name, "healthy")
 	}
 	t.Log("Redis outage failed both Chat readiness checks while liveness and Auth, History, Later remained available; both replicas recovered")
+	stagingDocker(t, ctx, "exec", postgres, "psql", "-XAt", "-U", "postgres", "-d", "messenger_stage",
+		"-v", "ON_ERROR_STOP=1", "-c", "DELETE FROM history.chats WHERE id='"+chat.ID+"'")
 }
 
 func connectStagingSocket(t *testing.T, ctx context.Context, origin, token string, retryDelays ...time.Duration) *acceptanceSocket {
