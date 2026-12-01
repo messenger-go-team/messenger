@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -165,6 +166,49 @@ func TestChatReplicasThroughStagingIngress(t *testing.T) {
 	checkLive(b, send(a, "A to B"), "A to B")
 	last := send(b, "B to A")
 	checkLive(a, last, "B to A")
+
+	if os.Getenv("STAGING_CHAT_E2E_PENDING_RECOVERY") == "1" {
+		state := os.Getenv("STAGING_CHAT_E2E_RELEASE_STATE")
+		releaseScript := os.Getenv("STAGING_CHAT_E2E_RELEASE_SCRIPT")
+		if state == "" || releaseScript == "" {
+			t.Fatal("pending recovery test requires the isolated release state and script")
+		}
+		if _, err := os.Stat(state + "/pending"); err != nil {
+			t.Fatalf("expected the injected incomplete rollback: %v", err)
+		}
+		chatState := func() string {
+			t.Helper()
+			ids := strings.Fields(stagingDocker(t, ctx, "ps", "--filter",
+				"label=com.docker.compose.project="+project, "--filter", "label=com.docker.compose.service=chat",
+				"--format", "{{.ID}}"))
+			if len(ids) != 2 {
+				t.Fatalf("expected two running Chat replicas, got %v", ids)
+			}
+			sort.Strings(ids)
+			lines := make([]string, 0, len(ids))
+			for _, id := range ids {
+				lines = append(lines, stagingDocker(t, ctx, "inspect", "--format",
+					"{{.Id}} {{.State.StartedAt}}", id))
+			}
+			return strings.Join(lines, "\n")
+		}
+		before := chatState()
+		command := exec.CommandContext(ctx, "bash", releaseScript, "rollback")
+		output, err := command.CombinedOutput()
+		t.Logf("pending rollback output:\n%s", output)
+		if err != nil {
+			t.Fatalf("pending rollback failed: %v", err)
+		}
+		if _, err := os.Stat(state + "/pending"); !os.IsNotExist(err) {
+			t.Fatalf("pending rollback marker remains: %v", err)
+		}
+		if after := chatState(); after != before {
+			t.Fatalf("pending recovery restarted Chat containers:\nbefore:\n%s\nafter:\n%s", before, after)
+		}
+		last = send(a, "WSS stayed open through pending rollback")
+		checkLive(b, last, "WSS stayed open through pending rollback")
+		t.Log("pending recovery cleared its marker without restarting either Chat replica; existing WSS exchanged a message")
+	}
 
 	stagingDocker(t, ctx, "stop", replicas[0])
 	affected, survivor, user := a, b, users[0]

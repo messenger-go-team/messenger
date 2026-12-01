@@ -288,18 +288,21 @@ activate() {
     atomic_copy "$revision/compose.yaml" "$overlay" 0600 || return 1
     local target=("${compose[@]}" --file "$overlay")
     local up=(up -d --no-deps --no-build --pull never --force-recreate)
+    local recover_up=(up -d --no-deps --no-build --pull never)
     "${target[@]}" config --quiet || return 1
     if [[ $mode == recover ]]; then
         local service
         for service in auth history; do
             if ! runtime_matches "$revision" "$service"; then
-                "${target[@]}" "${up[@]}" "$service" || return 1
+                "${target[@]}" "${recover_up[@]}" "$service" || return 1
             fi
         done
         runtime_matches "$revision" auth history && health "$revision" auth history || return 1
         atomic_copy "$revision/public-locations.conf" "$active_snippet" 0644 &&
             reload_ingress || return 1
-        "${target[@]}" "${up[@]}" --scale "chat=$replicas" chat || return 1
+        # Compose recreates changed images/configuration, but leaves already
+        # restored Chat containers and their live WSS connections untouched.
+        "${target[@]}" "${recover_up[@]}" --scale "chat=$replicas" chat || return 1
         if [[ $replicas == 2 ]] && ! redis_ready; then
             log 'Auth and History restored and Nginx reloaded; rollback incomplete until Chat is ready' >&2
             return 1

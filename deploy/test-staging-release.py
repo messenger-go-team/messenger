@@ -539,11 +539,27 @@ fi
                 with urllib.request.urlopen(request, context=context, timeout=3) as response:
                     assert response.status == 200 and isinstance(json.load(response), dict)
             recover_redis()
-            completed = run(*script, "rollback", env=env, capture_output=True)
-            assert_dual_sha(A, completed.stdout)
+            pending_recovery = subprocess.run(
+                [go, "test", "-v", "-count=1", "-run", "^TestChatReplicasThroughStagingIngress$",
+                 "./deploy/staging-rootless"],
+                env=env | {
+                    "STAGING_CHAT_E2E_ORIGIN": origin,
+                    "STAGING_CHAT_E2E_PROJECT": project,
+                    "STAGING_CHAT_E2E_PENDING_RECOVERY": "1",
+                    "STAGING_CHAT_E2E_RELEASE_STATE": str(state),
+                    "STAGING_CHAT_E2E_RELEASE_SCRIPT": str(REPO / "deploy/staging-release.sh"),
+                }, capture_output=True,
+                text=True,
+            )
+            print(pending_recovery.stdout, end="", flush=True)
+            print(pending_recovery.stderr, end="", flush=True)
+            assert pending_recovery.returncode == 0, pending_recovery.stdout + pending_recovery.stderr
+            assert "pending recovery cleared its marker without restarting either Chat replica; " \
+                   "existing WSS exchanged a message" in pending_recovery.stdout
+            assert_dual_sha(A, pending_recovery.stdout)
             assert not (state / "pending").exists()
             assert out(*compose, "ps", "-q", "redis") == redis_id
-            print("PASS: Redis outage during deploy restored previous REST; retry completed rollback", flush=True)
+            print("PASS: Redis outage rollback retry preserved ready Chat containers and live WSS", flush=True)
 
             b_log = deploy(B, b, 0)
             assert_dual_sha(B, b_log)
