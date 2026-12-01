@@ -471,6 +471,11 @@ if (web / "current/REVISION").read_text().strip() == {B!r}:
         sys.exit("test must run without a permission bypass")
 """)
             chmod_probe.chmod(0o700)
+            # Candidate B changes .env after A is running. Recovery must use
+            # A's snapshotted values instead of the newly resolved Compose env.
+            fixture["services"]["chat"]["environment"]["WS_SEND_INTERVAL"] = "250ms"
+            fixture["services"]["chat"]["environment"]["WS_SEND_BURST"] = "12"
+            (work / "compose.yaml").write_text(json.dumps(fixture))
             pre_switch_wrappers = work / "pre-switch-fault-bin"
             pre_switch_wrappers.mkdir()
             pre_switch_docker = pre_switch_wrappers / "docker"
@@ -507,6 +512,10 @@ exec "$REAL_DOCKER" "$@"
             assert (state / "current").read_text() == previous_activation
             assert not (state / "pending").exists()
             assert_web(A)
+            for container in running_chat():
+                settings = out("docker", "inspect", "--format", "{{range .Config.Env}}{{println .}}{{end}}",
+                               container).splitlines()
+                assert "WS_SEND_INTERVAL=200ms" in settings and "WS_SEND_BURST=10" in settings
             print("PASS: failure after pending but before service switch preserves both live WSS", flush=True)
             try:
                 failed = deploy(B, b, 1, probe=chmod_probe)

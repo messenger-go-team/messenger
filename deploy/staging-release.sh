@@ -88,16 +88,20 @@ atomic_copy() {
 }
 
 write_overlay() {
-    local tag=$1 replicas=$2 service
+    local tag=$1 replicas=$2 send_interval=$3 send_burst=$4 service
     printf 'services:\n'
     for service in "${services[@]}"; do
         printf '  %s:\n    image: %s\n    pull_policy: never\n' "$service" "$project-cd-$service:$tag"
+        if [[ $service == chat ]]; then
+            printf "    environment:\n      WS_SEND_INTERVAL: '%s'\n      WS_SEND_BURST: '%s'\n" \
+                "$send_interval" "$send_burst"
+            if [[ $replicas == 2 ]]; then
+                printf '      CHAT_BROKER: redis\n      REDIS_URL: redis://redis:6379/0\n'
+            fi
+        fi
         if [[ $service == chat && $replicas == 2 ]]; then
             cat <<'YAML'
     scale: 2
-    environment:
-      CHAT_BROKER: redis
-      REDIS_URL: redis://redis:6379/0
     healthcheck:
       test: ["CMD", "/chat", "healthcheck"]
       interval: 5s
@@ -106,6 +110,37 @@ write_overlay() {
 YAML
         fi
     done
+}
+
+running_chat_setting() {
+    local setting=$1 replicas=$2 containers container value common=
+    containers=$(running_containers chat "$replicas") || return 1
+    while IFS= read -r container; do
+        value=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" |
+            sed -n "s/^${setting}=//p") || return 1
+        if [[ -z $value ]]; then
+            case "$setting" in
+                WS_SEND_INTERVAL) value=200ms ;;
+                WS_SEND_BURST) value=10 ;;
+                *) return 1 ;;
+            esac
+        fi
+        [[ -z $common || $common == "$value" ]] || return 1
+        common=$value
+    done <<< "$containers"
+    printf '%s\n' "$common"
+}
+
+configured_chat_setting() {
+    local setting=$1
+    "${compose[@]}" config --format json | python3 -c '
+import json, sys
+service = json.load(sys.stdin)["services"]["chat"]
+value = service["environment"].get(sys.argv[1])
+if not isinstance(value, str) or not value or "\n" in value or "\r" in value or "\047" in value:
+    raise SystemExit("invalid Chat setting")
+print(value)
+' "$setting"
 }
 
 health() {
@@ -614,8 +649,13 @@ for service in "${services[@]}"; do
     docker image tag "$previous" "$project-cd-$service:$id-previous"
     docker image tag "$next" "$project-cd-$service:$id-next"
 done
-write_overlay "$id-previous" "$previous_replicas" > "$run/previous/compose.yaml"
-write_overlay "$id-next" 2 > "$run/next/compose.yaml"
+previous_send_interval=$(running_chat_setting WS_SEND_INTERVAL "$previous_replicas") || die 'cannot capture previous Chat send interval'
+previous_send_burst=$(running_chat_setting WS_SEND_BURST "$previous_replicas") || die 'cannot capture previous Chat send burst'
+next_send_interval=$(configured_chat_setting WS_SEND_INTERVAL) || die 'cannot resolve next Chat send interval'
+next_send_burst=$(configured_chat_setting WS_SEND_BURST) || die 'cannot resolve next Chat send burst'
+[[ $previous_send_burst =~ ^[0-9]+$ && $next_send_burst =~ ^[0-9]+$ ]] || die 'invalid Chat send burst'
+write_overlay "$id-previous" "$previous_replicas" "$previous_send_interval" "$previous_send_burst" > "$run/previous/compose.yaml"
+write_overlay "$id-next" 2 "$next_send_interval" "$next_send_burst" > "$run/next/compose.yaml"
 "${compose[@]}" --file "$run/next/compose.yaml" config --quiet
 
 if [[ $before != '1:false,4:false' ]]; then
