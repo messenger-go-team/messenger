@@ -315,6 +315,15 @@ http {{
                 for route in ("/me", "/chats", "/later"):
                     assert f"authenticated {route} returned HTTP 200" in log, log
 
+            def recover_redis():
+                run("docker", "start", redis_id)
+                for _ in range(25):
+                    if out("docker", "inspect", "--format", "{{.State.Health.Status}}", redis_id) == "healthy":
+                        break
+                    time.sleep(1)
+                else:
+                    raise AssertionError("Redis did not recover")
+
             db_container = out(*compose, "ps", "-q", "postgres")
             assert running_revisions() == [HISTORY_V2_SHA] * len(SERVICES)
             chat_id = sql("SELECT id FROM history.chats")
@@ -529,13 +538,7 @@ fi
                 request = urllib.request.Request(origin + route, headers={"Authorization": f"Bearer {fresh_token}"})
                 with urllib.request.urlopen(request, context=context, timeout=3) as response:
                     assert response.status == 200 and isinstance(json.load(response), dict)
-            run("docker", "start", redis_id)
-            for _ in range(25):
-                if out("docker", "inspect", "--format", "{{.State.Health.Status}}", redis_id) == "healthy":
-                    break
-                time.sleep(1)
-            else:
-                raise AssertionError("Redis did not recover")
+            recover_redis()
             completed = run(*script, "rollback", env=env, capture_output=True)
             assert_dual_sha(A, completed.stdout)
             assert not (state / "pending").exists()
@@ -556,6 +559,20 @@ fi
             assert out(*compose, "ps", "-q", "history") == b_container
             assert (state / "current").read_text() == b_pointer
             assert assert_web(B) == b_web
+
+            chat_before = running_chat()
+            started_before = out("docker", "inspect", "--format", "{{.State.StartedAt}}", *chat_before)
+            run("docker", "stop", redis_id)
+            rejected = subprocess.run([*script, "rollback"], env=env, text=True, capture_output=True)
+            assert rejected.returncode == 1, rejected.stdout + rejected.stderr
+            assert "switch not started:" in rejected.stderr, rejected.stdout + rejected.stderr
+            assert (state / "current").read_text() == b_pointer
+            assert not (state / "pending").exists()
+            assert sorted(running_chat()) == sorted(chat_before)
+            assert out("docker", "inspect", "--format", "{{.State.StartedAt}}", *chat_before) == started_before
+            recover_redis()
+            print("PASS: rollback rejected with Redis down keeps both active Chat instances", flush=True)
+
             assert "invalid_staging_test_directive" in deploy(C, c, 1)
             assert (state / "current").read_text() == b_pointer
             assert assert_web(B) == b_web

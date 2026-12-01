@@ -305,7 +305,6 @@ activate() {
             return 1
         fi
     else
-        if [[ $replicas == 2 ]]; then redis_ready || return 1; fi
         "${target[@]}" "${up[@]}" --wait --wait-timeout 60 --scale "chat=$replicas" "${services[@]}" || return 1
         if [[ $replicas == 2 ]]; then redis_ready || return 1; fi
     fi
@@ -393,11 +392,16 @@ recover_pending() {
 }
 
 switch_to() {
-    local target=$1 pointer recovery
+    local target=$1 pointer recovery replicas
     valid_ref "$target" || die 'invalid switch target'
+    replicas=$(chat_replicas "$state/$target") || die 'invalid target Chat replica count'
     recovery=$(recovery_ref "$target")
     valid_ref "$recovery" || die 'invalid recovery snapshot'
     prepare_web_rollback "$state/$recovery" || die "cannot prepare recovery snapshot at $state/$recovery"
+    # A rejected switch must not leave a pending transaction or restart the current Chat.
+    if [[ $replicas == 2 ]]; then
+        redis_ready || die 'switch not started: the two-replica target requires healthy Redis'
+    fi
     pointer=$(mktemp "$state/.switch.XXXXXX")
     printf '%s\n' "$target" > "$pointer"
     mv -fT "$pointer" "$state/pending"
