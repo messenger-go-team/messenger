@@ -80,7 +80,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
   /** Эпоха координатора на момент bootstrap refresh — для stale retry между вкладками. */
   const bootstrapCoordinatorEpochRef = useRef<number | null>(null)
   const acceptSessionRef = useRef<
-    (token: string, expiresInSeconds: number, epoch: number, generation?: number) => Promise<void>
+    (
+      token: string,
+      expiresInSeconds: number,
+      epoch: number,
+      generation?: number,
+      expectedCoordinatorEpoch?: number,
+    ) => Promise<void>
   >(async () => undefined)
   const rotateSessionRef = useRef<(epoch: number) => Promise<void>>(async () => undefined)
   const coordinatorRef = useRef(getSharedRefreshCoordinator((signal) => refreshRequest({ signal })))
@@ -174,7 +180,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
   )
 
   const acceptSession = useCallback(
-    async (token: string, expiresInSeconds: number, epoch: number, generation?: number) => {
+    async (
+      token: string,
+      expiresInSeconds: number,
+      epoch: number,
+      generation?: number,
+      expectedCoordinatorEpoch?: number,
+    ) => {
       const isCurrentApply = () =>
         epochRef.current === epoch &&
         (generation === undefined || sessionApplyGenerationRef.current === generation)
@@ -195,8 +207,16 @@ export function AuthProvider({ children }: AuthProviderProps) {
         return
       }
 
+      // После /me: sync+сверка общей эпохи (иначе профиль A сохранится с эпохой B).
+      const coordinatorEpoch = coordinatorRef.current.getSessionEpoch()
+      if (expectedCoordinatorEpoch !== undefined && coordinatorEpoch !== expectedCoordinatorEpoch) {
+        await abandonOwnedCookie(epoch)
+        if (!isCurrentApply()) return
+        throw new RefreshCancelledError('stale_session_epoch')
+      }
+
       publishedEpochRef.current = epoch
-      publishedCoordinatorEpochRef.current = coordinatorRef.current.getSessionEpoch()
+      publishedCoordinatorEpochRef.current = expectedCoordinatorEpoch ?? coordinatorEpoch
       writeLogoutPending(false)
       setLogoutError(null)
       accessTokenRef.current = token
@@ -267,6 +287,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const startPublishedSessionApply = (
       session: AccessTokenResponse,
       epoch: number,
+      expectedCoordinatorEpoch: number,
     ): Promise<void> => {
       const token = session.access_token
       const inflight = inflightSessionApplyRef.current
@@ -280,10 +301,20 @@ export function AuthProvider({ children }: AuthProviderProps) {
             return
           }
           try {
-            await acceptSessionRef.current(token, session.expires_in, epoch, generation)
+            await acceptSessionRef.current(
+              token,
+              session.expires_in,
+              epoch,
+              generation,
+              expectedCoordinatorEpoch,
+            )
             return
           } catch (error) {
             if (epochRef.current !== epoch || sessionApplyGenerationRef.current !== generation) {
+              return
+            }
+            if (error instanceof RefreshCancelledError) {
+              invalidateLocalAuth(coordinator.getSessionEpoch())
               return
             }
             if (isTemporaryRefreshFailure(error)) {
@@ -319,7 +350,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
         invalidateLocalAuth(coordinator.getSessionEpoch())
         return
       }
-      void startPublishedSessionApply(session, epochRef.current).catch(() => undefined)
+      void startPublishedSessionApply(session, epochRef.current, expectedCoordinatorEpoch).catch(
+        () => undefined,
+      )
     })
     const unsubscribeInvalidated = coordinator.subscribeInvalidated((sessionEpoch) => {
       // logout / account_switch соседней вкладки — не «сессия истекла».
@@ -330,7 +363,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       invalidateLocalAuth(sessionEpoch)
     })
 
-    // 401: Bearer + эпо координатора исходной сессии (иначе ротация cookie B во вкладке A).
+    // 401: Bearer + эпоху координатора исходной сессии (иначе ротация cookie B во вкладке A).
     setApiUnauthorizedHandler((requestToken) => {
       if (accessTokenRef.current !== requestToken) return
       const expectedCoordinatorEpoch = publishedCoordinatorEpochRef.current
@@ -345,7 +378,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           if (publishedEpochRef.current === null) return
           if (accessTokenRef.current !== requestToken) return
           if (publishedCoordinatorEpochRef.current !== expectedCoordinatorEpoch) return
-          await startPublishedSessionApply(session, epochRef.current)
+          await startPublishedSessionApply(session, epochRef.current, expectedCoordinatorEpoch)
         } catch (error) {
           if (error instanceof RefreshCancelledError) {
             invalidateLocalAuth(coordinator.getSessionEpoch())
@@ -365,18 +398,32 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, [invalidateLocalAuth])
 
   const applyBootstrapSession = useCallback(
-    async (session: AccessTokenResponse, epoch: number): Promise<'ok' | 'retryable' | 'fatal'> => {
+    async (
+      session: AccessTokenResponse,
+      epoch: number,
+      expectedCoordinatorEpoch: number,
+    ): Promise<'ok' | 'retryable' | 'fatal'> => {
       let attempt = 0
       for (;;) {
         if (epochRef.current !== epoch) return 'fatal'
         try {
-          await acceptSessionRef.current(session.access_token, session.expires_in, epoch)
+          await acceptSessionRef.current(
+            session.access_token,
+            session.expires_in,
+            epoch,
+            undefined,
+            expectedCoordinatorEpoch,
+          )
           pendingBootstrapSessionRef.current = null
           bootstrapCoordinatorEpochRef.current = null
           setSessionLoadError(null)
           return 'ok'
         } catch (error) {
           if (epochRef.current !== epoch) return 'fatal'
+          if (error instanceof RefreshCancelledError) {
+            clearSession()
+            return 'fatal'
+          }
           if (isTemporaryRefreshFailure(error) && attempt + 1 < MAX_BOOTSTRAP_TEMPORARY_ATTEMPTS) {
             await new Promise<void>((resolve) => {
               window.setTimeout(resolve, refreshBackoffMs(attempt))
@@ -454,7 +501,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       finishBootstrapWithoutSession()
       return
     }
-    const result = await applyBootstrapSession(session, epoch)
+    const result = await applyBootstrapSession(session, epoch, expectedCoordinatorEpoch)
     if (result === 'ok' || result === 'fatal') {
       setIsReady(true)
     }
@@ -506,8 +553,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
           return
         }
         // Эпоха координатора исходного bootstrap refresh — для ручного повтора без cookie B.
-        bootstrapCoordinatorEpochRef.current = coordinatorRef.current.getSessionEpoch()
-        const result = await applyBootstrapSession(session, epoch)
+        const expectedCoordinatorEpoch = coordinatorRef.current.getSessionEpoch()
+        bootstrapCoordinatorEpochRef.current = expectedCoordinatorEpoch
+        const result = await applyBootstrapSession(session, epoch, expectedCoordinatorEpoch)
         if (cancelled || epochRef.current !== epoch) return
         if (result === 'retryable') {
           // Оставляем isReady=false — экран загрузки с «Повторить», без ухода на login.
@@ -557,7 +605,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
           return next
         })
       })
-      await acceptSession(session.access_token, session.expires_in, epoch)
+      await acceptSession(
+        session.access_token,
+        session.expires_in,
+        epoch,
+        undefined,
+        coordinatorRef.current.getSessionEpoch(),
+      )
       if (epochRef.current !== epoch) throw new AuthFlowCancelledError()
     },
     [
@@ -602,7 +656,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
           return next
         })
       })
-      await acceptSession(session.access_token, session.expires_in, epoch)
+      await acceptSession(
+        session.access_token,
+        session.expires_in,
+        epoch,
+        undefined,
+        coordinatorRef.current.getSessionEpoch(),
+      )
       if (epochRef.current !== epoch) throw new AuthFlowCancelledError()
     },
     [

@@ -1269,6 +1269,58 @@ describe('AuthProvider session races', () => {
     expect(consumeSessionExpired()).toBe(false)
   })
 
+  it('does not publish profile when coordinator epoch moves during bootstrap /me', async () => {
+    vi.useFakeTimers()
+    const lateMe = deferred<User>()
+    refresh
+      .mockResolvedValueOnce(session)
+      .mockResolvedValue({ ...session, access_token: 'access-retry' })
+    getMe
+      .mockRejectedValueOnce(new ApiError(503, 'unavailable', 'unavailable'))
+      .mockRejectedValueOnce(new ApiError(503, 'unavailable', 'unavailable'))
+      .mockRejectedValueOnce(new ApiError(503, 'unavailable', 'unavailable'))
+      .mockImplementation(() => lateMe.promise)
+
+    render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>,
+    )
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000)
+    })
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Повторить' }).click()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(getMe).toHaveBeenCalledWith('access-retry')
+
+    const coordinator = getSharedRefreshCoordinator(() => refresh())
+    await act(async () => {
+      await coordinator.withSessionChange('account_switch', async () => undefined)
+    })
+
+    await act(async () => {
+      lateMe.resolve(profile)
+      await Promise.resolve()
+    })
+
+    expect(screen.getByText('ready')).toBeInTheDocument()
+    expect(screen.getByText('out')).toBeInTheDocument()
+    expect(screen.queryByText('alice_1')).not.toBeInTheDocument()
+    expect(screen.getByTestId('access-token')).toHaveTextContent('none')
+    expect(consumeSessionExpired()).toBe(false)
+  })
+
   it('does not refresh on manual retry when coordinator epoch moved between tabs', async () => {
     vi.useFakeTimers()
     refresh.mockResolvedValue({ ...session, access_token: 'access-a' })
@@ -1398,7 +1450,9 @@ describe('AuthProvider session races', () => {
         <SessionProbe />
       </AuthProvider>,
     )
-    expect(await screen.findByTestId('access-token')).toHaveTextContent('access-a')
+    await waitFor(() => {
+      expect(screen.getByTestId('access-token')).toHaveTextContent('access-a')
+    })
     const refreshCount = refresh.mock.calls.length
 
     // Та же вкладка-координатор: withSessionChange не шлёт BC самому себе —
