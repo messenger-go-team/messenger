@@ -21,6 +21,7 @@ function renderProfile(logout: AuthContextValue['logout'] = vi.fn(async () => un
     isAuthenticated: true,
     logoutError: null,
     sessionLoadError: null,
+    coordinatorEpoch: 0,
     retrySessionLoad: async () => undefined,
     login: async () => undefined,
     register: async () => undefined,
