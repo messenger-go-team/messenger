@@ -41,6 +41,7 @@ type redisPublication struct {
 }
 
 type redisBroker struct {
+	state     *redisState
 	client    *redis.Client
 	prefix    string
 	hub       *connectionHub
@@ -168,6 +169,9 @@ func (b *redisBroker) Close() error {
 		b.cancel()
 		b.workers.Wait()
 		b.closeErr = b.client.Close()
+		if b.state != nil {
+			b.closeErr = errors.Join(b.closeErr, b.state.close())
+		}
 	})
 	return b.closeErr
 }

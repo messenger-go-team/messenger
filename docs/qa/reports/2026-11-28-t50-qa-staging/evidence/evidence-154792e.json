@@ -1,0 +1,52 @@
+{
+  "origin": "https://qa-staging.tidingm.ru",
+  "beganAt": "2026-11-28T12:06:14.961Z",
+  "case": "REC-06 first browser run",
+  "initialState": "RUNNING",
+  "images": {
+    "auth": "messenger-qa-auth:154792efea89729ab37da864144c0b60af50c90f",
+    "chat": "messenger-qa-chat:154792efea89729ab37da864144c0b60af50c90f",
+    "history": "messenger-qa-history:154792efea89729ab37da864144c0b60af50c90f",
+    "gateway": "messenger-qa-web:154792efea89729ab37da864144c0b60af50c90f",
+    "faults": "messenger-qa-tools:154792efea89729ab37da864144c0b60af50c90f"
+  },
+  "sshStatus": "READY",
+  "revisionBefore": "154792efea89729ab37da864144c0b60af50c90f",
+  "seedCode": "t50check01",
+  "chatId": "37fca80b-a744-49f7-a1fe-6ab1a300f4c6",
+  "firstMessage": {
+    "chat_id": "37fca80b-a744-49f7-a1fe-6ab1a300f4c6",
+    "client_msg_id": "99cb941e-d21d-42aa-bc94-f264145ab67c",
+    "message_id": "3d4acd34-1e62-407b-ada3-e52cd6c41ade",
+    "seq": 3,
+    "created_at": "2026-11-28T12:06:28.383922Z"
+  },
+  "reconnect": [
+    {
+      "role": "A",
+      "status": 101
+    },
+    {
+      "role": "B",
+      "status": 101
+    }
+  ],
+  "history": {
+    "status": 200,
+    "requestId": "2SGIS4BMCN3R6G4MG7GZ77BAOP",
+    "id": "3d4acd34-1e62-407b-ada3-e52cd6c41ade",
+    "seq": 3,
+    "count": 1
+  },
+  "nextMessage": {
+    "chat_id": "37fca80b-a744-49f7-a1fe-6ab1a300f4c6",
+    "client_msg_id": "7a01a5e8-ccf0-4248-a211-a16ec23e0ce0",
+    "message_id": "f8149b7d-4a44-48a8-afbb-1b15154d6841",
+    "seq": 4,
+    "created_at": "2026-11-28T12:06:34.30091Z"
+  },
+  "revisionAfter": "154792efea89729ab37da864144c0b60af50c90f",
+  "result": "Passed",
+  "cleanup": "Initial stand state preserved",
+  "finishedAt": "2026-11-28T12:06:34.086Z"
+}

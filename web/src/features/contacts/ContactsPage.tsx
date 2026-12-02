@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
-import { ArrowLeft, LogOut, MessageCircle, Search, User, UserPlus, Users } from 'lucide-react'
+import { useNavigate } from 'react-router'
+import { Search, UserPlus, Users } from 'lucide-react'
 import { addContact, getContacts, removeContact, searchUsers, type UserSummary } from '@/api/auth'
 import { createPersonalChat } from '@/api/history'
+import { AppNav } from '@/components/AppNav'
+import { ListSkeleton } from '@/components/ListSkeleton'
+import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/useAuth'
@@ -11,6 +14,7 @@ import {
   normalizeUserSearchInput,
   USER_SEARCH_HINT,
 } from '@/features/chats/userSearchPrefix'
+import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 
 const SEARCH_DEBOUNCE_MS = 300
 
@@ -69,10 +73,10 @@ export function ContactsPage() {
           setContacts(response.contacts)
           setListStatus('ready')
           setListError(null)
-        } catch {
+        } catch (error) {
           if (!mountedRef.current || requestId !== listRequestRef.current) return
           setListStatus((status) => (status === 'ready' ? 'ready' : 'error'))
-          setListError('Не удалось загрузить контакты. Повторите попытку.')
+          setListError(loadErrorMessage(error, 'Не удалось загрузить контакты. Повторите попытку.'))
         }
       })()
     }, 0)
@@ -190,58 +194,15 @@ export function ContactsPage() {
     (!searchMatchesCurrent || globalStatus === 'loading' || globalStatus === 'idle')
 
   return (
-    <div className="flex h-svh min-h-0 overflow-hidden bg-background text-foreground">
-      <nav
-        aria-label="Основная навигация"
-        className="flex w-12 shrink-0 flex-col items-center justify-between border-r border-border bg-muted/40 py-3"
-      >
-        <div className="flex flex-col items-center gap-3">
-          <Link
-            to="/"
-            className="inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent"
-            aria-label="Чаты"
-            title="Чаты"
-          >
-            <MessageCircle className="size-5" />
-          </Link>
-          <span
-            className="inline-flex size-10 items-center justify-center rounded-lg bg-accent text-foreground"
-            aria-label="Контакты"
-            title="Контакты"
-            aria-current="page"
-          >
-            <Users className="size-5" />
-          </span>
-        </div>
-        <div className="flex flex-col items-center gap-2">
-          <Link
-            to="/profile"
-            className="inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent"
-            aria-label="Профиль"
-          >
-            <User className="size-5" />
-          </Link>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Выйти"
-            onClick={() => void logout()}
-          >
-            <LogOut className="size-4" />
-          </Button>
-        </div>
-      </nav>
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
+      <AppNav
+        active="contacts"
+        onLogout={() => void logout()}
+        className="order-last md:order-first"
+      />
 
-      <section className="flex min-w-0 flex-1 flex-col bg-card md:max-w-[420px] md:border-r md:border-border">
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-card lg:w-[480px] lg:flex-none lg:border-r lg:border-border">
         <header className="flex items-center gap-3 px-4 pt-5 pb-3">
-          <Link
-            to="/"
-            className="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent md:hidden"
-            aria-label="К чатам"
-          >
-            <ArrowLeft className="size-5" />
-          </Link>
           <h1 className="text-xl font-semibold tracking-tight">Контакты</h1>
         </header>
 
@@ -255,7 +216,7 @@ export function ContactsPage() {
               id={searchId}
               role="searchbox"
               aria-label="Поиск контактов и людей"
-              placeholder="Поиск по логину"
+              placeholder="найти"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               className="h-10 rounded-full border-transparent bg-muted pl-9"
@@ -264,24 +225,17 @@ export function ContactsPage() {
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
           {searchInvalid ? (
             <p className="px-4 py-6 text-sm text-muted-foreground">{USER_SEARCH_HINT}</p>
           ) : null}
 
           {listStatus === 'loading' && contacts.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-muted-foreground" role="status">
-              Загрузка контактов…
-            </p>
+            <ListSkeleton label="Загрузка контактов" />
           ) : null}
 
           {listError && contacts.length === 0 ? (
-            <div className="flex flex-col items-start gap-3 px-4 py-6" role="alert">
-              <p className="text-sm text-destructive">{listError}</p>
-              <Button type="button" variant="outline" onClick={() => setReloadKey((v) => v + 1)}>
-                Повторить
-              </Button>
-            </div>
+            <RetryPanel message={listError} onRetry={() => setReloadKey((v) => v + 1)} />
           ) : null}
 
           {listStatus === 'ready' && !searching && contacts.length === 0 && !listError ? (
@@ -395,7 +349,7 @@ export function ContactsPage() {
         </div>
       </section>
 
-      <main className="hidden min-w-0 flex-1 items-center justify-center bg-muted/20 md:flex">
+      <main className="hidden min-w-0 flex-1 items-center justify-center bg-muted/20 lg:flex">
         <p className="max-w-sm px-6 text-center text-sm text-muted-foreground">
           Выберите контакт или найдите человека, чтобы начать переписку
         </p>

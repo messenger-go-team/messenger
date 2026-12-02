@@ -8,13 +8,16 @@ import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/features/auth/useAuth'
 import { isAuthFlowCancelled, messageFromAuthError } from '@/features/auth/authErrors'
+import { consumeSessionExpired } from '@/features/auth/sessionEnded'
+import { dismissVirtualKeyboard } from '@/lib/dismissVirtualKeyboard'
 import { AuthLayout } from '@/features/auth/AuthLayout'
+import { SessionBootstrapStatus } from '@/features/auth/SessionBootstrapStatus'
 import { readRememberedUsername, writeRememberedUsername } from '@/features/auth/rememberUsername'
 import { hasFieldErrors, validateCredentials } from '@/features/auth/validation'
 
 /** Экран входа по username и паролю (SPEC FR-AUTH / FR-WEB-1). */
 export function LoginPage() {
-  const { login, logout, logoutError, isAuthenticated, isReady } = useAuth()
+  const { login, logout, logoutError, isAuthenticated, isReady, sessionLoadError } = useAuth()
   const navigate = useNavigate()
   const usernameId = useId()
   const passwordId = useId()
@@ -27,6 +30,7 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<{ username?: string; password?: string }>({})
   const [formError, setFormError] = useState<string | null>(null)
+  const [sessionExpired] = useState(() => consumeSessionExpired())
   const [submitting, setSubmitting] = useState(false)
   const [retryingLogout, setRetryingLogout] = useState(false)
 
@@ -39,12 +43,8 @@ export function LoginPage() {
     }
   }
 
-  if (!isReady) {
-    return (
-      <p role="status" className="p-8 text-center text-sm text-muted-foreground">
-        Проверяем сессию…
-      </p>
-    )
+  if (!isReady || sessionLoadError) {
+    return <SessionBootstrapStatus variant="auth" />
   }
 
   if (isAuthenticated) {
@@ -65,6 +65,8 @@ export function LoginPage() {
     try {
       await login({ username, password })
       writeRememberedUsername(username, rememberMe)
+      // iOS: иначе после клавиатуры чаты/табы остаются «по центру» сжатого viewport.
+      dismissVirtualKeyboard()
       void navigate('/', { replace: true })
     } catch (error) {
       if (isAuthFlowCancelled(error)) {
@@ -82,6 +84,11 @@ export function LoginPage() {
       footer="Нажимая «Вход» вы принимаете политику конфиденциальности, пользовательское соглашение и правило персональных рекомендаций"
     >
       <form className="flex flex-col gap-8" onSubmit={onSubmit} noValidate>
+        {sessionExpired ? (
+          <p className="text-sm text-destructive" role="alert" data-testid="session-expired-notice">
+            Сессия истекла. Войдите снова.
+          </p>
+        ) : null}
         {logoutError ? (
           <div className="flex flex-col gap-2" role="alert">
             <p className="text-sm text-destructive">{logoutError}</p>
@@ -153,7 +160,8 @@ export function LoginPage() {
               ) : null}
             </div>
 
-            <div className="flex items-center justify-between gap-3">
+            {/* Figma 129:3455: Checkbox 20h + «Забыли пароль» 12/16 right-aligned */}
+            <div className="flex h-5 items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Checkbox
                   id={rememberId}
@@ -162,13 +170,16 @@ export function LoginPage() {
                   disabled={submitting}
                   className="size-5"
                 />
-                <Label htmlFor={rememberId} className="cursor-pointer text-sm font-medium">
+                <Label
+                  htmlFor={rememberId}
+                  className="cursor-pointer text-sm leading-5 font-medium"
+                >
                   Запомнить меня
                 </Label>
               </div>
               <Link
                 to="/forgot-password"
-                className="text-xs leading-4 tracking-[0.024px] text-primary hover:underline"
+                className="shrink-0 text-xs leading-4 tracking-[0.024px] text-primary hover:underline"
               >
                 Забыли пароль
               </Link>

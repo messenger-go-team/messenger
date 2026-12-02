@@ -163,6 +163,10 @@ func TestWSMessageSendAndRetry(t *testing.T) {
 		assertNoBroadcast(t, ws, client.user, client.conn)
 	}
 	assertTextFrame(t, aliceTab, `{"marker":true}`)
+	assertChatMetrics(t, url, map[string]float64{
+		`chat_ws_message_save_duration_seconds_count{result="stored"}`:        0,
+		`chat_ws_message_ack_enqueue_duration_seconds_count{result="queued"}`: 0,
+	})
 	unblock()
 
 	var ack wsAckPayload
@@ -208,6 +212,20 @@ func TestWSMessageSendAndRetry(t *testing.T) {
 	readTestSendError(t, alice, unavailableID, "temporarily_unavailable", true)
 	if saves.Load() != 5 || lookups.Load() != 1 {
 		t.Fatalf("want 5 SaveMessage calls and 1 GetChatMembers call, got %d and %d", saves.Load(), lookups.Load())
+	}
+	exposition := assertChatMetrics(t, url, map[string]float64{
+		`chat_active_websocket_connections`:                                   4,
+		`chat_ws_message_save_duration_seconds_count{result="stored"}`:        1,
+		`chat_ws_message_save_duration_seconds_count{result="duplicate"}`:     1,
+		`chat_ws_message_save_duration_seconds_count{result="rejected"}`:      2,
+		`chat_ws_message_save_duration_seconds_count{result="unavailable"}`:   1,
+		`chat_ws_message_ack_enqueue_duration_seconds_count{result="queued"}`: 2,
+		`chat_ws_message_fanout_duration_seconds_count{result="accepted"}`:    1,
+	})
+	for _, secret := range []string{fanoutAlice, fanoutChat, sendTestClientID, sendTestMessageID, body, "private test detail"} {
+		if strings.Contains(exposition, secret) {
+			t.Fatal("Chat metrics contain request data or raw error text")
+		}
 	}
 }
 

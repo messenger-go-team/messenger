@@ -62,6 +62,8 @@ function auth(user: User | null, token = 'token-1'): AuthContextValue {
     isReady: true,
     isAuthenticated: Boolean(user),
     logoutError: null,
+    sessionLoadError: null,
+    retrySessionLoad: async () => undefined,
     login: async () => undefined,
     register: async () => undefined,
     logout: async () => undefined,
@@ -313,7 +315,8 @@ describe('LaterRemindersProvider reminders', () => {
 
     const toast = screen.getByRole('region', { name: 'Напоминание' })
     expect(toast).toHaveTextContent('Текст a')
-    expect(toast).toHaveTextContent('Срок:')
+    expect(toast).toHaveTextContent(/Сегодня в |в \d{2}:\d{2}/)
+    expect(toast).not.toHaveTextContent('Срок:')
     expect(screen.getByRole('button', { name: 'Позже' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Открыть' })).toBeInTheDocument()
   })

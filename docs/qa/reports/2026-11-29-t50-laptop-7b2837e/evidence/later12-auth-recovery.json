@@ -1,0 +1,118 @@
+{
+  "scenario": "LATER-12, 401 auth recovery branch",
+  "origin": "https://127.0.0.1:19444",
+  "startedAt": "2026-11-28T22:55:35.145Z",
+  "images": {
+    "auth": "messenger-qa-auth:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "chat": "messenger-qa-chat:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "history": "messenger-qa-history:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "gateway": "messenger-qa-web:7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+    "faults": "messenger-qa-tools:7b2837e258eadede0e8b1d080bc2b1d89eb3e522"
+  },
+  "revisionBefore": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "fixture": {
+    "runCode": "t50lf401a7623c",
+    "chatId": "943121b2-4676-4263-bd95-6d9abb78a284",
+    "messageId": "27d197f1-3dfc-41d2-9eaf-255285cfba92"
+  },
+  "created": {
+    "status": 201,
+    "requestId": "UQFJBNGEUDLS6QNXOOHSBP6N5P",
+    "entryId": "ec0642bb-bccb-437a-9733-ede66290af5f",
+    "dueAt": "2026-11-28T22:56:05.446Z"
+  },
+  "scheduled": {
+    "method": "GET",
+    "route": "/later",
+    "startedMs": 1795906541510,
+    "responseMs": 1795906541517,
+    "status": 200,
+    "requestId": "5DSQJJ4GE3RDXQON5REDVN4Y5K",
+    "fromServiceWorker": false,
+    "finishedMs": 1795906541522,
+    "serverTime": "2026-11-28T22:55:41.512391Z",
+    "entries": [
+      {
+        "id": "ec0642bb-bccb-437a-9733-ede66290af5f",
+        "status": "scheduled",
+        "messageId": "27d197f1-3dfc-41d2-9eaf-255285cfba92"
+      }
+    ],
+    "recorded": true
+  },
+  "expectedDueLocal": "2026-11-28T22:56:05.456Z",
+  "oneRequestAltered": true,
+  "deadlineRequestOffsetMs": 13,
+  "reissuedWithRenewedAccess": true,
+  "refreshStartAfter401Ms": 1,
+  "laterStartAfterRefreshMs": 9,
+  "browser": {
+    "visibilityChanges": [],
+    "reminder": [
+      {
+        "atMs": 1795906541657,
+        "visible": false,
+        "matches": false
+      },
+      {
+        "atMs": 1795906565515,
+        "visible": true,
+        "matches": true
+      }
+    ],
+    "visibility": "visible"
+  },
+  "revisionAfter": "7b2837e258eadede0e8b1d080bc2b1d89eb3e522",
+  "result": "Passed 401 auth recovery variant",
+  "network": [
+    {
+      "method": "GET",
+      "route": "/later",
+      "startedMs": 1795906565469,
+      "responseMs": 1795906565481,
+      "status": 401,
+      "requestId": "XK26BBBSIVP5YC6TY4N6V6AEPT",
+      "fromServiceWorker": false,
+      "finishedMs": 1795906565481,
+      "errorCode": "unauthorized",
+      "recorded": true
+    },
+    {
+      "method": "POST",
+      "route": "/auth/refresh",
+      "startedMs": 1795906565482,
+      "responseMs": 1795906565492,
+      "status": 200,
+      "requestId": "RZ277V7EZA6EGJEFZGAD6EMKFI",
+      "fromServiceWorker": false,
+      "finishedMs": 1795906565492,
+      "refreshCookieSent": true,
+      "refreshCookieReturned": true,
+      "bearerIssued": true,
+      "recorded": true
+    },
+    {
+      "method": "GET",
+      "route": "/later",
+      "startedMs": 1795906565501,
+      "responseMs": 1795906565507,
+      "status": 200,
+      "requestId": "HS6W6BU6DF2PMFLZ4BBAHHOORQ",
+      "fromServiceWorker": false,
+      "finishedMs": 1795906565507,
+      "serverTime": "2026-11-28T22:56:05.50397Z",
+      "entries": [
+        {
+          "id": "ec0642bb-bccb-437a-9733-ede66290af5f",
+          "status": "due",
+          "messageId": "27d197f1-3dfc-41d2-9eaf-255285cfba92"
+        }
+      ],
+      "recorded": true
+    }
+  ],
+  "cleanup": {
+    "doneStatus": 204
+  },
+  "finishedAt": "2026-11-28T22:56:05.711Z"
+}

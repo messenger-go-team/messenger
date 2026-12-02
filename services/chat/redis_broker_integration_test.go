@@ -46,12 +46,17 @@ type redisTestTunnel struct {
 }
 
 type redisTestCommandGate struct {
-	command string
-	channel string
-	started chan struct{}
-	release chan struct{}
-	began   sync.Once
-	resumed sync.Once
+	command      string
+	channel      string
+	started      chan struct{}
+	reached      atomic.Int32
+	release      chan struct{}
+	forwarded    chan struct{}
+	firstOnly    bool
+	claimed      atomic.Bool
+	began        sync.Once
+	resumed      sync.Once
+	firstForward sync.Once
 }
 
 func (g *redisTestCommandGate) unblock() {
@@ -96,7 +101,18 @@ func (p *redisTestProxy) setOnline(online bool) {
 
 func (p *redisTestProxy) holdCommand(t *testing.T, command, channel string) *redisTestCommandGate {
 	t.Helper()
-	gate := &redisTestCommandGate{command: command, channel: channel, started: make(chan struct{}), release: make(chan struct{})}
+	return p.setCommandGate(t, command, channel, false)
+}
+
+func (p *redisTestProxy) holdFirstCommand(t *testing.T, command, channel string) *redisTestCommandGate {
+	t.Helper()
+	return p.setCommandGate(t, command, channel, true)
+}
+
+func (p *redisTestProxy) setCommandGate(t *testing.T, command, channel string, firstOnly bool) *redisTestCommandGate {
+	t.Helper()
+	gate := &redisTestCommandGate{command: command, channel: channel, firstOnly: firstOnly,
+		started: make(chan struct{}), release: make(chan struct{}), forwarded: make(chan struct{})}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.gate = gate
@@ -145,7 +161,10 @@ func (p *redisTestProxy) forward(front net.Conn) {
 		p.mu.Lock()
 		gate := p.gate
 		p.mu.Unlock()
-		if gate != nil && strings.EqualFold(command, gate.command) && channel == gate.channel {
+		held := gate != nil && strings.EqualFold(command, gate.command) && channel == gate.channel &&
+			(!gate.firstOnly || gate.claimed.CompareAndSwap(false, true))
+		if held {
+			gate.reached.Add(1)
 			gate.began.Do(func() { close(gate.started) })
 			select {
 			case <-gate.release:
@@ -155,6 +174,9 @@ func (p *redisTestProxy) forward(front net.Conn) {
 		}
 		if _, err := back.Write(raw); err != nil {
 			return
+		}
+		if held {
+			gate.firstForward.Do(func() { close(gate.forwarded) })
 		}
 	}
 }
@@ -238,11 +260,16 @@ func (p *redisTestProxy) redisURL(t *testing.T, upstream string) string {
 
 func startRedisTestReplica(t *testing.T, redisURL, prefix string, history historyv1.HistoryServiceClient) (*wsEndpoint, *redisBroker, string) {
 	t.Helper()
+	return startRedisTestReplicaWithTiming(t, redisURL, prefix, history, defaultWSTiming())
+}
+
+func startRedisTestReplicaWithTiming(t *testing.T, redisURL, prefix string, history historyv1.HistoryServiceClient, timing wsTiming) (*wsEndpoint, *redisBroker, string) {
+	t.Helper()
 	cfg := testConfig(t)
 	var ready atomic.Bool
 	ready.Store(true)
 	logger := newLogger(io.Discard, "chat", cfg.LogLevel)
-	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), history, logger)
+	ws := newWSEndpoint(cfg, &ready, timing, history, logger)
 	broker, err := newRedisBroker(redisBrokerConfig{URL: redisURL, Prefix: prefix}, ws.hub, logger)
 	if err != nil {
 		t.Fatal(err)
@@ -625,6 +652,35 @@ func TestRedisBrokerSlowPublishDoesNotDelayFollowingMessageAck(t *testing.T) {
 	if saved.count() != 2 {
 		t.Fatalf("second SaveMessage did not complete while PUBLISH was held: %d saved", saved.count())
 	}
+	waitRedisTest(t, "second message in the Redis publication queue", func() bool {
+		return len(brokerA.publications) == 1
+	})
+	data, err := json.Marshal(newWSEnvelope(wsDeliveredType, newWSEventID(), wsReceiptPayload{
+		ChatID: fanoutChat, UserID: fanoutAlice, Seq: 1,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range cap(brokerA.publications) - 1 {
+		if err := brokerA.Publish(t.Context(), []string{fanoutAlice}, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// The full Broker queue changes fanout telemetry without changing the ACK.
+	sendRedisTestMessage(t, alice, newWSEventID(), 3, 550*time.Millisecond)
+	if elapsed := time.Since(start); elapsed >= redisOperationTimeout || saved.count() != 3 {
+		t.Fatalf("third save and ACK must complete with the Broker queue held: %s, %d saved", elapsed, saved.count())
+	}
+	waitRedisTest(t, "full Broker queue recorded after ACK", func() bool {
+		return redisTestMetric(t, urlA, `chat_ws_message_fanout_duration_seconds_count{result="broker_queue_full"}`) == 1
+	})
+	assertChatMetrics(t, urlA, map[string]float64{
+		`chat_ws_message_ack_enqueue_duration_seconds_count{result="queued"}`: 3,
+		`chat_ws_message_fanout_duration_seconds_count{result="accepted"}`:    2,
+		`chat_ws_overload_disconnects_total{reason="outbox_full"}`:            0,
+	})
+	gate.unblock()
 }
 
 func TestRedisBrokerRemainsUnreadyWhileRecipientPublicationIsDenied(t *testing.T) {
@@ -633,7 +689,7 @@ func TestRedisBrokerRemainsUnreadyWhileRecipientPublicationIsDenied(t *testing.T
 	name, password := "chat141-user-"+newWSEventID(), newWSEventID()
 	senderChannel := prefix + ":user:" + fanoutAlice
 	recipientChannel := prefix + ":user:" + fanoutBob
-	if err := admin.Do(t.Context(), "ACL", "SETUSER", name, "on", ">"+password, "+@all", "&"+prefix+":*").Err(); err != nil {
+	if err := admin.Do(t.Context(), "ACL", "SETUSER", name, "on", ">"+password, "+@all", "~"+prefix+":state:*", "&"+prefix+":*").Err(); err != nil {
 		t.Fatalf("create test Redis user: %v", err)
 	}
 	t.Cleanup(func() {
@@ -668,6 +724,11 @@ func TestRedisBrokerRemainsUnreadyWhileRecipientPublicationIsDenied(t *testing.T
 	})
 	assertNextWSFrameIsInvalidJSON(t, b)
 	assertRedisTestFence(t, wsA, fanoutAlice, a)
+	assertChatMetrics(t, urlA, map[string]float64{
+		`chat_ws_message_save_duration_seconds_count{result="stored"}`:          1,
+		`chat_ws_message_fanout_duration_seconds_count{result="accepted"}`:      1,
+		`chat_ws_message_fanout_duration_seconds_count{result="history_error"}`: 0,
+	})
 
 	until := time.Now().Add(3 * redisProbeInterval)
 	for time.Now().Before(until) {
