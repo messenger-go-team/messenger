@@ -197,6 +197,67 @@ describe('ContactsPage', () => {
     expect(await screen.findByRole('heading', { name: 'Чат' })).toBeInTheDocument()
   })
 
+  it('refreshes and retries «Написать» after 401 without a manual repeat', async () => {
+    addUser({
+      id: CHARLIE_ID,
+      username: 'charlie_3',
+      password: 'test-password',
+      created_at: '2026-11-01T10:10:00Z',
+    })
+    const chatBodies: Array<{ authorization: string | null }> = []
+    let personalAttempts = 0
+    let refreshCalls = 0
+    server.use(
+      http.get('/contacts', () =>
+        HttpResponse.json({
+          contacts: [{ id: CHARLIE_ID, username: 'charlie_3' }],
+        }),
+      ),
+      http.post('/auth/refresh', () => {
+        refreshCalls += 1
+        return HttpResponse.json({
+          token_type: 'Bearer',
+          access_token: 'access-after-refresh',
+          expires_in: 900,
+        })
+      }),
+      http.post('/chats/personal', ({ request }) => {
+        personalAttempts += 1
+        chatBodies.push({ authorization: request.headers.get('Authorization') })
+        if (personalAttempts === 1) {
+          return HttpResponse.json({ code: 'unauthorized', message: 'expired' }, { status: 401 })
+        }
+        return HttpResponse.json(
+          {
+            id: '10000000-0000-4000-8000-000000000099',
+            type: 'personal',
+            created_at: '2026-11-19T12:00:00Z',
+            members: [
+              { id: ALICE.id, username: 'alice_1' },
+              { id: CHARLIE_ID, username: 'charlie_3' },
+            ],
+            last_seq: 0,
+          },
+          { status: 201 },
+        )
+      }),
+    )
+    const auth = await authValue()
+    const user = userEvent.setup()
+    renderContacts(auth)
+
+    expect(await screen.findByText('charlie_3')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Написать charlie_3/i }))
+
+    expect(await screen.findByRole('heading', { name: 'Чат' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Повторить действие/i })).not.toBeInTheDocument()
+    expect(personalAttempts).toBe(2)
+    expect(refreshCalls).toBeGreaterThanOrEqual(1)
+    expect(chatBodies[0]?.authorization).toMatch(/^Bearer /)
+    expect(chatBodies[1]?.authorization).toBe('Bearer access-after-refresh')
+  })
+
   it('shows an action error when add contact fails', async () => {
     addUser({
       id: CHARLIE_ID,

@@ -2,12 +2,14 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Search, UserPlus, Users } from 'lucide-react'
 import { addContact, getContacts, removeContact, searchUsers, type UserSummary } from '@/api/auth'
+import { ApiError } from '@/api/client'
 import { createPersonalChat } from '@/api/history'
 import { AppNav } from '@/components/AppNav'
 import { ListSkeleton } from '@/components/ListSkeleton'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { recoverAuthSession } from '@/features/auth/recoverAuthSession'
 import { useAuth } from '@/features/auth/useAuth'
 import {
   isValidUserSearchPrefix,
@@ -137,20 +139,37 @@ export function ContactsPage() {
       setBusyId(action.target.id)
       setActionError(null)
       setPendingAction(action)
-      try {
+
+      const perform = async (token: string) => {
         if (action.kind === 'write') {
-          const chat = await createPersonalChat(action.target.id, accessToken)
+          const chat = await createPersonalChat(action.target.id, token)
           if (!mountedRef.current) return
           setPendingAction(null)
           navigate(`/chats/${chat.id}`, { state: { peerUsername: action.target.username } })
           return
         }
-        if (action.isContact) await removeContact(action.target.id, accessToken)
-        else await addContact(action.target.id, accessToken)
+        if (action.isContact) await removeContact(action.target.id, token)
+        else await addContact(action.target.id, token)
         if (!mountedRef.current) return
         setPendingAction(null)
         setReloadKey((value) => value + 1)
-      } catch {
+      }
+
+      try {
+        await perform(accessToken)
+      } catch (error) {
+        if (!mountedRef.current) return
+        // CONTACT-13 (#183): 401 → один refresh + повтор с новым access_token.
+        if (error instanceof ApiError && error.status === 401) {
+          try {
+            const session = await recoverAuthSession()
+            if (!mountedRef.current) return
+            await perform(session.access_token)
+            return
+          } catch {
+            // fall through to action error
+          }
+        }
         if (!mountedRef.current) return
         setActionError(
           action.kind === 'write'
