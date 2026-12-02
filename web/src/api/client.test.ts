@@ -73,3 +73,27 @@ it('notifies unauthorized handler with Bearer token only when Authorization pres
   expect(onUnauthorized).toHaveBeenCalledWith('expired-token')
   setApiUnauthorizedHandler(null)
 })
+
+it('returns a caller-owned 401 without notifying the global handler', async () => {
+  const { setApiUnauthorizedHandler } = await import('./unauthorized')
+  const onUnauthorized = vi.fn()
+  setApiUnauthorizedHandler(onUnauthorized)
+
+  try {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        Response.json({ code: 'unauthorized', message: 'expired' }, { status: 401 }),
+      )
+    await expect(
+      apiRequest('/chats/personal', {
+        headers: { Authorization: 'Bearer expired-token' },
+        unauthorizedHandling: 'caller',
+      }),
+    ).rejects.toMatchObject({ status: 401, code: 'unauthorized' })
+    expect(onUnauthorized).not.toHaveBeenCalled()
+    expect(fetchSpy.mock.calls[0]?.[1]).not.toHaveProperty('unauthorizedHandling')
+  } finally {
+    setApiUnauthorizedHandler(null)
+  }
+})

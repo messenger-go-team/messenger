@@ -21,12 +21,6 @@ export function isNetworkError(error: unknown): boolean {
   return error instanceof ApiError && error.code === 'network_error'
 }
 
-/**
- * Выполняет запрос к настроенному API и преобразует контрактную ошибку в `ApiError`.
- * `credentials: include` нужен для HttpOnly refresh cookie и намеренно имеет приоритет над options.
- * Для успешного 204 возвращает `undefined`; generic `T` описывает ожидаемую схему, но не валидирует JSON runtime.
- * Сетевые сбои fetch → `ApiError(network_error)`; HTTP 401 уведомляет глобальный handler (#47).
- */
 function bearerFromHeaders(headersInit: HeadersInit | undefined): string | null {
   const value = new Headers(headersInit).get('Authorization')
   if (!value) return null
@@ -35,7 +29,21 @@ function bearerFromHeaders(headersInit: HeadersInit | undefined): string | null 
   return token || null
 }
 
-export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+/** В режиме caller действие само восстанавливает сессию через общий координатор. */
+export type UnauthorizedHandling = 'global' | 'caller'
+
+type ApiRequestOptions = RequestInit & { unauthorizedHandling?: UnauthorizedHandling }
+
+/**
+ * Выполняет запрос к настроенному API и преобразует контрактную ошибку в `ApiError`.
+ * `credentials: include` нужен для HttpOnly refresh cookie и намеренно имеет приоритет над options.
+ * Для успешного 204 возвращает `undefined`; generic `T` описывает ожидаемую схему, но не валидирует JSON runtime.
+ * Сетевые сбои fetch → `ApiError(network_error)`; HTTP 401 по умолчанию уведомляет глобальный handler (#47).
+ */
+export async function apiRequest<T>(
+  path: string,
+  { unauthorizedHandling = 'global', ...options }: ApiRequestOptions = {},
+): Promise<T> {
   let response: Response
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
@@ -51,7 +59,10 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
 
   if (!response.ok) {
     // Только Bearer текущего запроса: login/refresh без Authorization не трогают сессию.
-    const bearer = response.status === 401 ? bearerFromHeaders(options.headers) : null
+    const bearer =
+      response.status === 401 && unauthorizedHandling === 'global'
+        ? bearerFromHeaders(options.headers)
+        : null
     if (bearer) {
       notifyApiUnauthorized(bearer)
     }

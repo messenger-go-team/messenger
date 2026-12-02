@@ -77,17 +77,22 @@ async function authValue(): Promise<AuthContextValue> {
   }
 }
 
-function renderContacts(auth: AuthContextValue) {
+function renderContacts(auth?: AuthContextValue) {
+  const routes = (
+    <MemoryRouter initialEntries={['/contacts']}>
+      <Routes>
+        <Route path="/contacts" element={<ContactsPage />} />
+        <Route path="/chats/:chatId" element={<h1>Чат</h1>} />
+        <Route path="/profile" element={<h1>Профиль</h1>} />
+      </Routes>
+    </MemoryRouter>
+  )
   return render(
-    <AuthContext.Provider value={auth}>
-      <MemoryRouter initialEntries={['/contacts']}>
-        <Routes>
-          <Route path="/contacts" element={<ContactsPage />} />
-          <Route path="/chats/:chatId" element={<h1>Чат</h1>} />
-          <Route path="/profile" element={<h1>Профиль</h1>} />
-        </Routes>
-      </MemoryRouter>
-    </AuthContext.Provider>,
+    auth ? (
+      <AuthContext.Provider value={auth}>{routes}</AuthContext.Provider>
+    ) : (
+      <AuthProvider>{routes}</AuthProvider>
+    ),
   )
 }
 
@@ -394,16 +399,7 @@ describe('ContactsPage', () => {
       }),
     )
     const user = userEvent.setup()
-    render(
-      <AuthProvider>
-        <MemoryRouter initialEntries={['/contacts']}>
-          <Routes>
-            <Route path="/contacts" element={<ContactsPage />} />
-            <Route path="/chats/:chatId" element={<h1>Чат</h1>} />
-          </Routes>
-        </MemoryRouter>
-      </AuthProvider>,
-    )
+    renderContacts()
 
     expect(await screen.findByText('charlie_3')).toBeInTheDocument()
     // Bootstrap refresh оставил access-1 в 5-секундном кэше координатора.
@@ -421,29 +417,157 @@ describe('ContactsPage', () => {
     await waitFor(() => expect(meBearers).toEqual(['access-1', 'access-2']))
   })
 
-  it('with AuthProvider retries once when refresh POST returns the same JWT as the 401 Bearer', async () => {
+  it('recovers once with the same JWT when reading the first 401 body is delayed', async () => {
     addCharlie()
     let refreshCalls = 0
-    let personalAttempts = 0
     const chatBearers: string[] = []
     server.use(
       http.post('/auth/refresh', () => {
         refreshCalls += 1
-        // Auth подписывает JWT с точностью до секунды — тот же Bearer допустим.
+        // Auth может вернуть тот же JWT, если выдаёт оба токена в одну секунду.
         return HttpResponse.json(tokenResponse('access-same-second'))
       }),
       http.get('/me', () => HttpResponse.json(ALICE)),
       http.get('/contacts', () => HttpResponse.json({ contacts: [CHARLIE] })),
       http.post('/chats/personal', ({ request }) => {
-        personalAttempts += 1
         chatBearers.push(bearerOf(request))
-        if (personalAttempts === 1) return unauthorized()
-        return HttpResponse.json(createdChat(), { status: 201 })
+        if (chatBearers.length === 1) return unauthorized()
+        return HttpResponse.json(createdChat())
+      }),
+    )
+    const user = userEvent.setup()
+    renderContacts()
+    expect(await screen.findByText('charlie_3')).toBeInTheDocument()
+    expect(refreshCalls).toBe(1)
+
+    const coordinator = getSharedRefreshCoordinator((signal) => refresh({ signal }))
+    const readingBody = vi.fn()
+    let releaseBody: () => void = () => undefined
+    const bodyGate = new Promise<void>((resolve) => {
+      releaseBody = resolve
+    })
+    const fetch = globalThis.fetch
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const response = await fetch(input, init)
+      if (
+        typeof input === 'string' &&
+        input.endsWith('/chats/personal') &&
+        response.status === 401
+      ) {
+        const json = response.json.bind(response)
+        response.json = async () => {
+          readingBody()
+          await bodyGate
+          return json()
+        }
+      }
+      return response
+    })
+
+    try {
+      await user.click(screen.getByRole('button', { name: /Написать charlie_3/i }))
+      await waitFor(() => expect(readingBody).toHaveBeenCalledTimes(1))
+      // Если глобальный обработчик уже начал refresh, ждём его завершения до чтения тела 401.
+      // При локальном обработчике здесь возвращается кэш bootstrap без нового POST.
+      await coordinator.requestRefresh()
+      expect(chatBearers).toHaveLength(1)
+      releaseBody()
+
+      expect(await screen.findByRole('heading', { name: 'Чат' })).toBeInTheDocument()
+      expect(refreshCalls).toBe(2)
+      expect(chatBearers).toEqual(['access-same-second', 'access-same-second'])
+    } finally {
+      releaseBody()
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it.each([
+    {
+      action: 'write',
+      route: http.post,
+      path: '/chats/personal',
+      contacts: [CHARLIE],
+      button: /Написать charlie_3/i,
+      error: /не удалось начать чат/i,
+    },
+    {
+      action: 'add',
+      route: http.put,
+      path: `/contacts/${CHARLIE_ID}`,
+      contacts: [],
+      button: /Добавить charlie_3/i,
+      error: /не удалось обновить контакт/i,
+    },
+    {
+      action: 'remove',
+      route: http.delete,
+      path: `/contacts/${CHARLIE_ID}`,
+      contacts: [CHARLIE],
+      button: /Удалить charlie_3/i,
+      error: /не удалось обновить контакт/i,
+    },
+  ])(
+    'does not refresh or execute $action again when the automatic retry gets 401',
+    async ({ route, path, contacts, button, error }) => {
+      addCharlie()
+      const bearers: string[] = []
+      let refreshCalls = 0
+      server.use(
+        http.get('/contacts', () => HttpResponse.json({ contacts })),
+        http.get('/users/search', () => HttpResponse.json({ users: [CHARLIE] })),
+        http.get('/me', () => HttpResponse.json(ALICE)),
+        http.post('/auth/refresh', () => {
+          refreshCalls += 1
+          return HttpResponse.json(tokenResponse('access-same-second'))
+        }),
+        route(path, ({ request }) => {
+          bearers.push(bearerOf(request))
+          return unauthorized()
+        }),
+      )
+      const user = userEvent.setup()
+      renderContacts()
+      if (contacts.length === 0) {
+        expect(await screen.findByText('Пока нет контактов')).toBeInTheDocument()
+        await user.type(screen.getByRole('searchbox'), 'char')
+      }
+      const actionButton = await screen.findByRole('button', { name: button })
+      expect(refreshCalls).toBe(1)
+      await user.click(actionButton)
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(error)
+      // Присоединяемся к любому уже запущенному refresh перед проверкой счётчика.
+      await getSharedRefreshCoordinator((signal) => refresh({ signal })).requestRefresh()
+      expect(screen.queryByRole('heading', { name: 'Чат' })).not.toBeInTheDocument()
+      expect(bearers).toEqual(['access-same-second', 'access-same-second'])
+      expect(refreshCalls).toBe(2)
+    },
+  )
+
+  it('clears the session when recovery for a contact action receives a final 401', async () => {
+    addCharlie()
+    let refreshCalls = 0
+    let personalAttempts = 0
+    server.use(
+      http.get('/contacts', () => HttpResponse.json({ contacts: [CHARLIE] })),
+      http.get('/me', () => HttpResponse.json(ALICE)),
+      http.post('/auth/refresh', () => {
+        refreshCalls += 1
+        if (refreshCalls === 1) return HttpResponse.json(tokenResponse('access-before-refresh'))
+        return unauthorized()
+      }),
+      http.post('/chats/personal', () => {
+        personalAttempts += 1
+        return unauthorized()
       }),
     )
     const user = userEvent.setup()
     render(
       <AuthProvider>
+        <AuthContext.Consumer>
+          {(auth) => <span data-testid="session-state">{String(auth?.isAuthenticated)}</span>}
+        </AuthContext.Consumer>
         <MemoryRouter initialEntries={['/contacts']}>
           <Routes>
             <Route path="/contacts" element={<ContactsPage />} />
@@ -453,46 +577,12 @@ describe('ContactsPage', () => {
       </AuthProvider>,
     )
 
-    expect(await screen.findByText('charlie_3')).toBeInTheDocument()
-    await expect(
-      getSharedRefreshCoordinator((signal) => refresh({ signal })).requestRefresh(),
-    ).resolves.toMatchObject({ access_token: 'access-same-second' })
-    expect(refreshCalls).toBe(1)
-
-    await user.click(screen.getByRole('button', { name: /Написать charlie_3/i }))
-
-    expect(await screen.findByRole('heading', { name: 'Чат' })).toBeInTheDocument()
+    const button = await screen.findByRole('button', { name: /Написать charlie_3/i })
+    expect(screen.getByTestId('session-state')).toHaveTextContent('true')
+    await user.click(button)
+    await waitFor(() => expect(screen.getByTestId('session-state')).toHaveTextContent('false'))
+    expect(personalAttempts).toBe(1)
     expect(refreshCalls).toBe(2)
-    expect(personalAttempts).toBe(2)
-    expect(chatBearers).toEqual(['access-same-second', 'access-same-second'])
-  })
-
-  it('does not send a third create-chat after the automatic retry also gets 401', async () => {
-    addCharlie()
-    let personalAttempts = 0
-    let refreshCalls = 0
-    server.use(
-      http.get('/contacts', () => HttpResponse.json({ contacts: [CHARLIE] })),
-      http.post('/auth/refresh', () => {
-        refreshCalls += 1
-        return HttpResponse.json(tokenResponse('access-after-refresh'))
-      }),
-      http.post('/chats/personal', () => {
-        personalAttempts += 1
-        return unauthorized()
-      }),
-    )
-    const auth = await authValue()
-    const user = userEvent.setup()
-    renderContacts(auth)
-
-    expect(await screen.findByText('charlie_3')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /Написать charlie_3/i }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(/не удалось начать чат/i)
-    expect(screen.queryByRole('heading', { name: 'Чат' })).not.toBeInTheDocument()
-    expect(personalAttempts).toBe(2)
-    expect(refreshCalls).toBe(1)
   })
 
   it.each([

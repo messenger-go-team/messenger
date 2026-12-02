@@ -13,8 +13,8 @@ function sharedCoordinator() {
 
 /**
  * Refresh через общий координатор.
- * Без options — текущая эпоха (Later). С options — только эпоха исходного токена
- * и только токен, отличный от отклонённого.
+ * Без options используется текущая эпоха (Later). С options действует эпоха исходного токена.
+ * Кэш с отклонённым JWT пропускается, а успешный POST может вернуть тот же JWT.
  */
 export function recoverAuthSession(options?: RecoverAuthOptions): Promise<AccessTokenResponse> {
   if (!options) return sharedCoordinator().requestRefresh()

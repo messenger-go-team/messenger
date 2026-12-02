@@ -139,20 +139,22 @@ export function ContactsPage() {
       // Токен и эпоха приходят из AuthContext одной парой — это сессия исходного запроса.
       const requestToken = accessToken
       const requestEpoch = coordinatorEpoch
+      // Один владелец 401 для исходного запроса и его повтора.
+      const unauthorizedHandling = requestEpoch === null ? 'global' : 'caller'
       setBusyId(action.target.id)
       setActionError(null)
       setPendingAction(action)
 
       const perform = async (token: string) => {
         if (action.kind === 'write') {
-          const chat = await createPersonalChat(action.target.id, token)
+          const chat = await createPersonalChat(action.target.id, token, unauthorizedHandling)
           if (!mountedRef.current) return
           setPendingAction(null)
           navigate(`/chats/${chat.id}`, { state: { peerUsername: action.target.username } })
           return
         }
-        if (action.isContact) await removeContact(action.target.id, token)
-        else await addContact(action.target.id, token)
+        if (action.isContact) await removeContact(action.target.id, token, unauthorizedHandling)
+        else await addContact(action.target.id, token, unauthorizedHandling)
         if (!mountedRef.current) return
         setPendingAction(null)
         setReloadKey((value) => value + 1)
