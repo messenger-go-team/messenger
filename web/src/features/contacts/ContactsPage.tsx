@@ -4,6 +4,8 @@ import { Search, UserPlus, Users } from 'lucide-react'
 import { addContact, getContacts, removeContact, searchUsers, type UserSummary } from '@/api/auth'
 import { createPersonalChat } from '@/api/history'
 import { AppNav } from '@/components/AppNav'
+import { ListSkeleton } from '@/components/ListSkeleton'
+import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/useAuth'
@@ -12,6 +14,7 @@ import {
   normalizeUserSearchInput,
   USER_SEARCH_HINT,
 } from '@/features/chats/userSearchPrefix'
+import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 
 const SEARCH_DEBOUNCE_MS = 300
 
@@ -70,10 +73,10 @@ export function ContactsPage() {
           setContacts(response.contacts)
           setListStatus('ready')
           setListError(null)
-        } catch {
+        } catch (error) {
           if (!mountedRef.current || requestId !== listRequestRef.current) return
           setListStatus((status) => (status === 'ready' ? 'ready' : 'error'))
-          setListError('Не удалось загрузить контакты. Повторите попытку.')
+          setListError(loadErrorMessage(error, 'Не удалось загрузить контакты. Повторите попытку.'))
         }
       })()
     }, 0)
@@ -228,18 +231,11 @@ export function ContactsPage() {
           ) : null}
 
           {listStatus === 'loading' && contacts.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-muted-foreground" role="status">
-              Загрузка контактов…
-            </p>
+            <ListSkeleton label="Загрузка контактов" />
           ) : null}
 
           {listError && contacts.length === 0 ? (
-            <div className="flex flex-col items-start gap-3 px-4 py-6" role="alert">
-              <p className="text-sm text-destructive">{listError}</p>
-              <Button type="button" variant="outline" onClick={() => setReloadKey((v) => v + 1)}>
-                Повторить
-              </Button>
-            </div>
+            <RetryPanel message={listError} onRetry={() => setReloadKey((v) => v + 1)} />
           ) : null}
 
           {listStatus === 'ready' && !searching && contacts.length === 0 && !listError ? (

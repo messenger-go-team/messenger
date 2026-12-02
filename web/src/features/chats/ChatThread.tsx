@@ -20,10 +20,13 @@ import {
 } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { getMessageContext, getMessageHistory, markChatRead, type Message } from '@/api/history'
+import { ListSkeleton } from '@/components/ListSkeleton'
+import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/useAuth'
 import { connectionStatusLabel } from '@/features/chats/connectionStatus'
+import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 import { formatChatListTime } from '@/features/chats/formatChatListTime'
 import { resolveMarkReadSeq } from '@/features/chats/markReadSeq'
 import { mergeThreadMessages, type ThreadMessage } from '@/features/chats/mergeThreadMessages'
@@ -152,7 +155,9 @@ export function ChatThread({
           if (!(error instanceof ApiError && error.status === 404)) {
             // Временная ошибка: цель сохраняем, «Повторить» снова запросит контекст.
             setHistoryStatus('error')
-            setHistoryError('Не удалось открыть сообщение. Повторите попытку.')
+            setHistoryError(
+              loadErrorMessage(error, 'Не удалось открыть сообщение. Повторите попытку.'),
+            )
             return
           }
           // 404: сообщение недоступно — убираем запись Later и показываем обычную ленту.
@@ -168,10 +173,12 @@ export function ChatThread({
         const page = await getMessageHistory(chatId, accessToken, { limit: HISTORY_PAGE_SIZE })
         if (requestId !== historyRequestRef.current) return
         applyPage(page.messages, page.has_more_before, false, true)
-      } catch {
+      } catch (error) {
         if (requestId !== historyRequestRef.current) return
         setHistoryStatus('error')
-        setHistoryError('Не удалось загрузить сообщения. Повторите попытку.')
+        setHistoryError(
+          loadErrorMessage(error, 'Не удалось загрузить сообщения. Повторите попытку.'),
+        )
       }
     } finally {
       if (requestId === historyRequestRef.current) historyLoadingRef.current = false
@@ -538,15 +545,6 @@ export function ChatThread({
         </div>
       </header>
 
-      {connectionLabel ? (
-        <div
-          className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100"
-          role="status"
-        >
-          {connectionLabel}
-        </div>
-      ) : null}
-
       {notice ? (
         <p
           className="border-b border-border bg-muted px-4 py-2 text-center text-sm text-muted-foreground"
@@ -563,18 +561,14 @@ export function ChatThread({
         data-testid="chat-thread-scroll"
       >
         {historyStatus === 'loading' ? (
-          <p className="py-10 text-center text-sm text-muted-foreground" role="status">
-            Загрузка сообщений…
-          </p>
+          <ListSkeleton rows={8} label="Загрузка сообщений" className="px-0" />
         ) : null}
 
         {historyStatus === 'error' ? (
-          <div className="flex flex-col items-center gap-3 py-10" role="alert">
-            <p className="text-sm text-destructive">{historyError}</p>
-            <Button type="button" variant="outline" onClick={() => void loadInitial()}>
-              Повторить
-            </Button>
-          </div>
+          <RetryPanel
+            message={historyError ?? 'Не удалось загрузить сообщения. Повторите попытку.'}
+            onRetry={() => void loadInitial()}
+          />
         ) : null}
 
         {historyStatus === 'empty' && messages.length === 0 ? (

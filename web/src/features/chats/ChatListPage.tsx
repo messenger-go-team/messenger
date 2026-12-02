@@ -13,6 +13,8 @@ import type { UserSummary } from '@/api/auth'
 import { searchUsers } from '@/api/auth'
 import { createPersonalChat, type ChatListItem } from '@/api/history'
 import { AppNav } from '@/components/AppNav'
+import { ListSkeleton } from '@/components/ListSkeleton'
+import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/useAuth'
@@ -24,6 +26,7 @@ import {
   normalizeUserSearchInput,
   USER_SEARCH_HINT,
 } from '@/features/chats/userSearchPrefix'
+import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 import type { createChatListReader } from '@/features/ws/chatListReader'
 import { useWs } from '@/features/ws/useWs'
 import { cn } from '@/lib/utils'
@@ -125,10 +128,10 @@ export function ChatListPage() {
             setListStatus('ready')
             setListError(null)
           }
-        } catch {
+        } catch (error) {
           if (listLoadRef.current !== load) return
           if (load.revision === revision) {
-            setListError('Не удалось загрузить чаты. Повторите попытку.')
+            setListError(loadErrorMessage(error, 'Не удалось загрузить чаты. Повторите попытку.'))
             setListStatus((status) => (status === 'ready' ? 'ready' : 'error'))
           }
         }
@@ -437,17 +440,15 @@ function ChatsPanel({
   onFindPerson: () => void
 }) {
   if (status === 'loading') {
-    return <p className="px-4 py-6 text-sm text-muted-foreground">Загрузка чатов…</p>
+    return <ListSkeleton label="Загрузка чатов" />
   }
 
   if (status === 'error') {
     return (
-      <div className="flex flex-col items-start gap-3 px-4 py-6" role="alert">
-        <p className="text-sm text-destructive">{error}</p>
-        <Button type="button" variant="outline" onClick={onRetry}>
-          Повторить
-        </Button>
-      </div>
+      <RetryPanel
+        message={error ?? 'Не удалось загрузить чаты. Повторите попытку.'}
+        onRetry={onRetry}
+      />
     )
   }
 

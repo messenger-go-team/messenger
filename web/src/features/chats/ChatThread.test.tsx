@@ -26,6 +26,8 @@ async function authValue(): Promise<AuthContextValue> {
     isReady: true,
     isAuthenticated: true,
     logoutError: null,
+    sessionLoadError: null,
+    retrySessionLoad: async () => undefined,
     login: async () => undefined,
     register: async () => undefined,
     logout: async () => undefined,
@@ -155,7 +157,7 @@ describe('ChatThread', () => {
     const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
     renderThread(auth, mockWs)
 
-    expect(screen.getByText(/Загрузка сообщений/i)).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Загрузка сообщений' })).toBeInTheDocument()
     await act(async () => {
       release()
     })
