@@ -1,0 +1,56 @@
+{
+  "caseId": "LATER-21",
+  "status": "Failed",
+  "issue": "https://github.com/messenger-go-team/messenger/issues/187",
+  "screenshot": "https://github.com/messenger-go-team/messenger/issues/50#issuecomment-7256872787",
+  "environment": "Isolated local Compose on Windows",
+  "artifact": "https://github.com/messenger-go-team/messenger/actions/runs/46254402298/artifacts/15307421518",
+  "current": {
+    "frontendSha": "96cba39a8095636fffddd1cab0ebd0f993a35ada",
+    "backendSha": "96cba39a8095636fffddd1cab0ebd0f993a35ada",
+    "startedAt": "2026-11-29T19:05:36.842Z",
+    "chromium": "159.0.8154.6",
+    "viewportWidthCssPx": 360,
+    "deviceScaleFactor": 1.25,
+    "remind": {
+      "fieldWidthCssPx": 90,
+      "dateValue": "2027-11-29",
+      "completeYearVisible": false
+    },
+    "reschedule": {
+      "fieldWidthCssPx": 90,
+      "dateValue": "2027-11-29",
+      "completeYearVisible": false
+    },
+    "patch": {
+      "status": 200,
+      "requestedDueAt": "2027-12-29T13:20:00.000Z",
+      "responseDueAt": "2027-12-29T13:20:00Z"
+    },
+    "completionStatus": 204
+  },
+  "comparison": {
+    "frontendSha": "731d8fe624a0a7c75ff8c136213864c9a5d59779",
+    "backendSha": "96cba39a8095636fffddd1cab0ebd0f993a35ada",
+    "startedAt": "2026-11-29T19:05:44.838Z",
+    "chromium": "159.0.8154.6",
+    "viewportWidthCssPx": 360,
+    "deviceScaleFactor": 1.25,
+    "remind": {
+      "fieldWidthCssPx": 230,
+      "dateValue": "2027-11-29",
+      "completeYearVisible": true
+    },
+    "reschedule": {
+      "fieldWidthCssPx": 254,
+      "dateValue": "2027-11-29",
+      "completeYearVisible": true
+    },
+    "patch": {
+      "status": 200,
+      "requestedDueAt": "2027-12-29T13:20:00.000Z",
+      "responseDueAt": "2027-12-29T13:20:00Z"
+    },
+    "completionStatus": 204
+  }
+}
