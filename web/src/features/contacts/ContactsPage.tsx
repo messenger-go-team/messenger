@@ -9,7 +9,7 @@ import { ListSkeleton } from '@/components/ListSkeleton'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { recoverAuthSession } from '@/features/auth/recoverAuthSession'
+import { isCoordinatorEpochCurrent, recoverAuthSession } from '@/features/auth/recoverAuthSession'
 import { useAuth } from '@/features/auth/useAuth'
 import {
   isValidUserSearchPrefix,
@@ -31,7 +31,7 @@ type PendingAction = {
 
 /** Экран контактов (#70): список, empty, локальный фильтр + глобальный поиск. */
 export function ContactsPage() {
-  const { user, accessToken, logout } = useAuth()
+  const { user, accessToken, logout, coordinatorEpoch } = useAuth()
   const navigate = useNavigate()
   const searchId = useId()
   const mountedRef = useRef(true)
@@ -136,6 +136,9 @@ export function ContactsPage() {
   const runAction = useCallback(
     async (action: PendingAction) => {
       if (!accessToken || busyId) return
+      // Токен и эпоха приходят из AuthContext одной парой — это сессия исходного запроса.
+      const requestToken = accessToken
+      const requestEpoch = coordinatorEpoch
       setBusyId(action.target.id)
       setActionError(null)
       setPendingAction(action)
@@ -156,16 +159,22 @@ export function ContactsPage() {
       }
 
       try {
-        await perform(accessToken)
+        await perform(requestToken)
       } catch (error) {
         if (!mountedRef.current) return
-        // CONTACT-13 (#183): 401 → один refresh + повтор с новым access_token.
-        if (error instanceof ApiError && error.status === 401) {
+        // CONTACT-13 (#183): 401 → refresh той же сессии и не больше одного повтора.
+        if (error instanceof ApiError && error.status === 401 && requestEpoch !== null) {
           try {
-            const session = await recoverAuthSession()
+            const session = await recoverAuthSession({
+              coordinatorEpoch: requestEpoch,
+              rejectedAccessToken: requestToken,
+            })
             if (!mountedRef.current) return
-            await perform(session.access_token)
-            return
+            // Между refresh и повтором соседняя вкладка могла войти под другим аккаунтом.
+            if (isCoordinatorEpochCurrent(requestEpoch)) {
+              await perform(session.access_token)
+              return
+            }
           } catch {
             // fall through to action error
           }
@@ -180,7 +189,7 @@ export function ContactsPage() {
         if (mountedRef.current) setBusyId(null)
       }
     },
-    [accessToken, busyId, navigate],
+    [accessToken, busyId, coordinatorEpoch, navigate],
   )
 
   const openChat = useCallback(

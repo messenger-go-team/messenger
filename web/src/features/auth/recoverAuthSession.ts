@@ -1,7 +1,29 @@
 import { refresh as refreshRequest, type AccessTokenResponse } from '@/api/auth'
 import { getSharedRefreshCoordinator } from '@/features/auth/refreshCoordinator'
 
-/** Один refresh через общий координатор (как Later на 401). */
-export function recoverAuthSession(): Promise<AccessTokenResponse> {
-  return getSharedRefreshCoordinator((signal) => refreshRequest({ signal })).requestRefresh()
+export type RecoverAuthOptions = {
+  /** Эпоха координатора из AuthContext вместе с токеном, получившим 401. */
+  coordinatorEpoch: number
+  rejectedAccessToken: string
+}
+
+function sharedCoordinator() {
+  return getSharedRefreshCoordinator((signal) => refreshRequest({ signal }))
+}
+
+/**
+ * Refresh через общий координатор.
+ * Без options — текущая эпоха (Later). С options — только эпоха исходного токена
+ * и только токен, отличный от отклонённого.
+ */
+export function recoverAuthSession(options?: RecoverAuthOptions): Promise<AccessTokenResponse> {
+  if (!options) return sharedCoordinator().requestRefresh()
+  return sharedCoordinator().requestRefreshForEpoch(options.coordinatorEpoch, {
+    rejectedAccessToken: options.rejectedAccessToken,
+  })
+}
+
+/** Эпоха из общего store: вход под другим аккаунтом в соседней вкладке виден сразу. */
+export function isCoordinatorEpochCurrent(coordinatorEpoch: number): boolean {
+  return sharedCoordinator().getSessionEpoch() === coordinatorEpoch
 }

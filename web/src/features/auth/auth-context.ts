@@ -14,6 +14,11 @@ export interface AuthContextValue {
    * показать «Повторить», не уводить на login.
    */
   sessionLoadError: string | null
+  /**
+   * Эпоха общего refresh-координатора, в которой выдан `accessToken`.
+   * null — сессии нет. Нужна, чтобы поздний 401 не ротировал cookie другого аккаунта.
+   */
+  coordinatorEpoch: number | null
   retrySessionLoad: () => Promise<void>
   login: (credentials: LoginRequest) => Promise<void>
   register: (data: RegisterRequest) => Promise<void>

@@ -2,10 +2,12 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { describe, expect, it } from 'vitest'
-import type { User } from '@/api/auth'
-import { login } from '@/api/auth'
+import { describe, expect, it, vi } from 'vitest'
+import type { AccessTokenResponse, User, UserSummary } from '@/api/auth'
+import { login, refresh } from '@/api/auth'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
+import { AuthProvider } from '@/features/auth/AuthProvider'
+import { getSharedRefreshCoordinator } from '@/features/auth/refreshCoordinator'
 import { ContactsPage } from '@/features/contacts/ContactsPage'
 import { expectScrollChainWithinViewport } from '@/test/scrollChain'
 import { expectMainTabs } from '@/test/mainTabs'
@@ -20,6 +22,43 @@ const ALICE: User = {
 
 const CHARLIE_ID = '00000000-0000-4000-8000-000000000003'
 const BOB_ID = '00000000-0000-4000-8000-000000000002'
+const CHARLIE: UserSummary = { id: CHARLIE_ID, username: 'charlie_3' }
+/** Общая эпоха refresh-координатора в localStorage; запись имитирует вход в соседней вкладке. */
+const EPOCH_STORAGE_KEY = 'messenger:auth-refresh-epoch'
+
+function addCharlie() {
+  addUser({
+    id: CHARLIE_ID,
+    username: 'charlie_3',
+    password: 'test-password',
+    created_at: '2026-11-01T10:10:00Z',
+  })
+}
+
+function tokenResponse(accessToken: string): AccessTokenResponse {
+  return { token_type: 'Bearer', access_token: accessToken, expires_in: 900 }
+}
+
+function unauthorized() {
+  return HttpResponse.json({ code: 'unauthorized', message: 'expired' }, { status: 401 })
+}
+
+function bearerOf(request: Request): string {
+  return request.headers.get('Authorization')?.replace(/^Bearer /, '') ?? ''
+}
+
+function createdChat() {
+  return {
+    id: '10000000-0000-4000-8000-000000000099',
+    type: 'personal',
+    created_at: '2026-11-19T12:00:00Z',
+    members: [
+      { id: ALICE.id, username: 'alice_1' },
+      { id: CHARLIE_ID, username: 'charlie_3' },
+    ],
+    last_seq: 0,
+  }
+}
 
 async function authValue(): Promise<AuthContextValue> {
   const session = await login({ username: 'alice_1', password: 'correct-horse-battery' })
@@ -30,6 +69,7 @@ async function authValue(): Promise<AuthContextValue> {
     isAuthenticated: true,
     logoutError: null,
     sessionLoadError: null,
+    coordinatorEpoch: 0,
     retrySessionLoad: async () => undefined,
     login: async () => undefined,
     register: async () => undefined,
@@ -256,7 +296,187 @@ describe('ContactsPage', () => {
     expect(refreshCalls).toBeGreaterThanOrEqual(1)
     expect(chatBodies[0]?.authorization).toMatch(/^Bearer /)
     expect(chatBodies[1]?.authorization).toBe('Bearer access-after-refresh')
+    expect(chatBodies[1]?.authorization).not.toBe(chatBodies[0]?.authorization)
   })
+
+  it('does not refresh or retry when another tab switched account before the 401 arrived', async () => {
+    addCharlie()
+    let personalAttempts = 0
+    let refreshCalls = 0
+    server.use(
+      http.get('/contacts', () => HttpResponse.json({ contacts: [CHARLIE] })),
+      http.post('/auth/refresh', () => {
+        refreshCalls += 1
+        return HttpResponse.json(tokenResponse('access-account-b'))
+      }),
+      http.post('/chats/personal', () => {
+        personalAttempts += 1
+        // Запрос A уже отправлен; до ответа соседняя вкладка вошла под B.
+        localStorage.setItem(EPOCH_STORAGE_KEY, '1')
+        return unauthorized()
+      }),
+    )
+    const auth = await authValue()
+    const user = userEvent.setup()
+    renderContacts(auth)
+
+    expect(await screen.findByText('charlie_3')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Написать charlie_3/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/не удалось начать чат/i)
+    expect(screen.queryByRole('heading', { name: 'Чат' })).not.toBeInTheDocument()
+    expect(personalAttempts).toBe(1)
+    expect(refreshCalls).toBe(0)
+  })
+
+  it('does not retry when the account changes after refresh but before the retry is sent', async () => {
+    addCharlie()
+    let personalAttempts = 0
+    let refreshCalls = 0
+    const coordinator = getSharedRefreshCoordinator((signal) => refresh({ signal }))
+    const requestRefreshForEpoch = coordinator.requestRefreshForEpoch
+    const spy = vi
+      .spyOn(coordinator, 'requestRefreshForEpoch')
+      .mockImplementation(async (...args) => {
+        const session = await requestRefreshForEpoch(...args)
+        // Refresh сессии A завершён, повтор ещё не отправлен — вход под B в соседней вкладке.
+        localStorage.setItem(EPOCH_STORAGE_KEY, '1')
+        return session
+      })
+    server.use(
+      http.get('/contacts', () => HttpResponse.json({ contacts: [CHARLIE] })),
+      http.post('/auth/refresh', () => {
+        refreshCalls += 1
+        return HttpResponse.json(tokenResponse('access-a-rotated'))
+      }),
+      http.post('/chats/personal', () => {
+        personalAttempts += 1
+        return unauthorized()
+      }),
+    )
+    const auth = await authValue()
+    const user = userEvent.setup()
+    renderContacts(auth)
+
+    expect(await screen.findByText('charlie_3')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Написать charlie_3/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/не удалось начать чат/i)
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(spy).toHaveBeenCalledWith(0, { rejectedAccessToken: auth.accessToken })
+    expect(refreshCalls).toBe(1)
+    expect(personalAttempts).toBe(1)
+    spy.mockRestore()
+  })
+
+  it('with the real AuthProvider refreshes once and retries once with a new Bearer when the cache holds the rejected token', async () => {
+    addCharlie()
+    const revoked = new Set<string>()
+    let refreshCalls = 0
+    const chatBearers: string[] = []
+    const meBearers: string[] = []
+    server.use(
+      http.post('/auth/refresh', () => {
+        refreshCalls += 1
+        return HttpResponse.json(tokenResponse(`access-${refreshCalls}`))
+      }),
+      http.get('/me', ({ request }) => {
+        meBearers.push(bearerOf(request))
+        return revoked.has(bearerOf(request)) ? unauthorized() : HttpResponse.json(ALICE)
+      }),
+      http.get('/contacts', () => HttpResponse.json({ contacts: [CHARLIE] })),
+      http.post('/chats/personal', ({ request }) => {
+        const token = bearerOf(request)
+        chatBearers.push(token)
+        if (chatBearers.length === 1) revoked.add(token)
+        if (revoked.has(token)) return unauthorized()
+        return HttpResponse.json(createdChat(), { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    render(
+      <AuthProvider>
+        <MemoryRouter initialEntries={['/contacts']}>
+          <Routes>
+            <Route path="/contacts" element={<ContactsPage />} />
+            <Route path="/chats/:chatId" element={<h1>Чат</h1>} />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>,
+    )
+
+    expect(await screen.findByText('charlie_3')).toBeInTheDocument()
+    // Bootstrap refresh оставил access-1 в 5-секундном кэше координатора.
+    await expect(
+      getSharedRefreshCoordinator((signal) => refresh({ signal })).requestRefresh(),
+    ).resolves.toMatchObject({ access_token: 'access-1' })
+    expect(refreshCalls).toBe(1)
+
+    await user.click(screen.getByRole('button', { name: /Написать charlie_3/i }))
+
+    expect(await screen.findByRole('heading', { name: 'Чат' })).toBeInTheDocument()
+    expect(refreshCalls).toBe(2)
+    expect(chatBearers).toEqual(['access-1', 'access-2'])
+    // Обработчик 401 в AuthProvider тоже не применяет отклонённый токен из кэша.
+    await waitFor(() => expect(meBearers).toEqual(['access-1', 'access-2']))
+  })
+
+  it.each([
+    {
+      action: 'add',
+      method: 'PUT',
+      contacts: [] as UserSummary[],
+      button: /Добавить charlie_3/i,
+    },
+    {
+      action: 'remove',
+      method: 'DELETE',
+      contacts: [CHARLIE],
+      button: /Удалить charlie_3/i,
+    },
+  ])(
+    'refreshes and retries $action contact once after 401 with a new Bearer',
+    async ({ method, contacts, button }) => {
+      addCharlie()
+      const bearers: string[] = []
+      let refreshCalls = 0
+      let contactsCalls = 0
+      const handle = ({ request }: { request: Request }) => {
+        bearers.push(bearerOf(request))
+        if (bearers.length === 1) return unauthorized()
+        return new HttpResponse(null, { status: 204 })
+      }
+      server.use(
+        http.get('/contacts', () => {
+          contactsCalls += 1
+          return HttpResponse.json({ contacts })
+        }),
+        http.get('/users/search', () => HttpResponse.json({ users: [CHARLIE] })),
+        http.post('/auth/refresh', () => {
+          refreshCalls += 1
+          return HttpResponse.json(tokenResponse('access-after-refresh'))
+        }),
+        method === 'PUT'
+          ? http.put(`/contacts/${CHARLIE_ID}`, handle)
+          : http.delete(`/contacts/${CHARLIE_ID}`, handle),
+      )
+      const auth = await authValue()
+      const user = userEvent.setup()
+      renderContacts(auth)
+
+      if (contacts.length === 0) {
+        expect(await screen.findByText('Пока нет контактов')).toBeInTheDocument()
+        await user.type(screen.getByRole('searchbox'), 'char')
+      }
+      await user.click(await screen.findByRole('button', { name: button }))
+
+      // Успех повтора перезагружает список.
+      await waitFor(() => expect(contactsCalls).toBe(2))
+      expect(bearers).toEqual([auth.accessToken, 'access-after-refresh'])
+      expect(refreshCalls).toBe(1)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    },
+  )
 
   it('shows an action error when add contact fails', async () => {
     addUser({

@@ -49,6 +49,7 @@ function isTemporaryRefreshFailure(error: unknown): boolean {
 
 export function AuthProvider({ children }: AuthProviderProps) {
   const [accessToken, setAccessToken] = useState<string | null>(null)
+  const [coordinatorEpoch, setCoordinatorEpoch] = useState<number | null>(null)
   const [user, setUser] = useState<User | null>(null)
   const [isReady, setIsReady] = useState(false)
   const [logoutError, setLogoutError] = useState<string | null>(null)
@@ -111,6 +112,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     publishedCoordinatorEpochRef.current = null
     bootstrapRetryRef.current = null
     setSessionLoadError(null)
+    setCoordinatorEpoch(null)
     setAccessToken(null)
     setUser(null)
   }, [clearRefreshTimer])
@@ -240,6 +242,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
       publishedEpochRef.current = epoch
       publishedCoordinatorEpochRef.current = expectedCoordinatorEpoch
+      setCoordinatorEpoch(expectedCoordinatorEpoch)
       updateLogoutPending(null)
       setLogoutError(null)
       accessTokenRef.current = token
@@ -395,7 +398,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
       void (async () => {
         try {
-          const session = await coordinator.requestRefreshForEpoch(expectedCoordinatorEpoch)
+          const session = await coordinator.requestRefreshForEpoch(expectedCoordinatorEpoch, {
+            rejectedAccessToken: requestToken,
+          })
           if (publishedEpochRef.current === null) return
           if (accessTokenRef.current !== requestToken) return
           if (publishedCoordinatorEpochRef.current !== expectedCoordinatorEpoch) return
@@ -656,6 +661,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isAuthenticated: Boolean(accessToken && user),
       logoutError,
       sessionLoadError,
+      coordinatorEpoch,
       retrySessionLoad,
       login,
       register,
@@ -667,6 +673,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isReady,
       logoutError,
       sessionLoadError,
+      coordinatorEpoch,
       retrySessionLoad,
       login,
       register,
