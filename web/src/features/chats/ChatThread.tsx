@@ -89,6 +89,8 @@ export function ChatThread({
   const [history, setHistory] = useState<Message[]>([])
   const [historyStatus, setHistoryStatus] = useState<HistoryStatus>('loading')
   const [historyError, setHistoryError] = useState<string | null>(null)
+  /** После 403/404 истории или контекста не показываем кэш ленты и WS-снимок. */
+  const [accessBlocked, setAccessBlocked] = useState(false)
   const [hasMoreBefore, setHasMoreBefore] = useState(false)
   /** true, пока окно контекста не дошло до последнего сообщения чата. */
   const [hasMoreAfter, setHasMoreAfter] = useState(false)
@@ -131,12 +133,29 @@ export function ChatThread({
         hasAfter: boolean,
         stickToBottom: boolean,
       ) => {
+        setAccessBlocked(false)
         setHistory(messages)
         setHasMoreBefore(hasBefore)
         setHasMoreAfter(hasAfter)
         setHistoryStatus(messages.length === 0 ? 'empty' : 'ready')
         stickToBottomRef.current = stickToBottom
         for (const item of messages) knownMessageIdsRef.current.add(item.id)
+      }
+
+      /** LATER-17 / #184: после отзыва доступа не оставлять ранее загруженный текст. */
+      const clearLoadedThread = () => {
+        setHistory([])
+        setHasMoreBefore(false)
+        setHasMoreAfter(false)
+        knownMessageIdsRef.current = new Set()
+        setShowNewMessagesChip(false)
+        setAccessBlocked(true)
+      }
+
+      const dropLaterForTarget = (messageId: string) => {
+        const reminders = laterRemindersRef.current
+        const stale = reminders?.entries.find((entry) => entry.message.id === messageId)
+        if (stale) reminders?.removeEntry(stale.id)
       }
 
       const target = jumpTargetRef.current
@@ -152,6 +171,16 @@ export function ChatThread({
           return
         } catch (error) {
           if (requestId !== historyRequestRef.current) return
+          if (error instanceof ApiError && error.status === 403) {
+            // Участие отозвано — недоступны и контекст, и история.
+            jumpTargetRef.current = null
+            dropLaterForTarget(target)
+            clearLoadedThread()
+            setHistoryError(null)
+            setHistoryStatus('empty')
+            setNotice(MESSAGE_UNAVAILABLE_NOTICE)
+            return
+          }
           if (!(error instanceof ApiError && error.status === 404)) {
             // Временная ошибка: цель сохраняем, «Повторить» снова запросит контекст.
             setHistoryStatus('error')
@@ -160,11 +189,9 @@ export function ChatThread({
             )
             return
           }
-          // 404: сообщение недоступно — убираем запись Later и показываем обычную ленту.
+          // 404: сообщение недоступно — убираем запись Later и пробуем обычную ленту.
           jumpTargetRef.current = null
-          const reminders = laterRemindersRef.current
-          const stale = reminders?.entries.find((entry) => entry.message.id === target)
-          if (stale) reminders?.removeEntry(stale.id)
+          dropLaterForTarget(target)
           setNotice(MESSAGE_UNAVAILABLE_NOTICE)
         }
       }
@@ -175,6 +202,14 @@ export function ChatThread({
         applyPage(page.messages, page.has_more_before, false, true)
       } catch (error) {
         if (requestId !== historyRequestRef.current) return
+        const denied =
+          error instanceof ApiError && (error.status === 403 || error.status === 404)
+        if (denied) {
+          clearLoadedThread()
+          setHistoryError(null)
+          setHistoryStatus('empty')
+          return
+        }
         setHistoryStatus('error')
         setHistoryError(
           loadErrorMessage(error, 'Не удалось загрузить сообщения. Повторите попытку.'),
@@ -286,7 +321,7 @@ export function ChatThread({
   }, [loadInitial])
 
   const messages = useMemo(() => {
-    if (!user) return []
+    if (!user || accessBlocked) return []
     return mergeThreadMessages({
       currentUserId: user.id,
       chatId,
@@ -296,7 +331,7 @@ export function ChatThread({
       wsMessages: snapshot.messages,
       pending: snapshot.pending,
     })
-  }, [chatId, hasMoreAfter, history, snapshot.messages, snapshot.pending, user])
+  }, [accessBlocked, chatId, hasMoreAfter, history, snapshot.messages, snapshot.pending, user])
 
   useEffect(() => {
     if (!stickToBottomRef.current) return

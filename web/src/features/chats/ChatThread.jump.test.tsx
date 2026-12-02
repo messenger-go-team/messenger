@@ -232,6 +232,82 @@ describe('ChatThread jump to message', () => {
     await waitFor(() => expect(screen.getByTestId('later-count')).toHaveTextContent('0'))
   })
 
+  it('clears previously loaded chat text when jump hits 404 context and 403 history after revoke', async () => {
+    const targetId = messageId(10)
+    seedLaterMocks([
+      {
+        id: '98fcaed4-d453-4cba-b561-4100fe7aa314',
+        message: {
+          id: targetId,
+          chat_id: INITIAL_CHAT_ID,
+          seq: 10,
+          sender_id: BOB_ID,
+          body: bodyOf(10),
+          created_at: '2026-11-02T10:00:00Z',
+        },
+        due_at: null,
+        created_at: '2026-11-14T15:00:00Z',
+        updated_at: '2026-11-14T15:00:00Z',
+      },
+    ])
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, TOTAL)
+
+    function Harness() {
+      const [focus, setFocus] = useState<string | null>(null)
+      return (
+        <>
+          <button type="button" onClick={() => setFocus(targetId)}>
+            jump
+          </button>
+          <LaterCount />
+          <ChatThread
+            chatId={INITIAL_CHAT_ID}
+            peerUsername="bob_2"
+            focusMessageId={focus}
+            onFocusConsumed={() => setFocus(null)}
+          />
+        </>
+      )
+    }
+
+    render(
+      <AuthContext.Provider value={auth}>
+        <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+          <MemoryRouter>
+            <LaterRemindersProvider>
+              <Harness />
+            </LaterRemindersProvider>
+          </MemoryRouter>
+        </WsProvider>
+      </AuthContext.Provider>,
+    )
+
+    const staleBody = bodyOf(TOTAL)
+    expect(await screen.findByText(staleBody)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('later-count')).toHaveTextContent('1'))
+
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages/${targetId}/context`, () =>
+        HttpResponse.json({ code: 'not_found', message: 'Сообщение недоступно.' }, { status: 404 }),
+      ),
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, () =>
+        HttpResponse.json(
+          { code: 'chat_membership_required', message: 'Chat membership is required' },
+          { status: 403 },
+        ),
+      ),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'jump' }))
+
+    expect(await screen.findByText('Сообщение недоступно')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('later-count')).toHaveTextContent('0'))
+    expect(screen.queryByText(staleBody)).not.toBeInTheDocument()
+    expect(screen.queryByText(bodyOf(10))).not.toBeInTheDocument()
+  })
+
   it('does not merge the previous page into a context window that is still loading', async () => {
     let release: () => void = () => undefined
     const contextReady = new Promise<void>((resolve) => {
