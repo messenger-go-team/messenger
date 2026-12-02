@@ -36,9 +36,10 @@ staging_ci_runs() {
 }
 
 staging_backend_attempt() {
-    local run=$1 final_attempt=$2 sha=$3 page=1 line count attempt success
-    local newest=0 published=false
-    # A successful publisher can belong to an earlier attempt after a partial rerun.
+    local run=$1 final_attempt=$2 sha=$3 page=1 line count attempt success started
+    local newest=0 published=false newest_started=''
+    # Partial reruns copy successful jobs with a new run_attempt but preserve
+    # their execution timestamps. Use the first attempt of the latest execution.
     while true; do
         line=$(github "actions/runs/$run/jobs?filter=all&per_page=100&page=$page" |
             python3 -c 'import json,sys
@@ -47,23 +48,33 @@ jobs = json.load(sys.stdin)["jobs"]
 publishers = [j for j in jobs if j["name"] == "Publish staging backend bundle"]
 if any(str(j["run_id"]) != run or j["head_sha"] != sha for j in publishers):
     sys.exit("backend publisher does not match the verified run")
-job = max(publishers, key=lambda j: j["run_attempt"], default=None)
+if any(not j.get("started_at") for j in publishers):
+    sys.exit("backend publisher has no execution timestamp")
+job = None
+if publishers:
+    latest = max(j["started_at"] for j in publishers)
+    job = min((j for j in publishers if j["started_at"] == latest),
+              key=lambda j: j["run_attempt"])
 if job is None:
-    print(len(jobs), 0, "false")
+    print(len(jobs), 0, "false", "-")
 else:
     succeeded = job["status"] == "completed" and job["conclusion"] == "success"
-    print(len(jobs), job["run_attempt"], str(succeeded).lower())' "$run" "$sha") || return 1
-        read -r count attempt success <<< "$line"
+    print(len(jobs), job["run_attempt"], str(succeeded).lower(), job["started_at"])' "$run" "$sha") || return 1
+        read -r count attempt success started <<< "$line"
         [[ $count =~ ^[0-9]+$ && $attempt =~ ^[0-9]+$ ]] || return 1
         (( attempt <= final_attempt )) || return 1
-        if (( attempt > newest )); then
+        if (( attempt > 0 )) && { [[ -z $newest_started || $started > $newest_started ]] ||
+            { [[ $started == "$newest_started" ]] && (( attempt < newest )); }; }; then
             newest=$attempt
             published=$success
+            newest_started=$started
         fi
         (( count < 100 )) && break
         (( page += 1 ))
     done
     [[ $published == true ]] || return 1
+    printf 'Backend publication: run %s, execution %s, artifact attempt %s (CI attempt %s)\n' \
+        "$run" "$newest_started" "$newest" "$final_attempt" >&2
     printf '%s\n' "$newest"
 }
 

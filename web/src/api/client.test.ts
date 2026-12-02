@@ -41,3 +41,35 @@ it('reports non-JSON API errors', async () => {
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('Unavailable', { status: 503 }))
   await expect(apiRequest('/me')).rejects.toMatchObject({ status: 503, code: 'unknown_error' })
 })
+
+// Сетевой сбой fetch не должен всплывать как необработанный TypeError (#47).
+it('maps network failures to ApiError network_error', async () => {
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+  await expect(apiRequest('/chats')).rejects.toMatchObject({
+    status: 0,
+    code: 'network_error',
+  })
+})
+
+it('notifies unauthorized handler with Bearer token only when Authorization present', async () => {
+  const { setApiUnauthorizedHandler } = await import('./unauthorized')
+  const onUnauthorized = vi.fn()
+  setApiUnauthorizedHandler(onUnauthorized)
+  const unauthorized = new Response(JSON.stringify({ code: 'unauthorized', message: 'expired' }), {
+    status: 401,
+    headers: { 'Content-Type': 'application/json' },
+  })
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(unauthorized)
+
+  await expect(apiRequest('/auth/login', { method: 'POST' })).rejects.toMatchObject({
+    status: 401,
+  })
+  expect(onUnauthorized).not.toHaveBeenCalled()
+
+  await expect(
+    apiRequest('/chats', { headers: { Authorization: 'Bearer expired-token' } }),
+  ).rejects.toMatchObject({ status: 401 })
+  expect(onUnauthorized).toHaveBeenCalledTimes(1)
+  expect(onUnauthorized).toHaveBeenCalledWith('expired-token')
+  setApiUnauthorizedHandler(null)
+})

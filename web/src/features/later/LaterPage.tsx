@@ -6,6 +6,8 @@ import { Bell, ChevronDown, ChevronUp } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { completeLater, rescheduleLater, type LaterEntry, type LaterStatus } from '@/api/later'
 import { AppNav } from '@/components/AppNav'
+import { ListSkeleton } from '@/components/ListSkeleton'
+import { RetryPanel } from '@/components/RetryPanel'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/useAuth'
@@ -189,21 +191,13 @@ function LaterList({
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
-          {visibleStatus === 'loading' ? (
-            <p className="px-4 py-6 text-sm text-muted-foreground" role="status">
-              Загрузка…
-            </p>
-          ) : null}
+          {visibleStatus === 'loading' ? <ListSkeleton label="Загрузка напоминаний" /> : null}
 
           {visibleStatus === 'error' ? (
-            <div className="flex flex-col items-start gap-3 px-4 py-6" role="alert">
-              <p className="text-sm text-destructive">
-                {visibleError ?? 'Не удалось загрузить напоминания. Повторите попытку.'}
-              </p>
-              <Button type="button" variant="outline" onClick={() => void refresh()}>
-                Повторить
-              </Button>
-            </div>
+            <RetryPanel
+              message={visibleError ?? 'Не удалось загрузить напоминания. Повторите попытку.'}
+              onRetry={() => void refresh()}
+            />
           ) : null}
 
           {visibleStatus === 'ready' && visibleError ? (

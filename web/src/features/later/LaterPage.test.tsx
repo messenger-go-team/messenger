@@ -36,6 +36,8 @@ async function authValue(): Promise<AuthContextValue> {
     isReady: true,
     isAuthenticated: true,
     logoutError: null,
+    sessionLoadError: null,
+    retrySessionLoad: async () => undefined,
     login: async () => undefined,
     register: async () => undefined,
     logout: async () => undefined,
@@ -595,7 +597,7 @@ describe('LaterPage', () => {
       }),
     )
     expect(screen.queryByText(MESSAGE.body)).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Загрузка')
+    expect(screen.getByRole('status', { name: /Загрузка/i })).toBeInTheDocument()
     expect(await screen.findByText('Пока пусто')).toBeVisible()
   })
 })

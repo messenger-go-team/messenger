@@ -1,21 +1,26 @@
 import { Navigate, Outlet } from 'react-router'
+import { NetworkStatusBanner } from '@/components/NetworkStatusBanner'
+import { SessionBootstrapStatus } from '@/features/auth/SessionBootstrapStatus'
 import { useAuth } from '@/features/auth/useAuth'
 
 /** Закрывает маршруты без сессии; до готовности Auth показывает заглушку. */
 export function RequireAuth() {
-  const { isAuthenticated, isReady } = useAuth()
+  const { isAuthenticated, isReady, sessionLoadError } = useAuth()
 
-  if (!isReady) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-background p-6">
-        <p className="text-muted-foreground">Загрузка сессии…</p>
-      </main>
-    )
+  if (!isReady || sessionLoadError) {
+    return <SessionBootstrapStatus variant="app" />
   }
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />
   }
 
-  return <Outlet />
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <NetworkStatusBanner />
+      <div className="flex min-h-0 flex-1 flex-col">
+        <Outlet />
+      </div>
+    </div>
+  )
 }
