@@ -605,7 +605,7 @@ export function ChatThread({
           />
         ) : null}
 
-        {historyStatus === 'empty' && messages.length === 0 ? (
+        {historyStatus === 'empty' && messages.length === 0 && !accessBlocked ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <span
               aria-hidden
@@ -650,75 +650,77 @@ export function ChatThread({
         ) : null}
 
         <ul className="flex flex-col gap-2">
-          {messages.map((message) => (
-            <li
-              key={message.key}
-              ref={(node) => bindMessageNode(message, node)}
-              data-seq={message.seq}
-              data-message-id={message.id}
-              data-highlighted={message.id && message.id === highlightedId ? 'true' : undefined}
-              className={cn(
-                'group/bubble flex items-end gap-1',
-                message.mine ? 'justify-end' : 'justify-start',
-                message.mine &&
-                  message.status === 'sending' &&
-                  'animate-in fade-in slide-in-from-bottom-1 duration-200',
-              )}
-            >
-              {!message.mine && message.id && accessToken ? (
-                <MessageLaterMenu
-                  accessToken={accessToken}
-                  chatId={chatId}
-                  messageId={message.id}
-                  align="start"
-                />
-              ) : null}
-              <div
+          {/* Не рисуем кэш ленты во время reload/error — иначе после revoke остаются старые пузыри. */}
+          {(historyStatus === 'ready' || (historyStatus === 'empty' && !accessBlocked)) &&
+            messages.map((message) => (
+              <li
+                key={message.key}
+                ref={(node) => bindMessageNode(message, node)}
+                data-seq={message.seq}
+                data-message-id={message.id}
+                data-highlighted={message.id && message.id === highlightedId ? 'true' : undefined}
                 className={cn(
-                  // Figma Message / Bubble: pad 12/16/20, gap 8, max 480
-                  'flex max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-5 pl-4 text-sm',
-                  'transition-[box-shadow] duration-1000 ease-out',
-                  message.mine
-                    ? // bubbles out: gradient, radius 16 16 4 16, без stroke (только shadow)
-                      'rounded-tl-[16px] rounded-tr-[16px] rounded-br-[4px] rounded-bl-[16px] border-0 bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4] text-foreground shadow-[0_4px_12px_rgba(56,189,248,0.15)]'
-                    : // bubbles in: white, radius 16 16 16 4, без stroke
-                      'rounded-tl-[16px] rounded-tr-[16px] rounded-br-[16px] rounded-bl-[4px] border-0 bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
-                  message.status === 'failed' && 'ring-2 ring-destructive/60',
-                  message.status === 'sending' && 'opacity-80',
-                  message.id && message.id === highlightedId && 'ring-2 ring-primary',
+                  'group/bubble flex items-end gap-1',
+                  message.mine ? 'justify-end' : 'justify-start',
+                  message.mine &&
+                    message.status === 'sending' &&
+                    'animate-in fade-in slide-in-from-bottom-1 duration-200',
                 )}
               >
-                <p className="whitespace-pre-wrap break-words">{message.body}</p>
-                <div className="flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
-                  {message.createdAt && message.status !== 'sending' ? (
-                    <time dateTime={message.createdAt}>
-                      {formatChatListTime(message.createdAt)}
-                    </time>
-                  ) : null}
-                  {message.mine ? <StatusLabel status={message.status} /> : null}
-                  {message.status === 'failed' ? (
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
-                      onClick={() => retry(message)}
-                      aria-label="Повторить отправку"
-                    >
-                      <RotateCcw className="size-3" />
-                      Повторить
-                    </button>
-                  ) : null}
+                {!message.mine && message.id && accessToken ? (
+                  <MessageLaterMenu
+                    accessToken={accessToken}
+                    chatId={chatId}
+                    messageId={message.id}
+                    align="start"
+                  />
+                ) : null}
+                <div
+                  className={cn(
+                    // Figma Message / Bubble: pad 12/16/20, gap 8, max 480
+                    'flex max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-5 pl-4 text-sm',
+                    'transition-[box-shadow] duration-1000 ease-out',
+                    message.mine
+                      ? // bubbles out: gradient, radius 16 16 4 16, без stroke (только shadow)
+                        'rounded-tl-[16px] rounded-tr-[16px] rounded-br-[4px] rounded-bl-[16px] border-0 bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4] text-foreground shadow-[0_4px_12px_rgba(56,189,248,0.15)]'
+                      : // bubbles in: white, radius 16 16 16 4, без stroke
+                        'rounded-tl-[16px] rounded-tr-[16px] rounded-br-[16px] rounded-bl-[4px] border-0 bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
+                    message.status === 'failed' && 'ring-2 ring-destructive/60',
+                    message.status === 'sending' && 'opacity-80',
+                    message.id && message.id === highlightedId && 'ring-2 ring-primary',
+                  )}
+                >
+                  <p className="whitespace-pre-wrap break-words">{message.body}</p>
+                  <div className="flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
+                    {message.createdAt && message.status !== 'sending' ? (
+                      <time dateTime={message.createdAt}>
+                        {formatChatListTime(message.createdAt)}
+                      </time>
+                    ) : null}
+                    {message.mine ? <StatusLabel status={message.status} /> : null}
+                    {message.status === 'failed' ? (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
+                        onClick={() => retry(message)}
+                        aria-label="Повторить отправку"
+                      >
+                        <RotateCcw className="size-3" />
+                        Повторить
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
-              {message.mine && message.id && accessToken ? (
-                <MessageLaterMenu
-                  accessToken={accessToken}
-                  chatId={chatId}
-                  messageId={message.id}
-                  align="end"
-                />
-              ) : null}
-            </li>
-          ))}
+                {message.mine && message.id && accessToken ? (
+                  <MessageLaterMenu
+                    accessToken={accessToken}
+                    chatId={chatId}
+                    messageId={message.id}
+                    align="end"
+                  />
+                ) : null}
+              </li>
+            ))}
         </ul>
 
         {loadingNewer ? (

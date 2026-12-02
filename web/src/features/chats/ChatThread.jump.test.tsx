@@ -305,8 +305,11 @@ describe('ChatThread jump to message', () => {
 
     expect(await screen.findByText('Сообщение недоступно')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByTestId('later-count')).toHaveTextContent('0'))
-    expect(screen.queryByText(staleBody)).not.toBeInTheDocument()
-    expect(screen.queryByText(bodyOf(10))).not.toBeInTheDocument()
+    // History 403 после context 404 может завершиться чуть позже notice/Later.
+    await waitFor(() => {
+      expect(screen.queryByText(staleBody)).not.toBeInTheDocument()
+      expect(screen.queryByText(bodyOf(10))).not.toBeInTheDocument()
+    })
   })
 
   it('does not merge the previous page into a context window that is still loading', async () => {
