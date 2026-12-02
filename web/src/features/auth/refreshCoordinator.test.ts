@@ -6,7 +6,6 @@ import {
   createRefreshCoordinator,
   RefreshCancelledError,
   RefreshFinalError,
-  RefreshRejectedTokenError,
   RefreshTimeoutError,
   type BroadcastChannelLike,
   type RefreshCoordinatorMessage,
@@ -1460,8 +1459,8 @@ describe('createRefreshCoordinator', () => {
       tab.dispose()
     })
 
-    it('rejects when the refresh POST returns the rejected token again', async () => {
-      const refresh = vi.fn(async () => session('rejected'))
+    it('accepts the same JWT when a real refresh POST returns it', async () => {
+      const refresh = vi.fn(async () => session('same-second-jwt'))
       const tab = createTab(
         refresh,
         createSerialLockManager(),
@@ -1470,8 +1469,35 @@ describe('createRefreshCoordinator', () => {
       )
 
       await expect(
-        tab.requestRefreshForEpoch(0, { rejectedAccessToken: 'rejected' }),
-      ).rejects.toBeInstanceOf(RefreshRejectedTokenError)
+        tab.requestRefreshForEpoch(0, { rejectedAccessToken: 'same-second-jwt' }),
+      ).resolves.toMatchObject({ access_token: 'same-second-jwt' })
+      expect(refresh).toHaveBeenCalledTimes(1)
+
+      tab.dispose()
+    })
+
+    it('shares one POST that returns the rejected JWT for two concurrent recoveries', async () => {
+      let release: (value: AccessTokenResponse) => void = () => undefined
+      const refresh = vi.fn(
+        () =>
+          new Promise<AccessTokenResponse>((resolve) => {
+            release = resolve
+          }),
+      )
+      const tab = createTab(
+        refresh,
+        createSerialLockManager(),
+        createChannelHub(),
+        createMemoryRefreshStore(),
+      )
+
+      const first = tab.requestRefreshForEpoch(0, { rejectedAccessToken: 'T' })
+      const second = tab.requestRefreshForEpoch(0, { rejectedAccessToken: 'T' })
+      await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+      release(session('T'))
+
+      await expect(first).resolves.toMatchObject({ access_token: 'T' })
+      await expect(second).resolves.toMatchObject({ access_token: 'T' })
       expect(refresh).toHaveBeenCalledTimes(1)
 
       tab.dispose()
