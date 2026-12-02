@@ -4,6 +4,7 @@ import { Search, UserPlus, Users } from 'lucide-react'
 import { addContact, getContacts, removeContact, searchUsers, type UserSummary } from '@/api/auth'
 import { ApiError } from '@/api/client'
 import { createPersonalChat } from '@/api/history'
+import { markUnauthorizedRequest } from '@/api/unauthorized'
 import { AppNav } from '@/components/AppNav'
 import { ListSkeleton } from '@/components/ListSkeleton'
 import { RetryPanel } from '@/components/RetryPanel'
@@ -160,6 +161,7 @@ export function ContactsPage() {
         setReloadKey((value) => value + 1)
       }
 
+      const requestMark = markUnauthorizedRequest()
       try {
         await perform(requestToken)
       } catch (error) {
@@ -170,6 +172,7 @@ export function ContactsPage() {
             const session = await recoverAuthSession({
               coordinatorEpoch: requestEpoch,
               rejectedAccessToken: requestToken,
+              requestMark,
             })
             if (!mountedRef.current) return
             // Между refresh и повтором соседняя вкладка могла войти под другим аккаунтом.

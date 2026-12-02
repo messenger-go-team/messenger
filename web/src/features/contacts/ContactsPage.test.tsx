@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import type { AccessTokenResponse, User, UserSummary } from '@/api/auth'
-import { login, refresh } from '@/api/auth'
+import { login, refresh, searchUsers } from '@/api/auth'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { getSharedRefreshCoordinator } from '@/features/auth/refreshCoordinator'
@@ -475,6 +475,82 @@ describe('ContactsPage', () => {
 
       expect(await screen.findByRole('heading', { name: 'Чат' })).toBeInTheDocument()
       expect(refreshCalls).toBe(2)
+      expect(chatBearers).toEqual(['access-same-second', 'access-same-second'])
+    } finally {
+      releaseBody()
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it('reuses the AuthProvider recovery that finished while the 401 body was delayed', async () => {
+    addCharlie()
+    let refreshCalls = 0
+    let searchCalls = 0
+    const chatBearers: string[] = []
+    server.use(
+      http.post('/auth/refresh', () => {
+        refreshCalls += 1
+        return HttpResponse.json(tokenResponse('access-same-second'))
+      }),
+      http.get('/me', () => HttpResponse.json(ALICE)),
+      http.get('/contacts', () => HttpResponse.json({ contacts: [CHARLIE] })),
+      http.get('/users/search', () => {
+        searchCalls += 1
+        return unauthorized()
+      }),
+      http.post('/chats/personal', ({ request }) => {
+        chatBearers.push(bearerOf(request))
+        if (chatBearers.length === 1) return unauthorized()
+        return HttpResponse.json(createdChat(), { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderContacts()
+    expect(await screen.findByText('charlie_3')).toBeInTheDocument()
+    expect(refreshCalls).toBe(1)
+
+    const coordinator = getSharedRefreshCoordinator((signal) => refresh({ signal }))
+    const readingBody = vi.fn()
+    let releaseBody: () => void = () => undefined
+    const bodyGate = new Promise<void>((resolve) => {
+      releaseBody = resolve
+    })
+    const fetch = globalThis.fetch
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const response = await fetch(input, init)
+      if (
+        typeof input === 'string' &&
+        input.endsWith('/chats/personal') &&
+        response.status === 401
+      ) {
+        const json = response.json.bind(response)
+        response.json = async () => {
+          readingBody()
+          await bodyGate
+          return json()
+        }
+      }
+      return response
+    })
+
+    try {
+      await user.click(screen.getByRole('button', { name: /Написать charlie_3/i }))
+      await waitFor(() => expect(readingBody).toHaveBeenCalledTimes(1))
+
+      // Параллельный запрос с тем же Bearer уведомляет AuthProvider; его refresh завершается
+      // до того, как Contacts прочитает тело своего 401.
+      await expect(searchUsers('char', 'access-same-second')).rejects.toMatchObject({
+        status: 401,
+      })
+      await waitFor(() => expect(refreshCalls).toBe(2))
+      await coordinator.requestRefresh()
+      expect(chatBearers).toHaveLength(1)
+      releaseBody()
+
+      expect(await screen.findByRole('heading', { name: 'Чат' })).toBeInTheDocument()
+      await coordinator.requestRefresh()
+      expect(refreshCalls).toBe(2)
+      expect(searchCalls).toBe(1)
       expect(chatBearers).toEqual(['access-same-second', 'access-same-second'])
     } finally {
       releaseBody()

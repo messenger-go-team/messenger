@@ -74,6 +74,30 @@ it('notifies unauthorized handler with Bearer token only when Authorization pres
   setApiUnauthorizedHandler(null)
 })
 
+it('joins a recovery for the same Bearer that finished while the request was in flight', async () => {
+  const { notifyApiUnauthorized, setApiUnauthorizedHandler } = await import('./unauthorized')
+  const onUnauthorized = vi.fn(async () => ({
+    token_type: 'Bearer' as const,
+    access_token: 'same-token',
+    expires_in: 900 as const,
+  }))
+  setApiUnauthorizedHandler(onUnauthorized)
+
+  try {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      // Соседний запрос с тем же Bearer уже восстановил сессию, пока этот был в полёте.
+      await notifyApiUnauthorized('same-token')
+      return Response.json({ code: 'unauthorized', message: 'expired' }, { status: 401 })
+    })
+    await expect(
+      apiRequest('/chats', { headers: { Authorization: 'Bearer same-token' } }),
+    ).rejects.toMatchObject({ status: 401 })
+    expect(onUnauthorized).toHaveBeenCalledTimes(1)
+  } finally {
+    setApiUnauthorizedHandler(null)
+  }
+})
+
 it('returns a caller-owned 401 without notifying the global handler', async () => {
   const { setApiUnauthorizedHandler } = await import('./unauthorized')
   const onUnauthorized = vi.fn()

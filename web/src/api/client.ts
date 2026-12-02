@@ -1,4 +1,4 @@
-import { notifyApiUnauthorized } from '@/api/unauthorized'
+import { markUnauthorizedRequest, notifyApiUnauthorized } from '@/api/unauthorized'
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '')
 
@@ -44,6 +44,7 @@ export async function apiRequest<T>(
   path: string,
   { unauthorizedHandling = 'global', ...options }: ApiRequestOptions = {},
 ): Promise<T> {
+  const requestMark = markUnauthorizedRequest()
   let response: Response
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
@@ -64,7 +65,7 @@ export async function apiRequest<T>(
         ? bearerFromHeaders(options.headers)
         : null
     if (bearer) {
-      notifyApiUnauthorized(bearer)
+      void notifyApiUnauthorized(bearer, requestMark)
     }
 
     // Ошибка может прийти без JSON (например, от proxy), поэтому сохраняем безопасный fallback.
