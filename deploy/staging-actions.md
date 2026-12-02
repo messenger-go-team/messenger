@@ -17,7 +17,16 @@ Go CI публикует три linux/amd64 образа в GHCR и
 `main`. Подходят запуски на push и вручную через `workflow_dispatch`.
 Для бэкенда номер попытки берётся из задания публикации в выбранном
 Go CI. При `Re-run failed jobs` оно может остаться из предыдущей попытки.
+GitHub API также может возвращать копии успешного задания с новым `run_attempt`
+и прежним `started_at`. Селектор выбирает последнее фактическое выполнение
+публикации и первый номер попытки этого выполнения, включая все страницы API.
+Новая неуспешная публикация блокирует выкат: старый архив её не подменяет.
+В лог выводятся ID Go CI, время выполнения и выбранная попытка артефакта.
 Отправитель и приёмник используют один алгоритм выбора.
+При обновлении этого селектора оператору нужно установить приёмник из
+смёрженного SHA в `/usr/local/sbin/messenger-staging-receive` по порядку
+из раздела «Первый выкат готового комплекта (#180)» ниже, временно поставив
+CD на паузу. Checkout в Actions не обновляет установленный на VPS файл.
 Команда `deploy-bundle <SHA>` получает по stdin ZIP бэкенда, затем ZIP
 фронтенда. Приёмник использует размеры из GitHub API как границы двух
 архивов и сверяет SHA-256 каждого. Приёмник проверяет манифест и бинарники,
@@ -80,6 +89,39 @@ GitHub Deployments отражает подтверждённые выкаты ч
    не член групп `sudo`/ `docker`, не может открыть системный сокет и
    менять файлы внешнего Nginx и TLS. Эти проверки проводятся на
    целевом VPS до выдачи ключа Actions.
+
+## Подготовка двух реплик Chat
+
+Для существующего rootless staging оператор один раз устанавливает
+[обновлённый Compose](staging-rootless/compose.yaml) и
+[внутренний Nginx](staging-rootless/nginx.conf) с
+[обновлённым backends.conf](nginx/snippets/backends.conf). Выберите окно
+с командой QA, приостановите CD и дождитесь окончания активного job
+`Release to staging`. Сохраните три текущих файла перед заменой.
+`public-locations.conf` и `release-marker.conf` остаются в ведении CD.
+
+Под учёткой `messenger-stage` используйте её rootless Docker. Проверьте,
+что образ Nginx поддерживает параметр резолвинга `resolve` в upstream
+(OSS Nginx 1.27.3 или новее). Образ Redis закреплён по digest в шаблоне
+Compose. Скопируйте шаблоны, сохранив локальные настройки проекта и путь к `.env`. Проверьте итоговый Compose и замените
+только ingress. В командах ниже рабочий каталог `~/messenger36-stage`,
+имя проекта `messenger36-stage` и существующий override.
+
+```bash
+docker compose -p messenger36-stage -f compose.yaml -f compose.release.yaml config --quiet
+docker compose -p messenger36-stage -f compose.yaml -f compose.release.yaml \
+  up -d --no-deps --force-recreate --pull never ingress
+docker exec messenger36-ingress nginx -t
+docker compose -p messenger36-stage -f compose.yaml pull redis
+docker compose -p messenger36-stage -f compose.yaml up -d --no-recreate --pull never --wait redis
+```
+
+Пересоздание перечитывает bind mount `nginx.conf` после замены файла.
+При ошибке верните сохранённые файлы и снова запустите ingress.
+На существующей сборке проверьте HTTPS и WSS. После возврата CD в
+рабочий режим первый релиз проверит уже запущенный Redis и переключит
+Chat на две реплики. Обновляйте Redis отдельной операцией в согласованное
+окно. Проверьте публичный сценарий по [чек-листу QA](../docs/staging.md#две-реплики-chat).
 
 ## Переключение staging и возврат
 

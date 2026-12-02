@@ -158,19 +158,19 @@ def main():
         end = original.index("\n}", start) + 2
         d = release(D, original[:start] + "location = /ws { return 404; }" + original[end:])
 
-        (work / "compose.yaml").write_text(json.dumps({"services": {
-            "postgres": {"image": "postgres:18-alpine", "environment": {
-                "POSTGRES_DB": "messenger_stage", "POSTGRES_USER": "postgres", "POSTGRES_PASSWORD": "lab-owner"}},
-            "auth": {"image": f"{project}-auth:{HISTORY_V2_SHA}", "environment": {
-                "AUTH_DATABASE_URL": admin_dsn, "JWT_SECRET": jwt, "AUTH_INTERNAL_TOKEN": internal}},
-            "chat": {"image": f"{project}-chat:{HISTORY_V2_SHA}", "environment": {
-                "JWT_SECRET": jwt, "WS_ALLOWED_ORIGINS": origin}},
-            "history": {"image": f"{project}-history:{HISTORY_V2_SHA}", "environment": {
-                "HISTORY_DATABASE_URL": history_dsn, "JWT_SECRET": jwt, "AUTH_INTERNAL_TOKEN": internal}},
-            "ingress": {"image": "nginx:alpine", "container_name": edge, "volumes": [
-                f"{nginx/'nginx.conf'}:/etc/nginx/nginx.conf:ro",
-                f"{snippets}:/etc/nginx/messenger/snippets:ro"]},
-        }}))
+        template = REPO / "deploy/staging-rootless/compose.yaml"
+        fixture_env = dict(os.environ, STAGING_BASE_SHA=HISTORY_V2_SHA, AUTH_DATABASE_URL=admin_dsn,
+                           HISTORY_DATABASE_URL=history_dsn, POSTGRES_PASSWORD="lab-owner",
+                           AUTH_INTERNAL_TOKEN=internal, JWT_SECRET=jwt)
+        config = run("docker", "compose", "-p", project, "--project-directory", str(work), "-f",
+                     str(template), "config", "--format", "json", capture_output=True, env=fixture_env)
+        fixture = json.loads(config.stdout)
+        for service in SERVICES:
+            fixture["services"][service]["image"] = f"{project}-{service}:{HISTORY_V2_SHA}"
+        fixture["services"]["chat"]["environment"]["WS_ALLOWED_ORIGINS"] = origin
+        fixture["services"]["ingress"]["container_name"] = edge
+        del fixture["services"]["ingress"]["ports"]
+        (work / "compose.yaml").write_text(json.dumps(fixture))
         compose = ("docker", "compose", "-p", project, "-f", str(work / "compose.yaml"))
         network = project + "_default"
 
@@ -185,20 +185,15 @@ def main():
             for sha in RELEASES:
                 for service in SERVICES:
                     filename = f"{service}-v2" if sha == HISTORY_V2_SHA else service
-                    recipe = f'FROM scratch\nCOPY --chmod=0555 {filename} /service\nUSER 65532:65532\nENTRYPOINT ["/service"]\n'
+                    recipe = f'FROM scratch\nCOPY --chmod=0555 {filename} /{service}\nUSER 65532:65532\nENTRYPOINT ["/{service}"]\n'
                     run("docker", "build", "-q", "-f", "-", "--label",
                         f"org.opencontainers.image.revision={sha}",
                         "-t", f"{project}-{service}:{sha}", str(binaries), input=recipe)
 
-            run(*compose, "up", "-d", "postgres")
-            for _ in range(60):
-                ready = subprocess.run([*compose, "exec", "-T", "postgres", "pg_isready", "-h", "127.0.0.1"],
-                                       stdout=subprocess.DEVNULL)
-                if ready.returncode == 0:
-                    break
-                time.sleep(.25)
-            else:
-                raise RuntimeError("local Postgres did not start")
+            # The release consumes a prepared Redis image, just as on the VPS.
+            run("docker", "compose", "-p", project, "-f", str(work / "compose.yaml"),
+                "pull", "--policy", "missing", "redis")
+            run(*compose, "up", "-d", "--wait", "--wait-timeout", "90", "postgres", "redis")
             run("docker", "run", "--rm", "--network", network,
                 "-e", "POSTGRES_DB=messenger_stage", "-e", "POSTGRES_HOST=postgres", "-e", "POSTGRES_PORT=5432",
                 "-e", "POSTGRES_USER=postgres", "-e", "POSTGRES_PASSWORD=lab-owner", "-e", "POSTGRES_SSLMODE=disable",
@@ -272,12 +267,12 @@ http {{
             script = ("bash", str(REPO / "deploy/staging-release.sh"))
             state = work / ".release-state"
 
-            def deploy(sha, path, expect, *, probe=None):
+            def deploy(sha, path, expect, *, probe=None, extra_env=None):
                 prepared_probe = path / "staging-wss-probe"
                 if probe is None and prepared_probe.is_file():
                     probe = prepared_probe
                 release_env = env if probe is None else env | {"STAGING_WSS_PROBE": str(probe)}
-                result = subprocess.run([*script, "deploy", sha, str(path)], env=release_env, text=True,
+                result = subprocess.run([*script, "deploy", sha, str(path)], env=release_env | (extra_env or {}), text=True,
                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
                 print(result.stdout, end="", flush=True)
                 assert result.returncode == expect, result.stdout
@@ -301,17 +296,45 @@ http {{
                 with urllib.request.urlopen(origin + path, context=context, timeout=5) as response:
                     return response.headers.get_content_type(), response.read()
 
+            def running_chat():
+                return out(*compose, "ps", "--status", "running", "-q", "chat").splitlines()
+
             def running_revisions():
-                return [
-                    out("docker", "inspect", "--format", '{{index .Config.Labels "org.opencontainers.image.revision"}}',
-                        out(*compose, "ps", "-q", service))
-                    for service in SERVICES
-                ]
+                containers = [container for service in SERVICES
+                              for container in out(*compose, "ps", "-q", service).splitlines()]
+                return out("docker", "inspect", "--format",
+                           '{{index .Config.Labels "org.opencontainers.image.revision"}}', *containers).splitlines()
+
+            def assert_dual_sha(sha, log):
+                assert running_revisions() == [sha] * (len(SERVICES) + 1)
+                chat = running_chat()
+                assert len(chat) == 2
+                names = out("docker", "inspect", "--format", "{{.Name}}", *chat).splitlines()
+                for name in names:
+                    assert f"{name.removeprefix('/')} /readyz OK (revision {sha})" in log, log
+                for route in ("/me", "/chats", "/later"):
+                    assert f"authenticated {route} returned HTTP 200" in log, log
+
+            def recover_redis():
+                run("docker", "start", redis_id)
+                for _ in range(25):
+                    if out("docker", "inspect", "--format", "{{.State.Health.Status}}", redis_id) == "healthy":
+                        break
+                    time.sleep(1)
+                else:
+                    raise AssertionError("Redis did not recover")
 
             db_container = out(*compose, "ps", "-q", "postgres")
             assert running_revisions() == [HISTORY_V2_SHA] * len(SERVICES)
             chat_id = sql("SELECT id FROM history.chats")
-            peer_id = "00000000-0000-4000-8000-000000000002"
+            peer = urllib.request.Request(
+                origin + "/auth/register",
+                json.dumps({"username": "staging_peer", "password": secrets.token_urlsafe(24)}).encode(),
+                {"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(peer, context=context, timeout=5) as response:
+                assert response.status == 201
+                peer_id = json.load(response)["id"]
             sql(f"""
                 INSERT INTO history.chat_members(chat_id,user_id,role,last_read_seq,last_delivered_seq)
                 VALUES ('{chat_id}','{probe_user}','member',3,5),
@@ -323,6 +346,7 @@ http {{
             a_activation = (state / "current").read_text().strip()
             assert a_log.splitlines()[-1] == f"STAGING_RESULT deployed {A} {a_activation}"
             assert f"web SHA {A} passed HTTPS smoke" in a_log
+            assert_dual_sha(A, a_log)
             assert_web(A)
             assert (state / a_activation).parent.joinpath("previous/receipts.status").read_text() == "404\n"
             assert "applying migrations before switching services (1:false,2:false)" in a_log
@@ -401,6 +425,28 @@ http {{
             assert_migrated_data()
             print("PASS: rollback to v2 binaries preserves readiness, v4 schema and public cursors", flush=True)
 
+            # Model a saved snapshot from the old CD: its hash has no replica-count
+            # file. A failed first dual release must keep this marker usable.
+            legacy_pointer = (state / "current").read_text()
+            legacy = state / legacy_pointer.strip()
+            (legacy / "chat.replicas").unlink()
+            files = ("public-locations.conf", "auth.image", "chat.image", "history.image")
+            legacy_lines = "".join(
+                f"{hashlib.sha256((legacy / filename).read_bytes()).hexdigest()}  {filename}\n"
+                for filename in files
+            )
+            legacy_marker = hashlib.sha256(legacy_lines.encode()).hexdigest()
+            (legacy / "marker").write_text(legacy_marker + "\n")
+            assert "public WSS returned HTTP 404" in deploy(D, d, 1)
+            assert (state / "current").read_text() == legacy_pointer
+            assert not (state / "pending").exists()
+            loaded = out("docker", "exec", edge, "wget", "-qO-", "http://127.0.0.1:8081/")
+            assert loaded == legacy_marker, "failed first dual release changed the legacy runtime marker"
+            assert running_revisions() == [HISTORY_V2_SHA] * len(SERVICES)
+            assert_web(HISTORY_V2_SHA)
+            assert_migrated_data()
+            print("PASS: failed first dual release preserves the legacy runtime marker", flush=True)
+
             deploy(A, a, 0)
             assert_receipts(public_cursors)
             assets_a = captured_assets()
@@ -425,6 +471,52 @@ if (web / "current/REVISION").read_text().strip() == {B!r}:
         sys.exit("test must run without a permission bypass")
 """)
             chmod_probe.chmod(0o700)
+            # Candidate B changes .env after A is running. Recovery must use
+            # A's snapshotted values instead of the newly resolved Compose env.
+            fixture["services"]["chat"]["environment"]["WS_SEND_INTERVAL"] = "250ms"
+            fixture["services"]["chat"]["environment"]["WS_SEND_BURST"] = "12"
+            (work / "compose.yaml").write_text(json.dumps(fixture))
+            pre_switch_wrappers = work / "pre-switch-fault-bin"
+            pre_switch_wrappers.mkdir()
+            pre_switch_docker = pre_switch_wrappers / "docker"
+            pre_switch_docker.write_text("""#!/usr/bin/env bash
+set -euo pipefail
+if [[ $1 == compose && " $* " == *" up "* && " $* " == *" --wait "* &&
+      " $* " == *" --scale chat=2 "* ]]; then
+    echo 'fixture: failed candidate up before changing containers'
+    exit 97
+fi
+exec "$REAL_DOCKER" "$@"
+""")
+            pre_switch_docker.chmod(0o700)
+            pre_switch = subprocess.run(
+                [go, "test", "-v", "-count=1", "-run", "^TestChatReplicasThroughStagingIngress$",
+                 "./deploy/staging-rootless"],
+                env=env | {
+                    "PATH": f"{pre_switch_wrappers}:{os.environ['PATH']}",
+                    "REAL_DOCKER": shutil.which("docker"),
+                    "STAGING_CHAT_E2E_ORIGIN": origin,
+                    "STAGING_CHAT_E2E_PROJECT": project,
+                    "STAGING_CHAT_E2E_PRE_SWITCH_FAILURE": "1",
+                    "STAGING_CHAT_E2E_RELEASE_STATE": str(state),
+                    "STAGING_CHAT_E2E_RELEASE_SCRIPT": str(REPO / "deploy/staging-release.sh"),
+                    "STAGING_CHAT_E2E_CANDIDATE_SHA": B,
+                    "STAGING_CHAT_E2E_CANDIDATE_DIR": str(b),
+                }, capture_output=True, text=True,
+            )
+            print(pre_switch.stdout, end="", flush=True)
+            print(pre_switch.stderr, end="", flush=True)
+            assert pre_switch.returncode == 0, pre_switch.stdout + pre_switch.stderr
+            assert "pre-switch recovery preserved both Chat replicas and existing WSS" in pre_switch.stdout
+            assert_dual_sha(A, pre_switch.stdout)
+            assert (state / "current").read_text() == previous_activation
+            assert not (state / "pending").exists()
+            assert_web(A)
+            for container in running_chat():
+                settings = out("docker", "inspect", "--format", "{{range .Config.Env}}{{println .}}{{end}}",
+                               container).splitlines()
+                assert "WS_SEND_INTERVAL=200ms" in settings and "WS_SEND_BURST=10" in settings
+            print("PASS: failure after pending but before service switch preserves both live WSS", flush=True)
             try:
                 failed = deploy(B, b, 1, probe=chmod_probe)
                 smoke = failed.index(f"web SHA {B} passed HTTPS smoke")
@@ -435,13 +527,88 @@ if (web / "current/REVISION").read_text().strip() == {B!r}:
                 assert (state / "current").read_text() == previous_activation
                 assert os.readlink(web / "current") == previous_web
                 assert not (state / "pending").exists()
-                assert running_revisions() == [A] * len(SERVICES)
+                assert_dual_sha(A, failed)
                 assert_web(A)
             finally:
                 verified.chmod(0o700)
             print("PASS: automatic rollback survives unreadable verified after candidate smoke")
 
+            # Drift in the declared Redis config must leave the live container alone.
+            redis_id = out(*compose, "ps", "-q", "redis")
+            fixture["services"]["redis"]["labels"] = {"test.staging.config": "changed"}
+            (work / "compose.yaml").write_text(json.dumps(fixture))
+            # Inject the failure after real candidate containers have started.
+            wrappers = work / "fault-bin"
+            wrappers.mkdir()
+            docker = wrappers / "docker"
+            docker.write_text("""#!/usr/bin/env bash
+set -euo pipefail
+"$REAL_DOCKER" "$@"
+if [[ $1 == compose && " $* " == *" up "* && " $* " == *" --wait "* &&
+      " $* " == *" --scale chat=2 "* && ! -f $FAULT_FIRED ]]; then
+    ids=$("$REAL_DOCKER" ps --no-trunc --filter "label=com.docker.compose.project=$STAGING_PROJECT" --format '{{.ID}}')
+    auth=$("$REAL_DOCKER" ps --filter "label=com.docker.compose.project=$STAGING_PROJECT" \
+        --filter label=com.docker.compose.service=auth --format '{{.ID}}')
+    history=$("$REAL_DOCKER" ps --filter "label=com.docker.compose.project=$STAGING_PROJECT" \
+        --filter label=com.docker.compose.service=history --format '{{.ID}}')
+    for container in "$auth" "$history"; do
+        revision=$("$REAL_DOCKER" inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$container")
+        [[ $revision == "$CANDIDATE_SHA" ]]
+    done
+    printf '%s\\n' "$ids" > "$FAULT_FIRED"
+    "$REAL_DOCKER" stop "$FAULT_REDIS"
+    echo 'fixture: Redis stopped after both candidate REST containers started'
+fi
+""")
+            docker.chmod(0o700)
+            fired = work / "redis-fault-fired"
+            a_pointer = (state / "current").read_text()
+            failed = deploy(B, b, 1, extra_env={
+                "PATH": f"{wrappers}:{os.environ['PATH']}", "REAL_DOCKER": shutil.which("docker"),
+                "CANDIDATE_SHA": B, "FAULT_REDIS": redis_id, "FAULT_FIRED": str(fired),
+            })
+            assert fired.is_file() and "fixture: Redis stopped" in failed
+            assert "Auth and History restored and Nginx reloaded; rollback incomplete" in failed
+            assert (state / "current").read_text() == a_pointer
+            assert (state / "pending").exists()
+            assert out(*compose, "ps", "-a", "-q", "redis") == redis_id
+            assert out("docker", "inspect", "--format", "{{.State.Status}}", redis_id) == "exited"
+            for service in ("auth", "history"):
+                container = out(*compose, "ps", "-q", service)
+                assert container not in fired.read_text().splitlines()
+                assert out("docker", "inspect", "--format",
+                           '{{index .Config.Labels "org.opencontainers.image.revision"}}', container) == A
+            with urllib.request.urlopen(login, context=context, timeout=3) as response:
+                fresh_token = json.load(response)["access_token"]
+            for route in ("/me", "/chats", "/later"):
+                request = urllib.request.Request(origin + route, headers={"Authorization": f"Bearer {fresh_token}"})
+                with urllib.request.urlopen(request, context=context, timeout=3) as response:
+                    assert response.status == 200 and isinstance(json.load(response), dict)
+            recover_redis()
+            pending_recovery = subprocess.run(
+                [go, "test", "-v", "-count=1", "-run", "^TestChatReplicasThroughStagingIngress$",
+                 "./deploy/staging-rootless"],
+                env=env | {
+                    "STAGING_CHAT_E2E_ORIGIN": origin,
+                    "STAGING_CHAT_E2E_PROJECT": project,
+                    "STAGING_CHAT_E2E_PENDING_RECOVERY": "1",
+                    "STAGING_CHAT_E2E_RELEASE_STATE": str(state),
+                    "STAGING_CHAT_E2E_RELEASE_SCRIPT": str(REPO / "deploy/staging-release.sh"),
+                }, capture_output=True,
+                text=True,
+            )
+            print(pending_recovery.stdout, end="", flush=True)
+            print(pending_recovery.stderr, end="", flush=True)
+            assert pending_recovery.returncode == 0, pending_recovery.stdout + pending_recovery.stderr
+            assert "pending recovery cleared its marker without restarting either Chat replica; " \
+                   "existing WSS exchanged a message" in pending_recovery.stdout
+            assert_dual_sha(A, pending_recovery.stdout)
+            assert not (state / "pending").exists()
+            assert out(*compose, "ps", "-q", "redis") == redis_id
+            print("PASS: Redis outage rollback retry preserved ready Chat containers and live WSS", flush=True)
+
             b_log = deploy(B, b, 0)
+            assert_dual_sha(B, b_log)
             assert {path: asset(path) for path in assets_a} == assets_a
             b_pointer = (state / "current").read_text()
             b_activation = b_pointer.strip()
@@ -454,6 +621,20 @@ if (web / "current/REVISION").read_text().strip() == {B!r}:
             assert out(*compose, "ps", "-q", "history") == b_container
             assert (state / "current").read_text() == b_pointer
             assert assert_web(B) == b_web
+
+            chat_before = running_chat()
+            started_before = out("docker", "inspect", "--format", "{{.State.StartedAt}}", *chat_before)
+            run("docker", "stop", redis_id)
+            rejected = subprocess.run([*script, "rollback"], env=env, text=True, capture_output=True)
+            assert rejected.returncode == 1, rejected.stdout + rejected.stderr
+            assert "switch not started:" in rejected.stderr, rejected.stdout + rejected.stderr
+            assert (state / "current").read_text() == b_pointer
+            assert not (state / "pending").exists()
+            assert sorted(running_chat()) == sorted(chat_before)
+            assert out("docker", "inspect", "--format", "{{.State.StartedAt}}", *chat_before) == started_before
+            recover_redis()
+            print("PASS: rollback rejected with Redis down keeps both active Chat instances", flush=True)
+
             assert "invalid_staging_test_directive" in deploy(C, c, 1)
             assert (state / "current").read_text() == b_pointer
             assert assert_web(B) == b_web
@@ -465,6 +646,17 @@ if (web / "current/REVISION").read_text().strip() == {B!r}:
             assert (state / "current").read_text() == b_pointer
             assert assert_web(B) == b_web
             assert not (state / "pending").exists()
+            # Both endpoints return 401 without a token and JSON 200 with a
+            # token. The authenticated smoke must distinguish their responses.
+            (d / "deploy/nginx/snippets/public-locations.conf").write_text(original.replace(
+                "location = /later {\n    proxy_pass http://history_backend;",
+                "location = /later {\n    proxy_pass http://history_backend/chats;",
+            ))
+            later_failure = deploy(D, d, 1)
+            assert "authenticated /later returned an invalid response" in later_failure
+            assert (state / "current").read_text() == b_pointer
+            assert_dual_sha(B, later_failure)
+            assert_web(B)
             assert deploy(B, b, 0).splitlines()[-1] == f"STAGING_RESULT already_active {B} {b_activation}"
 
             # A repeat must repair the verified copy even when the live files still work.
@@ -488,7 +680,7 @@ if (web / "current/REVISION").read_text().strip() == {B!r}:
             (web / rollback_ref / "app/index.html").unlink()
             result = run(*script, "rollback", env=env, capture_output=True)
             assert "prepared rollback from verified web snapshot" in result.stdout
-            assert running_revisions() == [A] * len(SERVICES)
+            assert_dual_sha(A, result.stdout)
             print("PASS: manual rollback repaired previous HTML, already_active repaired verified JS")
             assert_web(A)
             assert {path: asset(path) for path in assets_b} == assets_b
@@ -524,13 +716,13 @@ if (web / "current/REVISION").read_text().strip() == {B!r}:
             (b / "web.zip").write_bytes(original_archive)
             (b / "web.digest").write_text(original_digest)
             prepare_backend(b, B, "-backend-rerun")
-            previous_chat = out("docker", "inspect", "--format", "{{.Image}}", out(*compose, "ps", "-q", "chat"))
-            recipe = 'FROM scratch\nCOPY --chmod=0555 chat /service\nUSER 65532:65532\nENTRYPOINT ["/service"]\n'
+            previous_chat = out("docker", "inspect", "--format", "{{.Image}}", *running_chat())
+            recipe = 'FROM scratch\nCOPY --chmod=0555 chat /chat\nUSER 65532:65532\nENTRYPOINT ["/chat"]\n'
             run("docker", "build", "-q", "-f", "-", "--label", f"org.opencontainers.image.revision={B}",
                 "--label", "staging.fixture=backend-rerun", "-t", f"{project}-chat:{B}", str(binaries), input=recipe)
             assert "STAGING_RESULT deployed" in deploy(B, b, 0)
             assert os.readlink(web / "current") == unchanged_web
-            next_chat = out("docker", "inspect", "--format", "{{.Image}}", out(*compose, "ps", "-q", "chat"))
+            next_chat = out("docker", "inspect", "--format", "{{.Image}}", *running_chat())
             assert next_chat != previous_chat
             activation = (state / "current").read_text().strip()
             new_digest = (state / activation / "backend.digest").read_text()
@@ -539,8 +731,11 @@ if (web / "current/REVISION").read_text().strip() == {B!r}:
             run(*script, "rollback", env=env)
             rollback_activation = (state / "current").read_text().strip()
             assert (state / rollback_activation / "backend.digest").read_text() == old_digest
-            assert out("docker", "inspect", "--format", "{{.Image}}", out(*compose, "ps", "-q", "chat")) == previous_chat
+            assert out("docker", "inspect", "--format", "{{.Image}}", *running_chat()) == previous_chat
             assert_web(B)
+            run(go, "test", "-v", "-count=1", "-run", "^TestChatReplicasThroughStagingIngress$",
+                "./deploy/staging-rootless", env=env | {"STAGING_CHAT_E2E_ORIGIN": origin,
+                                                       "STAGING_CHAT_E2E_PROJECT": project})
             print("PASS: changed backend bundle at the same SHA, idempotent retry, and rollback")
             print("PASS: v2→v4, authenticated HTTPS receipts, A → B → duplicate B → failed Nginx, JS MIME and WSS → B → manual rollback A")
         finally:

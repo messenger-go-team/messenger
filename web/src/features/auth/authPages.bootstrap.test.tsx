@@ -153,7 +153,7 @@ describe('Auth pages bootstrap and revoke retry', () => {
 
     expect(await screen.findByRole('button', { name: 'Повторить выход' })).toBeInTheDocument()
     expect(screen.getByText(LOGOUT_FAILED_MESSAGE)).toBeInTheDocument()
-    expect(sessionStorage.getItem(LOGOUT_PENDING_KEY)).toBe('1')
+    expect(sessionStorage.getItem(LOGOUT_PENDING_KEY)).toMatch(/^epoch:\d+$/)
     expect(screen.queryByRole('heading', { name: 'Домашняя' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Повторить выход' }))

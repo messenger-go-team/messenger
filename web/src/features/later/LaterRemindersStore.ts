@@ -1,6 +1,7 @@
 import { ApiError } from '@/api/client'
 import { listLater, type LaterEntry } from '@/api/later'
 import { compareLaterEntries } from '@/features/later/laterOrder'
+import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 import {
   MAX_POLL_INTERVAL_MS,
   MIN_DUE_REFETCH_MS,
@@ -222,7 +223,7 @@ export class LaterRemindersStore {
         await this.recoverFromUnauthorized(generation)
         return
       }
-      this.applyFailure()
+      this.applyFailure(error)
     }
   }
 
@@ -243,13 +244,13 @@ export class LaterRemindersStore {
     this.setSnapshot({ entries, serverTime, status: 'ready', error: null })
   }
 
-  private applyFailure(): void {
+  private applyFailure(error?: unknown): void {
     this.pollAt = Date.now() + nextBackoffDelayMs(this.failures)
     this.failures += 1
     // Ошибка не превращается в пустой список: прежние записи остаются как были.
     this.setSnapshot({
       status: this.hasLoaded ? 'ready' : 'error',
-      error: LATER_LOAD_ERROR,
+      error: loadErrorMessage(error, LATER_LOAD_ERROR),
     })
   }
 
