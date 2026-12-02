@@ -169,12 +169,26 @@ if url.path.endswith(("/actions/runs/201/jobs", "/actions/runs/211/jobs")):
     result = os.environ.get("TEST_PUBLISHER_RESULT", "success")
     job = {"id": 456, "name": "Publish staging backend bundle",
            "status": "completed", "conclusion": result, "run_attempt": attempt,
+           "started_at": "2026-12-02T08:00:23Z", "completed_at": "2026-12-02T08:02:56Z",
            "run_id": int(os.environ.get("TEST_PUBLISHER_RUN", "211" if refreshed else "201")),
            "head_sha": os.environ.get("TEST_PUBLISHER_SHA", os.environ["RELEASE_SHA"])}
     jobs = [job]
+    if os.environ.get("TEST_OLDER_PUBLISHER"):
+        jobs.append(dict(job, id=454, run_attempt=1, conclusion="success",
+                         started_at="2026-12-01T08:00:23Z"))
+    if os.environ.get("TEST_MISSING_PUBLISHER_TIMESTAMP"):
+        del job["started_at"]
     if result != "success":
-        jobs.append(dict(job, id=455, run_attempt=1, conclusion="success"))
-    if os.environ.get("TEST_PUBLISHER_PAGINATED") and query["page"] == ["1"]:
+        jobs.append(dict(job, id=455, run_attempt=1, conclusion="success",
+                         started_at="2026-12-01T08:00:23Z"))
+    if os.environ.get("TEST_COPIED_PUBLISHER"):
+        # GitHub copies successful jobs into partial reruns, including a new ID
+        # and run_attempt, while retaining the original execution timestamps.
+        jobs.append(dict(job, id=457, run_attempt=2))
+        if os.environ.get("TEST_PUBLISHER_PAGINATED"):
+            jobs = ([jobs[-1]] + [{"name": "Other job"}] * 99
+                    if query["page"] == ["1"] else [job])
+    elif os.environ.get("TEST_PUBLISHER_PAGINATED") and query["page"] == ["1"]:
         jobs = [{"name": "Other job"}] * 100
     if os.environ.get("TEST_NO_PUBLISHER"):
         jobs = []
@@ -308,6 +322,7 @@ exit "$TEST_REMOTE_EXIT"
         check(deploy, "", 1, TEST_PUBLISHER_ATTEMPT="3")
         check(deploy, "", 1, TEST_PUBLISHER_RESULT="failure")
         check(deploy, "", 1, TEST_NO_PUBLISHER="true")
+        check(deploy, "", 1, TEST_MISSING_PUBLISHER_TIMESTAMP="true")
         check(deploy, "", 1, TEST_ARTIFACT="missing")
         check(deploy, "", 1, TEST_BACKEND_ARTIFACT="missing")
         check(deploy, "", 1, TEST_BACKEND_SIZE=str(64 * 1024 * 1024 + 1))
@@ -348,11 +363,20 @@ exit "$TEST_REMOTE_EXIT"
 
         # A partial re-run must transfer and verify the archive published in attempt 1.
         deployed = dict(TEST_VALIDATE_RECEIVER="true", TEST_REMOTE_RESULT=f"STAGING_RESULT deployed {sha} {activation}")
+        actual_rerun = check(deploy, f"sha={sha}\nactivation={activation}\n", ssh_calls="SSH called\n",
+                             TEST_OLDER_PUBLISHER="true", **deployed)
+        assert f"Verified staging-backend-{sha}-attempt-2 (artifact 301," in actual_rerun
         partial = check(deploy, f"sha={sha}\nactivation={activation}\n", ssh_calls="SSH called\n",
                         TEST_PUBLISHER_ATTEMPT="1", TEST_PUBLISHER_PAGINATED="true", **deployed)
         assert f"Verified staging-backend-{sha}-attempt-1 (artifact 301," in partial
         assert (root / "backend.digest").read_text().strip() == backend_digest.removeprefix("sha256:")
         assert (root / "web.digest").read_text().strip() == digest.removeprefix("sha256:")
+
+        for paginated in ("", "true"):
+            copied = check(deploy, f"sha={sha}\nactivation={activation}\n", ssh_calls="SSH called\n",
+                           TEST_PUBLISHER_ATTEMPT="1", TEST_COPIED_PUBLISHER="true",
+                           TEST_PUBLISHER_PAGINATED=paginated, **deployed)
+            assert f"Verified staging-backend-{sha}-attempt-1 (artifact 301," in copied
 
         # A fresh manual run on the same SHA republishes both expired artifacts.
         expired = dict(TEST_BACKEND_ARTIFACT="expired", TEST_ARTIFACT="expired")

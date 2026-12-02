@@ -756,6 +756,49 @@ describe('createRefreshCoordinator', () => {
     tabB.dispose()
   })
 
+  it('skips queued logout and cleanup when another tab publishes a newer session', async () => {
+    const locks = createSerialLockManager()
+    const hub = createChannelHub({ delayMs: 200 })
+    const store = createMemoryRefreshStore()
+    const refresh = vi.fn(async () => session('peer'))
+    const tabA = createTab(refresh, locks, hub, store)
+    const tabB = createTab(refresh, locks, hub, store)
+    const oldEpoch = tabA.getSessionEpoch()
+    let release!: () => void
+    let entered!: () => void
+    const barrier = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const acquired = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const holding = locks.request(REFRESH_LOCK, async () => {
+      entered()
+      await barrier
+    })
+    await acquired
+
+    const switchPending = tabB.withSessionChange('account_switch', async () => undefined)
+    // Обе операции A встают в очередь до смены эпохи, но после входа B.
+    await Promise.resolve()
+    await Promise.resolve()
+    const logout = vi.fn(async () => undefined)
+    const explicit = tabA.withSessionChange('logout', logout, oldEpoch).catch((error) => error)
+    const cleanup = tabA.withCurrentSession(oldEpoch, logout)
+    expect(store.getEpoch()).toBe(oldEpoch)
+
+    release()
+    await holding
+    await switchPending
+    await expect(explicit).resolves.toBeInstanceOf(RefreshCancelledError)
+    await cleanup
+    expect(logout).not.toHaveBeenCalled()
+    expect(store.getEpoch()).toBe(oldEpoch + 1)
+
+    tabA.dispose()
+    tabB.dispose()
+  })
+
   it('notifies final-failure listeners for local and remote tabs', async () => {
     const refresh = vi.fn(async () => {
       throw new ApiError(401, 'unauthorized', 'refresh rejected')
@@ -1288,6 +1331,96 @@ describe('createRefreshCoordinator', () => {
     await waiterRejected
     await expect(pendingA).resolves.toMatchObject({ access_token: 'leader-gone' })
     expect(refresh).toHaveBeenCalledTimes(1)
+
+    tabA.dispose()
+    tabB.dispose()
+  })
+
+  it('force refresh bypasses recent success cache and POSTs again', async () => {
+    const refresh = vi
+      .fn()
+      .mockResolvedValueOnce(session('cached'))
+      .mockResolvedValueOnce(session('forced'))
+    const locks = createSerialLockManager()
+    const hub = createChannelHub()
+    const store = createMemoryRefreshStore()
+    const tab = createTab(refresh, locks, hub, store)
+
+    await expect(tab.requestRefresh()).resolves.toMatchObject({ access_token: 'cached' })
+    await expect(tab.requestRefresh()).resolves.toMatchObject({ access_token: 'cached' })
+    expect(refresh).toHaveBeenCalledTimes(1)
+
+    await expect(tab.requestRefresh({ force: true })).resolves.toMatchObject({
+      access_token: 'forced',
+    })
+    expect(refresh).toHaveBeenCalledTimes(2)
+
+    tab.dispose()
+  })
+
+  it('rejects requestRefreshForEpoch without POST when shared epoch already moved', async () => {
+    const refresh = vi.fn(async () => session('should-not-run'))
+    const locks = createSerialLockManager()
+    const hub = createChannelHub()
+    const store = createMemoryRefreshStore()
+    const tabA = createTab(refresh, locks, hub, store)
+    const tabB = createTab(refresh, locks, hub, store)
+
+    expect(tabA.getSessionEpoch()).toBe(0)
+    await tabB.withSessionChange('account_switch', async () => undefined)
+    expect(store.getEpoch()).toBe(1)
+
+    await expect(tabA.requestRefreshForEpoch(0)).rejects.toBeInstanceOf(RefreshCancelledError)
+    expect(refresh).not.toHaveBeenCalled()
+
+    tabA.dispose()
+    tabB.dispose()
+  })
+
+  it('cancels requestRefreshForEpoch under lock when epoch moves before POST', async () => {
+    const refresh = vi.fn(async () => session('should-not-run'))
+    let releaseHold!: () => void
+    const holdGate = new Promise<void>((resolve) => {
+      releaseHold = resolve
+    })
+    const baseLocks = createSerialLockManager()
+    let refreshLockGrants = 0
+    const locks: Pick<LockManager, 'request'> = {
+      request: ((...args: Parameters<LockManager['request']>) => {
+        const name = args[0]
+        const callback = (
+          typeof args[1] === 'function' ? args[1] : args[2]
+        ) as LockGrantedCallback<unknown>
+        const options = typeof args[1] === 'function' ? undefined : args[1]
+        if (name === REFRESH_LOCK && refreshLockGrants++ === 0) {
+          return (
+            baseLocks.request as (...a: Parameters<LockManager['request']>) => Promise<unknown>
+          )(name, options as LockOptions, async (lock) => {
+            await holdGate
+            return callback(lock)
+          })
+        }
+        return (
+          baseLocks.request as (...a: Parameters<LockManager['request']>) => Promise<unknown>
+        )(...args)
+      }) as LockManager['request'],
+    }
+    const hub = createChannelHub()
+    const store = createMemoryRefreshStore()
+    const tabA = createTab(refresh, locks, hub, store)
+    const tabB = createTab(refresh, locks, hub, store)
+
+    const holdPending = locks.request(REFRESH_LOCK, async () => undefined)
+    await Promise.resolve()
+    const bumpPending = tabB.withSessionChange('account_switch', async () => undefined)
+    await Promise.resolve()
+    const pending = tabA.requestRefreshForEpoch(0)
+
+    releaseHold()
+    await bumpPending
+    await expect(pending).rejects.toBeInstanceOf(RefreshCancelledError)
+    expect(refresh).not.toHaveBeenCalled()
+    await holdPending
 
     tabA.dispose()
     tabB.dispose()

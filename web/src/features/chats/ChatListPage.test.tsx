@@ -42,6 +42,8 @@ async function authValue(): Promise<AuthContextValue> {
     isReady: true,
     isAuthenticated: true,
     logoutError: null,
+    sessionLoadError: null,
+    retrySessionLoad: async () => undefined,
     login: async () => undefined,
     register: async () => undefined,
     logout: async () => undefined,
@@ -500,10 +502,10 @@ describe('ChatListPage', () => {
     const auth = await authValue()
     renderChats(auth)
 
-    expect(await screen.findByText('Загрузка чатов…')).toBeInTheDocument()
+    expect(await screen.findByRole('status', { name: 'Загрузка чатов' })).toBeInTheDocument()
     release()
     expect(await screen.findByText('bob_2')).toBeInTheDocument()
-    expect(screen.queryByText('Загрузка чатов…')).not.toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: 'Загрузка чатов' })).not.toBeInTheDocument()
   })
 
   it('keeps list and thread as separate panes with a back control when a chat is open', async () => {
@@ -794,7 +796,7 @@ describe('ChatListPage', () => {
     const user = userEvent.setup()
     renderChats(auth)
 
-    expect(await screen.findByText('Загрузка чатов…')).toBeInTheDocument()
+    expect(await screen.findByRole('status', { name: 'Загрузка чатов' })).toBeInTheDocument()
     await user.type(screen.getByRole('searchbox', { name: 'Поиск по логину' }), 'char')
     await user.click(await screen.findByRole('button', { name: /Написать charlie_3/i }))
     expect(await screen.findByRole('heading', { name: 'charlie_3' })).toBeInTheDocument()

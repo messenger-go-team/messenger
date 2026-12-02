@@ -3,22 +3,26 @@ const STORAGE_KEY = 'tiding.logoutPending'
 /** Ключ sessionStorage: незавершённый выход должен пережить перезагрузку вкладки. */
 export const LOGOUT_PENDING_KEY = STORAGE_KEY
 
-/** Читает отметку, что refresh-cookie ещё нужно отозвать. */
-export function readLogoutPending(): boolean {
+/** Число обозначает эпоху cookie. Старая отметка не подтверждает её владельца. */
+export function readLogoutPending(): number | 'legacy' | null {
   try {
-    return sessionStorage.getItem(STORAGE_KEY) === '1'
+    const raw = sessionStorage.getItem(STORAGE_KEY)
+    if (raw === '1') return 'legacy'
+    if (raw === null || !/^epoch:[0-9]+$/.test(raw)) return null
+    const epoch = Number(raw.slice('epoch:'.length))
+    return Number.isSafeInteger(epoch) ? epoch : null
   } catch {
-    return false
+    return null
   }
 }
 
 /** Ставит или снимает отметку до запроса, чтобы reload не восстановил сессию. */
-export function writeLogoutPending(pending: boolean): void {
+export function writeLogoutPending(epoch: number | null): void {
   try {
-    if (pending) {
-      sessionStorage.setItem(STORAGE_KEY, '1')
-    } else {
+    if (epoch === null) {
       sessionStorage.removeItem(STORAGE_KEY)
+    } else {
+      sessionStorage.setItem(STORAGE_KEY, `epoch:${epoch}`)
     }
   } catch {
     // sessionStorage может быть недоступен — выход всё равно уйдёт в этой вкладке.
