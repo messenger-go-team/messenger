@@ -33,7 +33,7 @@ import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 const REFRESH_SKEW_MS = 60_000
 /** Автоповторы bootstrap refresh/`/me` до ручного «Повторить». */
 const MAX_BOOTSTRAP_TEMPORARY_ATTEMPTS = 3
-const SESSION_LOAD_ERROR_FALLBACK = 'Не удалось загрузить профиль. Повторите попытку.'
+const SESSION_LOAD_ERROR_FALLBACK = 'Не удалось загрузить сессию. Повторите попытку.'
 
 interface AuthProviderProps {
   children: ReactNode
@@ -56,8 +56,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const epochRef = useRef(0)
   const queueTailRef = useRef(Promise.resolve())
-  /** Эпоха входа, чья refresh-cookie уже записана, но ещё может быть отменена. */
-  const cookieOwnerRef = useRef<number | null>(null)
+  /** Локальный вход и общая эпоха принадлежащей ему refresh-cookie. */
+  const cookieOwnerRef = useRef<{ epoch: number; coordinatorEpoch: number } | null>(null)
+  const loginCoordinatorEpochRef = useRef<number | null>(null)
   /** Эпоха, чей профиль уже показан. Повторный /me этой эпохи cookie не отзывает. */
   const publishedEpochRef = useRef<number | null>(null)
   /** Актуальный access для сверки запоздалых 401 (без ожидания React state). */
@@ -74,18 +75,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
     generation: number
     promise: Promise<void>
   } | null>(null)
-  /** Access после успешного bootstrap refresh, пока /me не принят (ручной повтор). */
-  const pendingBootstrapSessionRef = useRef<AccessTokenResponse | null>(null)
-  const bootstrapEpochRef = useRef(0)
-  /** Эпоха координатора на момент bootstrap refresh — для stale retry между вкладками. */
-  const bootstrapCoordinatorEpochRef = useRef<number | null>(null)
+  const pendingLogoutRef = useRef(readLogoutPending())
+  const bootstrapRetryRef = useRef<{ epoch: number; coordinatorEpoch: number } | null>(null)
   const acceptSessionRef = useRef<
     (
       token: string,
       expiresInSeconds: number,
       epoch: number,
-      generation?: number,
-      expectedCoordinatorEpoch?: number,
+      generation: number | undefined,
+      expectedCoordinatorEpoch: number,
     ) => Promise<void>
   >(async () => undefined)
   const rotateSessionRef = useRef<(epoch: number) => Promise<void>>(async () => undefined)
@@ -100,8 +98,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return run
   }, [])
 
-  const refreshShared = useCallback(() => coordinatorRef.current.requestRefresh(), [])
-
   const clearRefreshTimer = useCallback(() => {
     if (refreshTimerRef.current !== null) {
       clearTimeout(refreshTimerRef.current)
@@ -113,8 +109,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     clearRefreshTimer()
     accessTokenRef.current = null
     publishedCoordinatorEpochRef.current = null
-    pendingBootstrapSessionRef.current = null
-    bootstrapCoordinatorEpochRef.current = null
+    bootstrapRetryRef.current = null
     setSessionLoadError(null)
     setAccessToken(null)
     setUser(null)
@@ -139,44 +134,68 @@ export function AuthProvider({ children }: AuthProviderProps) {
     [clearSession],
   )
 
-  const settleLogout = useCallback(async (): Promise<boolean> => {
-    writeLogoutPending(true)
-
-    let cleared = true
-    try {
-      await logoutRequest()
-    } catch (error) {
-      cleared = isLogoutSettled(error)
-    }
-
-    writeLogoutPending(!cleared)
-    setLogoutError(cleared ? null : LOGOUT_FAILED_MESSAGE)
-    return cleared
+  const updateLogoutPending = useCallback((coordinatorEpoch: number | null) => {
+    pendingLogoutRef.current = coordinatorEpoch
+    writeLogoutPending(coordinatorEpoch)
   }, [])
 
-  const revokeIfCurrentCookieIsStale = useCallback(async () => {
-    if (readLogoutPending()) return
-    await settleLogout()
-  }, [settleLogout])
-
-  const claimCookie = useCallback((epoch: number) => {
-    cookieOwnerRef.current = epoch
-    writeLogoutPending(false)
+  const clearOwnedLogoutPending = useCallback((coordinatorEpoch: number) => {
+    if (pendingLogoutRef.current !== coordinatorEpoch) return
+    pendingLogoutRef.current = null
+    if (readLogoutPending() === coordinatorEpoch) writeLogoutPending(null)
   }, [])
+
+  /** Вызывается под общим auth lock. */
+  const settleLogout = useCallback(
+    async (coordinatorEpoch: number): Promise<void> => {
+      updateLogoutPending(coordinatorEpoch)
+
+      let cleared = true
+      try {
+        await logoutRequest()
+      } catch (error) {
+        cleared = isLogoutSettled(error)
+      }
+
+      if (cleared) clearOwnedLogoutPending(coordinatorEpoch)
+      setLogoutError(cleared ? null : LOGOUT_FAILED_MESSAGE)
+    },
+    [clearOwnedLogoutPending, updateLogoutPending],
+  )
+
+  const clearObsoleteLogout = useCallback(
+    (coordinatorEpoch: number) => {
+      clearOwnedLogoutPending(coordinatorEpoch)
+      setLogoutError(null)
+    },
+    [clearOwnedLogoutPending],
+  )
+
+  const settlePendingLogout = useCallback(
+    async (coordinatorEpoch: number) => {
+      const coordinator = coordinatorRef.current
+      await coordinator.withCurrentSession(coordinatorEpoch, async () => {
+        if (pendingLogoutRef.current === coordinatorEpoch) await settleLogout(coordinatorEpoch)
+      })
+      if (coordinator.getSessionEpoch() !== coordinatorEpoch) clearObsoleteLogout(coordinatorEpoch)
+    },
+    [clearObsoleteLogout, settleLogout],
+  )
 
   const abandonOwnedCookie = useCallback(
     (epoch: number): Promise<void> => {
-      if (cookieOwnerRef.current !== epoch) return Promise.resolve()
-      if (publishedEpochRef.current === epoch) return Promise.resolve()
-      writeLogoutPending(true)
+      const owner = cookieOwnerRef.current
+      if (owner?.epoch !== epoch || publishedEpochRef.current === epoch) return Promise.resolve()
+      cookieOwnerRef.current = null
       clearSession()
-      return enqueue(async () => {
-        if (cookieOwnerRef.current !== epoch) return
-        cookieOwnerRef.current = null
-        await settleLogout()
-      })
+      if (coordinatorRef.current.getSessionEpoch() !== owner.coordinatorEpoch) {
+        clearObsoleteLogout(owner.coordinatorEpoch)
+        return Promise.resolve()
+      }
+      updateLogoutPending(owner.coordinatorEpoch)
+      return enqueue(() => settlePendingLogout(owner.coordinatorEpoch))
     },
-    [clearSession, enqueue, settleLogout],
+    [clearObsoleteLogout, clearSession, enqueue, settlePendingLogout, updateLogoutPending],
   )
 
   const acceptSession = useCallback(
@@ -184,14 +203,18 @@ export function AuthProvider({ children }: AuthProviderProps) {
       token: string,
       expiresInSeconds: number,
       epoch: number,
-      generation?: number,
-      expectedCoordinatorEpoch?: number,
+      generation: number | undefined,
+      expectedCoordinatorEpoch: number,
     ) => {
       const isCurrentApply = () =>
         epochRef.current === epoch &&
         (generation === undefined || sessionApplyGenerationRef.current === generation)
 
       if (!isCurrentApply()) return
+      if (coordinatorRef.current.getSessionEpoch() !== expectedCoordinatorEpoch) {
+        await abandonOwnedCookie(epoch)
+        throw new RefreshCancelledError('stale_session_epoch')
+      }
 
       let profile: User
       try {
@@ -209,15 +232,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
       // После /me: sync+сверка общей эпохи (иначе профиль A сохранится с эпохой B).
       const coordinatorEpoch = coordinatorRef.current.getSessionEpoch()
-      if (expectedCoordinatorEpoch !== undefined && coordinatorEpoch !== expectedCoordinatorEpoch) {
+      if (coordinatorEpoch !== expectedCoordinatorEpoch) {
         await abandonOwnedCookie(epoch)
         if (!isCurrentApply()) return
         throw new RefreshCancelledError('stale_session_epoch')
       }
 
       publishedEpochRef.current = epoch
-      publishedCoordinatorEpochRef.current = expectedCoordinatorEpoch ?? coordinatorEpoch
-      writeLogoutPending(false)
+      publishedCoordinatorEpochRef.current = expectedCoordinatorEpoch
+      updateLogoutPending(null)
       setLogoutError(null)
       accessTokenRef.current = token
       setAccessToken(token)
@@ -228,7 +251,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         void rotateSessionRef.current(epoch)
       }, delayMs)
     },
-    [abandonOwnedCookie, clearRefreshTimer],
+    [abandonOwnedCookie, clearRefreshTimer, updateLogoutPending],
   )
 
   const rotateSession = useCallback(
@@ -245,9 +268,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
           }
           // Как 401: не sync на эпоху B из store — иначе плановый refresh ротирует cookie B.
           await coordinator.requestRefreshForEpoch(expectedCoordinatorEpoch)
-          if (epochRef.current !== epoch) {
-            await revokeIfCurrentCookieIsStale()
-          }
         })
       } catch (error) {
         if (error instanceof RefreshCancelledError) {
@@ -267,7 +287,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         }, refreshBackoffMs(attempt))
       }
     },
-    [clearRefreshTimer, clearSession, enqueue, invalidateLocalAuth, revokeIfCurrentCookieIsStale],
+    [clearRefreshTimer, clearSession, enqueue, invalidateLocalAuth],
   )
 
   useEffect(() => {
@@ -368,6 +388,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       if (accessTokenRef.current !== requestToken) return
       const expectedCoordinatorEpoch = publishedCoordinatorEpochRef.current
       if (expectedCoordinatorEpoch === null) return
+      const requestEpoch = epochRef.current
       if (coordinator.getSessionEpoch() !== expectedCoordinatorEpoch) {
         invalidateLocalAuth(coordinator.getSessionEpoch())
         return
@@ -380,9 +401,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
           if (publishedCoordinatorEpochRef.current !== expectedCoordinatorEpoch) return
           await startPublishedSessionApply(session, epochRef.current, expectedCoordinatorEpoch)
         } catch (error) {
-          if (error instanceof RefreshCancelledError) {
+          if (error instanceof RefreshCancelledError && epochRef.current === requestEpoch) {
             invalidateLocalAuth(coordinator.getSessionEpoch())
-            return
           }
           // finalFailure уже чистит сессию через подписки
         }
@@ -397,302 +417,236 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
   }, [invalidateLocalAuth])
 
+  const deferBootstrapRetry = useCallback(
+    (error: unknown, epoch: number, coordinatorEpoch: number) => {
+      bootstrapRetryRef.current = { epoch, coordinatorEpoch }
+      setSessionLoadError(loadErrorMessage(error, SESSION_LOAD_ERROR_FALLBACK))
+    },
+    [],
+  )
+
   const applyBootstrapSession = useCallback(
-    async (
-      session: AccessTokenResponse,
-      epoch: number,
-      expectedCoordinatorEpoch: number,
-    ): Promise<'ok' | 'retryable' | 'fatal'> => {
-      let attempt = 0
-      for (;;) {
-        if (epochRef.current !== epoch) return 'fatal'
+    async (session: AccessTokenResponse, epoch: number, coordinatorEpoch: number) => {
+      for (let attempt = 0; epochRef.current === epoch; attempt += 1) {
         try {
           await acceptSessionRef.current(
             session.access_token,
             session.expires_in,
             epoch,
             undefined,
-            expectedCoordinatorEpoch,
+            coordinatorEpoch,
           )
-          pendingBootstrapSessionRef.current = null
-          bootstrapCoordinatorEpochRef.current = null
-          setSessionLoadError(null)
-          return 'ok'
+          return
         } catch (error) {
-          if (epochRef.current !== epoch) return 'fatal'
-          if (error instanceof RefreshCancelledError) {
+          if (epochRef.current !== epoch) return
+          if (
+            coordinatorRef.current.getSessionEpoch() !== coordinatorEpoch ||
+            !isTemporaryRefreshFailure(error)
+          ) {
             clearSession()
-            return 'fatal'
+            return
           }
-          if (isTemporaryRefreshFailure(error) && attempt + 1 < MAX_BOOTSTRAP_TEMPORARY_ATTEMPTS) {
-            await new Promise<void>((resolve) => {
-              window.setTimeout(resolve, refreshBackoffMs(attempt))
-            })
-            attempt += 1
-            continue
+          if (attempt + 1 >= MAX_BOOTSTRAP_TEMPORARY_ATTEMPTS) {
+            deferBootstrapRetry(error, epoch, coordinatorEpoch)
+            return
           }
-          if (isTemporaryRefreshFailure(error)) {
-            pendingBootstrapSessionRef.current = session
-            bootstrapEpochRef.current = epoch
-            setSessionLoadError(loadErrorMessage(error, SESSION_LOAD_ERROR_FALLBACK))
-            return 'retryable'
-          }
-          clearSession()
-          return 'fatal'
+          await new Promise<void>((resolve) => {
+            window.setTimeout(resolve, refreshBackoffMs(attempt))
+          })
         }
       }
     },
-    [clearSession],
+    [clearSession, deferBootstrapRetry],
   )
 
-  const finishBootstrapWithoutSession = useCallback(() => {
-    pendingBootstrapSessionRef.current = null
-    bootstrapCoordinatorEpochRef.current = null
-    setSessionLoadError(null)
-    clearSession()
-    setIsReady(true)
-  }, [clearSession])
-
   const retrySessionLoad = useCallback(async () => {
-    const pending = pendingBootstrapSessionRef.current
-    const epoch = bootstrapEpochRef.current
-    const expectedCoordinatorEpoch = bootstrapCoordinatorEpochRef.current
-    if (!pending || expectedCoordinatorEpoch === null || epochRef.current !== epoch) {
-      finishBootstrapWithoutSession()
-      return
-    }
-    const coordinator = coordinatorRef.current
-    // Общая эпоха уже сменилась (уведомление ещё не дошло) — без refresh чужой cookie.
-    if (coordinator.getSessionEpoch() !== expectedCoordinatorEpoch) {
-      finishBootstrapWithoutSession()
-      return
-    }
+    const retry = bootstrapRetryRef.current
+    if (!retry) return
+    bootstrapRetryRef.current = null
     setSessionLoadError(null)
-    // Сохранённый access мог истечь — force refresh только для исходной эпохи, затем /me.
-    let session: AccessTokenResponse
+    const { epoch, coordinatorEpoch } = retry
+    if (epochRef.current !== epoch) return
+
+    const coordinator = coordinatorRef.current
     try {
-      session = await coordinator.requestRefreshForEpoch(expectedCoordinatorEpoch, { force: true })
-      if (epochRef.current !== epoch) {
-        setIsReady(true)
-        return
-      }
-      if (coordinator.getSessionEpoch() !== expectedCoordinatorEpoch) {
-        finishBootstrapWithoutSession()
-        return
-      }
-      if (bootstrapCoordinatorEpochRef.current !== expectedCoordinatorEpoch) {
-        finishBootstrapWithoutSession()
-        return
-      }
-      pendingBootstrapSessionRef.current = session
+      // Даже после ошибки /me старый access мог истечь.
+      const session = await coordinator.requestRefreshForEpoch(coordinatorEpoch, { force: true })
+      await applyBootstrapSession(session, epoch, coordinatorEpoch)
     } catch (error) {
-      if (epochRef.current !== epoch) {
-        setIsReady(true)
-        return
+      if (epochRef.current !== epoch) return
+      if (coordinator.getSessionEpoch() === coordinatorEpoch && isTemporaryRefreshFailure(error)) {
+        deferBootstrapRetry(error, epoch, coordinatorEpoch)
+      } else {
+        clearSession()
       }
-      if (error instanceof RefreshCancelledError || isFinalRefreshFailure(error)) {
-        finishBootstrapWithoutSession()
-        return
-      }
-      if (isTemporaryRefreshFailure(error)) {
-        setSessionLoadError(loadErrorMessage(error, SESSION_LOAD_ERROR_FALLBACK))
-        return
-      }
-      finishBootstrapWithoutSession()
-      return
+    } finally {
+      if (epochRef.current === epoch && !bootstrapRetryRef.current) setIsReady(true)
     }
-    const result = await applyBootstrapSession(session, epoch, expectedCoordinatorEpoch)
-    if (result === 'ok' || result === 'fatal') {
-      setIsReady(true)
-    }
-    // retryable: isReady остаётся false, sessionLoadError снова показан
-  }, [applyBootstrapSession, finishBootstrapWithoutSession])
+  }, [applyBootstrapSession, clearSession, deferBootstrapRetry])
 
   useEffect(() => {
     let cancelled = false
     const epoch = epochRef.current
-    // Фиксируем на старте эффекта: поздний logout() сам делает settleLogout.
-    const pendingLogoutAtMount = readLogoutPending()
-    // Стартуем refresh сразу (не внутри enqueue), чтобы abort/reject не были unhandled.
-    const initialRefresh = pendingLogoutAtMount ? null : refreshShared()
+    const coordinator = coordinatorRef.current
+    const coordinatorEpoch = coordinator.getSessionEpoch()
+    const pendingLogoutAtMount = pendingLogoutRef.current
+    // StrictMode делит начальный refresh между эффектами. Эпоха фиксируется до запроса.
+    const initialRefresh =
+      pendingLogoutAtMount === null ? coordinator.requestRefreshForEpoch(coordinatorEpoch) : null
+    void initialRefresh?.catch(() => undefined)
 
     const boot = enqueue(async () => {
       if (!initialRefresh) {
-        await settleLogout()
+        if (typeof pendingLogoutAtMount === 'number') {
+          await settlePendingLogout(pendingLogoutAtMount)
+        }
+        // У старой отметки '1' нет эпохи. Оставляем вкладку без авторизации.
         return null
       }
 
-      let attempt = 0
       let pending: Promise<AccessTokenResponse> | null = initialRefresh
-      for (;;) {
-        if (cancelled || epochRef.current !== epoch) return null
+      for (let attempt = 0; !cancelled && epochRef.current === epoch; attempt += 1) {
         try {
-          return await (pending ?? refreshShared())
+          return await (pending ?? coordinator.requestRefreshForEpoch(coordinatorEpoch))
         } catch (error) {
           pending = null
           if (cancelled || epochRef.current !== epoch) return null
-          if (error instanceof RefreshCancelledError || isFinalRefreshFailure(error)) {
+          if (
+            coordinator.getSessionEpoch() !== coordinatorEpoch ||
+            !isTemporaryRefreshFailure(error)
+          ) {
             return null
           }
-          if (!isTemporaryRefreshFailure(error)) return null
-          if (attempt + 1 >= MAX_BOOTSTRAP_TEMPORARY_ATTEMPTS) return null
+          if (attempt + 1 >= MAX_BOOTSTRAP_TEMPORARY_ATTEMPTS) {
+            deferBootstrapRetry(error, epoch, coordinatorEpoch)
+            return null
+          }
           await new Promise<void>((resolve) => {
             window.setTimeout(resolve, refreshBackoffMs(attempt))
           })
-          attempt += 1
         }
       }
+      return null
     })
 
     void boot
-      .then(async (session: AccessTokenResponse | null) => {
-        if (!session || cancelled || epochRef.current !== epoch) {
-          if (!cancelled && epochRef.current === epoch && !readLogoutPending()) {
-            clearSession()
-          }
-          return
-        }
-        // Эпоха координатора исходного bootstrap refresh — для ручного повтора без cookie B.
-        const expectedCoordinatorEpoch = coordinatorRef.current.getSessionEpoch()
-        bootstrapCoordinatorEpochRef.current = expectedCoordinatorEpoch
-        const result = await applyBootstrapSession(session, epoch, expectedCoordinatorEpoch)
-        if (cancelled || epochRef.current !== epoch) return
-        if (result === 'retryable') {
-          // Оставляем isReady=false — экран загрузки с «Повторить», без ухода на login.
-          return
+      .then(async (session) => {
+        if (session && !cancelled && epochRef.current === epoch) {
+          await applyBootstrapSession(session, epoch, coordinatorEpoch)
         }
       })
       .finally(() => {
-        if (cancelled) return
-        // Исчерпаны автоповторы /me — остаёмся на экране загрузки с «Повторить».
-        if (pendingBootstrapSessionRef.current) return
-        setIsReady(true)
+        if (!cancelled && !bootstrapRetryRef.current) setIsReady(true)
       })
 
     return () => {
       cancelled = true
       clearRefreshTimer()
     }
-  }, [applyBootstrapSession, clearRefreshTimer, clearSession, enqueue, refreshShared, settleLogout])
+  }, [applyBootstrapSession, clearRefreshTimer, deferBootstrapRetry, enqueue, settlePendingLogout])
+
+  const authenticate = useCallback(
+    async (credentials: LoginRequest, registerAccount: boolean) => {
+      const previousOwner = cookieOwnerRef.current
+      const epoch = ++epochRef.current
+      sessionApplyGenerationRef.current += 1
+      inflightSessionApplyRef.current = null
+      bootstrapRetryRef.current = null
+      setSessionLoadError(null)
+      clearRefreshTimer()
+      const coordinator = coordinatorRef.current
+      const shouldAbandon =
+        previousOwner !== null && publishedEpochRef.current !== previousOwner.epoch
+      if (shouldAbandon) {
+        // Отметка нужна до await, чтобы reload не восстановил отменённый вход.
+        if (coordinator.getSessionEpoch() === previousOwner.coordinatorEpoch) {
+          updateLogoutPending(previousOwner.coordinatorEpoch)
+        }
+        clearSession()
+      }
+
+      const { session, coordinatorEpoch } = await enqueue(async () => {
+        if (epochRef.current !== epoch) throw new AuthFlowCancelledError()
+        return coordinator.withSessionChange('account_switch', async (lockEpoch, previousEpoch) => {
+          loginCoordinatorEpochRef.current = lockEpoch
+          try {
+            const pending = pendingLogoutRef.current
+            if (pending === previousEpoch) updateLogoutPending(lockEpoch)
+            if (shouldAbandon) {
+              if (cookieOwnerRef.current === previousOwner) cookieOwnerRef.current = null
+              if (previousOwner.coordinatorEpoch === previousEpoch) await settleLogout(lockEpoch)
+            }
+            if (epochRef.current !== epoch) throw new AuthFlowCancelledError()
+            if (registerAccount) {
+              await registerRequest(credentials)
+              if (epochRef.current !== epoch) throw new AuthFlowCancelledError()
+            }
+            const next = await loginRequest(credentials)
+            if (epochRef.current !== epoch) {
+              // Если пользователь уже начал logout, запрос отправит очередь в этой же эпохе.
+              if (pendingLogoutRef.current !== lockEpoch) await settleLogout(lockEpoch)
+              throw new AuthFlowCancelledError()
+            }
+            cookieOwnerRef.current = { epoch, coordinatorEpoch: lockEpoch }
+            updateLogoutPending(null)
+            return { session: next, coordinatorEpoch: lockEpoch }
+          } finally {
+            loginCoordinatorEpochRef.current = null
+          }
+        })
+      })
+      await acceptSession(
+        session.access_token,
+        session.expires_in,
+        epoch,
+        undefined,
+        coordinatorEpoch,
+      )
+      if (epochRef.current !== epoch) throw new AuthFlowCancelledError()
+    },
+    [acceptSession, clearRefreshTimer, clearSession, enqueue, settleLogout, updateLogoutPending],
+  )
 
   const login = useCallback(
-    async (credentials: LoginRequest) => {
-      const previousOwner = cookieOwnerRef.current
-      const epoch = ++epochRef.current
-      sessionApplyGenerationRef.current += 1
-      inflightSessionApplyRef.current = null
-      clearRefreshTimer()
-      const shouldAbandon = previousOwner !== null && publishedEpochRef.current !== previousOwner
-      // Синхронная отметка до await — reload не должен поднять отменённый вход.
-      if (shouldAbandon) {
-        writeLogoutPending(true)
-        clearSession()
-      }
-
-      const session = await enqueue(async () => {
-        return coordinatorRef.current.withSessionChange('account_switch', async () => {
-          if (shouldAbandon) {
-            if (cookieOwnerRef.current === previousOwner) cookieOwnerRef.current = null
-            await settleLogout()
-          }
-          if (epochRef.current !== epoch) throw new AuthFlowCancelledError()
-          const next = await loginRequest(credentials)
-          if (epochRef.current !== epoch) {
-            await revokeIfCurrentCookieIsStale()
-            throw new AuthFlowCancelledError()
-          }
-          claimCookie(epoch)
-          return next
-        })
-      })
-      await acceptSession(
-        session.access_token,
-        session.expires_in,
-        epoch,
-        undefined,
-        coordinatorRef.current.getSessionEpoch(),
-      )
-      if (epochRef.current !== epoch) throw new AuthFlowCancelledError()
-    },
-    [
-      acceptSession,
-      claimCookie,
-      clearRefreshTimer,
-      clearSession,
-      enqueue,
-      revokeIfCurrentCookieIsStale,
-      settleLogout,
-    ],
+    (credentials: LoginRequest) => authenticate(credentials, false),
+    [authenticate],
   )
-
-  const register = useCallback(
-    async (data: RegisterRequest) => {
-      const previousOwner = cookieOwnerRef.current
-      const epoch = ++epochRef.current
-      sessionApplyGenerationRef.current += 1
-      inflightSessionApplyRef.current = null
-      clearRefreshTimer()
-      const shouldAbandon = previousOwner !== null && publishedEpochRef.current !== previousOwner
-      if (shouldAbandon) {
-        writeLogoutPending(true)
-        clearSession()
-      }
-
-      const session = await enqueue(async () => {
-        return coordinatorRef.current.withSessionChange('account_switch', async () => {
-          if (shouldAbandon) {
-            if (cookieOwnerRef.current === previousOwner) cookieOwnerRef.current = null
-            await settleLogout()
-          }
-          if (epochRef.current !== epoch) throw new AuthFlowCancelledError()
-          await registerRequest(data)
-          if (epochRef.current !== epoch) throw new AuthFlowCancelledError()
-          const next = await loginRequest(data)
-          if (epochRef.current !== epoch) {
-            await revokeIfCurrentCookieIsStale()
-            throw new AuthFlowCancelledError()
-          }
-          claimCookie(epoch)
-          return next
-        })
-      })
-      await acceptSession(
-        session.access_token,
-        session.expires_in,
-        epoch,
-        undefined,
-        coordinatorRef.current.getSessionEpoch(),
-      )
-      if (epochRef.current !== epoch) throw new AuthFlowCancelledError()
-    },
-    [
-      acceptSession,
-      claimCookie,
-      clearRefreshTimer,
-      clearSession,
-      enqueue,
-      revokeIfCurrentCookieIsStale,
-      settleLogout,
-    ],
-  )
+  const register = useCallback((data: RegisterRequest) => authenticate(data, true), [authenticate])
 
   const logout = useCallback(async () => {
-    ++epochRef.current
-    sessionApplyGenerationRef.current += 1
-    inflightSessionApplyRef.current = null
-    cookieOwnerRef.current = null
-    publishedEpochRef.current = null
-    clearRefreshTimer()
-    writeLogoutPending(true)
-    accessTokenRef.current = null
-    setAccessToken(null)
-    setUser(null)
+    const coordinator = coordinatorRef.current
+    const pending = pendingLogoutRef.current
+    // Два клика старой кнопки могут прийти до обновления её состояния.
+    if (logoutError !== null && pending === null) return
+    const coordinatorEpoch =
+      typeof pending === 'number'
+        ? pending
+        : (loginCoordinatorEpochRef.current ??
+          cookieOwnerRef.current?.coordinatorEpoch ??
+          publishedCoordinatorEpochRef.current ??
+          coordinator.getSessionEpoch())
+    invalidateLocalAuth()
+    if (pending === 'legacy' || coordinator.getSessionEpoch() !== coordinatorEpoch) {
+      clearObsoleteLogout(coordinatorEpoch)
+      return
+    }
+    updateLogoutPending(coordinatorEpoch)
     await enqueue(async () => {
-      await coordinatorRef.current.withSessionChange('logout', async () => {
-        await settleLogout()
-      })
+      try {
+        await coordinator.withSessionChange('logout', settleLogout, coordinatorEpoch)
+      } catch (error) {
+        if (!(error instanceof RefreshCancelledError)) throw error
+        clearObsoleteLogout(coordinatorEpoch)
+      }
     })
-  }, [clearRefreshTimer, enqueue, settleLogout])
+  }, [
+    clearObsoleteLogout,
+    enqueue,
+    invalidateLocalAuth,
+    logoutError,
+    settleLogout,
+    updateLogoutPending,
+  ])
 
   const value = useMemo<AuthContextValue>(
     () => ({

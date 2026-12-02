@@ -816,13 +816,33 @@ export function createRefreshCoordinator(options: RefreshCoordinatorOptions) {
      */
     async withSessionChange<T>(
       reason: 'logout' | 'account_switch',
-      fn: () => Promise<T>,
+      fn: (nextEpoch: number, previousEpoch: number) => Promise<T>,
+      expectedEpoch?: number,
     ): Promise<T> {
+      syncEpochFromStore()
+      if (expectedEpoch !== undefined && sessionEpoch !== expectedEpoch) {
+        throw new RefreshCancelledError('stale_session_epoch')
+      }
       const pending = abortLocalFlight(reason)
       await settleFlight(pending)
       return withLock(LOCK_NAME, undefined, async () => {
         await channelReady
-        bumpEpochLocked(reason)
+        syncEpochFromStore()
+        if (expectedEpoch !== undefined && sessionEpoch !== expectedEpoch) {
+          throw new RefreshCancelledError('stale_session_epoch')
+        }
+        const previousEpoch = sessionEpoch
+        return fn(bumpEpochLocked(reason), previousEpoch)
+      })
+    },
+    /** Очистка cookie разрешена только в её эпохе под общим auth lock. */
+    async withCurrentSession<T>(
+      expectedEpoch: number,
+      fn: () => Promise<T>,
+    ): Promise<T | undefined> {
+      return withLock(LOCK_NAME, undefined, () => {
+        syncEpochFromStore()
+        if (sessionEpoch !== expectedEpoch) return undefined
         return fn()
       })
     },

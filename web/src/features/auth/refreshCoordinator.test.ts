@@ -756,6 +756,49 @@ describe('createRefreshCoordinator', () => {
     tabB.dispose()
   })
 
+  it('skips queued logout and cleanup when another tab publishes a newer session', async () => {
+    const locks = createSerialLockManager()
+    const hub = createChannelHub({ delayMs: 200 })
+    const store = createMemoryRefreshStore()
+    const refresh = vi.fn(async () => session('peer'))
+    const tabA = createTab(refresh, locks, hub, store)
+    const tabB = createTab(refresh, locks, hub, store)
+    const oldEpoch = tabA.getSessionEpoch()
+    let release!: () => void
+    let entered!: () => void
+    const barrier = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const acquired = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const holding = locks.request(REFRESH_LOCK, async () => {
+      entered()
+      await barrier
+    })
+    await acquired
+
+    const switchPending = tabB.withSessionChange('account_switch', async () => undefined)
+    // Обе операции A встают в очередь до смены эпохи, но после входа B.
+    await Promise.resolve()
+    await Promise.resolve()
+    const logout = vi.fn(async () => undefined)
+    const explicit = tabA.withSessionChange('logout', logout, oldEpoch).catch((error) => error)
+    const cleanup = tabA.withCurrentSession(oldEpoch, logout)
+    expect(store.getEpoch()).toBe(oldEpoch)
+
+    release()
+    await holding
+    await switchPending
+    await expect(explicit).resolves.toBeInstanceOf(RefreshCancelledError)
+    await cleanup
+    expect(logout).not.toHaveBeenCalled()
+    expect(store.getEpoch()).toBe(oldEpoch + 1)
+
+    tabA.dispose()
+    tabB.dispose()
+  })
+
   it('notifies final-failure listeners for local and remote tabs', async () => {
     const refresh = vi.fn(async () => {
       throw new ApiError(401, 'unauthorized', 'refresh rejected')
