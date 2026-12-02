@@ -1,5 +1,5 @@
 import type { UserSummary } from './auth'
-import { apiRequest } from './client'
+import { apiRequest, type UnauthorizedHandling } from './client'
 
 /** Сообщение History API; `seq` задаёт порядок независимо от времени клиента. */
 export interface Message {
@@ -62,8 +62,13 @@ export type MessageHistoryOptions =
   | { beforeSeq?: never; afterSeq?: never; limit?: number }
 
 /** Создаёт personal chat или возвращает уже существующий чат этой пары пользователей. */
-export function createPersonalChat(userId: string, accessToken: string): Promise<Chat> {
+export function createPersonalChat(
+  userId: string,
+  accessToken: string,
+  unauthorizedHandling?: UnauthorizedHandling,
+): Promise<Chat> {
   return apiRequest<Chat>('/chats/personal', {
+    unauthorizedHandling,
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,

@@ -2,12 +2,15 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Search, UserPlus, Users } from 'lucide-react'
 import { addContact, getContacts, removeContact, searchUsers, type UserSummary } from '@/api/auth'
+import { ApiError } from '@/api/client'
 import { createPersonalChat } from '@/api/history'
+import { markUnauthorizedRequest } from '@/api/unauthorized'
 import { AppNav } from '@/components/AppNav'
 import { ListSkeleton } from '@/components/ListSkeleton'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { isCoordinatorEpochCurrent, recoverAuthSession } from '@/features/auth/recoverAuthSession'
 import { useAuth } from '@/features/auth/useAuth'
 import {
   isValidUserSearchPrefix,
@@ -29,7 +32,7 @@ type PendingAction = {
 
 /** Экран контактов (#70): список, empty, локальный фильтр + глобальный поиск. */
 export function ContactsPage() {
-  const { user, accessToken, logout } = useAuth()
+  const { user, accessToken, logout, coordinatorEpoch } = useAuth()
   const navigate = useNavigate()
   const searchId = useId()
   const mountedRef = useRef(true)
@@ -134,23 +137,53 @@ export function ContactsPage() {
   const runAction = useCallback(
     async (action: PendingAction) => {
       if (!accessToken || busyId) return
+      // Токен и эпоха приходят из AuthContext одной парой — это сессия исходного запроса.
+      const requestToken = accessToken
+      const requestEpoch = coordinatorEpoch
+      // Один владелец 401 для исходного запроса и его повтора.
+      const unauthorizedHandling = requestEpoch === null ? 'global' : 'caller'
       setBusyId(action.target.id)
       setActionError(null)
       setPendingAction(action)
-      try {
+
+      const perform = async (token: string) => {
         if (action.kind === 'write') {
-          const chat = await createPersonalChat(action.target.id, accessToken)
+          const chat = await createPersonalChat(action.target.id, token, unauthorizedHandling)
           if (!mountedRef.current) return
           setPendingAction(null)
           navigate(`/chats/${chat.id}`, { state: { peerUsername: action.target.username } })
           return
         }
-        if (action.isContact) await removeContact(action.target.id, accessToken)
-        else await addContact(action.target.id, accessToken)
+        if (action.isContact) await removeContact(action.target.id, token, unauthorizedHandling)
+        else await addContact(action.target.id, token, unauthorizedHandling)
         if (!mountedRef.current) return
         setPendingAction(null)
         setReloadKey((value) => value + 1)
-      } catch {
+      }
+
+      const requestMark = markUnauthorizedRequest()
+      try {
+        await perform(requestToken)
+      } catch (error) {
+        if (!mountedRef.current) return
+        // CONTACT-13 (#183): 401 → refresh той же сессии и не больше одного повтора.
+        if (error instanceof ApiError && error.status === 401 && requestEpoch !== null) {
+          try {
+            const session = await recoverAuthSession({
+              coordinatorEpoch: requestEpoch,
+              rejectedAccessToken: requestToken,
+              requestMark,
+            })
+            if (!mountedRef.current) return
+            // Между refresh и повтором соседняя вкладка могла войти под другим аккаунтом.
+            if (isCoordinatorEpochCurrent(requestEpoch)) {
+              await perform(session.access_token)
+              return
+            }
+          } catch {
+            // fall through to action error
+          }
+        }
         if (!mountedRef.current) return
         setActionError(
           action.kind === 'write'
@@ -161,7 +194,7 @@ export function ContactsPage() {
         if (mountedRef.current) setBusyId(null)
       }
     },
-    [accessToken, busyId, navigate],
+    [accessToken, busyId, coordinatorEpoch, navigate],
   )
 
   const openChat = useCallback(
