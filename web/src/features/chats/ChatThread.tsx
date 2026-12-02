@@ -202,8 +202,7 @@ export function ChatThread({
         applyPage(page.messages, page.has_more_before, false, true)
       } catch (error) {
         if (requestId !== historyRequestRef.current) return
-        const denied =
-          error instanceof ApiError && (error.status === 403 || error.status === 404)
+        const denied = error instanceof ApiError && (error.status === 403 || error.status === 404)
         if (denied) {
           clearLoadedThread()
           setHistoryError(null)
