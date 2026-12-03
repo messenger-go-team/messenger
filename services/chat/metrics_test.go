@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"sync"
@@ -12,6 +15,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	historyv1 "github.com/messenger-go-team/messenger/api/gen/history/v1"
+	"github.com/messenger-go-team/messenger/internal/metrics"
 	dto "github.com/prometheus/client_model/go"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -172,4 +176,36 @@ func TestWSMetricsCountEachOverloadedSocketOnce(t *testing.T) {
 	if total := inbound.GetCounter().GetValue() + outbound.GetCounter().GetValue(); total != sockets {
 		t.Fatalf("overload disconnects = %v for %d sockets", total, sockets)
 	}
+}
+
+func TestRedisCountersBeforeFirstEvent(t *testing.T) {
+	// Keep background probes on an isolated local socket. The test only checks
+	// zeroes for publication and presence updates, which probes cannot increment.
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	broker, err := newRedisBroker(redisBrokerConfig{
+		URL: "redis://" + listener.Addr().String(), Prefix: "counter-baseline",
+	}, nil, newLogger(io.Discard, "test", slog.LevelInfo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = broker.Close() })
+	server := httptest.NewServer(metrics.NewHandler(broker.Collectors()...))
+	t.Cleanup(server.Close)
+
+	assertChatMetrics(t, server.URL, map[string]float64{
+		`chat_redis_broker_errors_total{operation="publish"}`:         0,
+		`chat_redis_broker_errors_total{operation="typing_update"}`:   0,
+		`chat_redis_broker_dropped_events_total{reason="invalid"}`:    0,
+		`chat_redis_broker_dropped_events_total{reason="queue_full"}`: 0,
+	})
+	if err := broker.Publish(t.Context(), []string{fanoutAlice}, nil); err == nil {
+		t.Fatal("invalid publication was accepted")
+	}
+	assertChatMetrics(t, server.URL, map[string]float64{
+		`chat_redis_broker_dropped_events_total{reason="invalid"}`: 1,
+	})
 }
