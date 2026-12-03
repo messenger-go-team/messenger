@@ -6,11 +6,13 @@
 
 ## Текущий отчёт T50
 
-29 ноября выполнены дополнительные проверки в локальном Compose `96cba39` и на общем staging `29ac8e1`. **80 Passed, 4 Failed, 6 Blocked, 1 Not run из 91.** Путь Later при открытом и повторно открытом приложении, приватность и переход за пределы страницы подтверждены на общем staging. Зафиксированы [#179](https://github.com/messenger-go-team/messenger/issues/179), [#183](https://github.com/messenger-go-team/messenger/issues/183) и [#184](https://github.com/messenger-go-team/messenger/issues/184). [Отчёт](2026-11-29-t50-acceptance/mvp-report.md) · [Сводная ведомость](2026-11-29-t50-acceptance/mvp-register.md).
+29 ноября добавлен срез после визуального ретеста Later. LATER-21 — Failed по [#187](https://github.com/messenger-go-team/messenger/issues/187). **80 Passed, 5 Failed, 5 Blocked, 1 Not run из 91. Выполнено 85/91.** [Отчёт](2026-11-29-t50-later-21/mvp-report.md) · [Сводная ведомость](2026-11-29-t50-later-21/mvp-register.md).
 
 Управляемые сбои, изменение тестовых данных и проверки БД выполняются в [локальном Compose из CI](../../../deploy/qa-staging/README.md). Внешний HTTPS/WSS и основные пользовательские сценарии проверяются на общем staging. [Критерии #50](https://github.com/messenger-go-team/messenger/issues/50).
 
 ## Промежуточные результаты
+
+29 ноября выполнены дополнительные проверки в локальном Compose `96cba39` и на общем staging `29ac8e1`. **80 Passed, 4 Failed, 6 Blocked, 1 Not run из 91.** Путь Later при открытом и повторно открытом приложении, приватность и переход за пределы страницы подтверждены на общем staging. Зафиксированы [#179](https://github.com/messenger-go-team/messenger/issues/179), [#183](https://github.com/messenger-go-team/messenger/issues/183) и [#184](https://github.com/messenger-go-team/messenger/issues/184). [Отчёт](2026-11-29-t50-acceptance/mvp-report.md) · [Сводная ведомость](2026-11-29-t50-acceptance/mvp-register.md).
 
 29 ноября на локальном QA-staging проверена сборка `7b2837e`. **76 Passed, 5 Failed, 3 Blocked, 7 Not run из 91.** LATER-12 и LATER-23 повторно подтвердили #179. Локальные отклонения WS-05, LATER-17 и CONTACT-13 описаны в отчёте. [Отчёт](2026-11-29-t50-laptop-7b2837e/mvp-report-template.md) · [Ведомость](2026-11-29-t50-laptop-7b2837e/mvp-register.md).
 

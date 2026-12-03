@@ -63,6 +63,7 @@ function auth(user: User | null, token = 'token-1'): AuthContextValue {
     isAuthenticated: Boolean(user),
     logoutError: null,
     sessionLoadError: null,
+    coordinatorEpoch: user ? 0 : null,
     retrySessionLoad: async () => undefined,
     login: async () => undefined,
     register: async () => undefined,

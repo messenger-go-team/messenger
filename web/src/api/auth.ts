@@ -1,4 +1,4 @@
-import { apiRequest } from './client'
+import { apiRequest, type UnauthorizedHandling } from './client'
 
 /** Credentials для login endpoint. */
 export interface LoginRequest {
@@ -112,8 +112,13 @@ export function getContacts(accessToken: string): Promise<ContactsResponse> {
 }
 
 /** Идемпотентно добавляет пользователя в контакты и ожидает пустой ответ 204. */
-export function addContact(contactId: string, accessToken: string): Promise<void> {
+export function addContact(
+  contactId: string,
+  accessToken: string,
+  unauthorizedHandling?: UnauthorizedHandling,
+): Promise<void> {
   return apiRequest<void>(`/contacts/${encodeURIComponent(contactId)}`, {
+    unauthorizedHandling,
     method: 'PUT',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -122,8 +127,13 @@ export function addContact(contactId: string, accessToken: string): Promise<void
 }
 
 /** Идемпотентно удаляет пользователя из контактов и ожидает пустой ответ 204. */
-export function removeContact(contactId: string, accessToken: string): Promise<void> {
+export function removeContact(
+  contactId: string,
+  accessToken: string,
+  unauthorizedHandling?: UnauthorizedHandling,
+): Promise<void> {
   return apiRequest<void>(`/contacts/${encodeURIComponent(contactId)}`, {
+    unauthorizedHandling,
     method: 'DELETE',
     headers: {
       Authorization: `Bearer ${accessToken}`,

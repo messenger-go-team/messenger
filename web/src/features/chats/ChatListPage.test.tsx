@@ -43,6 +43,7 @@ async function authValue(): Promise<AuthContextValue> {
     isAuthenticated: true,
     logoutError: null,
     sessionLoadError: null,
+    coordinatorEpoch: 0,
     retrySessionLoad: async () => undefined,
     login: async () => undefined,
     register: async () => undefined,
