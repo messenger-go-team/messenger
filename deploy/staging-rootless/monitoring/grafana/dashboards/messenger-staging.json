@@ -1,0 +1,580 @@
+{
+  "uid": "messenger-staging",
+  "title": "Messenger staging",
+  "tags": [
+    "staging"
+  ],
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "30s",
+  "timezone": "utc",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Доступность scrape",
+      "description": "1 - /metrics ответил, 0 - цель недоступна для Prometheus.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "staging-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Активные WSS-соединения",
+      "description": "Сокеты, зарегистрированные в hub каждой реплики.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "staging-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "chat_active_websocket_connections{job=\"chat\"}",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Трафик Chat",
+      "description": "Попытки сохранения, приём событий брокером и постановка в очередь сокета. Ряды отражают разные стадии доставки.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "staging-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(chat_ws_message_save_duration_seconds_count{job=\"chat\",result=~\"stored|duplicate\"}[5m])",
+          "legendFormat": "{{instance}} save {{result}}"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(chat_ws_message_fanout_duration_seconds_count{job=\"chat\",result=\"accepted\"}[5m])",
+          "legendFormat": "{{instance}} broker accepted"
+        },
+        {
+          "refId": "C",
+          "expr": "rate(chat_ws_fanout_socket_enqueues_total{job=\"chat\",result=\"queued\"}[5m])",
+          "legendFormat": "{{instance}} socket queued"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "ACK в очереди - p50/p95",
+      "description": "От чтения message.send до успешной постановки ACK в очередь. Не включает отправку ACK по сети.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "staging-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (instance, le) (rate(chat_ws_message_ack_enqueue_duration_seconds_bucket{job=\"chat\",result=\"queued\"}[5m])))",
+          "legendFormat": "{{instance}} p50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (instance, le) (rate(chat_ws_message_ack_enqueue_duration_seconds_bucket{job=\"chat\",result=\"queued\"}[5m])))",
+          "legendFormat": "{{instance}} p95"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Сохранение в History - p50/p95",
+      "description": "Успешные вызовы SaveMessage из Chat, включая известные повторы.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "staging-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (instance, le) (rate(chat_ws_message_save_duration_seconds_bucket{job=\"chat\",result=~\"stored|duplicate\"}[5m])))",
+          "legendFormat": "{{instance}} p50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (instance, le) (rate(chat_ws_message_save_duration_seconds_bucket{job=\"chat\",result=~\"stored|duplicate\"}[5m])))",
+          "legendFormat": "{{instance}} p95"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Рассылка через Broker - p50/p95",
+      "description": "Получение участников и успешная постановка в очередь брокера. Не включает клиентскую доставку.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "staging-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (instance, le) (rate(chat_ws_message_fanout_duration_seconds_bucket{job=\"chat\",result=\"accepted\"}[5m])))",
+          "legendFormat": "{{instance}} p50"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (instance, le) (rate(chat_ws_message_fanout_duration_seconds_bucket{job=\"chat\",result=\"accepted\"}[5m])))",
+          "legendFormat": "{{instance}} p95"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Ошибки History",
+      "description": "Наблюдения Chat и серверные результаты History. Один отказ может учитываться на обеих сторонах.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "staging-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(chat_ws_message_save_duration_seconds_count{job=\"chat\",result!~\"stored|duplicate\"}[5m])",
+          "legendFormat": "{{instance}} save {{result}}"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(chat_ws_message_fanout_duration_seconds_count{job=\"chat\",result=\"history_error\"}[5m])",
+          "legendFormat": "{{instance}} fanout history_error"
+        },
+        {
+          "refId": "C",
+          "expr": "rate(history_http_requests_total{job=\"history\",result=~\"5xx|aborted\"}[5m])",
+          "legendFormat": "{{instance}} {{operation}} {{result}}"
+        },
+        {
+          "refId": "D",
+          "expr": "rate(history_grpc_requests_total{job=\"history\",result!=\"OK\"}[5m])",
+          "legendFormat": "{{instance}} {{operation}} {{result}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Ошибки Redis",
+      "description": "Ошибки Redis Broker и потерянные live-события по каждой реплике Chat.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "staging-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(chat_redis_broker_errors_total{job=\"chat\"}[5m])",
+          "legendFormat": "{{instance}} {{operation}}"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(chat_redis_broker_dropped_events_total{job=\"chat\"}[5m])",
+          "legendFormat": "{{instance}} dropped {{reason}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Перегрузка Chat",
+      "description": "Отключения, отказы лимитера и отказ постановки live-событий в очередь сокета.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "staging-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(chat_ws_overload_disconnects_total{job=\"chat\"}[5m])",
+          "legendFormat": "{{instance}} disconnect {{reason}}"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(chat_ws_message_send_rejected_total{job=\"chat\"}[5m])",
+          "legendFormat": "{{instance}} rejected {{reason}}"
+        },
+        {
+          "refId": "C",
+          "expr": "rate(chat_ws_fanout_socket_enqueues_total{job=\"chat\",result=~\"queue_full|unavailable\"}[5m])",
+          "legendFormat": "{{instance}} fanout {{result}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Операции Later",
+      "description": "Четыре HTTP-операции Later по шаблону маршрута и классу ответа History.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "staging-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(history_http_requests_total{job=\"history\",operation=~\"(GET|POST|PATCH) /later($|/.*)\"}[5m])",
+          "legendFormat": "{{instance}} {{operation}} {{result}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "HTTP Auth и History",
+      "description": "Суммарные вызовы HTTP по классу ответа. Health, readiness и scrape не учитываются.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "staging-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (instance, result) (rate(auth_http_requests_total{job=\"auth\"}[5m])) or sum by (instance, result) (rate(history_http_requests_total{job=\"history\"}[5m]))",
+          "legendFormat": "{{instance}} {{result}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "CPU процессов",
+      "description": "Использованные CPU-секунды в секунду. 1 соответствует одному полностью занятому логическому ядру.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "staging-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: ядра",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(process_cpu_seconds_total[5m])",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "RSS процессов",
+      "description": "Резидентная память процесса по /metrics без остального учёта cgroup.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "staging-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "process_resident_memory_bytes",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    }
+  ]
+}
