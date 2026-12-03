@@ -1,0 +1,44 @@
+global:
+  scrape_interval: 15s
+  scrape_timeout: 5s
+
+storage:
+  tsdb:
+    retention:
+      time: 15d
+      size: 2GB
+
+scrape_configs:
+  - job_name: chat
+    # Scrape each Compose replica directly. The shared chat alias round-robins.
+    static_configs:
+      - targets: ["messenger36-stage-chat-1:8080"]
+        labels:
+          instance: chat-1
+      - targets: ["messenger36-stage-chat-2:8080"]
+        labels:
+          instance: chat-2
+
+  - job_name: auth
+    static_configs:
+      - targets: ["auth:8080"]
+        labels:
+          instance: auth
+
+  - job_name: history
+    static_configs:
+      - targets: ["history:8080"]
+        labels:
+          instance: history
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["prometheus:9090"]
+        labels:
+          instance: prometheus
+
+  - job_name: grafana
+    static_configs:
+      - targets: ["grafana:3000"]
+        labels:
+          instance: grafana

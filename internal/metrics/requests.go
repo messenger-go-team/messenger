@@ -39,6 +39,26 @@ func (m *Requests) Collectors() []prometheus.Collector {
 	return []prometheus.Collector{m.total, m.duration}
 }
 
+const (
+	httpResultSuccess     = "2xx"
+	httpResultRedirect    = "3xx"
+	httpResultClientError = "4xx"
+	httpResultServerError = "5xx"
+	httpResultAborted     = "aborted"
+	httpResultOther       = "other"
+)
+
+// InitializeHTTPCounters exports zeroes for a registered application route.
+// Latency histograms are created only when the route has an observation.
+func (m *Requests) InitializeHTTPCounters(operation string) {
+	for _, result := range [...]string{
+		httpResultSuccess, httpResultRedirect, httpResultClientError,
+		httpResultServerError, httpResultAborted, httpResultOther,
+	} {
+		m.total.WithLabelValues(operation, result)
+	}
+}
+
 // ObserveHTTP expects a registered ServeMux pattern. Only method-qualified
 // application routes are counted, including rejections inside their middleware.
 func (m *Requests) ObserveHTTP(pattern string, statusCode int, aborted bool, duration time.Duration) {
@@ -53,17 +73,17 @@ func (m *Requests) ObserveHTTP(pattern string, statusCode int, aborted bool, dur
 	var result string
 	switch {
 	case aborted:
-		result = "aborted"
+		result = httpResultAborted
 	case statusCode >= 200 && statusCode < 300:
-		result = "2xx"
+		result = httpResultSuccess
 	case statusCode >= 300 && statusCode < 400:
-		result = "3xx"
+		result = httpResultRedirect
 	case statusCode >= 400 && statusCode < 500:
-		result = "4xx"
+		result = httpResultClientError
 	case statusCode >= 500 && statusCode < 600:
-		result = "5xx"
+		result = httpResultServerError
 	default:
-		result = "other"
+		result = httpResultOther
 	}
 	m.record(pattern, result, duration)
 }
@@ -73,7 +93,11 @@ func (m *Requests) ObserveHTTP(pattern string, statusCode int, aborted bool, dur
 func (m *Requests) UnaryServerInterceptor(service grpc.ServiceDesc) grpc.UnaryServerInterceptor {
 	methods := make(map[string]struct{}, len(service.Methods))
 	for _, method := range service.Methods {
-		methods["/"+service.ServiceName+"/"+method.MethodName] = struct{}{}
+		operation := "/" + service.ServiceName + "/" + method.MethodName
+		methods[operation] = struct{}{}
+		for code := codes.Canceled; code <= codes.Unauthenticated; code++ {
+			m.total.WithLabelValues(operation, code.String())
+		}
 	}
 
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
