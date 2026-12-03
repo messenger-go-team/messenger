@@ -396,7 +396,7 @@ describe('LaterPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Перенести' }))
     const panel = screen.getByLabelText('Перенести срок')
     expect(panel.className).toContain('w-[min(calc(100%-1rem),320px)]')
-    expect(panel.querySelector('.grid')).toHaveClass('grid-cols-2', 'gap-[18px]')
+    expect(panel.querySelector('.grid')).toHaveClass('grid-cols-2', 'gap-2.5')
     const date = within(panel).getByLabelText('Дата')
     const time = within(panel).getByLabelText('Время')
     expect(date).toHaveAttribute('min', localDateInputValue())

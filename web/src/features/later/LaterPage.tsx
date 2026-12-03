@@ -366,12 +366,12 @@ function LaterList({
                 : headingRef.current
             }}
             aria-busy={rescheduleBusy}
-            className="fixed top-1/2 left-1/2 z-50 max-h-[calc(var(--app-height,100dvh)-1rem)] w-[min(calc(100%-1rem),320px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-card px-3 pt-[19px] pb-[10px] shadow-lg"
+            className="fixed top-1/2 left-1/2 z-50 max-h-[calc(var(--app-height,100dvh)-1rem)] w-[min(calc(100%-1rem),320px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-card p-3 shadow-lg"
           >
-            <Dialog.Title className="border-b border-border pb-[10px] text-[22px] leading-[27px] font-medium">
+            <Dialog.Title className="border-b border-border pb-2 text-sm/5 font-medium">
               Перенести срок
             </Dialog.Title>
-            <div className="mt-[24px]">
+            <div className="mt-3.5">
               <LaterDateTimeFields
                 dateId={dateId}
                 timeId={timeId}
@@ -384,11 +384,11 @@ function LaterList({
                 onTimeChange={(time) => setPicker((value) => ({ ...value, time }))}
               />
             </div>
-            <div className="mt-[27px] flex justify-center">
+            <div className="mt-[13px] flex justify-center">
               <Button
                 type="button"
                 variant="outline"
-                className="h-[48px] w-[122px] text-[20px]"
+                className="h-9 w-24"
                 disabled={rescheduleBusy}
                 onClick={submitPicker}
               >

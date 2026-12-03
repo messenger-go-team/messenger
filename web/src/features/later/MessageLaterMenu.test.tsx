@@ -66,8 +66,8 @@ describe('MessageLaterMenu', () => {
       await user.click(screen.getByRole('menuitem', { name: 'Выбрать время' }))
 
       const dialog = screen.getByRole('dialog', { name: 'Напомнить' })
-      expect(dialog).toHaveStyle({ width: '320px' })
-      expect(dialog.querySelector('.grid')).toHaveClass('grid-cols-2', 'gap-[18px]')
+      expect(dialog).toHaveStyle({ width: '216px' })
+      expect(dialog.querySelector('.grid')).toHaveClass('grid-cols-2', 'gap-2.5')
       const date = within(dialog).getByLabelText('Дата')
       const time = within(dialog).getByLabelText('Время')
       expect(date).toHaveAttribute('min', localDateInputValue())
@@ -193,8 +193,8 @@ describe('MessageLaterMenu', () => {
       viewport.dispatchEvent(new Event('resize'))
       expect(picker).toHaveStyle({
         top: '145px',
-        left: '359px',
-        width: '320px',
+        left: '463px',
+        width: '216px',
         maxHeight: '284px',
       })
 
@@ -203,8 +203,8 @@ describe('MessageLaterMenu', () => {
       viewport.dispatchEvent(new Event('resize'))
       expect(picker).toHaveStyle({
         top: '196px',
-        left: '47px',
-        width: '320px',
+        left: '151px',
+        width: '216px',
         maxHeight: '651px',
       })
 

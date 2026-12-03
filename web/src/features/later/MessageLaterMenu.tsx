@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils'
 
 type Panel = 'closed' | 'menu' | 'picker'
 const PANEL_GAP = 8
-const PICKER_WIDTH = 320
+const PANEL_WIDTH = 216
 
 /** Hover/focus ряда: Figma 426:22967 — серо-голубой muted, не cyan accent. */
 const menuItemClass =
@@ -119,7 +119,7 @@ export function MessageLaterMenu({
     if (panel === 'closed' || !floating) return
     const update = () => {
       const rect = triggerRef.current?.getBoundingClientRect()
-      if (rect) placePanel(rect, floating, panel === 'picker' ? PICKER_WIDTH : 216)
+      if (rect) placePanel(rect, floating, PANEL_WIDTH)
     }
     const viewport = window.visualViewport
     update()
@@ -239,7 +239,8 @@ export function MessageLaterMenu({
       ? createPortal(
           <div
             ref={setFloating}
-            className="fixed z-50 w-[216px] overflow-y-auto overscroll-contain rounded-xl border border-border bg-card shadow-md"
+            style={{ width: PANEL_WIDTH }}
+            className="fixed z-50 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card shadow-md"
             aria-busy={busy}
           >
             <div
@@ -363,12 +364,13 @@ export function MessageLaterMenu({
             finalFocus={triggerRef}
             ref={setFloating}
             aria-busy={busy}
-            className="fixed z-50 w-[320px] overflow-y-auto overscroll-contain rounded-xl border border-border bg-card px-3 pt-[19px] pb-[10px] shadow-md"
+            style={{ width: PANEL_WIDTH }}
+            className="fixed z-50 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card px-3 pt-2.5 pb-3.5 shadow-md"
           >
-            <Dialog.Title className="border-b border-border pb-[10px] text-[22px] leading-[27px] font-medium">
+            <Dialog.Title className="border-b border-border pb-2 text-sm/5 font-medium">
               Напомнить
             </Dialog.Title>
-            <div className="mt-[24px]">
+            <div className="mt-3.5">
               <LaterDateTimeFields
                 dateId={dateId}
                 timeId={timeId}
@@ -382,11 +384,11 @@ export function MessageLaterMenu({
                 onTimeChange={(time) => setPicker((value) => ({ ...value, time }))}
               />
             </div>
-            <div className="mt-[27px] flex justify-center">
+            <div className="mt-[13px] flex justify-center">
               <Button
                 type="button"
                 variant="outline"
-                className="h-[48px] w-[122px] text-[20px]"
+                className="h-9 w-24"
                 aria-disabled={busy}
                 onClick={submitPicker}
               >

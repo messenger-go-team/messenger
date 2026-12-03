@@ -30,12 +30,12 @@ export function LaterDateTimeFields({
   onTimeChange: (value: string) => void
 }) {
   return (
-    <div className="grid min-w-0 grid-cols-2 gap-[18px]">
-      <div className="min-w-0 space-y-[17px]">
-        <label htmlFor={dateId} className="text-[22px] leading-none text-muted-foreground">
+    <div className="grid min-w-0 grid-cols-2 gap-2.5">
+      <div className="min-w-0 space-y-1.5">
+        <label htmlFor={dateId} className="block text-sm/5 text-foreground">
           Дата
         </label>
-        <div className="relative h-[46px] rounded-lg border border-border bg-background focus-within:border-[#94A3B8]">
+        <div className="relative h-9 rounded-lg border border-border bg-background focus-within:border-[#94A3B8]">
           <Input
             ref={dateRef}
             id={dateId}
@@ -49,32 +49,32 @@ export function LaterDateTimeFields({
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 flex items-center justify-center text-[20px] leading-none text-foreground"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm/5 text-foreground"
           >
             {formatDateInputValue(date)}
           </span>
         </div>
       </div>
-      <div className="min-w-0 space-y-[17px]">
-        <label htmlFor={timeId} className="text-[22px] leading-none text-muted-foreground">
+      <div className="min-w-0 space-y-1.5">
+        <label htmlFor={timeId} className="block text-sm/5 text-foreground">
           Время
         </label>
-        <div className="relative h-[46px] min-w-0 rounded-lg border border-border bg-background focus-within:border-[#94A3B8]">
+        <div className="relative h-9 min-w-0 rounded-lg border border-border bg-background focus-within:border-[#94A3B8]">
           <Clock
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-[14px] size-7 -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground"
           />
           <Input
             id={timeId}
             type="time"
             value={time}
-            className="absolute inset-0 z-10 h-full w-full rounded-lg border-0 bg-transparent p-0 pl-[56px] opacity-0 shadow-none focus-visible:ring-0"
+            className="absolute inset-0 z-10 h-full w-full rounded-lg border-0 bg-transparent p-0 opacity-0 shadow-none focus-visible:ring-0"
             onClick={(event) => openNativePicker(event.currentTarget)}
             onChange={(event) => onTimeChange(event.target.value)}
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 left-[56px] flex items-center text-[20px] leading-none text-foreground"
+            className="pointer-events-none absolute inset-y-0 left-[30px] flex items-center text-sm/5 text-foreground"
           >
             {time}
           </span>
