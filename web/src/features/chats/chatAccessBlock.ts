@@ -1,20 +1,27 @@
-/** Блокировка чтения ленты по chatId: переживает размонтирование ChatThread. */
+/**
+ * Блокировка чтения ленты по паре userId + chatId.
+ * Переживает размонтирование ChatThread, но не переносится на другого пользователя.
+ */
 
-const blockedChatIds = new Set<string>()
+const blockedKeys = new Set<string>()
 
-export function isChatAccessBlocked(chatId: string): boolean {
-  return blockedChatIds.has(chatId)
+function blockKey(userId: string, chatId: string): string {
+  return `${userId}\u0000${chatId}`
 }
 
-export function blockChatAccess(chatId: string): void {
-  blockedChatIds.add(chatId)
+export function isChatAccessBlocked(userId: string, chatId: string): boolean {
+  return blockedKeys.has(blockKey(userId, chatId))
 }
 
-export function unblockChatAccess(chatId: string): void {
-  blockedChatIds.delete(chatId)
+export function blockChatAccess(userId: string, chatId: string): void {
+  blockedKeys.add(blockKey(userId, chatId))
+}
+
+export function unblockChatAccess(userId: string, chatId: string): void {
+  blockedKeys.delete(blockKey(userId, chatId))
 }
 
 /** Сброс между тестами. */
 export function resetChatAccessBlocks(): void {
-  blockedChatIds.clear()
+  blockedKeys.clear()
 }

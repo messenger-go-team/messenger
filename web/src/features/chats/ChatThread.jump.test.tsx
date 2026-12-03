@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/api/auth'
 import { login } from '@/api/auth'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
-import { resetChatAccessBlocks } from '@/features/chats/chatAccessBlock'
+import { isChatAccessBlocked, resetChatAccessBlocks } from '@/features/chats/chatAccessBlock'
 import { ChatThread } from '@/features/chats/ChatThread'
 import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
 import { useLaterReminders } from '@/features/later/useLaterReminders'
@@ -81,6 +81,52 @@ function renderThread(
           <LaterRemindersProvider>
             <LaterCount />
             <ChatThread chatId={INITIAL_CHAT_ID} peerUsername="bob_2" {...props} />
+          </LaterRemindersProvider>
+        </MemoryRouter>
+      </WsProvider>
+    </AuthContext.Provider>,
+  )
+}
+
+const BOB: User = {
+  id: BOB_ID,
+  username: 'bob_2',
+  created_at: '2026-01-01T00:00:00Z',
+}
+
+async function bobAuthValue(): Promise<AuthContextValue> {
+  const session = await login({ username: 'bob_2', password: 'correct-horse-battery' })
+  return { ...(await authValue()), user: BOB, accessToken: session.access_token }
+}
+
+/** Harness с кнопкой «jump»: переключает focusMessageId на `next` в уже открытом чате. */
+function renderJumpHarness(
+  auth: AuthContextValue,
+  initial: string | null,
+  next: string | null,
+  senderId: string = ALICE.id,
+) {
+  const mockWs = new MockWebSocketServer({ senderId })
+  mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, TOTAL)
+
+  function Harness() {
+    const [focus, setFocus] = useState<string | null>(initial)
+    return (
+      <>
+        <button type="button" onClick={() => setFocus(next)}>
+          jump
+        </button>
+        <ChatThread chatId={INITIAL_CHAT_ID} peerUsername="bob_2" focusMessageId={focus} />
+      </>
+    )
+  }
+
+  return render(
+    <AuthContext.Provider value={auth}>
+      <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+        <MemoryRouter>
+          <LaterRemindersProvider>
+            <Harness />
           </LaterRemindersProvider>
         </MemoryRouter>
       </WsProvider>
@@ -679,5 +725,107 @@ describe('ChatThread jump to message', () => {
     expect(screen.getByText(/Не удалось открыть сообщение/)).toBeInTheDocument()
     expect(screen.queryByText(bodyOf(20))).not.toBeInTheDocument()
     expect(beforeRequests).toEqual([])
+  })
+
+  it('hides the feed when a late 403 from superseded before_seq pagination arrives after a 503 jump', async () => {
+    const auth = await authValue()
+    renderJumpHarness(auth, messageId(60), messageId(20))
+    await screen.findByText(bodyOf(60))
+
+    let releasePage: () => void = () => undefined
+    const pageGate = new Promise<void>((resolve) => {
+      releasePage = resolve
+    })
+    let beforeStarted = false
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async ({ request }) => {
+        const url = new URL(request.url)
+        if (!url.searchParams.has('before_seq')) return
+        beforeStarted = true
+        await pageGate
+        return HttpResponse.json(
+          { code: 'chat_membership_required', message: 'Chat membership is required' },
+          { status: 403 },
+        )
+      }),
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages/${messageId(20)}/context`, () =>
+        HttpResponse.json({ code: 'service_unavailable', message: 'down' }, { status: 503 }),
+      ),
+    )
+
+    const scroller = screen.getByTestId('chat-thread-scroll')
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 })
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 })
+    await act(async () => {
+      scroller.scrollTop = 0
+      scroller.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+    await waitFor(() => expect(beforeStarted).toBe(true))
+
+    fireEvent.click(screen.getByRole('button', { name: 'jump' }))
+    expect(await screen.findByText(/Не удалось открыть сообщение/)).toBeInTheDocument()
+    expect(screen.getByText(bodyOf(60))).toBeInTheDocument()
+
+    releasePage()
+
+    await waitFor(() => {
+      expect(screen.queryByText(bodyOf(60))).not.toBeInTheDocument()
+      expect(screen.queryByText('Привет, Боб!')).not.toBeInTheDocument()
+    })
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(true)
+  })
+
+  it('keeps context window bounds on a 503 second jump so newer WS messages stay out', async () => {
+    const auth = await authValue()
+    renderJumpHarness(auth, messageId(20), messageId(21))
+    expect(await screen.findByText(bodyOf(20))).toBeInTheDocument()
+    expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
+
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages/${messageId(21)}/context`, () =>
+        HttpResponse.json({ code: 'service_unavailable', message: 'down' }, { status: 503 }),
+      ),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'jump' }))
+
+    expect(await screen.findByText(/Не удалось открыть сообщение/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+    expect(screen.getByText(bodyOf(20))).toBeInTheDocument()
+    // Дать WS-снимку шанс просочиться в ленту рядом с Retry.
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
+    expect(screen.getByText(bodyOf(20))).toBeInTheDocument()
+  })
+
+  it('scopes access blocks to the user: Bob does not inherit Alice 403 block on 503', async () => {
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, () =>
+        HttpResponse.json(
+          { code: 'chat_membership_required', message: 'Chat membership is required' },
+          { status: 403 },
+        ),
+      ),
+    )
+    const aliceView = renderJumpHarness(await authValue(), null, null)
+    await waitFor(() => expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(true))
+    expect(isChatAccessBlocked(BOB.id, INITIAL_CHAT_ID)).toBe(false)
+    aliceView.unmount()
+
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, () =>
+        HttpResponse.json({ code: 'service_unavailable', message: 'down' }, { status: 503 }),
+      ),
+    )
+    renderJumpHarness(await bobAuthValue(), null, null, BOB_ID)
+
+    expect(await screen.findByText(/Не удалось загрузить сообщения/)).toBeInTheDocument()
+    // Нет блокировки: WS-сообщение Боба (отправка) попадает в ленту рядом с Retry.
+    fireEvent.change(screen.getByLabelText('Сообщение'), { target: { value: 'Привет от Боба' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }))
+    // Ключ строки меняется при ack, поэтому проверяем через waitFor, а не по найденному узлу.
+    await waitFor(() => expect(screen.getByText('Привет от Боба')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('отправлено')).toBeInTheDocument())
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(true)
+    expect(isChatAccessBlocked(BOB.id, INITIAL_CHAT_ID)).toBe(false)
   })
 })

@@ -96,7 +96,10 @@ export function ChatThread({
   const [historyStatus, setHistoryStatus] = useState<HistoryStatus>('loading')
   const [historyError, setHistoryError] = useState<string | null>(null)
   /** После 403/404 истории или контекста не показываем кэш ленты и WS-снимок (и через навигацию). */
-  const [accessBlocked, setAccessBlocked] = useState(() => isChatAccessBlocked(chatId))
+  const userId = user?.id ?? ''
+  const [accessBlocked, setAccessBlocked] = useState(() => isChatAccessBlocked(userId, chatId))
+  /** Номер последнего запроса, который подтвердил доступ (успешная страница/merge). */
+  const accessConfirmedAtRef = useRef(0)
   const [hasMoreBefore, setHasMoreBefore] = useState(false)
   /** true, пока окно контекста не дошло до последнего сообщения чата. */
   const [hasMoreAfter, setHasMoreAfter] = useState(false)
@@ -124,20 +127,32 @@ export function ChatThread({
 
   /** LATER-17 / #184: после отзыва доступа не оставлять ранее загруженный текст. */
   const clearLoadedThread = useCallback(() => {
-    blockChatAccess(chatId)
+    blockChatAccess(userId, chatId)
     setHistory([])
     setHasMoreBefore(false)
     setHasMoreAfter(false)
     knownMessageIdsRef.current = new Set()
     setShowNewMessagesChip(false)
     setAccessBlocked(true)
-  }, [chatId])
+  }, [chatId, userId])
 
   const denyHistoryAccess = useCallback(() => {
     clearLoadedThread()
     setHistoryError(null)
     setHistoryStatus('empty')
   }, [clearLoadedThread])
+
+  /**
+   * 403/404 истории: страница могла устареть (окно сменилось), но отказ в доступе — не про окно.
+   * Игнорируем его только если более новый запрос уже подтвердил доступ.
+   */
+  const denyHistoryAccessUnlessConfirmed = useCallback(
+    (requestId: number) => {
+      if (accessConfirmedAtRef.current > requestId) return
+      denyHistoryAccess()
+    },
+    [denyHistoryAccess],
+  )
 
   const loadInitial = useCallback(async () => {
     // Токен ротируется каждые ~14 мин: читаем актуальный, но не перезагружаем ленту (и окно прыжка).
@@ -153,7 +168,8 @@ export function ChatThread({
       setShowNewMessagesChip(false)
     }
     setHistoryError(null)
-    setHasMoreAfter(false)
+    // Границы окна (hasMoreBefore/After) не сбрасываем до applyPage / denyHistoryAccess:
+    // при временной ошибке старое окно остаётся целым, и WS-хвост не подмешивается рядом с Retry.
     pendingScrollRef.current = null
 
     try {
@@ -163,7 +179,8 @@ export function ChatThread({
         hasAfter: boolean,
         stickToBottom: boolean,
       ) => {
-        unblockChatAccess(chatId)
+        accessConfirmedAtRef.current = Math.max(accessConfirmedAtRef.current, requestId)
+        unblockChatAccess(userId, chatId)
         setAccessBlocked(false)
         setHistory(messages)
         setHasMoreBefore(hasBefore)
@@ -191,7 +208,14 @@ export function ChatThread({
           applyPage(context.messages, context.has_more_before, context.has_more_after, false)
           return
         } catch (error) {
-          if (requestId !== historyRequestRef.current) return
+          const stale = requestId !== historyRequestRef.current
+          if (stale) {
+            // Устаревший прыжок: окно не трогаем, но отзыв доступа всё равно скрывает ленту.
+            if (error instanceof ApiError && error.status === 403) {
+              denyHistoryAccessUnlessConfirmed(requestId)
+            }
+            return
+          }
           if (error instanceof ApiError && error.status === 403) {
             // Участие отозвано — недоступны и контекст, и история.
             jumpTargetRef.current = null
@@ -220,12 +244,12 @@ export function ChatThread({
         if (requestId !== historyRequestRef.current) return
         applyPage(page.messages, page.has_more_before, false, true)
       } catch (error) {
-        if (requestId !== historyRequestRef.current) return
         const denied = error instanceof ApiError && (error.status === 403 || error.status === 404)
         if (denied) {
-          denyHistoryAccess()
+          denyHistoryAccessUnlessConfirmed(requestId)
           return
         }
+        if (requestId !== historyRequestRef.current) return
         setHistoryStatus('error')
         setHistoryError(
           loadErrorMessage(error, 'Не удалось загрузить сообщения. Повторите попытку.'),
@@ -234,7 +258,7 @@ export function ChatThread({
     } finally {
       if (requestId === historyRequestRef.current) historyLoadingRef.current = false
     }
-  }, [chatId, denyHistoryAccess])
+  }, [chatId, denyHistoryAccess, denyHistoryAccessUnlessConfirmed, userId])
 
   useEffect(() => {
     accessTokenRef.current = accessToken
@@ -278,6 +302,7 @@ export function ChatThread({
       })
       // Окно могло смениться (прыжок к сообщению) — устаревшую страницу не подмешиваем.
       if (requestId !== historyRequestRef.current) return
+      accessConfirmedAtRef.current = Math.max(accessConfirmedAtRef.current, requestId)
       setHistory((prev) => {
         const seen = new Set(prev.map((item) => item.id))
         const older = page.messages.filter((item) => !seen.has(item.id))
@@ -293,16 +318,24 @@ export function ChatThread({
         requestAnimationFrame(() => setLayoutTick((value) => value + 1))
       })
     } catch (error) {
-      if (requestId !== historyRequestRef.current) return
       if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
-        denyHistoryAccess()
+        denyHistoryAccessUnlessConfirmed(requestId)
         return
       }
+      if (requestId !== historyRequestRef.current) return
       setHistoryError('Не удалось подгрузить историю.')
     } finally {
       setLoadingOlder(false)
     }
-  }, [accessToken, chatId, denyHistoryAccess, hasMoreBefore, history, historyStatus, loadingOlder])
+  }, [
+    accessToken,
+    chatId,
+    denyHistoryAccessUnlessConfirmed,
+    hasMoreBefore,
+    history,
+    historyStatus,
+    loadingOlder,
+  ])
 
   /** Продолжает обычную after_seq-пагинацию вниз от окна контекста до последнего сообщения. */
   const loadNewer = useCallback(async () => {
@@ -319,6 +352,7 @@ export function ChatThread({
         limit: HISTORY_PAGE_SIZE,
       })
       if (requestId !== historyRequestRef.current) return
+      accessConfirmedAtRef.current = Math.max(accessConfirmedAtRef.current, requestId)
       setHistory((prev) => {
         const seen = new Set(prev.map((item) => item.id))
         const newer = page.messages.filter((item) => !seen.has(item.id))
@@ -329,16 +363,24 @@ export function ChatThread({
       setHasMoreAfter(page.has_more_after)
       setHistoryError(null)
     } catch (error) {
-      if (requestId !== historyRequestRef.current) return
       if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
-        denyHistoryAccess()
+        denyHistoryAccessUnlessConfirmed(requestId)
         return
       }
+      if (requestId !== historyRequestRef.current) return
       setHistoryError('Не удалось подгрузить новые сообщения.')
     } finally {
       setLoadingNewer(false)
     }
-  }, [accessToken, chatId, denyHistoryAccess, hasMoreAfter, history, historyStatus, loadingNewer])
+  }, [
+    accessToken,
+    chatId,
+    denyHistoryAccessUnlessConfirmed,
+    hasMoreAfter,
+    history,
+    historyStatus,
+    loadingNewer,
+  ])
 
   /** Выход из окна контекста к последним сообщениям чата. */
   const jumpToLatest = useCallback(() => {
