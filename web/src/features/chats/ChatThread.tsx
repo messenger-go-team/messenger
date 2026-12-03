@@ -295,15 +295,7 @@ export function ChatThread({
     } finally {
       setLoadingOlder(false)
     }
-  }, [
-    accessToken,
-    chatId,
-    denyHistoryAccess,
-    hasMoreBefore,
-    history,
-    historyStatus,
-    loadingOlder,
-  ])
+  }, [accessToken, chatId, denyHistoryAccess, hasMoreBefore, history, historyStatus, loadingOlder])
 
   /** Продолжает обычную after_seq-пагинацию вниз от окна контекста до последнего сообщения. */
   const loadNewer = useCallback(async () => {
