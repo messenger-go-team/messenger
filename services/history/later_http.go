@@ -16,9 +16,9 @@ import (
 	"github.com/messenger-go-team/messenger/services/history/internal/later"
 )
 
-func laterRoutes(mux *http.ServeMux, service *later.Service, verifier *jwtauth.Verifier) {
+func laterRoutes(register func(string, http.Handler), service *later.Service, verifier *jwtauth.Verifier) {
 	handle := func(pattern string, next func(http.ResponseWriter, *http.Request, string) error) {
-		mux.Handle(pattern, verifier.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		register(pattern, verifier.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-store")
 			// None of the Later routes declares query parameters. Check RawQuery
 			// directly so unknown keys and malformed escapes cannot reach storage.

@@ -116,6 +116,16 @@ func newRedisBroker(cfg redisBrokerConfig, hub *connectionHub, logger *slog.Logg
 			Help: "Acknowledged Redis user subscriptions on this Chat replica.",
 		}),
 	}
+	// Export each bounded reason before workers can record the first event.
+	for _, operation := range [...]string{
+		"probe", "publish", "subscribe", "presence_admission", "presence_lease",
+		"presence_probe", "presence_snapshot", "typing_stop", "typing_update",
+	} {
+		b.errors.WithLabelValues(operation)
+	}
+	for _, reason := range [...]string{"acl_recheck_capacity", "expired", "invalid", "publish_failed", "queue_full"} {
+		b.dropped.WithLabelValues(reason)
+	}
 	b.workers.Go(b.runPublisher)
 	b.workers.Go(b.runSubscriber)
 	return b, nil
