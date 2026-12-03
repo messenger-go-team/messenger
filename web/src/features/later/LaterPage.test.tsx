@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { User } from '@/api/auth'
 import { login } from '@/api/auth'
 import { listLater } from '@/api/later'
+import { localDateInputValue } from '@/features/later/dateInput'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
 import { LaterPage } from '@/features/later/LaterPage'
 import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
@@ -322,6 +323,63 @@ describe('LaterPage', () => {
     expect(screen.queryByText('Не забыть ответить')).not.toBeInTheDocument()
   })
 
+  it('rejects an overdue reschedule before PATCH and accepts today', async () => {
+    const entry = {
+      id: '98fcaed4-d453-4cba-b561-4100fe7aa314',
+      message: MESSAGE,
+      due_at: '2020-01-02T10:30:00Z',
+      created_at: '2020-01-01T10:30:00Z',
+      updated_at: '2020-01-01T10:30:00Z',
+    }
+    seedLaterMocks([entry])
+    const auth = await authValue()
+    const user = userEvent.setup()
+    const today = localDateInputValue()
+    const oldLocal = new Date(entry.due_at)
+    const oldDate = localDateInputValue(oldLocal)
+    const oldTime = [
+      String(oldLocal.getHours()).padStart(2, '0'),
+      String(oldLocal.getMinutes()).padStart(2, '0'),
+    ].join(':')
+    let patchWrites = 0
+    const observePatch = ({ request }: { request: Request }) => {
+      if (request.method === 'PATCH' && new URL(request.url).pathname === '/later/' + entry.id) {
+        patchWrites += 1
+      }
+    }
+    server.events.on('request:start', observePatch)
+
+    try {
+      renderLater(auth)
+      await dismissReminderToast()
+      await user.click(await screen.findByRole('button', { name: 'Перенести' }))
+      const dialog = screen.getByRole('dialog', { name: 'Перенести срок' })
+      const date = within(dialog).getByLabelText('Дата')
+      const time = within(dialog).getByLabelText('Время')
+      expect(date).toHaveAttribute('min', today)
+      expect(date).toHaveValue(oldDate)
+      expect(time).toHaveValue(oldTime)
+      expect(within(dialog).getByText(oldTime)).toBeInTheDocument()
+
+      await user.click(within(dialog).getByRole('button', { name: 'Выбрать' }))
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(
+        'Выберите сегодняшнюю или будущую дату.',
+      )
+      expect(patchWrites).toBe(0)
+      expect((await listLater(auth.accessToken!)).entries[0]?.due_at).toBe(entry.due_at)
+
+      fireEvent.change(date, { target: { value: today } })
+      expect(within(dialog).getByText('Сегодня')).toBeInTheDocument()
+      await user.click(within(dialog).getByRole('button', { name: 'Выбрать' }))
+      await waitFor(() => expect(dialog).not.toBeInTheDocument())
+      expect(patchWrites).toBe(1)
+      const saved = await listLater(auth.accessToken!)
+      expect(saved.entries[0]?.due_at).toBe(new Date(today + 'T' + oldTime + ':00').toISOString())
+    } finally {
+      server.events.removeListener('request:start', observePatch)
+    }
+  })
+
   it('reschedules entry due_at from the list', async () => {
     seedLaterMocks([
       {
@@ -337,14 +395,18 @@ describe('LaterPage', () => {
     expect(await screen.findByRole('heading', { name: 'Без срока' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Перенести' }))
     const panel = screen.getByLabelText('Перенести срок')
-    expect(panel.className).toContain('w-[min(calc(100%-2rem),320px)]')
-    expect(panel.querySelector('.grid')).toHaveClass('grid-cols-1', 'min-[360px]:grid-cols-2')
+    expect(panel.className).toContain('w-[min(calc(100%-1rem),320px)]')
+    expect(panel.querySelector('.grid')).toHaveClass('grid-cols-2', 'gap-[18px]')
     const date = within(panel).getByLabelText('Дата')
     const time = within(panel).getByLabelText('Время')
+    expect(date).toHaveAttribute('min', localDateInputValue())
+    expect(date).toHaveClass('opacity-0')
+    expect(time).toHaveClass('opacity-0')
     date.focus()
     expect(date).toHaveFocus()
     await userEvent.clear(date)
     await userEvent.type(date, '2099-01-02')
+    expect(screen.getByText('02.01.2099')).toBeInTheDocument()
     await userEvent.clear(time)
     await userEvent.type(time, '10:30')
     await userEvent.click(within(panel).getByRole('button', { name: 'Выбрать' }))

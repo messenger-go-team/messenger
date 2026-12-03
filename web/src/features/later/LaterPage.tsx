@@ -9,9 +9,10 @@ import { AppNav } from '@/components/AppNav'
 import { ListSkeleton } from '@/components/ListSkeleton'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/useAuth'
 import { formatChatListTime } from '@/features/chats/formatChatListTime'
+import { LaterDateTimeFields } from '@/features/later/LaterDateTimeFields'
+import { isTodayOrLaterLocalDate } from '@/features/later/dateInput'
 import { toDueAtPayload } from '@/features/later/dueAt'
 import { compareLaterEntries } from '@/features/later/laterOrder'
 import type { LaterRemindersStatus } from '@/features/later/LaterRemindersStore'
@@ -174,6 +175,10 @@ function LaterList({
     const local = new Date(`${picker.date}T${picker.time}:00`)
     if (Number.isNaN(local.getTime())) {
       setRescheduleError('Проверьте дату и время.')
+      return
+    }
+    if (!isTodayOrLaterLocalDate(picker.date)) {
+      setRescheduleError('Выберите сегодняшнюю или будущую дату.')
       return
     }
     void submitReschedule(local.toISOString())
@@ -361,51 +366,36 @@ function LaterList({
                 : headingRef.current
             }}
             aria-busy={rescheduleBusy}
-            className="fixed top-1/2 left-1/2 z-50 max-h-[calc(var(--app-height,100dvh)-1rem)] w-[min(calc(100%-2rem),320px)] -translate-x-1/2 -translate-y-1/2 space-y-3 overflow-y-auto rounded-xl border border-border bg-card p-3 shadow-lg"
+            className="fixed top-1/2 left-1/2 z-50 max-h-[calc(var(--app-height,100dvh)-1rem)] w-[min(calc(100%-1rem),320px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-card px-3 pt-[19px] pb-[10px] shadow-lg"
           >
-            <Dialog.Title className="border-b border-border pb-2 text-sm font-medium">
+            <Dialog.Title className="border-b border-border pb-[10px] text-[22px] leading-[27px] font-medium">
               Перенести срок
             </Dialog.Title>
-            <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
-              <div className="min-w-0 space-y-1">
-                <label htmlFor={dateId} className="text-xs text-muted-foreground">
-                  Дата
-                </label>
-                <Input
-                  id={dateId}
-                  type="date"
-                  value={picker.date}
-                  className="h-9 rounded-md px-2"
-                  onChange={(event) =>
-                    setPicker((value) => ({ ...value, date: event.target.value }))
-                  }
-                />
-              </div>
-              <div className="min-w-0 space-y-1">
-                <label htmlFor={timeId} className="text-xs text-muted-foreground">
-                  Время
-                </label>
-                <Input
-                  id={timeId}
-                  type="time"
-                  value={picker.time}
-                  className="h-9 rounded-md px-2"
-                  onChange={(event) =>
-                    setPicker((value) => ({ ...value, time: event.target.value }))
-                  }
-                />
-              </div>
+            <div className="mt-[24px]">
+              <LaterDateTimeFields
+                dateId={dateId}
+                timeId={timeId}
+                date={picker.date}
+                time={picker.time}
+                onDateChange={(date) => {
+                  setRescheduleError(null)
+                  setPicker((value) => ({ ...value, date }))
+                }}
+                onTimeChange={(time) => setPicker((value) => ({ ...value, time }))}
+              />
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              disabled={rescheduleBusy}
-              onClick={submitPicker}
-            >
-              Выбрать
-            </Button>
-            <div className="flex gap-2">
+            <div className="mt-[27px] flex justify-center">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-[48px] w-[122px] text-[20px]"
+                disabled={rescheduleBusy}
+                onClick={submitPicker}
+              >
+                Выбрать
+              </Button>
+            </div>
+            <div className="mt-4 flex gap-2">
               <Button
                 type="button"
                 variant="ghost"
@@ -423,7 +413,7 @@ function LaterList({
               </Dialog.Close>
             </div>
             {rescheduleError ? (
-              <p className="text-xs text-destructive" role="alert">
+              <p className="mt-4 text-xs text-destructive" role="alert">
                 {rescheduleError}
               </p>
             ) : null}
