@@ -1,16 +1,18 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Dialog } from '@base-ui/react/dialog'
-import { Bookmark, Calendar, Clock, MoreVertical, Moon, X } from 'lucide-react'
+import { Bookmark, Calendar, Clock, MoreVertical, Moon } from 'lucide-react'
 import { saveForLater } from '@/api/later'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { dueAtEvening, dueAtInOneHour, toDueAtPayload } from '@/features/later/dueAt'
+import { LaterDateTimeFields } from '@/features/later/LaterDateTimeFields'
+import { isTodayOrLaterLocalDate, localDateInputValue } from '@/features/later/dateInput'
 import { useOptionalLaterReminders } from '@/features/later/useLaterReminders'
 import { cn } from '@/lib/utils'
 
 type Panel = 'closed' | 'menu' | 'picker'
 const PANEL_GAP = 8
+const PANEL_WIDTH = 216
 
 /** Hover/focus ряда: Figma 426:22967 — серо-голубой muted, не cyan accent. */
 const menuItemClass =
@@ -33,14 +35,10 @@ function eveningHint(now = new Date()): string {
   return now.getHours() >= 19 ? 'завтра в 19:00' : 'сегодня в 19:00'
 }
 
-function pad(value: number) {
-  return String(value).padStart(2, '0')
-}
-
 function defaultPickerValues(now = new Date()) {
   return {
-    date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
-    time: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
+    date: localDateInputValue(now),
+    time: '13:00',
   }
 }
 
@@ -121,7 +119,7 @@ export function MessageLaterMenu({
     if (panel === 'closed' || !floating) return
     const update = () => {
       const rect = triggerRef.current?.getBoundingClientRect()
-      if (rect) placePanel(rect, floating, panel === 'picker' ? 214 : 216)
+      if (rect) placePanel(rect, floating, PANEL_WIDTH)
     }
     const viewport = window.visualViewport
     update()
@@ -229,6 +227,10 @@ export function MessageLaterMenu({
       setError('Проверьте дату и время.')
       return
     }
+    if (!isTodayOrLaterLocalDate(picker.date)) {
+      setError('Выберите сегодняшнюю или будущую дату.')
+      return
+    }
     void persist(local.toISOString(), 'Напоминание сохранено')
   }
 
@@ -237,7 +239,8 @@ export function MessageLaterMenu({
       ? createPortal(
           <div
             ref={setFloating}
-            className="fixed z-50 w-[216px] overflow-y-auto overscroll-contain rounded-xl border border-border bg-card shadow-md"
+            style={{ width: PANEL_WIDTH }}
+            className="fixed z-50 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card shadow-md"
             aria-busy={busy}
           >
             <div
@@ -361,60 +364,39 @@ export function MessageLaterMenu({
             finalFocus={triggerRef}
             ref={setFloating}
             aria-busy={busy}
-            className="fixed z-50 w-[214px] space-y-3 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card p-3 shadow-md"
+            style={{ width: PANEL_WIDTH }}
+            className="fixed z-50 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card px-3 pt-2.5 pb-3.5 shadow-md"
           >
-            <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
-              <Dialog.Title className="text-sm font-medium">Напомнить</Dialog.Title>
-              <Dialog.Close
-                render={
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label="Закрыть" />
-                }
+            <Dialog.Title className="border-b border-border pb-2 text-sm/5 font-medium">
+              Напомнить
+            </Dialog.Title>
+            <div className="mt-3.5">
+              <LaterDateTimeFields
+                dateId={dateId}
+                timeId={timeId}
+                date={picker.date}
+                time={picker.time}
+                dateRef={dateRef}
+                onDateChange={(date) => {
+                  setError(null)
+                  setPicker((value) => ({ ...value, date }))
+                }}
+                onTimeChange={(time) => setPicker((value) => ({ ...value, time }))}
+              />
+            </div>
+            <div className="mt-[13px] flex justify-center">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 w-24"
+                aria-disabled={busy}
+                onClick={submitPicker}
               >
-                <X className="size-4" aria-hidden />
-              </Dialog.Close>
+                Выбрать
+              </Button>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
-                <label htmlFor={dateId} className="text-xs text-muted-foreground">
-                  Дата
-                </label>
-                <Input
-                  ref={dateRef}
-                  id={dateId}
-                  type="date"
-                  value={picker.date}
-                  className="h-9 rounded-md px-2"
-                  onChange={(event) =>
-                    setPicker((value) => ({ ...value, date: event.target.value }))
-                  }
-                />
-              </div>
-              <div className="space-y-1">
-                <label htmlFor={timeId} className="text-xs text-muted-foreground">
-                  Время
-                </label>
-                <Input
-                  id={timeId}
-                  type="time"
-                  value={picker.time}
-                  className="h-9 rounded-md px-2"
-                  onChange={(event) =>
-                    setPicker((value) => ({ ...value, time: event.target.value }))
-                  }
-                />
-              </div>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full"
-              aria-disabled={busy}
-              onClick={submitPicker}
-            >
-              Выбрать
-            </Button>
             {error ? (
-              <p className="text-xs text-destructive" role="alert">
+              <p className="mt-4 text-xs text-destructive" role="alert">
                 {error}
               </p>
             ) : null}
