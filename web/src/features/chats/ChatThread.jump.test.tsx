@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/api/auth'
 import { login } from '@/api/auth'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
+import { resetChatAccessBlocks } from '@/features/chats/chatAccessBlock'
 import { ChatThread } from '@/features/chats/ChatThread'
 import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
 import { useLaterReminders } from '@/features/later/useLaterReminders'
@@ -102,6 +103,7 @@ describe('ChatThread jump to message', () => {
 
   afterEach(() => {
     server.events.removeAllListeners()
+    resetChatAccessBlocks()
     // @ts-expect-error jsdom не определяет scrollIntoView — возвращаем исходное состояние.
     delete Element.prototype.scrollIntoView
   })
@@ -498,6 +500,80 @@ describe('ChatThread jump to message', () => {
       expect(screen.queryByText(bodyOf(20))).not.toBeInTheDocument()
       expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
     })
+  })
+
+  it('keeps access block after leave so a later 503 does not revive WS-cached messages', async () => {
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, TOTAL)
+
+    function Harness() {
+      const [open, setOpen] = useState(true)
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(false)}>
+            leave
+          </button>
+          <button type="button" onClick={() => setOpen(true)}>
+            open
+          </button>
+          {open ? <ChatThread chatId={INITIAL_CHAT_ID} peerUsername="bob_2" /> : null}
+        </>
+      )
+    }
+
+    render(
+      <AuthContext.Provider value={auth}>
+        <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+          <MemoryRouter>
+            <LaterRemindersProvider>
+              <Harness />
+            </LaterRemindersProvider>
+          </MemoryRouter>
+        </WsProvider>
+      </AuthContext.Provider>,
+    )
+
+    const staleBody = bodyOf(TOTAL)
+    expect(await screen.findByText(staleBody)).toBeInTheDocument()
+
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, ({ request }) => {
+        const url = new URL(request.url)
+        if (!url.searchParams.has('before_seq')) return
+        return HttpResponse.json(
+          { code: 'chat_membership_required', message: 'Chat membership is required' },
+          { status: 403 },
+        )
+      }),
+    )
+
+    const scroller = screen.getByTestId('chat-thread-scroll')
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 })
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 })
+    await act(async () => {
+      scroller.scrollTop = 0
+      scroller.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByText(staleBody)).not.toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'leave' }))
+    expect(screen.queryByTestId('chat-thread-scroll')).not.toBeInTheDocument()
+
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, () =>
+        HttpResponse.json({ code: 'service_unavailable', message: 'down' }, { status: 503 }),
+      ),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'open' }))
+
+    expect(await screen.findByText(/Не удалось загрузить сообщения/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+    expect(screen.queryByText(staleBody)).not.toBeInTheDocument()
   })
 
   it('keeps already-loaded messages visible after a temporary 503 on context jump', async () => {

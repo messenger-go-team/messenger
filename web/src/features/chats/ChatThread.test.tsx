@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/api/auth'
 import { login } from '@/api/auth'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
+import { resetChatAccessBlocks } from '@/features/chats/chatAccessBlock'
 import { ChatThread } from '@/features/chats/ChatThread'
 import { WsProvider } from '@/features/ws/WsProvider'
 import { MockWebSocketServer } from '@/ws/mock/server'
@@ -101,6 +102,7 @@ describe('ChatThread', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    resetChatAccessBlocks()
   })
 
   it('loads history and shows peer header', async () => {

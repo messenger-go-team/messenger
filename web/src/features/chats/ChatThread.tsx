@@ -25,6 +25,11 @@ import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/useAuth'
+import {
+  blockChatAccess,
+  isChatAccessBlocked,
+  unblockChatAccess,
+} from '@/features/chats/chatAccessBlock'
 import { connectionStatusLabel } from '@/features/chats/connectionStatus'
 import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 import { formatChatListTime } from '@/features/chats/formatChatListTime'
@@ -90,8 +95,8 @@ export function ChatThread({
   const [history, setHistory] = useState<Message[]>([])
   const [historyStatus, setHistoryStatus] = useState<HistoryStatus>('loading')
   const [historyError, setHistoryError] = useState<string | null>(null)
-  /** После 403/404 истории или контекста не показываем кэш ленты и WS-снимок. */
-  const [accessBlocked, setAccessBlocked] = useState(false)
+  /** После 403/404 истории или контекста не показываем кэш ленты и WS-снимок (и через навигацию). */
+  const [accessBlocked, setAccessBlocked] = useState(() => isChatAccessBlocked(chatId))
   const [hasMoreBefore, setHasMoreBefore] = useState(false)
   /** true, пока окно контекста не дошло до последнего сообщения чата. */
   const [hasMoreAfter, setHasMoreAfter] = useState(false)
@@ -119,13 +124,14 @@ export function ChatThread({
 
   /** LATER-17 / #184: после отзыва доступа не оставлять ранее загруженный текст. */
   const clearLoadedThread = useCallback(() => {
+    blockChatAccess(chatId)
     setHistory([])
     setHasMoreBefore(false)
     setHasMoreAfter(false)
     knownMessageIdsRef.current = new Set()
     setShowNewMessagesChip(false)
     setAccessBlocked(true)
-  }, [])
+  }, [chatId])
 
   const denyHistoryAccess = useCallback(() => {
     clearLoadedThread()
@@ -157,6 +163,7 @@ export function ChatThread({
         hasAfter: boolean,
         stickToBottom: boolean,
       ) => {
+        unblockChatAccess(chatId)
         setAccessBlocked(false)
         setHistory(messages)
         setHasMoreBefore(hasBefore)
