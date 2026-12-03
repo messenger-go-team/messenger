@@ -128,6 +128,29 @@ function deliverMessage(mockWs: MockWebSocketServer, message: ReturnType<typeof 
 }
 
 describe('ChatListPage', () => {
+  it('refreshes unread on the periodic reconciliation while the tab remains visible', async () => {
+    const first = savedMessage(1, 'Непрочитанное')
+    let unread = 1
+    server.use(http.get('/chats', () => chatListResponse(first, unread)))
+    const auth = await authValue()
+    let tick: (() => void) | undefined
+    const interval = vi.spyOn(window, 'setInterval').mockImplementation((handler, delay) => {
+      if (delay === 30_000 && typeof handler === 'function') tick = handler as () => void
+      return 12345 as unknown as ReturnType<typeof setInterval>
+    })
+    try {
+      const view = renderChats(auth)
+      const row = await screen.findByRole('link', { name: /bob_2/i })
+      expect(within(row).getByText('1')).toBeInTheDocument()
+      expect(tick).toBeDefined()
+      unread = 0
+      act(() => tick!())
+      await waitFor(() => expect(within(row).queryByText('1')).not.toBeInTheDocument())
+      view.unmount()
+    } finally {
+      interval.mockRestore()
+    }
+  })
   it('loads chats sorted by last message and hides zero unread badges', async () => {
     server.use(
       http.get('/chats', () =>

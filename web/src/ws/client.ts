@@ -329,7 +329,6 @@ export class MessengerWebSocketClient {
     if (existing) {
       existing.desiredSeq = Math.max(existing.desiredSeq, seq)
       if (!existing.envelopeId && !existing.retryTimer) {
-        existing.seq = existing.desiredSeq
         this.flushReceiptCommands()
       }
       return

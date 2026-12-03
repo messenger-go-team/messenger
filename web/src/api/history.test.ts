@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import { http, HttpResponse } from 'msw'
+import { server } from '../../mocks/server'
 import { addUser } from '../../mocks/data/auth'
 import { INITIAL_CHAT_ID, addMockHistoryMessage, getLastReadSeq } from '../../mocks/data/history'
 import { createAccessToken } from '../../mocks/lib/tokens'
@@ -7,6 +9,7 @@ import {
   createPersonalChat,
   getMessageContext,
   getMessageHistory,
+  getChatReceipts,
   listChats,
   markChatRead,
 } from './history'
@@ -51,6 +54,29 @@ async function rawCreatePersonalChat(userId: string, accessToken?: string, extra
 }
 
 describe('History API', () => {
+  it('serializes receipt snapshots for the same chat while a request is delayed', async () => {
+    const token = await aliceToken()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let calls = 0
+    server.use(
+      http.get('/chats/:chatId/receipts', async () => {
+        calls++
+        if (calls === 1) await gate
+        return HttpResponse.json({ chat_id: INITIAL_CHAT_ID, members: [] })
+      }),
+    )
+    const first = getChatReceipts(INITIAL_CHAT_ID, token)
+    await vi.waitFor(() => expect(calls).toBe(1))
+    const second = getChatReceipts(INITIAL_CHAT_ID, token)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(calls).toBe(1)
+    release()
+    await Promise.all([first, second])
+    expect(calls).toBe(2)
+  })
   // Создание personal chat проверяет уникальность пары и строгую OpenAPI-валидацию body.
   describe('POST /chats/personal', () => {
     it('returns 200 and the same chat for an existing pair in either direction', async () => {

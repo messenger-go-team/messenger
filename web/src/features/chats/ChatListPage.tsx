@@ -194,7 +194,13 @@ export function ChatListPage() {
       if (!document.hidden) reloadAfterMutation()
     }
     document.addEventListener('visibilitychange', onVisibility)
-    return () => document.removeEventListener('visibilitychange', onVisibility)
+    const timer = window.setInterval(() => {
+      if (!document.hidden) reloadAfterMutation()
+    }, 30_000)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.clearInterval(timer)
+    }
   }, [reloadAfterMutation])
 
   const searchPrefix = normalizeUserSearchInput(query)

@@ -168,12 +168,25 @@ export function markChatRead(chatId: string, seq: number, accessToken: string): 
   })
 }
 
-/** Снимок публичных курсоров обоих участников; GET не продвигает курсоры. */
-export function getChatReceipts(chatId: string, accessToken: string): Promise<ChatReceipts> {
-  return apiRequest<ChatReceipts>(`/chats/${encodeURIComponent(chatId)}/receipts`, {
+const receiptRequests = new Map<string, { token: string; promise: Promise<ChatReceipts> }>()
+
+/** Один незавершённый запрос на чат, включая смену токена и переподключение. */
+export async function getChatReceipts(chatId: string, accessToken: string): Promise<ChatReceipts> {
+  const key = chatId.toLowerCase()
+  while (receiptRequests.has(key)) {
+    const active = receiptRequests.get(key)!
+    await active.promise.catch(() => undefined)
+  }
+  const promise = apiRequest<ChatReceipts>(`/chats/${encodeURIComponent(chatId)}/receipts`, {
     method: 'GET',
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },
   })
+  receiptRequests.set(key, { token: accessToken, promise })
+  try {
+    return await promise
+  } finally {
+    if (receiptRequests.get(key)?.promise === promise) receiptRequests.delete(key)
+  }
 }
