@@ -434,6 +434,116 @@ describe('ChatThread jump to message', () => {
     expect(calls).toBe(2)
   })
 
+  it('clears the thread when before_seq pagination is denied with 403', async () => {
+    renderThread(await authValue(), { focusMessageId: messageId(60) })
+    await screen.findByText(bodyOf(60))
+
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, ({ request }) => {
+        const url = new URL(request.url)
+        if (!url.searchParams.has('before_seq')) return
+        return HttpResponse.json(
+          { code: 'chat_membership_required', message: 'Chat membership is required' },
+          { status: 403 },
+        )
+      }),
+    )
+
+    const scroller = screen.getByTestId('chat-thread-scroll')
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 })
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 })
+    await act(async () => {
+      scroller.scrollTop = 0
+      scroller.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByText(bodyOf(60))).not.toBeInTheDocument()
+      expect(screen.queryByText(bodyOf(35))).not.toBeInTheDocument()
+      expect(screen.queryByText('Привет, Боб!')).not.toBeInTheDocument()
+    })
+  })
+
+  it('clears the thread when after_seq pagination is denied with 403', async () => {
+    renderThread(await authValue(), { focusMessageId: messageId(20) })
+    await screen.findByText(bodyOf(20))
+
+    const scroller = screen.getByTestId('chat-thread-scroll')
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 })
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 })
+    await act(async () => {
+      scroller.scrollTop = 1590
+      scroller.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+    expect(await screen.findByText(bodyOf(46))).toBeInTheDocument()
+
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, ({ request }) => {
+        const url = new URL(request.url)
+        if (!url.searchParams.has('after_seq')) return
+        return HttpResponse.json(
+          { code: 'chat_membership_required', message: 'Chat membership is required' },
+          { status: 403 },
+        )
+      }),
+    )
+
+    await act(async () => {
+      scroller.scrollTop = 1590
+      scroller.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByText(bodyOf(46))).not.toBeInTheDocument()
+      expect(screen.queryByText(bodyOf(20))).not.toBeInTheDocument()
+      expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
+    })
+  })
+
+  it('keeps already-loaded messages visible after a temporary 503 on context jump', async () => {
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages/${messageId(20)}/context`, () =>
+        HttpResponse.json({ code: 'service_unavailable', message: 'down' }, { status: 503 }),
+      ),
+    )
+
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, TOTAL)
+
+    function Harness() {
+      const [focus, setFocus] = useState<string | null>(null)
+      return (
+        <>
+          <button type="button" onClick={() => setFocus(messageId(20))}>
+            jump
+          </button>
+          <ChatThread chatId={INITIAL_CHAT_ID} peerUsername="bob_2" focusMessageId={focus} />
+        </>
+      )
+    }
+
+    render(
+      <AuthContext.Provider value={auth}>
+        <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+          <MemoryRouter>
+            <LaterRemindersProvider>
+              <Harness />
+            </LaterRemindersProvider>
+          </MemoryRouter>
+        </WsProvider>
+      </AuthContext.Provider>,
+    )
+
+    const staleBody = bodyOf(TOTAL)
+    expect(await screen.findByText(staleBody)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'jump' }))
+
+    expect(await screen.findByText(/Не удалось открыть сообщение/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+    expect(screen.getByText(staleBody)).toBeInTheDocument()
+  })
+
   it('keeps Retry after a 503 jump in an open chat when the user scrolls up', async () => {
     server.use(
       http.get(`/chats/${INITIAL_CHAT_ID}/messages/${messageId(20)}/context`, () =>

@@ -85,6 +85,7 @@ export function ChatThread({
   const onFocusConsumedRef = useRef(onFocusConsumed)
   const accessTokenRef = useRef(accessToken)
   const laterRemindersRef = useRef(laterReminders)
+  const historyLengthRef = useRef(0)
 
   const [history, setHistory] = useState<Message[]>([])
   const [historyStatus, setHistoryStatus] = useState<HistoryStatus>('loading')
@@ -112,6 +113,26 @@ export function ChatThread({
    */
   const knownMessageIdsRef = useRef(new Set<string>())
 
+  useEffect(() => {
+    historyLengthRef.current = history.length
+  }, [history.length])
+
+  /** LATER-17 / #184: после отзыва доступа не оставлять ранее загруженный текст. */
+  const clearLoadedThread = useCallback(() => {
+    setHistory([])
+    setHasMoreBefore(false)
+    setHasMoreAfter(false)
+    knownMessageIdsRef.current = new Set()
+    setShowNewMessagesChip(false)
+    setAccessBlocked(true)
+  }, [])
+
+  const denyHistoryAccess = useCallback(() => {
+    clearLoadedThread()
+    setHistoryError(null)
+    setHistoryStatus('empty')
+  }, [clearLoadedThread])
+
   const loadInitial = useCallback(async () => {
     // Токен ротируется каждые ~14 мин: читаем актуальный, но не перезагружаем ленту (и окно прыжка).
     const accessToken = accessTokenRef.current
@@ -119,10 +140,13 @@ export function ChatThread({
     initialLoadStartedRef.current = true
     historyLoadingRef.current = true
     const requestId = ++historyRequestRef.current
-    setHistoryStatus('loading')
+    const preserveFeed = historyLengthRef.current > 0
+    if (!preserveFeed) {
+      setHistoryStatus('loading')
+      knownMessageIdsRef.current = new Set()
+      setShowNewMessagesChip(false)
+    }
     setHistoryError(null)
-    knownMessageIdsRef.current = new Set()
-    setShowNewMessagesChip(false)
     setHasMoreAfter(false)
     pendingScrollRef.current = null
 
@@ -140,16 +164,6 @@ export function ChatThread({
         setHistoryStatus(messages.length === 0 ? 'empty' : 'ready')
         stickToBottomRef.current = stickToBottom
         for (const item of messages) knownMessageIdsRef.current.add(item.id)
-      }
-
-      /** LATER-17 / #184: после отзыва доступа не оставлять ранее загруженный текст. */
-      const clearLoadedThread = () => {
-        setHistory([])
-        setHasMoreBefore(false)
-        setHasMoreAfter(false)
-        knownMessageIdsRef.current = new Set()
-        setShowNewMessagesChip(false)
-        setAccessBlocked(true)
       }
 
       const dropLaterForTarget = (messageId: string) => {
@@ -175,9 +189,7 @@ export function ChatThread({
             // Участие отозвано — недоступны и контекст, и история.
             jumpTargetRef.current = null
             dropLaterForTarget(target)
-            clearLoadedThread()
-            setHistoryError(null)
-            setHistoryStatus('empty')
+            denyHistoryAccess()
             setNotice(MESSAGE_UNAVAILABLE_NOTICE)
             return
           }
@@ -204,9 +216,7 @@ export function ChatThread({
         if (requestId !== historyRequestRef.current) return
         const denied = error instanceof ApiError && (error.status === 403 || error.status === 404)
         if (denied) {
-          clearLoadedThread()
-          setHistoryError(null)
-          setHistoryStatus('empty')
+          denyHistoryAccess()
           return
         }
         setHistoryStatus('error')
@@ -217,7 +227,7 @@ export function ChatThread({
     } finally {
       if (requestId === historyRequestRef.current) historyLoadingRef.current = false
     }
-  }, [chatId])
+  }, [chatId, denyHistoryAccess])
 
   useEffect(() => {
     accessTokenRef.current = accessToken
@@ -275,12 +285,25 @@ export function ChatThread({
         // После восстановления прокрутки — измерить новые входящие (WS во время before_seq).
         requestAnimationFrame(() => setLayoutTick((value) => value + 1))
       })
-    } catch {
+    } catch (error) {
+      if (requestId !== historyRequestRef.current) return
+      if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+        denyHistoryAccess()
+        return
+      }
       setHistoryError('Не удалось подгрузить историю.')
     } finally {
       setLoadingOlder(false)
     }
-  }, [accessToken, chatId, hasMoreBefore, history, historyStatus, loadingOlder])
+  }, [
+    accessToken,
+    chatId,
+    denyHistoryAccess,
+    hasMoreBefore,
+    history,
+    historyStatus,
+    loadingOlder,
+  ])
 
   /** Продолжает обычную after_seq-пагинацию вниз от окна контекста до последнего сообщения. */
   const loadNewer = useCallback(async () => {
@@ -306,12 +329,17 @@ export function ChatThread({
       })
       setHasMoreAfter(page.has_more_after)
       setHistoryError(null)
-    } catch {
+    } catch (error) {
+      if (requestId !== historyRequestRef.current) return
+      if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+        denyHistoryAccess()
+        return
+      }
       setHistoryError('Не удалось подгрузить новые сообщения.')
     } finally {
       setLoadingNewer(false)
     }
-  }, [accessToken, chatId, hasMoreAfter, history, historyStatus, loadingNewer])
+  }, [accessToken, chatId, denyHistoryAccess, hasMoreAfter, history, historyStatus, loadingNewer])
 
   /** Выход из окна контекста к последним сообщениям чата. */
   const jumpToLatest = useCallback(() => {
@@ -549,6 +577,7 @@ export function ChatThread({
 
   const title = peerUsername?.trim() || 'Чат'
   const letter = title.charAt(0).toUpperCase() || '?'
+  const showFeed = !accessBlocked && messages.length > 0
 
   return (
     <section
@@ -594,7 +623,7 @@ export function ChatThread({
         onScroll={onScroll}
         data-testid="chat-thread-scroll"
       >
-        {historyStatus === 'loading' ? (
+        {historyStatus === 'loading' && !showFeed ? (
           <ListSkeleton rows={8} label="Загрузка сообщений" className="px-0" />
         ) : null}
 
@@ -650,8 +679,9 @@ export function ChatThread({
         ) : null}
 
         <ul className="flex flex-col gap-2">
-          {/* Не рисуем кэш ленты во время reload/error — иначе после revoke остаются старые пузыри. */}
-          {(historyStatus === 'ready' || (historyStatus === 'empty' && !accessBlocked)) &&
+          {/* После revoke (accessBlocked) ленту не рисуем; при временной ошибке уже открытый чат оставляем. */}
+          {showFeed &&
+            historyStatus !== 'loading' &&
             messages.map((message) => (
               <li
                 key={message.key}
