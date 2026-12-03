@@ -132,7 +132,7 @@ afterEach(() => {
 })
 
 describe('LaterRemindersProvider polling', () => {
-  it('loads on open and keeps polling every 30 s even when the list is empty', async () => {
+  it('loads on open and keeps polling within 30 s even when the list is empty', async () => {
     listLaterMock.mockResolvedValue(list([]))
     render(tree(auth(ALICE)))
     await flush()
@@ -143,9 +143,9 @@ describe('LaterRemindersProvider polling', () => {
 
     await advance(29_000)
     expect(listLaterMock).toHaveBeenCalledTimes(1)
-    await advance(1_000)
+    await advance(500)
     expect(listLaterMock).toHaveBeenCalledTimes(2)
-    await advance(30_000)
+    await advance(29_500)
     expect(listLaterMock).toHaveBeenCalledTimes(3)
   })
 
@@ -261,9 +261,13 @@ describe('LaterRemindersProvider polling', () => {
     expect(screen.getByTestId('status')).toHaveTextContent('ready')
     expect(screen.getByRole('region', { name: 'Напоминание' })).toBeInTheDocument()
 
-    // Backoff resets: the next regular poll is 30 s away, not 5 s.
+    // Backoff resets and the regular poll resumes with a margin below 30 s.
     await advance(5_000)
     expect(listLaterMock).toHaveBeenCalledTimes(7)
+    await advance(24_499)
+    expect(listLaterMock).toHaveBeenCalledTimes(7)
+    await advance(1)
+    expect(listLaterMock).toHaveBeenCalledTimes(8)
   })
 
   it('treats a network failure like 5xx and never turns an error into an empty list', async () => {
