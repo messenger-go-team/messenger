@@ -5,6 +5,7 @@ import { addContact, getContacts, removeContact, searchUsers, type UserSummary }
 import { ApiError } from '@/api/client'
 import { createPersonalChat } from '@/api/history'
 import { markUnauthorizedRequest } from '@/api/unauthorized'
+import contactTrashIcon from '@/assets/contact-trash.svg'
 import { AppNav } from '@/components/AppNav'
 import { ListSkeleton } from '@/components/ListSkeleton'
 import { RetryPanel } from '@/components/RetryPanel'
@@ -422,13 +423,19 @@ function ContactRow({
         </div>
         <Button
           type="button"
-          size="sm"
-          variant="outline"
+          size={isContact ? 'icon' : 'sm'}
+          variant={isContact ? 'ghost' : 'outline'}
           disabled={disabled}
           aria-label={isContact ? `Удалить ${user.username}` : `Добавить ${user.username}`}
           onClick={onToggle}
         >
-          {busy ? '…' : isContact ? 'Удалить' : <UserPlus className="size-4" />}
+          {busy ? (
+            '…'
+          ) : isContact ? (
+            <img src={contactTrashIcon} alt="" className="size-8" />
+          ) : (
+            <UserPlus className="size-4" />
+          )}
         </Button>
         <Button
           type="button"
