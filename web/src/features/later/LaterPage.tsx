@@ -361,13 +361,13 @@ function LaterList({
                 : headingRef.current
             }}
             aria-busy={rescheduleBusy}
-            className="fixed top-1/2 left-1/2 z-50 max-h-[calc(var(--app-height,100dvh)-1rem)] w-[min(calc(100%-2rem),214px)] -translate-x-1/2 -translate-y-1/2 space-y-3 overflow-y-auto rounded-xl border border-border bg-card p-3 shadow-lg"
+            className="fixed top-1/2 left-1/2 z-50 max-h-[calc(var(--app-height,100dvh)-1rem)] w-[min(calc(100%-2rem),320px)] -translate-x-1/2 -translate-y-1/2 space-y-3 overflow-y-auto rounded-xl border border-border bg-card p-3 shadow-lg"
           >
             <Dialog.Title className="border-b border-border pb-2 text-sm font-medium">
               Перенести срок
             </Dialog.Title>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
+            <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+              <div className="min-w-0 space-y-1">
                 <label htmlFor={dateId} className="text-xs text-muted-foreground">
                   Дата
                 </label>
@@ -381,7 +381,7 @@ function LaterList({
                   }
                 />
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <label htmlFor={timeId} className="text-xs text-muted-foreground">
                   Время
                 </label>

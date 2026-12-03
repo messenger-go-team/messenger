@@ -43,6 +43,47 @@ describe('MessageLaterMenu', () => {
     expect(screen.getByLabelText('Время')).toBeInTheDocument()
   })
 
+  it('keeps the reminder year readable at 360px and saves the selected due_at', async () => {
+    const viewport = Object.assign(new EventTarget(), {
+      width: 360,
+      height: 800,
+      offsetLeft: 0,
+      offsetTop: 0,
+    })
+    vi.stubGlobal('visualViewport', viewport)
+    try {
+      const session = await login({ username: 'alice_1', password: 'correct-horse-battery' })
+      const user = userEvent.setup()
+      render(
+        <MessageLaterMenu
+          accessToken={session.access_token}
+          chatId={INITIAL_CHAT_ID}
+          messageId="20000000-0000-4000-8000-000000000003"
+        />,
+      )
+      await user.click(screen.getByRole('button', { name: 'Действия с сообщением' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Выбрать время' }))
+
+      const dialog = screen.getByRole('dialog', { name: 'Напомнить' })
+      expect(dialog).toHaveStyle({ width: '320px' })
+      expect(dialog.querySelector('.grid')).toHaveClass('grid-cols-1', 'min-[360px]:grid-cols-2')
+      const date = within(dialog).getByLabelText('Дата')
+      const time = within(dialog).getByLabelText('Время')
+      await waitFor(() => expect(date).toHaveFocus())
+      await user.clear(date)
+      await user.type(date, '2099-12-31')
+      await user.clear(time)
+      await user.type(time, '10:30')
+      await user.click(within(dialog).getByRole('button', { name: 'Выбрать' }))
+
+      expect(await screen.findByRole('status')).toBeInTheDocument()
+      const saved = await listLater(session.access_token)
+      expect(saved.entries[0]?.due_at).toBe(new Date('2099-12-31T10:30:00').toISOString())
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('keeps the trigger visible for touch and portals the menu', async () => {
     const session = await login({ username: 'alice_1', password: 'correct-horse-battery' })
     const { container } = render(
@@ -95,12 +136,12 @@ describe('MessageLaterMenu', () => {
       const picker = screen.getByRole('dialog', { name: 'Напомнить' })
       Object.defineProperty(picker, 'scrollHeight', { value: 177 })
       viewport.dispatchEvent(new Event('resize'))
-      expect(picker).toHaveStyle({ top: '145px', left: '465px', maxHeight: '284px' })
+      expect(picker).toHaveStyle({ top: '145px', left: '359px', maxHeight: '284px' })
 
       Object.assign(viewport, { width: 375, height: 667, offsetLeft: 0, offsetTop: 0 })
       anchor.mockReturnValue(new DOMRect(300, 160, 28, 28))
       viewport.dispatchEvent(new Event('resize'))
-      expect(picker).toHaveStyle({ top: '196px', left: '153px', maxHeight: '651px' })
+      expect(picker).toHaveStyle({ top: '196px', left: '47px', maxHeight: '651px' })
 
       Object.assign(viewport, { height: 160, offsetTop: 40 })
       viewport.dispatchEvent(new Event('scroll'))

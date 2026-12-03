@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { User } from '@/api/auth'
 import { login } from '@/api/auth'
+import { listLater } from '@/api/later'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
 import { LaterPage } from '@/features/later/LaterPage'
 import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
@@ -336,13 +337,21 @@ describe('LaterPage', () => {
     expect(await screen.findByRole('heading', { name: 'Без срока' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Перенести' }))
     const panel = screen.getByLabelText('Перенести срок')
-    await userEvent.clear(within(panel).getByLabelText('Дата'))
-    await userEvent.type(within(panel).getByLabelText('Дата'), '2099-01-02')
-    await userEvent.clear(within(panel).getByLabelText('Время'))
-    await userEvent.type(within(panel).getByLabelText('Время'), '10:30')
+    expect(panel.className).toContain('w-[min(calc(100%-2rem),320px)]')
+    expect(panel.querySelector('.grid')).toHaveClass('grid-cols-1', 'min-[360px]:grid-cols-2')
+    const date = within(panel).getByLabelText('Дата')
+    const time = within(panel).getByLabelText('Время')
+    date.focus()
+    expect(date).toHaveFocus()
+    await userEvent.clear(date)
+    await userEvent.type(date, '2099-01-02')
+    await userEvent.clear(time)
+    await userEvent.type(time, '10:30')
     await userEvent.click(within(panel).getByRole('button', { name: 'Выбрать' }))
     expect(await screen.findByRole('heading', { name: 'Запланировано' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Без срока' })).not.toBeInTheDocument()
+    const saved = await listLater(auth.accessToken!)
+    expect(saved.entries[0]?.due_at).toBe(new Date('2099-01-02T10:30:00').toISOString())
   })
 
   it('orders equal RFC3339 instants by created_at and id, not by fraction digits', async () => {

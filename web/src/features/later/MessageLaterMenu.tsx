@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 
 type Panel = 'closed' | 'menu' | 'picker'
 const PANEL_GAP = 8
+const PICKER_WIDTH = 320
 
 /** Hover/focus ряда: Figma 426:22967 — серо-голубой muted, не cyan accent. */
 const menuItemClass =
@@ -121,7 +122,7 @@ export function MessageLaterMenu({
     if (panel === 'closed' || !floating) return
     const update = () => {
       const rect = triggerRef.current?.getBoundingClientRect()
-      if (rect) placePanel(rect, floating, panel === 'picker' ? 214 : 216)
+      if (rect) placePanel(rect, floating, panel === 'picker' ? PICKER_WIDTH : 216)
     }
     const viewport = window.visualViewport
     update()
@@ -361,7 +362,7 @@ export function MessageLaterMenu({
             finalFocus={triggerRef}
             ref={setFloating}
             aria-busy={busy}
-            className="fixed z-50 w-[214px] space-y-3 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card p-3 shadow-md"
+            className="fixed z-50 w-[320px] space-y-3 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card p-3 shadow-md"
           >
             <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
               <Dialog.Title className="text-sm font-medium">Напомнить</Dialog.Title>
@@ -373,8 +374,8 @@ export function MessageLaterMenu({
                 <X className="size-4" aria-hidden />
               </Dialog.Close>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1">
+            <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+              <div className="min-w-0 space-y-1">
                 <label htmlFor={dateId} className="text-xs text-muted-foreground">
                   Дата
                 </label>
@@ -389,7 +390,7 @@ export function MessageLaterMenu({
                   }
                 />
               </div>
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <label htmlFor={timeId} className="text-xs text-muted-foreground">
                   Время
                 </label>
