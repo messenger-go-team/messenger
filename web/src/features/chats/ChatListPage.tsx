@@ -191,17 +191,17 @@ export function ChatListPage() {
 
   useEffect(() => {
     const onVisibility = () => {
-      if (!document.hidden) reloadAfterMutation()
+      if (!document.hidden) reloadChats()
     }
     document.addEventListener('visibilitychange', onVisibility)
     const timer = window.setInterval(() => {
-      if (!document.hidden) reloadAfterMutation()
+      if (!document.hidden) reloadChats()
     }, 30_000)
     return () => {
       document.removeEventListener('visibilitychange', onVisibility)
       window.clearInterval(timer)
     }
-  }, [reloadAfterMutation])
+  }, [reloadChats])
 
   const searchPrefix = normalizeUserSearchInput(query)
   const searching = searchPrefix.length > 0

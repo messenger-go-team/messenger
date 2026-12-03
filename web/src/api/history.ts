@@ -171,14 +171,21 @@ export function markChatRead(chatId: string, seq: number, accessToken: string): 
 const receiptRequests = new Map<string, { token: string; promise: Promise<ChatReceipts> }>()
 
 /** Один незавершённый запрос на чат, включая смену токена и переподключение. */
-export async function getChatReceipts(chatId: string, accessToken: string): Promise<ChatReceipts> {
+export async function getChatReceipts(
+  chatId: string,
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<ChatReceipts> {
   const key = chatId.toLowerCase()
   while (receiptRequests.has(key)) {
+    signal?.throwIfAborted()
     const active = receiptRequests.get(key)!
     await active.promise.catch(() => undefined)
   }
+  signal?.throwIfAborted()
   const promise = apiRequest<ChatReceipts>(`/chats/${encodeURIComponent(chatId)}/receipts`, {
     method: 'GET',
+    signal,
     headers: {
       Authorization: `Bearer ${accessToken}`,
     },

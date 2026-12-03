@@ -315,11 +315,12 @@ export function ChatThread({
     if (!client || !accessToken || !user) return
     let cancelled = false
     let inFlight = false
+    const controller = new AbortController()
     const refresh = async () => {
       if (inFlight) return
       inFlight = true
       try {
-        const receipts = await getChatReceipts(chatId, accessToken)
+        const receipts = await getChatReceipts(chatId, accessToken, controller.signal)
         if (!cancelled && receipts.chat_id.toLowerCase() === chatId.toLowerCase()) {
           client.mergeReceiptSnapshot(receipts)
         }
@@ -339,6 +340,7 @@ export function ChatThread({
     }, RECEIPT_SYNC_INTERVAL_MS)
     return () => {
       cancelled = true
+      controller.abort()
       document.removeEventListener('visibilitychange', onVisibility)
       window.clearInterval(timer)
     }

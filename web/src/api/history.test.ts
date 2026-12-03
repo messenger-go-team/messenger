@@ -54,6 +54,60 @@ async function rawCreatePersonalChat(userId: string, accessToken?: string, extra
 }
 
 describe('History API', () => {
+  it('aborts an active receipt fetch so reopening can start a fresh request', async () => {
+    const token = await aliceToken()
+    let calls = 0
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.get('/chats/:chatId/receipts', async () => {
+        calls++
+        if (calls === 1) await gate
+        return HttpResponse.json({ chat_id: INITIAL_CHAT_ID, members: [] })
+      }),
+    )
+    const controller = new AbortController()
+    const first = getChatReceipts(INITIAL_CHAT_ID, token, controller.signal).catch(
+      (error: unknown) => error,
+    )
+    try {
+      await vi.waitFor(() => expect(calls).toBe(1))
+      controller.abort()
+      expect(await first).toBeInstanceOf(Error)
+      await getChatReceipts(INITIAL_CHAT_ID, token)
+      expect(calls).toBe(2)
+    } finally {
+      release()
+    }
+  })
+  it('skips cancelled queued receipt requests before reopening a chat', async () => {
+    const token = await aliceToken()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let calls = 0
+    server.use(
+      http.get('/chats/:chatId/receipts', async () => {
+        calls++
+        if (calls === 1) await gate
+        return HttpResponse.json({ chat_id: INITIAL_CHAT_ID, members: [] })
+      }),
+    )
+    const first = getChatReceipts(INITIAL_CHAT_ID, token)
+    await vi.waitFor(() => expect(calls).toBe(1))
+    const controller = new AbortController()
+    const obsolete = getChatReceipts(INITIAL_CHAT_ID, token, controller.signal)
+    const outcome = obsolete.catch((error: unknown) => error)
+    controller.abort()
+    const reopened = getChatReceipts(INITIAL_CHAT_ID, token)
+    release()
+    await Promise.all([first, reopened])
+    expect(await outcome).toMatchObject({ name: 'AbortError' })
+    expect(calls).toBe(2)
+  })
   it('serializes receipt snapshots for the same chat while a request is delayed', async () => {
     const token = await aliceToken()
     let release!: () => void
