@@ -12,6 +12,7 @@ import { Link } from 'react-router'
 import {
   ArrowLeft,
   Check,
+  CheckCheck,
   CircleAlert,
   LoaderCircle,
   MessageCircle,
@@ -19,7 +20,13 @@ import {
   ArrowUp,
 } from 'lucide-react'
 import { ApiError } from '@/api/client'
-import { getMessageContext, getMessageHistory, markChatRead, type Message } from '@/api/history'
+import {
+  getChatReceipts,
+  getMessageContext,
+  getMessageHistory,
+  markChatRead,
+  type Message,
+} from '@/api/history'
 import { ListSkeleton } from '@/components/ListSkeleton'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
@@ -29,6 +36,7 @@ import { connectionStatusLabel } from '@/features/chats/connectionStatus'
 import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 import { formatChatListTime } from '@/features/chats/formatChatListTime'
 import { resolveMarkReadSeq } from '@/features/chats/markReadSeq'
+import { resolvePublicReceiptSeq } from '@/features/chats/publicReceiptBoundary'
 import { mergeThreadMessages, type ThreadMessage } from '@/features/chats/mergeThreadMessages'
 import { dismissVirtualKeyboardAfterSend } from '@/lib/dismissVirtualKeyboard'
 import { MessageLaterMenu } from '@/features/later/MessageLaterMenu'
@@ -40,6 +48,7 @@ const HISTORY_PAGE_SIZE = 50
 const MAX_BODY_LENGTH = 4096
 /** Сколько держать подсветку после scrollIntoView; снятие анимируется CSS ~1s. */
 const HIGHLIGHT_MS = 2250
+const RECEIPT_SYNC_INTERVAL_MS = 30_000
 const MESSAGE_UNAVAILABLE_NOTICE = 'Сообщение недоступно'
 
 type HistoryStatus = 'loading' | 'ready' | 'error' | 'empty'
@@ -287,6 +296,9 @@ export function ChatThread({
 
   const messages = useMemo(() => {
     if (!user) return []
+    const peerReceipts = (snapshot.receipts ?? []).find(
+      (receipt) => receipt.chatId === chatId && receipt.userId !== user.id,
+    )
     return mergeThreadMessages({
       currentUserId: user.id,
       chatId,
@@ -295,8 +307,42 @@ export function ChatThread({
       windowMaxSeq: hasMoreAfter ? (history[history.length - 1]?.seq ?? null) : null,
       wsMessages: snapshot.messages,
       pending: snapshot.pending,
+      peerReceipts,
     })
-  }, [chatId, hasMoreAfter, history, snapshot.messages, snapshot.pending, user])
+  }, [chatId, hasMoreAfter, history, snapshot.messages, snapshot.pending, snapshot.receipts, user])
+
+  useEffect(() => {
+    if (!client || !accessToken || !user) return
+    let cancelled = false
+    let inFlight = false
+    const refresh = async () => {
+      if (inFlight) return
+      inFlight = true
+      try {
+        const receipts = await getChatReceipts(chatId, accessToken)
+        if (!cancelled && receipts.chat_id.toLowerCase() === chatId.toLowerCase()) {
+          client.mergeReceiptSnapshot(receipts)
+        }
+      } catch {
+        // Keep the latest WS cursors; the next periodic or foreground sync retries.
+      } finally {
+        inFlight = false
+      }
+    }
+    void refresh()
+    const onVisibility = () => {
+      if (!document.hidden) void refresh()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refresh()
+    }, RECEIPT_SYNC_INTERVAL_MS)
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.clearInterval(timer)
+    }
+  }, [accessToken, chatId, client, snapshot.recoveryVersion, snapshot.transport, user])
 
   useEffect(() => {
     if (!stickToBottomRef.current) return
@@ -374,6 +420,7 @@ export function ChatThread({
     // Только фактическое пересечение с viewport — порог 80 px для stick-to-bottom сюда не переносим.
     const observer = new IntersectionObserver(
       (entries) => {
+        if (document.hidden) return
         let changed = false
         for (const entry of entries) {
           if (!entry.isIntersecting) continue
@@ -395,7 +442,33 @@ export function ChatThread({
     }
 
     return () => observer.disconnect()
-  }, [messages])
+  }, [messages, visibilityTick])
+
+  useEffect(() => {
+    if (!client || !user || document.hidden) return
+    if (historyStatus !== 'ready' && historyStatus !== 'empty') return
+    const base = client.getReceipts(chatId, user.id)?.readSeq ?? 0
+    const seq = resolvePublicReceiptSeq({
+      kind: 'read',
+      base,
+      syncedCursor,
+      messages: snapshot.messages,
+      chatId,
+      currentUserId: user.id,
+      visibleSeqs: visibleSeqsRef.current,
+    })
+    if (seq > base) client.sendReceipt('message.read', chatId, seq)
+  }, [
+    chatId,
+    client,
+    historyStatus,
+    snapshot.messages,
+    snapshot.receipts,
+    syncedCursor,
+    user,
+    visibilityTick,
+    visibleSeqs,
+  ])
 
   useEffect(() => {
     if (!accessToken || !user || document.hidden) return
@@ -771,6 +844,15 @@ function StatusLabel({ status }: { status: ThreadMessage['status'] }) {
       <span className="inline-flex items-center gap-1" title="Отправлено">
         <Check className="size-3" aria-hidden />
         <span className="sr-only">отправлено</span>
+      </span>
+    )
+  }
+  if (status === 'delivered' || status === 'read') {
+    const label = status === 'read' ? 'Просмотрено' : 'Доставлено'
+    return (
+      <span className="inline-flex items-center gap-1" title={label}>
+        <CheckCheck className={cn('size-3', status === 'read' && 'text-[#32b9e8]')} aria-hidden />
+        <span className="sr-only">{label.toLowerCase()}</span>
       </span>
     )
   }

@@ -52,6 +52,18 @@ export interface MessageContext extends MessagePage {
   target_message_id: string
 }
 
+/** Публичные курсоры участника личного чата (не приватный REST read MVP). */
+export interface MemberReceipts {
+  user_id: string
+  last_delivered_seq: number
+  last_read_seq: number
+}
+
+export interface ChatReceipts {
+  chat_id: string
+  members: MemberReceipts[]
+}
+
 /**
  * Допустимые варианты cursor pagination.
  * Union запрещает одновременную передачу `beforeSeq` и `afterSeq` на уровне TypeScript.
@@ -153,5 +165,15 @@ export function markChatRead(chatId: string, seq: number, accessToken: string): 
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ seq }),
+  })
+}
+
+/** Снимок публичных курсоров обоих участников; GET не продвигает курсоры. */
+export function getChatReceipts(chatId: string, accessToken: string): Promise<ChatReceipts> {
+  return apiRequest<ChatReceipts>(`/chats/${encodeURIComponent(chatId)}/receipts`, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
   })
 }

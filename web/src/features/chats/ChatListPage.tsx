@@ -85,6 +85,7 @@ export function ChatListPage() {
   const openRequestRef = useRef(0)
   const listLoadRef = useRef<ListLoad | null>(null)
   const signalsRef = useRef({ client, liveMessageVersion: 0, recoveryVersion: 0 })
+  const ownReadSeqsRef = useRef(new Map<string, number>())
   const locationKeyRef = useRef(location.key)
 
   useLayoutEffect(() => {
@@ -173,6 +174,28 @@ export function ChatListPage() {
       void refreshChats(!receivedLive)
     }
   }, [client, liveMessageVersion, recoveryVersion, refreshChats])
+
+  useEffect(() => {
+    if (!user) return
+    let readAdvanced = false
+    for (const receipt of snapshot.receipts ?? []) {
+      if (receipt.userId !== user.id) continue
+      const previous = ownReadSeqsRef.current.get(receipt.chatId) ?? 0
+      if (receipt.readSeq > previous) {
+        ownReadSeqsRef.current.set(receipt.chatId, receipt.readSeq)
+        readAdvanced = true
+      }
+    }
+    if (readAdvanced) reloadAfterMutation()
+  }, [reloadAfterMutation, snapshot.receipts, user])
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (!document.hidden) reloadAfterMutation()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [reloadAfterMutation])
 
   const searchPrefix = normalizeUserSearchInput(query)
   const searching = searchPrefix.length > 0

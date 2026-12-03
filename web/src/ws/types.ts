@@ -44,6 +44,28 @@ export interface MessageNewPayload extends MessageAckPayload {
 
 export type MessageNewEvent = Envelope<'message.new', MessageNewPayload>
 
+export type ReceiptType = 'message.delivered' | 'message.read'
+
+export interface ReceiptCommandPayload {
+  chat_id: string
+  seq: number
+}
+
+export type ReceiptCommandEvent = Envelope<ReceiptType, ReceiptCommandPayload>
+
+export interface ReceiptEventPayload extends ReceiptCommandPayload {
+  user_id: string
+}
+
+export type ReceiptEvent = Envelope<ReceiptType, ReceiptEventPayload>
+
+export interface PublicReceipts {
+  chatId: string
+  userId: string
+  deliveredSeq: number
+  readSeq: number
+}
+
 export interface ErrorPayload {
   code: string
   message: string
@@ -54,7 +76,7 @@ export interface ErrorPayload {
 }
 
 export type ErrorEvent = Envelope<'error', ErrorPayload>
-export type KnownServerEvent = MessageAckEvent | MessageNewEvent | ErrorEvent
+export type KnownServerEvent = MessageAckEvent | MessageNewEvent | ReceiptEvent | ErrorEvent
 
 export type UnknownServerEvent = Envelope<string, Record<string, unknown>>
 
@@ -138,6 +160,7 @@ export interface WebSocketClientSnapshot {
   authFailure?: AuthFailureReason
   pending: readonly PendingMessage[]
   messages: readonly StoredMessage[]
+  receipts: readonly PublicReceipts[]
   liveMessageVersion: number
   recoveryVersion: number
 }

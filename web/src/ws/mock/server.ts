@@ -6,6 +6,8 @@ import {
   type MessageAckEvent,
   type MessageNewEvent,
   type MessageSendEvent,
+  type ReceiptCommandEvent,
+  type ReceiptEvent,
   type WebSocketCloseEventLike,
   type WebSocketFactory,
   type WebSocketLike,
@@ -45,12 +47,14 @@ export class MockWebSocketServer {
   readonly webSocketFactory: WebSocketFactory
   readonly connections = new Set<MockWebSocket>()
   readonly received: MessageSendEvent[] = []
+  readonly receivedReceipts: ReceiptCommandEvent[] = []
   private readonly senderId: string
   private readonly now: () => Date
   private readonly createId: () => string
   private readonly expectedAccessToken?: string
   private readonly messages = new Map<string, StoredMockMessage>()
   private readonly nextSequence = new Map<string, number>()
+  private readonly receipts = new Map<string, { delivered: number; read: number }>()
   private ackDelayMs: number
   private newDelayMs: number
   private dropAcks: number
@@ -137,6 +141,59 @@ export class MockWebSocketServer {
     const requestType = typeof event.type === 'string' ? event.type : null
     const errorId =
       typeof event.id === 'string' && isValidUuid(event.id) ? event.id : this.createId()
+    if (requestType === 'message.delivered' || requestType === 'message.read') {
+      if (
+        !isObject(event.payload) ||
+        Object.keys(event.payload).sort().join(',') !== 'chat_id,seq' ||
+        typeof event.payload.chat_id !== 'string' ||
+        !isValidUuid(event.payload.chat_id) ||
+        !Number.isSafeInteger(event.payload.seq) ||
+        Number(event.payload.seq) < 0
+      ) {
+        this.sendError(socket, errorId, {
+          code: 'invalid_payload',
+          message: 'Invalid receipt',
+          retryable: false,
+          request_type: requestType,
+          client_msg_id: null,
+        })
+        return
+      }
+      const command = event as unknown as ReceiptCommandEvent
+      this.receivedReceipts.push(command)
+      if (this.queuedError?.request_type === requestType) {
+        const payload = this.queuedError
+        this.queuedError = null
+        this.sendError(socket, errorId, { ...payload, client_msg_id: null })
+        return
+      }
+      const key = `${this.senderId}:${command.payload.chat_id}`
+      const previous = this.receipts.get(key) ?? { delivered: 0, read: 0 }
+      const read =
+        requestType === 'message.read'
+          ? Math.max(previous.read, command.payload.seq)
+          : previous.read
+      const delivered = Math.max(previous.delivered, command.payload.seq, read)
+      this.receipts.set(key, { delivered, read })
+      const broadcast = (type: ReceiptEvent['type'], seq: number) => {
+        const receipt: ReceiptEvent = {
+          type,
+          id: this.createId(),
+          ts: this.now().toISOString(),
+          payload: { chat_id: command.payload.chat_id, user_id: this.senderId, seq },
+        }
+        setTimeout(() => {
+          for (const connection of this.connections) {
+            if (connection.readyState === OPEN) connection.serverMessage(JSON.stringify(receipt))
+          }
+        }, 0)
+      }
+      broadcast(requestType, requestType === 'message.read' ? read : delivered)
+      if (requestType === 'message.read' && delivered > previous.delivered) {
+        broadcast('message.delivered', delivered)
+      }
+      return
+    }
     if (requestType !== null && requestType !== 'message.send') {
       this.sendError(socket, errorId, {
         code: 'unsupported_type',
@@ -165,7 +222,7 @@ export class MockWebSocketServer {
       return
     }
     this.received.push(event)
-    if (this.queuedError) {
+    if (this.queuedError?.request_type === requestType) {
       const payload = this.queuedError
       this.queuedError = null
       this.sendError(socket, event.id, {

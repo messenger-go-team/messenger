@@ -101,6 +101,82 @@ describe('ChatThread', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('restores outgoing status from a History receipt snapshot', async () => {
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/receipts`, () =>
+        HttpResponse.json({
+          chat_id: INITIAL_CHAT_ID,
+          members: [
+            { user_id: ALICE.id, last_delivered_seq: 0, last_read_seq: 0 },
+            {
+              user_id: '00000000-0000-4000-8000-000000000002',
+              last_delivered_seq: 5,
+              last_read_seq: 5,
+            },
+          ],
+        }),
+      ),
+    )
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    renderThread(auth, mockWs)
+
+    const bubble = (await screen.findByText('Увидимся вечером?')).closest('li')
+    expect(bubble).toBeTruthy()
+    expect(await within(bubble as HTMLElement).findByText('просмотрено')).toBeInTheDocument()
+  })
+
+  it('updates outgoing ticks from the peer public delivered and read events', async () => {
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    renderThread(auth, mockWs)
+
+    const bubble = (await screen.findByText('Увидимся вечером?')).closest('li')
+    expect(bubble).toBeTruthy()
+    const socket = await waitFor(() => {
+      const current = Array.from(mockWs.connections)[0]
+      expect(current).toBeDefined()
+      return current!
+    })
+    const sendPeerReceipt = (type: 'message.delivered' | 'message.read') => {
+      socket.serverMessage(
+        JSON.stringify({
+          type,
+          id: crypto.randomUUID(),
+          ts: '2026-11-08T12:00:00Z',
+          payload: {
+            chat_id: INITIAL_CHAT_ID,
+            user_id: '00000000-0000-4000-8000-000000000002',
+            seq: 5,
+          },
+        }),
+      )
+    }
+    act(() => sendPeerReceipt('message.delivered'))
+    expect(within(bubble as HTMLElement).getByText('доставлено')).toBeInTheDocument()
+    act(() => sendPeerReceipt('message.read'))
+    expect(within(bubble as HTMLElement).getByText('просмотрено')).toBeInTheDocument()
+  })
+
+  it('sends public read only after the hidden chat becomes active and visible', async () => {
+    let hidden = true
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    renderThread(auth, mockWs)
+
+    await screen.findByText('Да, договорились.')
+    await waitFor(() => expect(mockWs.connections.size).toBeGreaterThan(0))
+    expect(mockWs.receivedReceipts.some((event) => event.type === 'message.read')).toBe(false)
+
+    hidden = false
+    act(() => document.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => {
+      expect(mockWs.receivedReceipts.some((event) => event.type === 'message.read')).toBe(true)
+    })
   })
 
   it('loads history and shows peer header', async () => {
