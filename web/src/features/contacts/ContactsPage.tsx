@@ -235,7 +235,7 @@ export function ContactsPage() {
         className="order-last md:order-first"
       />
 
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-card lg:w-[480px] lg:flex-none lg:border-r lg:border-border">
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-card lg:w-[344px] lg:flex-none lg:border-r lg:border-border">
         <header className="flex items-center gap-3 px-4 pt-5 pb-3">
           <h1 className="text-xl font-semibold tracking-tight">Контакты</h1>
         </header>
@@ -294,9 +294,9 @@ export function ContactsPage() {
 
           {filteredContacts.length > 0 ? (
             <div>
-              <p className="px-4 pt-2 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                Контакты
-              </p>
+              <h2 className="px-4 pt-2 pb-1 text-sm font-medium text-muted-foreground">
+                Мои контакты
+              </h2>
               <ul>
                 {filteredContacts.map((item) => (
                   <ContactRow

@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { Dialog } from '@base-ui/react/dialog'
@@ -20,6 +20,8 @@ import { useLaterReminders } from '@/features/later/useLaterReminders'
 import { cn } from '@/lib/utils'
 
 const MESSAGE_UNAVAILABLE = 'Сообщение недоступно'
+const RESCHEDULE_GAP = 16
+const RESCHEDULE_VIEWPORT_INSET = 8
 
 function isNotFound(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404
@@ -98,6 +100,7 @@ function LaterList({
   const [picker, setPicker] = useState({ date: '', time: '' })
   const [rescheduleBusy, setRescheduleBusy] = useState(false)
   const [rescheduleError, setRescheduleError] = useState<string | null>(null)
+  const [reschedulePopup, setReschedulePopup] = useState<HTMLDivElement | null>(null)
   const rescheduleTriggerId = useRef('')
   const headingRef = useRef<HTMLHeadingElement>(null)
   const dateId = useId()
@@ -121,6 +124,57 @@ function LaterList({
       (group) => group.items.length > 0,
     )
   }, [visibleEntries])
+
+  useLayoutEffect(() => {
+    if (!reschedulingId || !reschedulePopup) return
+    const trigger = document.getElementById(rescheduleTriggerId.current)
+    reschedulePopup.toggleAttribute('data-anchored', Boolean(trigger))
+    if (!trigger) return
+
+    const viewport = window.visualViewport
+    const updatePosition = () => {
+      const anchor = trigger.getBoundingClientRect()
+      const { width, height } = reschedulePopup.getBoundingClientRect()
+      const viewportLeft = viewport?.offsetLeft ?? 0
+      const viewportTop = viewport?.offsetTop ?? 0
+      const minLeft = viewportLeft + RESCHEDULE_VIEWPORT_INSET
+      const minTop = viewportTop + RESCHEDULE_VIEWPORT_INSET
+      const maxLeft =
+        viewportLeft + (viewport?.width ?? window.innerWidth) - width - RESCHEDULE_VIEWPORT_INSET
+      const maxTop =
+        viewportTop + (viewport?.height ?? window.innerHeight) - height - RESCHEDULE_VIEWPORT_INSET
+      const right = anchor.right + RESCHEDULE_GAP
+      const left = anchor.left - width - RESCHEDULE_GAP
+      const preferredLeft = right <= maxLeft || left < minLeft ? right : left
+      const preferredTop = anchor.top + (anchor.height - height) / 2
+
+      reschedulePopup.style.setProperty(
+        '--later-reschedule-left',
+        `${Math.max(minLeft, Math.min(preferredLeft, maxLeft))}px`,
+      )
+      reschedulePopup.style.setProperty(
+        '--later-reschedule-top',
+        `${Math.max(minTop, Math.min(preferredTop, maxTop))}px`,
+      )
+    }
+
+    updatePosition()
+    const observer =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updatePosition)
+    observer?.observe(trigger)
+    observer?.observe(reschedulePopup)
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+    viewport?.addEventListener('resize', updatePosition)
+    viewport?.addEventListener('scroll', updatePosition)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+      viewport?.removeEventListener('resize', updatePosition)
+      viewport?.removeEventListener('scroll', updatePosition)
+    }
+  }, [groups, reschedulePopup, reschedulingId, visibleError, visibleStatus])
 
   async function onComplete(entryId: string) {
     if (!accessToken) return
@@ -358,6 +412,7 @@ function LaterList({
         <Dialog.Portal>
           <Dialog.Backdrop className="fixed inset-0 z-40 bg-slate-900/25 backdrop-blur-[2px]" />
           <Dialog.Popup
+            ref={setReschedulePopup}
             finalFocus={() => {
               // Moving to another group remounts the row. A deleted row has no trigger to restore.
               const trigger = document.getElementById(rescheduleTriggerId.current)
@@ -366,7 +421,7 @@ function LaterList({
                 : headingRef.current
             }}
             aria-busy={rescheduleBusy}
-            className="fixed top-1/2 left-1/2 z-50 max-h-[calc(var(--app-height,100dvh)-1rem)] w-[min(calc(100%-1rem),320px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-card p-3 shadow-lg"
+            className="fixed top-1/2 left-1/2 z-50 max-h-[calc(var(--app-height,100dvh)-1rem)] w-[min(calc(100%-1rem),320px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-card p-3 shadow-lg lg:data-[anchored]:top-(--later-reschedule-top) lg:data-[anchored]:left-(--later-reschedule-left) lg:data-[anchored]:translate-none"
           >
             <Dialog.Title className="border-b border-border pb-2 text-sm/5 font-medium">
               Перенести срок

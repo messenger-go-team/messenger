@@ -89,6 +89,47 @@ describe('MessageLaterMenu', () => {
     }
   })
 
+  it('prefills the local date and time on each open and saves them without edits', async () => {
+    vi.setSystemTime(new Date(2026, 11, 4, 23, 59, 38))
+    try {
+      const session = await login({ username: 'alice_1', password: 'correct-horse-battery' })
+      const user = userEvent.setup()
+      render(
+        <MessageLaterMenu
+          accessToken={session.access_token}
+          chatId={INITIAL_CHAT_ID}
+          messageId="20000000-0000-4000-8000-000000000003"
+        />,
+      )
+      const trigger = screen.getByRole('button', { name: 'Действия с сообщением' })
+      await user.click(trigger)
+      await user.click(screen.getByRole('menuitem', { name: 'Выбрать время' }))
+
+      const firstDialog = screen.getByRole('dialog', { name: 'Напомнить' })
+      expect(within(firstDialog).getByLabelText('Дата')).toHaveValue('2026-12-04')
+      expect(within(firstDialog).getByLabelText('Время')).toHaveValue('23:59')
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(trigger).toHaveFocus())
+
+      vi.setSystemTime(new Date(2026, 11, 5, 0, 0, 29))
+      await user.click(trigger)
+      await user.click(screen.getByRole('menuitem', { name: 'Выбрать время' }))
+
+      const dialog = screen.getByRole('dialog', { name: 'Напомнить' })
+      expect(within(dialog).getByLabelText('Дата')).toHaveValue('2026-12-05')
+      expect(within(dialog).getByLabelText('Время')).toHaveValue('00:00')
+      expect(within(dialog).getByText('00:00')).toBeInTheDocument()
+      await user.click(within(dialog).getByRole('button', { name: 'Выбрать' }))
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Напоминание сохранено')
+      const saved = await listLater(session.access_token)
+      expect(saved.entries[0]?.due_at).toBe(new Date(2026, 11, 5, 0, 0).toISOString())
+      expect(saved.entries[0]?.status).toBe('due')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('rejects a past reminder date before POST and accepts today', async () => {
     const session = await login({ username: 'alice_1', password: 'correct-horse-battery' })
     const today = localDateInputValue()
@@ -118,8 +159,6 @@ describe('MessageLaterMenu', () => {
       expect(date).toHaveAttribute('min', today)
       expect(date).toHaveValue(today)
       expect(screen.getByText('Сегодня')).toBeInTheDocument()
-      expect(time).toHaveValue('13:00')
-      expect(within(dialog).getByText('13:00')).toBeInTheDocument()
 
       fireEvent.change(date, { target: { value: yesterdayValue } })
       await user.click(within(dialog).getByRole('button', { name: 'Выбрать' }))
@@ -129,11 +168,12 @@ describe('MessageLaterMenu', () => {
       expect(postWrites).toBe(0)
 
       fireEvent.change(date, { target: { value: today } })
+      fireEvent.change(time, { target: { value: '10:34' } })
       await user.click(within(dialog).getByRole('button', { name: 'Выбрать' }))
       expect(await screen.findByRole('status')).toBeInTheDocument()
       expect(postWrites).toBe(1)
       const saved = await listLater(session.access_token)
-      expect(saved.entries[0]?.due_at).toBe(new Date(today + 'T13:00:00').toISOString())
+      expect(saved.entries[0]?.due_at).toBe(new Date(today + 'T10:34:00').toISOString())
     } finally {
       server.events.removeListener('request:start', observePost)
     }

@@ -36,9 +36,11 @@ function eveningHint(now = new Date()): string {
 }
 
 function defaultPickerValues(now = new Date()) {
+  const hours = String(now.getHours()).padStart(2, '0')
+  const minutes = String(now.getMinutes()).padStart(2, '0')
   return {
     date: localDateInputValue(now),
-    time: '13:00',
+    time: `${hours}:${minutes}`,
   }
 }
 
