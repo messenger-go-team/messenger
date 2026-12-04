@@ -1,13 +1,16 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/api/auth'
 import { login } from '@/api/auth'
+import * as historyApi from '@/api/history'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
 import { ChatThread } from '@/features/chats/ChatThread'
 import { WsProvider } from '@/features/ws/WsProvider'
+import { useWs } from '@/features/ws/useWs'
 import { MockWebSocketServer } from '@/ws/mock/server'
 import { server } from '../../../mocks/server'
 import { INITIAL_CHAT_ID } from '../../../mocks/data/history'
@@ -27,6 +30,7 @@ async function authValue(): Promise<AuthContextValue> {
     isAuthenticated: true,
     logoutError: null,
     sessionLoadError: null,
+    coordinatorEpoch: 0,
     retrySessionLoad: async () => undefined,
     login: async () => undefined,
     register: async () => undefined,
@@ -34,15 +38,26 @@ async function authValue(): Promise<AuthContextValue> {
   }
 }
 
+function HistoryCursorProbe() {
+  const { client, snapshot } = useWs()
+  return (
+    <span data-testid="history-sync-cursor" hidden>
+      {`${snapshot.history}:${client?.getSyncedCursor(INITIAL_CHAT_ID) ?? 0}`}
+    </span>
+  )
+}
+
 function renderThread(
   auth: AuthContextValue,
   mockWs: MockWebSocketServer,
   onReadCommitted?: () => void,
+  children?: ReactNode,
 ) {
   return render(
     <AuthContext.Provider value={auth}>
       <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
         <MemoryRouter>
+          {children}
           <ChatThread
             chatId={INITIAL_CHAT_ID}
             peerUsername="bob_2"
@@ -73,7 +88,7 @@ describe('ChatThread', () => {
                 intersectionRatio: 1,
                 time: 0,
                 boundingClientRect: target.getBoundingClientRect(),
-                intersectionRect: target.getBoundingClientRect(),
+                intersectionRect: new DOMRect(0, 0, 100, 100),
                 rootBounds: null,
               },
             ],
@@ -100,6 +115,237 @@ describe('ChatThread', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('restores outgoing status from a History receipt snapshot', async () => {
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/receipts`, () =>
+        HttpResponse.json({
+          chat_id: INITIAL_CHAT_ID,
+          members: [
+            { user_id: ALICE.id, last_delivered_seq: 0, last_read_seq: 0 },
+            {
+              user_id: '00000000-0000-4000-8000-000000000002',
+              last_delivered_seq: 5,
+              last_read_seq: 5,
+            },
+          ],
+        }),
+      ),
+    )
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    renderThread(auth, mockWs)
+
+    const bubble = (await screen.findByText('Увидимся вечером?')).closest('li')
+    expect(bubble).toBeTruthy()
+    expect(await within(bubble as HTMLElement).findByText('просмотрено')).toBeInTheDocument()
+  })
+
+  it('updates outgoing ticks from the peer public delivered and read events', async () => {
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    renderThread(auth, mockWs)
+
+    const bubble = (await screen.findByText('Увидимся вечером?')).closest('li')
+    expect(bubble).toBeTruthy()
+    const socket = await waitFor(() => {
+      const current = Array.from(mockWs.connections)[0]
+      expect(current).toBeDefined()
+      return current!
+    })
+    const sendPeerReceipt = (type: 'message.delivered' | 'message.read') => {
+      socket.serverMessage(
+        JSON.stringify({
+          type,
+          id: crypto.randomUUID(),
+          ts: '2026-11-08T12:00:00Z',
+          payload: {
+            chat_id: INITIAL_CHAT_ID,
+            user_id: '00000000-0000-4000-8000-000000000002',
+            seq: 5,
+          },
+        }),
+      )
+    }
+    act(() => sendPeerReceipt('message.delivered'))
+    expect(within(bubble as HTMLElement).getByText('доставлено')).toBeInTheDocument()
+    act(() => sendPeerReceipt('message.read'))
+    expect(within(bubble as HTMLElement).getByText('просмотрено')).toBeInTheDocument()
+  })
+
+  it('sends public read only after the hidden chat becomes active and visible', async () => {
+    let hidden = true
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    renderThread(auth, mockWs)
+
+    await screen.findByText('Да, договорились.')
+    await waitFor(() => expect(mockWs.connections.size).toBeGreaterThan(0))
+    expect(mockWs.receivedReceipts.some((event) => event.type === 'message.read')).toBe(false)
+
+    hidden = false
+    act(() => document.dispatchEvent(new Event('visibilitychange')))
+    await waitFor(() => {
+      expect(mockWs.receivedReceipts.some((event) => event.type === 'message.read')).toBe(true)
+    })
+  })
+
+  it('reads the visible tail before full history sync and waits for a WS gap to close', async () => {
+    const observe = IntersectionObserver.prototype.observe
+    vi.spyOn(IntersectionObserver.prototype, 'observe').mockImplementation(function (
+      this: IntersectionObserver,
+      target: Element,
+    ) {
+      if (Number((target as HTMLElement).dataset.seq) >= 994) observe.call(this, target)
+    })
+
+    const messages = Array.from({ length: 1000 }, (_, index) => {
+      const seq = index + 1
+      return {
+        id: `40000000-0000-4000-8000-${String(seq).padStart(12, '0')}`,
+        chat_id: INITIAL_CHAT_ID,
+        seq,
+        sender_id: '00000000-0000-4000-8000-000000000002',
+        body: `Received #${seq}`,
+        created_at: '2026-11-21T12:00:00Z',
+      }
+    })
+    let releaseSync!: () => void
+    const historySync = new Promise<void>((resolve) => {
+      releaseSync = resolve
+    })
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async ({ request }) => {
+        const params = new URL(request.url).searchParams
+        const after = params.get('after_seq')
+        const before = params.get('before_seq')
+        const limit = Number(params.get('limit'))
+        if (after !== null) await historySync
+        const page =
+          after === null
+            ? messages.filter(({ seq }) => before === null || seq < Number(before)).slice(-limit)
+            : messages.filter(({ seq }) => seq > Number(after)).slice(0, limit)
+        return HttpResponse.json({
+          messages: page,
+          has_more_before: (page[0]?.seq ?? 1) > 1,
+          has_more_after: (page.at(-1)?.seq ?? messages.length) < messages.length,
+          next_before_seq: page[0]?.seq ?? null,
+          next_after_seq: page.at(-1)?.seq ?? null,
+        })
+      }),
+    )
+
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, 1000)
+    const readSeqs = () =>
+      mockWs.receivedReceipts
+        .filter((event) => event.type === 'message.read')
+        .map((event) => event.payload.seq)
+    renderThread(auth, mockWs)
+
+    try {
+      expect(await screen.findByText('Received #951')).toBeInTheDocument()
+      expect(screen.queryByText('Received #950')).not.toBeInTheDocument()
+      await waitFor(() => expect(readSeqs()).toEqual([1000]))
+
+      const connection = Array.from(mockWs.connections)[0]!
+      mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, 1003)
+      await act(async () => {
+        releaseSync()
+        pushIncoming(connection, 1001, 'Received live #1001')
+      })
+      await waitFor(() => expect(readSeqs()).toEqual([1000, 1001]))
+
+      await act(async () => pushIncoming(connection, 1003, 'Received out of order #1003'))
+      expect(screen.getByText('Received out of order #1003')).toBeInTheDocument()
+      expect(readSeqs()).toEqual([1000, 1001])
+
+      await act(async () => pushIncoming(connection, 1002, 'Received late #1002'))
+      await waitFor(() => expect(readSeqs()).toEqual([1000, 1001, 1003]))
+    } finally {
+      releaseSync()
+    }
+  })
+
+  it('confirms a tall incoming row only after edge contact becomes a visible area', async () => {
+    let report: ((width: number, height: number) => void) | undefined
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(
+          callback: IntersectionObserverCallback,
+          options: IntersectionObserverInit = {},
+        ) {
+          this.callback = callback
+          const threshold = options.threshold ?? 0
+          // Blink stores observer thresholds as float32.
+          this.thresholds = (Array.isArray(threshold) ? threshold : [threshold]).map(Math.fround)
+        }
+
+        readonly callback: IntersectionObserverCallback
+        readonly thresholds: number[]
+
+        observe(target: HTMLElement) {
+          if (target.dataset.seq !== '2') return
+          let previousThresholdIndex: number | undefined
+          report = (width, height) => {
+            const ratio = (width * height) / (100 * 1600)
+            const thresholdIndex = this.thresholds.filter((threshold) => threshold <= ratio).length
+            // The row stays isIntersecting=true after first touching the edge.
+            // A browser reports again only when a configured threshold is crossed.
+            if (previousThresholdIndex === thresholdIndex) return
+            previousThresholdIndex = thresholdIndex
+            this.callback(
+              [
+                {
+                  target,
+                  isIntersecting: true,
+                  intersectionRatio: ratio,
+                  intersectionRect: new DOMRect(0, 0, width, height),
+                  boundingClientRect: new DOMRect(0, 0, 100, 1600),
+                  rootBounds: null,
+                  time: 0,
+                },
+              ],
+              this as unknown as IntersectionObserver,
+            )
+          }
+        }
+
+        disconnect() {}
+        unobserve() {}
+        takeRecords(): IntersectionObserverEntry[] {
+          return []
+        }
+      },
+    )
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    renderThread(auth, mockWs)
+
+    await waitFor(() => {
+      expect(report).toBeDefined()
+      expect(mockWs.receivedReceipts.some((event) => event.type === 'message.delivered')).toBe(true)
+    })
+    // MIN_VALUE underflows in float32; the configured threshold must survive it.
+    expect(Math.fround(Number.MIN_VALUE)).toBe(0)
+    await act(async () => report!(0, 100))
+    expect(mockWs.receivedReceipts.some((event) => event.type === 'message.read')).toBe(false)
+    await act(async () => report!(100, 0))
+    expect(mockWs.receivedReceipts.some((event) => event.type === 'message.read')).toBe(false)
+    await act(async () => report!(100, 400))
+    await waitFor(() =>
+      expect(mockWs.receivedReceipts).toContainEqual(
+        expect.objectContaining({
+          type: 'message.read',
+          payload: { chat_id: INITIAL_CHAT_ID, seq: 2 },
+        }),
+      ),
+    )
   })
 
   it('loads history and shows peer header', async () => {
@@ -560,7 +806,8 @@ describe('ChatThread', () => {
     expect(await screen.findAllByText(/Переподключение/i)).not.toHaveLength(0)
   })
 
-  it('does not POST /read for synced seq that never entered the viewport', async () => {
+  it('posts read only through a visible seq after History confirms the gap', async () => {
+    const markChatRead = vi.spyOn(historyApi, 'markChatRead')
     type Observed = {
       target: Element
       callback: IntersectionObserverCallback
@@ -598,7 +845,7 @@ describe('ChatThread', () => {
 
     vi.stubGlobal('IntersectionObserver', SelectiveIntersectionObserver)
 
-    const revealSeqs = (seqs: number[]) => {
+    const revealSeqs = (seqs: number[], intersectsArea = true) => {
       const want = new Set(seqs)
       const byCallback = new Map<
         IntersectionObserverCallback,
@@ -617,7 +864,7 @@ describe('ChatThread', () => {
           intersectionRatio: 1,
           time: 0,
           boundingClientRect: item.target.getBoundingClientRect(),
-          intersectionRect: item.target.getBoundingClientRect(),
+          intersectionRect: new DOMRect(0, 0, intersectsArea ? 100 : 0, 100),
           rootBounds: null,
         } as IntersectionObserverEntry)
         byCallback.set(item.callback, bucket)
@@ -644,45 +891,42 @@ describe('ChatThread', () => {
       created_at: `2026-11-19T10:0${seq}:00Z`,
     })
 
-    server.use(
-      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async ({ request }) => {
-        const url = new URL(request.url)
-        const afterRaw = url.searchParams.get('after_seq')
-        if (afterRaw != null) {
-          const after = Number(afterRaw)
+    // Control the two History consumers independently of the HTTP interceptor:
+    // the rendered page waits on the gate, while WS recovery pages can finish.
+    vi.spyOn(historyApi, 'getMessageHistory').mockImplementation(
+      async (_chatId, _token, options = {}) => {
+        if (options.afterSeq !== undefined) {
           const messages = []
-          for (let seq = after + 1; seq <= syncedThrough; seq += 1) {
+          for (let seq = options.afterSeq + 1; seq <= syncedThrough; seq += 1) {
             if (seq === 3 || seq === 4) continue
             messages.push(historyMessage(seq, `msg-${seq}`))
           }
-          return HttpResponse.json({
+          return {
             messages,
             next_before_seq: messages[0]?.seq ?? null,
-            next_after_seq: syncedThrough,
+            next_after_seq: messages.at(-1)?.seq ?? null,
             has_more_before: false,
             has_more_after: false,
-          })
+          }
         }
         await threadHistoryGate
-        return HttpResponse.json({
+        return {
           messages: [historyMessage(1, 'msg-1'), historyMessage(2, 'msg-2')],
           next_before_seq: null,
           next_after_seq: 2,
           has_more_before: false,
           has_more_after: false,
-        })
-      }),
-      http.post(`/chats/${INITIAL_CHAT_ID}/read`, async ({ request }) => {
-        const body = (await request.json()) as { seq: number }
-        readBodies.push(body.seq)
-        return new HttpResponse(null, { status: 204 })
-      }),
+        }
+      },
     )
+    markChatRead.mockImplementation(async (_chatId, seq) => {
+      readBodies.push(seq)
+    })
 
     const auth = await authValue()
     const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
     mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, 2)
-    renderThread(auth, mockWs)
+    renderThread(auth, mockWs, undefined, <HistoryCursorProbe />)
 
     await waitFor(() => expect(mockWs.connections.size).toBeGreaterThan(0))
     const connection = Array.from(mockWs.connections)[0]!
@@ -695,7 +939,7 @@ describe('ChatThread', () => {
           payload: {
             chat_id: INITIAL_CHAT_ID,
             client_msg_id: '30000000-0000-4000-8000-000000000005',
-            message_id: '40000000-0000-4000-8000-000000000005',
+            message_id: historyMessage(5, 'msg-5').id,
             sender_id: bobId,
             seq: 5,
             body: 'msg-5',
@@ -711,13 +955,20 @@ describe('ChatThread', () => {
     expect(await screen.findByText('msg-5')).toBeInTheDocument()
     expect(screen.getByText('msg-1')).toBeInTheDocument()
     expect(screen.getByText('msg-2')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByTestId('history-sync-cursor')).toHaveTextContent('ready:2'),
+    )
+
+    await act(async () => {
+      revealSeqs([5], false)
+    })
+    expect(markChatRead).not.toHaveBeenCalled()
+    expect(mockWs.receivedReceipts.some((event) => event.type === 'message.read')).toBe(false)
 
     await act(async () => {
       revealSeqs([5])
     })
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 40))
-    })
+    expect(markChatRead).not.toHaveBeenCalled()
     expect(readBodies).toEqual([])
 
     syncedThrough = 5
@@ -725,20 +976,12 @@ describe('ChatThread', () => {
     await act(async () => {
       mockWs.disconnectAll(1013, 'mock disconnect for catch-up')
     })
-    await waitFor(() => expect(mockWs.connections.size).toBeGreaterThan(0), {
-      timeout: 5_000,
-    })
-    await waitFor(() => expect(screen.queryByText(/Переподключение/i)).not.toBeInTheDocument(), {
-      timeout: 5_000,
-    })
-    await act(async () => {
-      revealSeqs([5])
-    })
-    await waitFor(() => {
-      expect(readBodies.at(-1)).toBe(5)
-    })
-    expect(readBodies).not.toContain(2)
-  })
+    await waitFor(
+      () => expect(screen.getByTestId('history-sync-cursor')).toHaveTextContent('ready:5'),
+      { timeout: 5_000 },
+    )
+    await waitFor(() => expect(readBodies).toEqual([5]))
+  }, 10_000)
 
   const LIST_TOP = 0
   const LIST_BOTTOM = 400
@@ -814,20 +1057,22 @@ describe('ChatThread', () => {
       messageId,
     }: { seq: number; body: string; senderId: string; messageId?: string },
   ) {
-    const id = messageId ?? `40000000-0000-4000-8000-0000000000${String(seq).padStart(2, '0')}`
+    const suffix = String(seq).padStart(12, '0')
+    const id = messageId ?? `40000000-0000-4000-8000-${suffix}`
+    const timestamp = new Date(Date.UTC(2026, 10, 21, 12, 0, seq)).toISOString()
     connection.serverMessage(
       JSON.stringify({
         type: 'message.new',
-        id: `50000000-0000-4000-8000-0000000000${String(seq).padStart(2, '0')}`,
-        ts: `2026-11-21T12:${String(seq).padStart(2, '0')}:00Z`,
+        id: `50000000-0000-4000-8000-${suffix}`,
+        ts: timestamp,
         payload: {
           chat_id: INITIAL_CHAT_ID,
-          client_msg_id: `30000000-0000-4000-8000-0000000000${String(seq).padStart(2, '0')}`,
+          client_msg_id: `30000000-0000-4000-8000-${suffix}`,
           message_id: id,
           sender_id: senderId,
           seq,
           body,
-          created_at: `2026-11-21T12:${String(seq).padStart(2, '0')}:00Z`,
+          created_at: timestamp,
         },
       }),
     )

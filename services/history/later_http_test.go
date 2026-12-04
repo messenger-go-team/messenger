@@ -43,7 +43,7 @@ func TestLaterEveryRouteUsesSharedJWTVerifier(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	laterRoutes(mux, nil, verifier)
+	laterRoutes(mux.Handle, nil, verifier)
 	expired, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{Subject: userB, IssuedAt: jwt.NewNumericDate(time.Now().Add(-time.Hour)), ExpiresAt: jwt.NewNumericDate(time.Now().Add(-time.Minute))}).SignedString([]byte(testSecret))
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +77,7 @@ func TestLaterRejectsQueryBeforeService(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	laterRoutes(mux, nil, verifier)
+	laterRoutes(mux.Handle, nil, verifier)
 	token := historyJWT(t, userB)
 	for _, route := range []struct{ method, path, body string }{
 		{"GET", "/later", ""},

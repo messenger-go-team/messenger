@@ -4,6 +4,7 @@ import { compareLaterEntries } from '@/features/later/laterOrder'
 import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 import {
   MAX_POLL_INTERVAL_MS,
+  POLL_INTERVAL_MS,
   MIN_DUE_REFETCH_MS,
   dueDelayMs,
   nextBackoffDelayMs,
@@ -231,7 +232,7 @@ export class LaterRemindersStore {
     const receivedAt = Date.now()
     this.failures = 0
     this.hasLoaded = true
-    this.pollAt = receivedAt + MAX_POLL_INTERVAL_MS
+    this.pollAt = receivedAt + POLL_INTERVAL_MS
 
     this.dueAt.clear()
     this.reminders.clear()

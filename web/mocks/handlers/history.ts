@@ -106,6 +106,24 @@ export const historyHandlers = [
     return HttpResponse.json({ chats: listHistoryChats(currentUserId) })
   }),
 
+  http.get('/chats/:chatId/receipts', async ({ request, params }) => {
+    const currentUserId = await authenticateAccessToken(request)
+    if (!currentUserId) return unauthorized()
+    const chatId = normalizeUuid(params.chatId)
+    if (!chatId) return validationError('Invalid chat ID')
+    const chat = findHistoryChat(chatId)
+    if (!chat) return notFound('Chat not found')
+    if (!isChatMember(chatId, currentUserId)) return forbidden()
+    return HttpResponse.json({
+      chat_id: chatId,
+      members: chat.members.map((member) => ({
+        user_id: member.id,
+        last_delivered_seq: 0,
+        last_read_seq: 0,
+      })),
+    })
+  }),
+
   http.get('/chats/:chatId/messages', async ({ request, params }) => {
     const currentUserId = await authenticateAccessToken(request)
 

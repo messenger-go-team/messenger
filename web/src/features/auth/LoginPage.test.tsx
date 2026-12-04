@@ -87,6 +87,7 @@ describe('LoginPage', () => {
           isAuthenticated: false,
           logoutError: LOGOUT_FAILED_MESSAGE,
           sessionLoadError: null,
+          coordinatorEpoch: null,
           retrySessionLoad: async () => undefined,
           login: vi.fn(),
           register: vi.fn(),

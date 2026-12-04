@@ -20,6 +20,18 @@ func TestUnaryRequestMetricsUseRegisteredMethodsAndBoundedResults(t *testing.T) 
 		Methods:     []grpc.MethodDesc{{MethodName: "Lookup"}},
 	}
 	intercept := requests.UnaryServerInterceptor(service)
+	w := httptest.NewRecorder()
+	handler := NewHandler(requests.Collectors()...)
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	for _, class := range []string{"Unavailable", "Canceled", "DeadlineExceeded", "Unknown"} {
+		want := `test_grpc_requests_total{operation="/example.TestService/Lookup",result="` + class + `"} 0` + "\n"
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("missing initial counter: %s", want)
+		}
+	}
+	if strings.Contains(w.Body.String(), "test_grpc_request_duration_seconds") {
+		t.Fatal("request latency histogram exists before an observation")
+	}
 	for _, err := range []error{
 		nil,
 		status.Error(codes.Unavailable, "private storage details"),
@@ -43,8 +55,8 @@ func TestUnaryRequestMetricsUseRegisteredMethodsAndBoundedResults(t *testing.T) 
 		})
 	}
 
-	w := httptest.NewRecorder()
-	NewHandler(requests.Collectors()...).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	if w.Code != http.StatusOK {
 		t.Fatal(w.Code, w.Body)
 	}

@@ -49,6 +49,7 @@ function isTemporaryRefreshFailure(error: unknown): boolean {
 
 export function AuthProvider({ children }: AuthProviderProps) {
   const [accessToken, setAccessToken] = useState<string | null>(null)
+  const [coordinatorEpoch, setCoordinatorEpoch] = useState<number | null>(null)
   const [user, setUser] = useState<User | null>(null)
   const [isReady, setIsReady] = useState(false)
   const [logoutError, setLogoutError] = useState<string | null>(null)
@@ -111,6 +112,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     publishedCoordinatorEpochRef.current = null
     bootstrapRetryRef.current = null
     setSessionLoadError(null)
+    setCoordinatorEpoch(null)
     setAccessToken(null)
     setUser(null)
   }, [clearRefreshTimer])
@@ -240,6 +242,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
       publishedEpochRef.current = epoch
       publishedCoordinatorEpochRef.current = expectedCoordinatorEpoch
+      setCoordinatorEpoch(expectedCoordinatorEpoch)
       updateLogoutPending(null)
       setLogoutError(null)
       accessTokenRef.current = token
@@ -384,29 +387,38 @@ export function AuthProvider({ children }: AuthProviderProps) {
     })
 
     // 401: Bearer + эпоху координатора исходной сессии (иначе ротация cookie B во вкладке A).
-    setApiUnauthorizedHandler((requestToken) => {
-      if (accessTokenRef.current !== requestToken) return
+    // Результат делят все, кто получил 401 с этим Bearer (bridge дедуплицирует по токену).
+    setApiUnauthorizedHandler(async (requestToken) => {
+      if (accessTokenRef.current !== requestToken) return null
       const expectedCoordinatorEpoch = publishedCoordinatorEpochRef.current
-      if (expectedCoordinatorEpoch === null) return
+      if (expectedCoordinatorEpoch === null) return null
       const requestEpoch = epochRef.current
       if (coordinator.getSessionEpoch() !== expectedCoordinatorEpoch) {
         invalidateLocalAuth(coordinator.getSessionEpoch())
-        return
+        return null
       }
-      void (async () => {
-        try {
-          const session = await coordinator.requestRefreshForEpoch(expectedCoordinatorEpoch)
-          if (publishedEpochRef.current === null) return
-          if (accessTokenRef.current !== requestToken) return
-          if (publishedCoordinatorEpochRef.current !== expectedCoordinatorEpoch) return
-          await startPublishedSessionApply(session, epochRef.current, expectedCoordinatorEpoch)
-        } catch (error) {
-          if (error instanceof RefreshCancelledError && epochRef.current === requestEpoch) {
-            invalidateLocalAuth(coordinator.getSessionEpoch())
-          }
-          // finalFailure уже чистит сессию через подписки
+      let session: AccessTokenResponse
+      try {
+        session = await coordinator.requestRefreshForEpoch(expectedCoordinatorEpoch, {
+          rejectedAccessToken: requestToken,
+        })
+      } catch (error) {
+        if (error instanceof RefreshCancelledError && epochRef.current === requestEpoch) {
+          invalidateLocalAuth(coordinator.getSessionEpoch())
         }
-      })()
+        // finalFailure уже чистит сессию через подписки
+        throw error
+      }
+      if (
+        publishedEpochRef.current !== null &&
+        accessTokenRef.current === requestToken &&
+        publishedCoordinatorEpochRef.current === expectedCoordinatorEpoch
+      ) {
+        void startPublishedSessionApply(session, epochRef.current, expectedCoordinatorEpoch).catch(
+          () => undefined,
+        )
+      }
+      return session
     })
 
     return () => {
@@ -656,6 +668,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isAuthenticated: Boolean(accessToken && user),
       logoutError,
       sessionLoadError,
+      coordinatorEpoch,
       retrySessionLoad,
       login,
       register,
@@ -667,6 +680,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isReady,
       logoutError,
       sessionLoadError,
+      coordinatorEpoch,
       retrySessionLoad,
       login,
       register,

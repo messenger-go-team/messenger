@@ -15,9 +15,9 @@ import (
 	"github.com/messenger-go-team/messenger/services/history/internal/reading"
 )
 
-func chatRoutes(service *chats.Service, verifier *jwtauth.Verifier, reader *reading.Service, saved *later.Service) http.Handler {
-	mux := http.NewServeMux()
-	mux.Handle("POST /chats/personal", verifier.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func chatRoutes(service *chats.Service, verifier *jwtauth.Verifier, reader *reading.Service, saved *later.Service) *historyHTTPRoutes {
+	routes := newHistoryHTTPRoutes()
+	routes.handle("POST /chats/personal", verifier.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		peer, err := readPeer(w, r)
 		if err != nil {
@@ -38,9 +38,9 @@ func chatRoutes(service *chats.Service, verifier *jwtauth.Verifier, reader *read
 		}
 		writeChatJSON(w, code, chat)
 	})))
-	readingRoutes(mux, reader, verifier)
-	laterRoutes(mux, saved, verifier)
-	return mux
+	readingRoutes(routes.handle, reader, verifier)
+	laterRoutes(routes.handle, saved, verifier)
+	return routes
 }
 func readPeer(w http.ResponseWriter, r *http.Request) (string, error) {
 	var id string

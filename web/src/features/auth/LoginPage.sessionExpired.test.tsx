@@ -12,6 +12,7 @@ const guestAuth: AuthContextValue = {
   isAuthenticated: false,
   logoutError: null,
   sessionLoadError: null,
+  coordinatorEpoch: null,
   retrySessionLoad: async () => undefined,
   login: async () => undefined,
   register: async () => undefined,
