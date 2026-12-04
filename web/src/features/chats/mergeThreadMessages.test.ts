@@ -6,6 +6,26 @@ const PEER = '00000000-0000-4000-8000-000000000002'
 const CHAT = '10000000-0000-4000-8000-000000000001'
 
 describe('mergeThreadMessages', () => {
+  it('derives sent, delivered and read only from the peer public cursor', () => {
+    const history = [1, 2, 3].map((seq) => ({
+      id: `m${seq}`,
+      chat_id: CHAT,
+      seq,
+      sender_id: USER,
+      body: `out ${seq}`,
+      created_at: '2026-11-01T11:01:00Z',
+    }))
+    const merged = mergeThreadMessages({
+      currentUserId: USER,
+      chatId: CHAT,
+      history,
+      wsMessages: [],
+      pending: [],
+      peerReceipts: { deliveredSeq: 2, readSeq: 1 },
+    })
+    expect(merged.map((message) => message.status)).toEqual(['read', 'delivered', 'sent'])
+  })
+
   it('merges history and ws without duplicates and keeps seq order', () => {
     const merged = mergeThreadMessages({
       currentUserId: USER,

@@ -52,6 +52,18 @@ export interface MessageContext extends MessagePage {
   target_message_id: string
 }
 
+/** Публичные курсоры участника личного чата (не приватный REST read MVP). */
+export interface MemberReceipts {
+  user_id: string
+  last_delivered_seq: number
+  last_read_seq: number
+}
+
+export interface ChatReceipts {
+  chat_id: string
+  members: MemberReceipts[]
+}
+
 /**
  * Допустимые варианты cursor pagination.
  * Union запрещает одновременную передачу `beforeSeq` и `afterSeq` на уровне TypeScript.
@@ -154,4 +166,34 @@ export function markChatRead(chatId: string, seq: number, accessToken: string): 
     },
     body: JSON.stringify({ seq }),
   })
+}
+
+const receiptRequests = new Map<string, { token: string; promise: Promise<ChatReceipts> }>()
+
+/** Один незавершённый запрос на чат, включая смену токена и переподключение. */
+export async function getChatReceipts(
+  chatId: string,
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<ChatReceipts> {
+  const key = chatId.toLowerCase()
+  while (receiptRequests.has(key)) {
+    signal?.throwIfAborted()
+    const active = receiptRequests.get(key)!
+    await active.promise.catch(() => undefined)
+  }
+  signal?.throwIfAborted()
+  const promise = apiRequest<ChatReceipts>(`/chats/${encodeURIComponent(chatId)}/receipts`, {
+    method: 'GET',
+    signal,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  })
+  receiptRequests.set(key, { token: accessToken, promise })
+  try {
+    return await promise
+  } finally {
+    if (receiptRequests.get(key)?.promise === promise) receiptRequests.delete(key)
+  }
 }
