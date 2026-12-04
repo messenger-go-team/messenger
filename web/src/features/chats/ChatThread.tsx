@@ -691,7 +691,7 @@ export function ChatThread({
         ) : null}
 
         <ul className="flex flex-col gap-2">
-          {messages.map((message) => (
+          {messages.map((message, index) => (
             <li
               key={message.key}
               ref={(node) => bindMessageNode(message, node)}
@@ -718,19 +718,20 @@ export function ChatThread({
                 className={cn(
                   // Figma Message / Bubble: pad 12/16/20, gap 8, max 480
                   'flex max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-5 pl-4 text-sm',
+                  getBubbleCornerClasses(messages, index),
                   'transition-[box-shadow] duration-1000 ease-out',
                   message.mine
-                    ? // bubbles out: gradient, radius 16 16 4 16, без stroke (только shadow)
-                      'rounded-tl-[16px] rounded-tr-[16px] rounded-br-[4px] rounded-bl-[16px] border-0 bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4] text-foreground shadow-[0_4px_12px_rgba(56,189,248,0.15)]'
-                    : // bubbles in: white, radius 16 16 16 4, без stroke
-                      'rounded-tl-[16px] rounded-tr-[16px] rounded-br-[16px] rounded-bl-[4px] border-0 bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
+                    ? // bubbles out: thin cyan stroke, pale fill, alignment-specific corners
+                      'border border-[#A5E8F0] bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4] text-foreground shadow-[0_4px_12px_rgba(56,189,248,0.15)]'
+                    : // bubbles in: thin neutral stroke, white fill
+                      'border border-border bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
                   message.status === 'failed' && 'ring-2 ring-destructive/60',
                   message.status === 'sending' && 'opacity-80',
                   message.id && message.id === highlightedId && 'ring-2 ring-primary',
                 )}
               >
                 <p className="whitespace-pre-wrap break-words">{message.body}</p>
-                <div className="flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
+                <div className="-mr-[13px] flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
                   {message.createdAt && message.status !== 'sending' ? (
                     <time dateTime={message.createdAt}>
                       {formatChatListTime(message.createdAt)}
@@ -822,6 +823,30 @@ export function ChatThread({
       ) : null}
     </section>
   )
+}
+
+function getBubbleCornerClasses(messages: readonly ThreadMessage[], index: number): string {
+  const message = messages[index]
+  if (!message) return ''
+
+  const sameSenderBefore = messages[index - 1]?.mine === message.mine
+  const sameSenderAfter = messages[index + 1]?.mine === message.mine
+
+  return message.mine
+    ? cn(
+        'rounded-tl-[16px] rounded-bl-[16px]',
+        sameSenderBefore ? 'rounded-tr-[4px]' : 'rounded-tr-[16px]',
+        sameSenderAfter
+          ? 'rounded-br-[4px]'
+          : sameSenderBefore
+            ? 'rounded-br-[16px]'
+            : 'rounded-br-[4px]',
+      )
+    : cn(
+        'rounded-tr-[16px] rounded-br-[16px]',
+        sameSenderBefore ? 'rounded-tl-[4px]' : 'rounded-tl-[16px]',
+        sameSenderBefore && !sameSenderAfter ? 'rounded-bl-[16px]' : 'rounded-bl-[4px]',
+      )
 }
 
 function StatusLabel({ status }: { status: ThreadMessage['status'] }) {
