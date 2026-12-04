@@ -12,6 +12,8 @@ import { LaterPage } from '@/features/later/LaterPage'
 import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
 import { expectScrollChainWithinViewport } from '@/test/scrollChain'
 import { expectMainTabs } from '@/test/mainTabs'
+import { createChatListReader } from '@/features/ws/chatListReader'
+import { idleSnapshot, WsContext } from '@/features/ws/ws-context'
 import { server } from '../../../mocks/server'
 import { seedLaterMocks } from '../../../mocks/handlers/later'
 
@@ -51,11 +53,15 @@ function laterView(auth: AuthContextValue) {
   return (
     <AuthContext.Provider value={auth}>
       <MemoryRouter initialEntries={['/later']}>
-        <LaterRemindersProvider>
-          <Routes>
-            <Route path="/later" element={<LaterPage />} />
-          </Routes>
-        </LaterRemindersProvider>
+        <WsContext.Provider
+          value={{ client: null, snapshot: idleSnapshot, chatList: createChatListReader() }}
+        >
+          <LaterRemindersProvider>
+            <Routes>
+              <Route path="/later" element={<LaterPage />} />
+            </Routes>
+          </LaterRemindersProvider>
+        </WsContext.Provider>
       </MemoryRouter>
     </AuthContext.Provider>
   )
@@ -65,6 +71,15 @@ function laterView(auth: AuthContextValue) {
 async function dismissReminderToast() {
   const toast = await screen.findByRole('region', { name: 'Напоминание' })
   await userEvent.click(within(toast).getByRole('button', { name: 'Позже' }))
+}
+
+async function expectEmptyUnscheduledGroup() {
+  await waitFor(() => {
+    const heading = screen.getByRole('heading', { name: /^Без срока/ })
+    const group = within(heading).getByRole('button')
+    expect(group).toBeDisabled()
+    expect(group).toHaveAttribute('aria-description', 'Напоминаний: 0')
+  })
 }
 
 function renderLater(auth: AuthContextValue) {
@@ -153,14 +168,14 @@ describe('LaterPage', () => {
     seedLaterMocks([])
     const auth = await authValue()
     renderLater(auth)
-    expect(await screen.findByText('Пока пусто')).toBeInTheDocument()
+    expect(await screen.findByText('Пока ничего не отложено')).toBeInTheDocument()
   })
 
   it('shows all main tabs with Важно current', async () => {
     seedLaterMocks([])
     const auth = await authValue()
     renderLater(auth)
-    await screen.findByRole('heading', { name: 'Важно' })
+    await screen.findByRole('heading', { name: 'Требует внимания' })
     expectMainTabs('Важно')
   })
 
@@ -169,20 +184,30 @@ describe('LaterPage', () => {
     const auth = await authValue()
     renderLater(auth)
 
-    const pane = (await screen.findByRole('heading', { name: 'Важно' })).closest('section')!
+    const pane = (await screen.findByRole('heading', { name: 'Требует внимания' })).closest(
+      'section',
+    )!
     expectScrollChainWithinViewport(pane.querySelector('.overflow-y-auto')!)
   })
 
   it('lifts the reminder toast above the mobile tab bar and keeps md+ position', async () => {
-    seedLaterMocks([
-      {
-        id: '98fcaed4-d453-4cba-b561-4100fe7aa314',
-        message: MESSAGE,
-        due_at: '2020-01-01T00:00:00.000Z',
-        created_at: '2026-11-14T15:00:00Z',
-        updated_at: '2026-11-14T15:00:00Z',
-      },
-    ])
+    server.use(
+      http.get('/later', () =>
+        HttpResponse.json({
+          server_time: '2026-11-14T15:00:00Z',
+          entries: [
+            {
+              id: '98fcaed4-d453-4cba-b561-4100fe7aa314',
+              message: MESSAGE,
+              status: 'due',
+              due_at: '2026-11-14T14:00:00Z',
+              created_at: '2026-11-14T13:00:00Z',
+              updated_at: '2026-11-14T13:00:00Z',
+            },
+          ],
+        }),
+      ),
+    )
     const auth = await authValue()
     renderLater(auth)
 
@@ -213,7 +238,7 @@ describe('LaterPage', () => {
       }),
     )
     renderLater(await authValue())
-    expect(await screen.findByText('Пока пусто')).toBeInTheDocument()
+    expect(await screen.findByText('Пока ничего не отложено')).toBeInTheDocument()
     expect(requests).toBe(1)
   })
 
@@ -228,7 +253,12 @@ describe('LaterPage', () => {
       },
       {
         id: 'a2e461f6-e1d8-44ec-b633-4debfda53b9f',
-        message: { ...MESSAGE, id: '20000000-0000-4000-8000-000000000002', body: 'Через год' },
+        message: {
+          ...MESSAGE,
+          id: '20000000-0000-4000-8000-000000000002',
+          sender_id: '00000000-0000-4000-8000-000000000002',
+          body: 'Через год',
+        },
         due_at: '2099-01-01T00:00:00.000Z',
         created_at: '2026-11-14T15:01:00Z',
         updated_at: '2026-11-14T15:01:00Z',
@@ -247,13 +277,18 @@ describe('LaterPage', () => {
     ])
     const auth = await authValue()
     renderLater(auth)
-    expect(await screen.findByRole('heading', { name: 'Сейчас' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /^Пора вернуться/ })).toBeInTheDocument()
     await dismissReminderToast()
-    expect(screen.getByRole('heading', { name: 'Запланировано' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Без срока' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Отложено/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Без срока/ })).toBeInTheDocument()
     expect(screen.getByText('Не забыть ответить')).toBeInTheDocument()
     expect(screen.getByText('Через год')).toBeInTheDocument()
     expect(screen.getByText('Сохранить на потом')).toBeInTheDocument()
+    expect(await screen.findByText('bob_2')).toBeInTheDocument()
+    expect(screen.getByLabelText('Важно')).toHaveAccessibleDescription('Пора вернуться: 1')
+    expect(screen.getByRole('button', { name: 'Отложено' })).toHaveAccessibleDescription(
+      'Напоминаний: 1',
+    )
   })
 
   it('removes entry after Готово confirmation', async () => {
@@ -272,7 +307,8 @@ describe('LaterPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Готово' }))
     const dialog = await screen.findByRole('alertdialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Готово' }))
-    expect(await screen.findByText('Пока пусто')).toBeInTheDocument()
+    await expectEmptyUnscheduledGroup()
+    expect(screen.queryByText('Не забыть ответить')).not.toBeInTheDocument()
   })
 
   it('drops the entry and says the message is unavailable when Готово returns 404', async () => {
@@ -392,7 +428,7 @@ describe('LaterPage', () => {
     ])
     const auth = await authValue()
     renderLater(auth)
-    expect(await screen.findByRole('heading', { name: 'Без срока' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /^Без срока/ })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Перенести' }))
     const panel = screen.getByLabelText('Перенести срок')
     expect(panel.className).toContain('w-[min(calc(100%-1rem),320px)]')
@@ -410,8 +446,8 @@ describe('LaterPage', () => {
     await userEvent.clear(time)
     await userEvent.type(time, '10:30')
     await userEvent.click(within(panel).getByRole('button', { name: 'Выбрать' }))
-    expect(await screen.findByRole('heading', { name: 'Запланировано' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Без срока' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /^Отложено/ })).toBeInTheDocument()
+    await expectEmptyUnscheduledGroup()
     const saved = await listLater(auth.accessToken!)
     expect(saved.entries[0]?.due_at).toBe(new Date('2099-01-02T10:30:00').toISOString())
   })
@@ -508,7 +544,12 @@ describe('LaterPage', () => {
       },
       {
         id: 'a2e461f6-e1d8-44ec-b633-4debfda53b9f',
-        message: { ...MESSAGE, id: '20000000-0000-4000-8000-000000000002', body: 'Через год' },
+        message: {
+          ...MESSAGE,
+          id: '20000000-0000-4000-8000-000000000002',
+          sender_id: '00000000-0000-4000-8000-000000000002',
+          body: 'Через год',
+        },
         due_at: '2099-01-01T00:00:00.000Z',
         created_at: '2026-11-14T15:01:00Z',
         updated_at: '2026-11-14T15:01:00Z',
@@ -518,7 +559,7 @@ describe('LaterPage', () => {
     renderLater(auth)
     await dismissReminderToast()
     expect(await screen.findByText('Не забыть ответить')).toBeInTheDocument()
-    const scheduled = screen.getByRole('button', { name: 'Запланировано' })
+    const scheduled = screen.getByRole('button', { name: /^Отложено/ })
     expect(scheduled).toHaveAttribute('aria-expanded', 'true')
     await userEvent.click(scheduled)
     expect(scheduled).toHaveAttribute('aria-expanded', 'false')
@@ -596,7 +637,7 @@ describe('LaterPage', () => {
     await userEvent.click(
       within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Готово' }),
     )
-    expect(await screen.findByText('Пока пусто')).toBeInTheDocument()
+    await expectEmptyUnscheduledGroup()
     expect(screen.queryByText(/Не удалось отметить готовым/i)).not.toBeInTheDocument()
   })
 
@@ -625,25 +666,8 @@ describe('LaterPage', () => {
     const auth = await authValue()
     const { rerender } = renderLater(auth)
     expect(await screen.findByText('Не забыть ответить')).toBeInTheDocument()
-    rerender(
-      <AuthContext.Provider
-        value={{
-          ...auth,
-          accessToken: null,
-          isAuthenticated: false,
-          user: null,
-        }}
-      >
-        <MemoryRouter initialEntries={['/later']}>
-          <LaterRemindersProvider>
-            <Routes>
-              <Route path="/later" element={<LaterPage />} />
-            </Routes>
-          </LaterRemindersProvider>
-        </MemoryRouter>
-      </AuthContext.Provider>,
-    )
-    expect(await screen.findByText('Пока пусто')).toBeInTheDocument()
+    rerender(laterView({ ...auth, accessToken: null, isAuthenticated: false, user: null }))
+    expect(await screen.findByText('Пока ничего не отложено')).toBeInTheDocument()
   })
 
   it('clears the old account immediately while the new list is loading', async () => {
@@ -670,6 +694,6 @@ describe('LaterPage', () => {
     )
     expect(screen.queryByText(MESSAGE.body)).not.toBeInTheDocument()
     expect(screen.getByRole('status', { name: /Загрузка/i })).toBeInTheDocument()
-    expect(await screen.findByText('Пока пусто')).toBeVisible()
+    expect(await screen.findByText('Пока ничего не отложено')).toBeVisible()
   })
 })

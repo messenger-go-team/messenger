@@ -1,13 +1,14 @@
-import { useNavigate } from 'react-router'
+import { useMatch, useNavigate } from 'react-router'
 import toastIcon from '@/assets/toast.svg'
 import { Button } from '@/components/ui/button'
 import { formatReminderDueLabel } from '@/features/chats/formatChatListTime'
 import { useLaterReminders } from '@/features/later/useLaterReminders'
+import { cn } from '@/lib/utils'
 
 /**
  * Toast напоминания Later (Figma desktop 426:22631 ≈ 328×212;
  * mobile 496:84911, tablet 537:110293).
- * Mobile (<580) — на всю ширину над нижним tab bar (60px + safe-area);
+ * Mobile (<580) — на всю ширину над нижним tab bar (60px или 94px + safe-area);
  * tablet+ (md:) — карточка справа внизу (навигация в rail).
  * «Позже» скрывает toast в этой сессии, «Открыть» переходит к сообщению в чате.
  *
@@ -17,6 +18,7 @@ import { useLaterReminders } from '@/features/later/useLaterReminders'
 export function LaterReminderToast() {
   const { activeReminder, dismissReminder } = useLaterReminders()
   const navigate = useNavigate()
+  const laterPage = useMatch('/later')
 
   if (!activeReminder) return null
 
@@ -29,7 +31,14 @@ export function LaterReminderToast() {
   }
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom,0px))] z-50 p-3 md:inset-x-auto md:right-4 md:bottom-4 md:w-[328px] md:p-0">
+    <div
+      className={cn(
+        'pointer-events-none fixed inset-x-0 z-50 p-3 md:inset-x-auto md:right-4 md:bottom-4 md:w-[328px] md:p-0',
+        laterPage
+          ? 'bottom-[calc(94px+env(safe-area-inset-bottom,0px))]'
+          : 'bottom-[calc(60px+env(safe-area-inset-bottom,0px))]',
+      )}
+    >
       <section
         aria-label="Напоминание"
         aria-live="polite"

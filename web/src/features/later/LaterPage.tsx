@@ -1,22 +1,22 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router'
-import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { Dialog } from '@base-ui/react/dialog'
-import { Bell, ChevronDown, ChevronUp } from 'lucide-react'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { completeLater, rescheduleLater, type LaterEntry, type LaterStatus } from '@/api/later'
 import { AppNav } from '@/components/AppNav'
 import { ListSkeleton } from '@/components/ListSkeleton'
 import { RetryPanel } from '@/components/RetryPanel'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { useAuth } from '@/features/auth/useAuth'
-import { formatChatListTime } from '@/features/chats/formatChatListTime'
+import { LaterCard } from '@/features/later/LaterCard'
 import { LaterDateTimeFields } from '@/features/later/LaterDateTimeFields'
 import { isTodayOrLaterLocalDate } from '@/features/later/dateInput'
 import { toDueAtPayload } from '@/features/later/dueAt'
 import { compareLaterEntries } from '@/features/later/laterOrder'
 import type { LaterRemindersStatus } from '@/features/later/LaterRemindersStore'
 import { useLaterReminders } from '@/features/later/useLaterReminders'
+import { useLaterAuthorNames } from '@/features/later/useLaterAuthorNames'
+import { BREAKPOINTS } from '@/lib/breakpoints'
 import { cn } from '@/lib/utils'
 
 const MESSAGE_UNAVAILABLE = 'Сообщение недоступно'
@@ -30,9 +30,21 @@ function isNotFound(error: unknown): boolean {
 const GROUP_ORDER: LaterStatus[] = ['due', 'scheduled', 'unscheduled']
 
 const GROUP_TITLE: Record<LaterStatus, string> = {
-  due: 'Сейчас',
-  scheduled: 'Запланировано',
+  due: 'Пора вернуться',
+  scheduled: 'Отложено',
   unscheduled: 'Без срока',
+}
+
+const GROUP_COLOR: Record<LaterStatus, string> = {
+  due: 'bg-destructive text-white',
+  scheduled: 'bg-[#aee6e8] text-slate-700',
+  unscheduled: 'bg-slate-200 text-slate-600',
+}
+
+const DESKTOP_QUERY = `(min-width: ${BREAKPOINTS.desktop}px)`
+
+function isDesktop() {
+  return window.matchMedia?.(DESKTOP_QUERY).matches ?? true
 }
 
 function pad(value: number) {
@@ -87,16 +99,14 @@ function LaterList({
   status: LaterRemindersStatus
   loadError: string | null
 }) {
-  const { logout } = useAuth()
+  const { user } = useAuth()
   const { refresh, removeEntry, replaceEntry } = useLaterReminders()
   const [actionError, setActionError] = useState<string | null>(null)
   const [completingId, setCompletingId] = useState<string | null>(null)
   const [reschedulingId, setReschedulingId] = useState<string | null>(null)
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<LaterStatus, boolean>>({
-    due: false,
-    scheduled: false,
-    unscheduled: false,
-  })
+  const [expandedGroups, setExpandedGroups] = useState<Partial<Record<LaterStatus, boolean>>>({})
+  const [hasHadEntries, setHasHadEntries] = useState(false)
+  const [initiallyExpanded] = useState(isDesktop)
   const [picker, setPicker] = useState({ date: '', time: '' })
   const [rescheduleBusy, setRescheduleBusy] = useState(false)
   const [rescheduleError, setRescheduleError] = useState<string | null>(null)
@@ -109,6 +119,9 @@ function LaterList({
   const visibleEntries = entries
   const visibleStatus = status
   const visibleError = actionError ?? loadError
+  const authorNames = useLaterAuthorNames(visibleEntries, user?.id, accessToken)
+  if (visibleEntries.length > 0 && !hasHadEntries) setHasHadEntries(true)
+  const showGroups = visibleEntries.length > 0 || hasHadEntries
 
   const groups = useMemo(() => {
     const map: Record<LaterStatus, LaterEntry[]> = {
@@ -120,9 +133,7 @@ function LaterList({
     for (const entry of sorted) {
       map[entry.status].push(entry)
     }
-    return GROUP_ORDER.map((key) => ({ key, title: GROUP_TITLE[key], items: map[key] })).filter(
-      (group) => group.items.length > 0,
-    )
+    return GROUP_ORDER.map((key) => ({ key, title: GROUP_TITLE[key], items: map[key] }))
   }, [visibleEntries])
 
   useLayoutEffect(() => {
@@ -211,6 +222,7 @@ function LaterList({
     try {
       const result = await rescheduleLater(accessToken, reschedulingId, toDueAtPayload(dueAt))
       replaceEntry(result.entry, result.server_time)
+      setExpandedGroups((current) => ({ ...current, [result.entry.status]: true }))
       setReschedulingId(null)
     } catch (error) {
       if (isNotFound(error)) {
@@ -240,13 +252,18 @@ function LaterList({
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
-      <AppNav active="later" onLogout={() => void logout()} className="order-last md:order-first" />
+      <AppNav
+        active="later"
+        laterDueCount={groups[0]?.items.length ?? 0}
+        className="order-last md:order-first"
+      />
 
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-card lg:w-[480px] lg:flex-none lg:border-r lg:border-border">
-        <header className="flex items-center gap-3 px-4 pt-5 pb-3">
-          <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold tracking-tight">
-            Важно
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-card lg:w-[344px] lg:flex-none lg:border-r lg:border-border">
+        <header className="h-[152px] shrink-0 border-b border-border px-4 pt-[72px] md:h-[132px] md:px-6 md:pt-[52px] lg:h-[108px] lg:px-4 lg:pt-7">
+          <h1 ref={headingRef} tabIndex={-1} className="text-lg/6 font-semibold">
+            Требует внимания
           </h1>
+          <p className="mt-3 text-sm/5 text-slate-500">Видно только вам</p>
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
@@ -265,120 +282,64 @@ function LaterList({
             </p>
           ) : null}
 
-          {visibleStatus === 'ready' && visibleEntries.length === 0 ? (
-            <div className="flex flex-col items-center gap-4 px-6 py-16 text-center">
-              <span
-                aria-hidden
-                className="inline-flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground"
-              >
-                <Bell className="size-7" />
-              </span>
-              <div className="space-y-1">
-                <p className="text-base font-semibold">Пока пусто</p>
-                <p className="text-sm text-muted-foreground">
-                  Отметьте сообщение «Вернуться позже» в чате — оно появится здесь.
-                </p>
-              </div>
-            </div>
+          {visibleStatus === 'ready' && !showGroups ? (
+            <p className="px-4 py-3 text-sm text-muted-foreground md:px-6 lg:px-4">
+              Пока ничего не отложено
+            </p>
           ) : null}
 
-          {visibleStatus === 'ready' && groups.length > 0 ? (
-            <div className="flex flex-col gap-4 pb-6">
+          {visibleStatus === 'ready' && showGroups ? (
+            <div className="flex flex-col pb-6">
               {groups.map((group) => {
-                const open = !collapsedGroups[group.key]
+                const open =
+                  group.items.length > 0 && (expandedGroups[group.key] ?? initiallyExpanded)
                 const Chevron = open ? ChevronUp : ChevronDown
                 return (
                   <section key={group.key} aria-labelledby={`later-group-${group.key}`}>
-                    <h2 id={`later-group-${group.key}`} className="text-xs font-semibold">
+                    <h2 id={`later-group-${group.key}`} className="text-sm font-medium">
                       <button
                         type="button"
-                        className="flex min-h-11 w-full items-center justify-between gap-3 px-4 text-left tracking-wide text-muted-foreground uppercase"
+                        className="flex min-h-[46px] w-full items-center gap-4 border-b border-border px-4 text-left text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-6 lg:px-4"
                         aria-expanded={open}
+                        aria-description={`Напоминаний: ${group.items.length}`}
+                        disabled={group.items.length === 0}
                         onClick={() =>
-                          setCollapsedGroups((current) => ({
-                            ...current,
-                            [group.key]: !current[group.key],
-                          }))
+                          setExpandedGroups((current) => ({ ...current, [group.key]: !open }))
                         }
                       >
-                        <span>{group.title}</span>
+                        <span className={cn('flex-1', group.key === 'due' && 'text-destructive')}>
+                          {group.title}
+                        </span>
+                        <span
+                          aria-hidden
+                          className={cn(
+                            'flex h-[22px] min-w-[22px] items-center justify-center rounded-full px-1 text-xs tabular-nums',
+                            GROUP_COLOR[group.key],
+                          )}
+                        >
+                          {group.items.length}
+                        </span>
                         <Chevron className="size-4 shrink-0" aria-hidden />
                       </button>
                     </h2>
                     {open ? (
                       <ul className="flex flex-col">
                         {group.items.map((entry) => (
-                          <li key={entry.id} className="border-b border-border px-4 py-3">
-                            <div className="flex items-start gap-2">
-                              <Link
-                                to={`/chats/${entry.message.chat_id}`}
-                                state={{ focusMessageId: entry.message.id }}
-                                className="min-w-0 flex-1 space-y-1 hover:opacity-90"
-                              >
-                                {entry.due_at ? (
-                                  <time
-                                    className="text-xs text-muted-foreground"
-                                    dateTime={entry.due_at}
-                                  >
-                                    {formatChatListTime(entry.due_at)}
-                                  </time>
-                                ) : null}
-                                <p className="line-clamp-2 text-sm text-foreground">
-                                  {entry.message.body}
-                                </p>
-                              </Link>
-                              <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  id={`later-reschedule-${entry.id}`}
-                                  aria-haspopup="dialog"
-                                  disabled={rescheduleBusy || completingId === entry.id}
-                                  onClick={(event) =>
-                                    startReschedule(entry, event.currentTarget.id)
-                                  }
-                                >
-                                  Перенести
-                                </Button>
-                                <AlertDialog.Root>
-                                  <AlertDialog.Trigger
-                                    className={cn(
-                                      buttonVariants({ variant: 'outline', size: 'sm' }),
-                                      'shrink-0',
-                                    )}
-                                    disabled={completingId === entry.id}
-                                  >
-                                    Готово
-                                  </AlertDialog.Trigger>
-                                  <AlertDialog.Portal>
-                                    <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-black/40" />
-                                    <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-5 shadow-lg outline-none">
-                                      <AlertDialog.Title className="text-lg font-semibold">
-                                        Убрать из «Важно»?
-                                      </AlertDialog.Title>
-                                      <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">
-                                        Запись исчезнет из списка. Сообщение в чате останется.
-                                      </AlertDialog.Description>
-                                      <div className="mt-4 flex justify-end gap-2">
-                                        <AlertDialog.Close
-                                          className={cn(buttonVariants({ variant: 'outline' }))}
-                                        >
-                                          Отмена
-                                        </AlertDialog.Close>
-                                        <AlertDialog.Close
-                                          className={cn(buttonVariants())}
-                                          onClick={() => void onComplete(entry.id)}
-                                        >
-                                          Готово
-                                        </AlertDialog.Close>
-                                      </div>
-                                    </AlertDialog.Popup>
-                                  </AlertDialog.Portal>
-                                </AlertDialog.Root>
-                              </div>
-                            </div>
-                          </li>
+                          <LaterCard
+                            key={entry.id}
+                            entry={entry}
+                            authorName={
+                              entry.message.sender_id === user?.id
+                                ? user?.username
+                                : authorNames
+                                    .get(entry.message.chat_id)
+                                    ?.get(entry.message.sender_id)
+                            }
+                            rescheduleBusy={rescheduleBusy || completingId === entry.id}
+                            completing={completingId === entry.id}
+                            onReschedule={(triggerId) => startReschedule(entry, triggerId)}
+                            onComplete={() => void onComplete(entry.id)}
+                          />
                         ))}
                       </ul>
                     ) : null}
@@ -392,7 +353,7 @@ function LaterList({
 
       <main className="hidden min-w-0 flex-1 items-center justify-center bg-muted/20 lg:flex">
         <p className="max-w-sm px-6 text-center text-sm text-muted-foreground">
-          Выберите напоминание, чтобы открыть сообщение в чате
+          Выберите категорию, чтобы начать
         </p>
       </main>
 
