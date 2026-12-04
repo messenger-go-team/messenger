@@ -821,6 +821,7 @@ export function ChatThread({
         ) : null}
       </div>
 
+      <ChatReminderAnchor />
       <form
         onSubmit={send}
         // Figma Composer ~72 hug: input 40 + вертикальные отступы
@@ -866,6 +867,17 @@ export function ChatThread({
       ) : null}
     </section>
   )
+}
+
+function ChatReminderAnchor() {
+  const registerAnchor = useOptionalLaterReminders()?.setChatReminderAnchor
+  const anchorRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      registerAnchor?.(element)
+    },
+    [registerAnchor],
+  )
+  return registerAnchor ? <div ref={anchorRef} className="relative shrink-0" /> : null
 }
 
 function getBubbleCornerClasses(messages: readonly ThreadMessage[], index: number): string {

@@ -1,11 +1,18 @@
-import { useId, useRef, useState, type Ref } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useState, type Ref } from 'react'
+import { Popover } from '@base-ui/react/popover'
+import { ChevronLeft, ChevronRight, Clock } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { formatDateInputValue, localDateInputValue } from '@/features/later/dateInput'
+import { cn } from '@/lib/utils'
 
-const monthLabel = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' })
+const monthLabel = new Intl.DateTimeFormat('ru-RU', { month: 'long' })
 const dayLabel = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'full' })
 const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
+const fieldClass =
+  'mt-1 flex h-9 items-center rounded-lg border border-border focus-within:border-ring'
+const inputClass =
+  'h-full min-w-0 rounded-md border-0 bg-transparent px-1 py-0 text-xs tabular-nums shadow-none focus-visible:bg-muted focus-visible:ring-0 md:text-xs dark:bg-transparent'
 
 export function LaterDateTimeFields({
   dateId,
@@ -13,6 +20,9 @@ export function LaterDateTimeFields({
   date,
   time,
   dateRef,
+  disabled,
+  onClearDate,
+  onCancel,
   onDateChange,
   onTimeChange,
 }: {
@@ -21,19 +31,22 @@ export function LaterDateTimeFields({
   date: string
   time: string
   dateRef?: Ref<HTMLInputElement>
+  disabled?: boolean
+  onClearDate?: () => void
+  onCancel?: () => void
   onDateChange: (value: string) => void
   onTimeChange: (value: string) => void
 }) {
-  const calendarId = useId()
-  const toggleRef = useRef<HTMLButtonElement>(null)
+  const [dateDraft, setDateDraft] = useState<string | null>(null)
   const [month, setMonth] = useState<Date | null>(null)
   const today = localDateInputValue()
   const [hours = '', minutes = ''] = time.split(':')
   const offset = month ? (month.getDay() + 6) % 7 : 0
   const days = month ? new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate() : 0
+  const cells = Math.ceil((offset + days) / 7) * 7
 
-  function toggleCalendar() {
-    if (month) {
+  function openCalendar(open: boolean) {
+    if (!open) {
       setMonth(null)
       return
     }
@@ -43,134 +56,172 @@ export function LaterDateTimeFields({
   }
 
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2.5">
+    <Popover.Root open={month !== null} onOpenChange={openCalendar}>
+      <div className="grid grid-cols-2 gap-4">
         <div className="min-w-0">
-          <label htmlFor={dateId} className="text-sm">
+          <label htmlFor={dateId} className="block text-sm/5">
             Дата
           </label>
-          <div className="mt-1 flex items-center rounded-lg border border-border">
-            <Input
-              ref={dateRef}
-              id={dateId}
-              value={date}
-              maxLength={10}
-              placeholder="ГГГГ-ММ-ДД"
-              aria-describedby={`${dateId}-format`}
-              className="h-9 min-w-0 border-0 px-1.5 text-xs shadow-none"
-              onChange={(event) => onDateChange(event.target.value)}
+          <div className={fieldClass}>
+            <Popover.Trigger
+              nativeButton={false}
+              disabled={disabled}
+              render={
+                <Input
+                  ref={dateRef}
+                  id={dateId}
+                  role="textbox"
+                  value={dateDraft ?? formatDateInputValue(date)}
+                  maxLength={10}
+                  placeholder="ДД.ММ.ГГГГ"
+                  aria-describedby={`${dateId}-format`}
+                  className={cn(inputClass, 'text-center')}
+                  disabled={disabled}
+                  onBlur={() => {
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) setDateDraft(null)
+                  }}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    const parts = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value)
+                    setMonth(null)
+                    setDateDraft(value)
+                    onDateChange(parts ? `${parts[3]}-${parts[2]}-${parts[1]}` : value)
+                  }}
+                />
+              }
             />
             <span id={`${dateId}-format`} className="sr-only">
-              Год, месяц, день через дефис
+              Нажмите, чтобы открыть календарь, или введите дату в формате ДД.ММ.ГГГГ
             </span>
-            <button
-              ref={toggleRef}
-              type="button"
-              aria-label="Календарь"
-              aria-expanded={month !== null}
-              aria-controls={month ? calendarId : undefined}
-              className="mr-1 inline-flex size-7 shrink-0 items-center justify-center rounded hover:bg-muted"
-              onClick={toggleCalendar}
-            >
-              <CalendarDays className="size-4" aria-hidden />
-            </button>
           </div>
-          <span className="mt-1 block text-xs text-muted-foreground">
-            {formatDateInputValue(date)}
-          </span>
         </div>
-        <fieldset className="min-w-0">
-          <legend className="text-sm">Время</legend>
-          <div className="mt-1 flex items-center gap-1">
+        <div role="group" aria-labelledby={`${timeId}-label`} className="min-w-0">
+          <span id={`${timeId}-label`} className="block text-sm/5">
+            Время
+          </span>
+          <div className={fieldClass}>
+            <Clock aria-hidden className="ml-1.5 size-3.5 shrink-0 text-muted-foreground" />
             <Input
               id={`${timeId}-hours`}
               aria-label="Часы"
+              disabled={disabled}
               inputMode="numeric"
               maxLength={2}
               value={hours}
-              className="h-9 min-w-0 px-1 text-center"
+              className={cn(inputClass, 'text-center')}
               onChange={(event) =>
                 onTimeChange(`${event.target.value.replace(/\D/g, '')}:${minutes}`)
               }
             />
-            <span aria-hidden>:</span>
+            <span aria-hidden className="text-xs">
+              :
+            </span>
             <Input
               id={`${timeId}-minutes`}
               aria-label="Минуты"
+              disabled={disabled}
               inputMode="numeric"
               maxLength={2}
               value={minutes}
-              className="h-9 min-w-0 px-1 text-center"
+              className={cn(inputClass, 'text-center')}
               onChange={(event) =>
                 onTimeChange(`${hours}:${event.target.value.replace(/\D/g, '')}`)
               }
             />
           </div>
-        </fieldset>
+        </div>
       </div>
       {month ? (
-        <div
-          id={calendarId}
-          role="group"
-          aria-label="Календарь"
-          className="rounded-lg border border-border p-2"
-        >
-          <div className="mb-1 flex items-center justify-between gap-1">
-            <button
-              type="button"
-              aria-label="Предыдущий месяц"
-              disabled={localDateInputValue(month).slice(0, 7) <= today.slice(0, 7)}
-              className="rounded p-1 hover:bg-muted disabled:opacity-40"
-              onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
+        <Popover.Portal>
+          <Popover.Positioner
+            side="bottom"
+            align="center"
+            sideOffset={4}
+            positionMethod="fixed"
+            collisionPadding={8}
+            className="z-[70]"
+          >
+            <Popover.Popup
+              aria-label="Выбор даты"
+              initialFocus={(interaction) => interaction === 'keyboard' || interaction === 'touch'}
+              className="max-h-(--available-height) w-[min(274px,calc(100vw-16px))] overflow-auto rounded-lg border border-border bg-card p-2.5 shadow-lg"
             >
-              <ChevronLeft className="size-4" aria-hidden />
-            </button>
-            <span aria-live="polite" className="text-center text-xs capitalize">
-              {monthLabel.format(month)}
-            </span>
-            <button
-              type="button"
-              aria-label="Следующий месяц"
-              className="rounded p-1 hover:bg-muted"
-              onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
-            >
-              <ChevronRight className="size-4" aria-hidden />
-            </button>
-          </div>
-          <div className="grid grid-cols-7 text-center text-xs">
-            {weekdays.map((day) => (
-              <span key={day} aria-hidden className="py-1 text-muted-foreground">
-                {day}
-              </span>
-            ))}
-            {Array.from({ length: offset }, (_, index) => (
-              <span key={`empty-${index}`} />
-            ))}
-            {Array.from({ length: days }, (_, index) => {
-              const day = new Date(month.getFullYear(), month.getMonth(), index + 1)
-              const value = localDateInputValue(day)
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  aria-label={dayLabel.format(day)}
-                  aria-pressed={value === date}
-                  aria-current={value === today ? 'date' : undefined}
-                  disabled={value < today}
-                  className="h-8 rounded hover:bg-muted aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:opacity-40"
-                  onClick={() => {
-                    onDateChange(value)
-                    setMonth(null)
-                    toggleRef.current?.focus()
-                  }}
-                >
-                  {index + 1}
-                </button>
-              )
-            })}
-          </div>
-        </div>
+              <div role="group" aria-label="Календарь">
+                <div className="mb-2 flex items-center justify-between gap-1">
+                  <button
+                    type="button"
+                    aria-label="Предыдущий месяц"
+                    disabled={localDateInputValue(month).slice(0, 7) <= today.slice(0, 7)}
+                    className="rounded-lg border border-border p-1.5 hover:bg-muted disabled:opacity-40"
+                    onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
+                  >
+                    <ChevronLeft className="size-4" aria-hidden />
+                  </button>
+                  <span aria-live="polite" className="text-center text-sm font-medium capitalize">
+                    {monthLabel.format(month)} {month.getFullYear()}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Следующий месяц"
+                    className="rounded-lg border border-border p-1.5 hover:bg-muted"
+                    onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
+                  >
+                    <ChevronRight className="size-4" aria-hidden />
+                  </button>
+                </div>
+                <div className="grid grid-cols-7 text-center text-sm">
+                  {weekdays.map((day) => (
+                    <span key={day} aria-hidden className="py-2 text-xs text-muted-foreground">
+                      {day}
+                    </span>
+                  ))}
+                  {Array.from({ length: cells }, (_, index) => {
+                    const day = new Date(month.getFullYear(), month.getMonth(), index + 1 - offset)
+                    const value = localDateInputValue(day)
+                    const outsideMonth = day.getMonth() !== month.getMonth()
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-label={dayLabel.format(day)}
+                        aria-pressed={value === date}
+                        aria-current={value === today ? 'date' : undefined}
+                        disabled={outsideMonth || value < today}
+                        className="h-10 rounded hover:bg-muted aria-pressed:bg-slate-900 aria-pressed:text-white disabled:opacity-40"
+                        onClick={() => {
+                          onDateChange(value)
+                          setDateDraft(null)
+                          setMonth(null)
+                        }}
+                      >
+                        {day.getDate()}
+                      </button>
+                    )
+                  })}
+                </div>
+                {onClearDate ? (
+                  <div className="mt-2 flex justify-between gap-2 border-t border-border pt-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setMonth(null)
+                        onClearDate()
+                      }}
+                    >
+                      Без срока
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+                      Отмена
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
       ) : null}
-    </div>
+    </Popover.Root>
   )
 }

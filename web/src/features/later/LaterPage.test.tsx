@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { User } from '@/api/auth'
 import { login } from '@/api/auth'
 import { listLater } from '@/api/later'
-import { localDateInputValue } from '@/features/later/dateInput'
+import { formatDateInputValue, localDateInputValue } from '@/features/later/dateInput'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
 import { LaterPage } from '@/features/later/LaterPage'
 import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
@@ -189,11 +189,12 @@ describe('LaterPage', () => {
     await user.click(trigger)
     const dialog = screen.getByRole('dialog', { name: 'Напомнить' })
     try {
-      await user.click(within(dialog).getByRole('button', { name: 'Без срока' }))
+      await user.click(within(dialog).getByLabelText('Дата'))
+      await user.click(await screen.findByRole('button', { name: 'Без срока' }))
       await requestStarted
       await user.keyboard('{Escape}')
       expect(dialog).toBeInTheDocument()
-      expect(within(dialog).getByRole('button', { name: 'Отмена' })).toBeDisabled()
+      expect(within(dialog).getByLabelText('Дата')).toBeDisabled()
       expect(screen.queryByRole('button', { name: 'Готово' })).not.toBeInTheDocument()
     } finally {
       release()
@@ -207,6 +208,11 @@ describe('LaterPage', () => {
     const auth = await authValue()
     renderLater(auth)
     expect(await screen.findByText('Пока ничего не отложено')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Пока ничего не отложено. Откройте меню сообщения и выберите «Вернуться позже»',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('shows all main tabs with Важно current', async () => {
@@ -258,11 +264,19 @@ describe('LaterPage', () => {
     // Отступ toast на mobile = высота нижнего tab bar (без префикса брейкпоинта) + safe-area.
     const barHeight = navClasses.find((name) => /^h-\[\d+px\]$/.test(name))?.match(/\d+/)?.[0]
     expect(barHeight).toBeDefined()
-    expect(toastClasses).toContain(`bottom-[calc(${barHeight}px+env(safe-area-inset-bottom,0px))]`)
+    expect(toastClasses).toContain(
+      `bottom-[calc(${Number(barHeight) + 12}px+env(safe-area-inset-bottom,0px))]`,
+    )
     expect(toastClasses).not.toContain('bottom-0')
     // С md навигация в боковом rail: toast остаётся карточкой справа внизу.
     expect(toastClasses).toEqual(
-      expect.arrayContaining(['md:bottom-4', 'md:right-4', 'md:inset-x-auto', 'md:w-[328px]']),
+      expect.arrayContaining([
+        'md:bottom-6',
+        'md:right-6',
+        'md:left-auto',
+        'md:w-[344px]',
+        'lg:w-[328px]',
+      ]),
     )
   })
 
@@ -393,7 +407,8 @@ describe('LaterPage', () => {
     expect(await screen.findByText('Не забыть ответить')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Перенести' }))
     const panel = screen.getByLabelText('Напомнить')
-    await userEvent.click(within(panel).getByRole('button', { name: 'Без срока' }))
+    await userEvent.click(within(panel).getByLabelText('Дата'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Без срока' }))
     expect(await screen.findByText('Сообщение недоступно')).toBeInTheDocument()
     expect(screen.queryByText('Не забыть ответить')).not.toBeInTheDocument()
   })
@@ -432,7 +447,7 @@ describe('LaterPage', () => {
       const date = within(dialog).getByLabelText('Дата')
       const hours = within(dialog).getByLabelText('Часы')
       const minutes = within(dialog).getByLabelText('Минуты')
-      expect(date).toHaveValue(oldDate)
+      expect(date).toHaveValue(formatDateInputValue(oldDate))
       expect(hours).toHaveValue(oldTime.slice(0, 2))
       expect(minutes).toHaveValue(oldTime.slice(3))
 
@@ -443,12 +458,12 @@ describe('LaterPage', () => {
       expect(patchWrites).toBe(0)
       expect((await listLater(auth.accessToken!)).entries[0]?.due_at).toBe(entry.due_at)
 
-      await user.click(within(dialog).getByRole('button', { name: 'Календарь' }))
-      const calendar = within(dialog).getByRole('group', { name: 'Календарь' })
+      await user.click(date)
+      const calendar = screen.getByRole('group', { name: 'Календарь' })
+      expect(dialog).not.toContainElement(calendar)
       const todayButton = within(calendar).getByRole('button', { current: 'date' })
       await user.click(todayButton)
-      expect(date).toHaveValue(today)
-      expect(within(dialog).getByText('Сегодня')).toBeInTheDocument()
+      expect(date).toHaveValue('Сегодня')
       await user.click(within(dialog).getByRole('button', { name: 'Выбрать' }))
       await waitFor(() => expect(dialog).not.toBeInTheDocument())
       expect(patchWrites).toBe(1)
@@ -474,16 +489,15 @@ describe('LaterPage', () => {
     expect(await screen.findByRole('heading', { name: /^Без срока/ })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Перенести' }))
     const panel = screen.getByLabelText('Напомнить')
-    expect(panel.className).toContain('w-[min(calc(100%-1rem),320px)]')
-    expect(panel.querySelector('.grid')).toHaveClass('grid-cols-2', 'gap-2.5')
+    expect(panel.className).toContain('w-[min(calc(100%-1rem),216px)]')
     const date = within(panel).getByLabelText('Дата')
     const hours = within(panel).getByLabelText('Часы')
     const minutes = within(panel).getByLabelText('Минуты')
     date.focus()
     expect(date).toHaveFocus()
     await userEvent.clear(date)
-    await userEvent.type(date, '2099-01-02')
-    expect(screen.getByText('02.01.2099')).toBeInTheDocument()
+    await userEvent.type(date, '02.01.2099')
+    expect(date).toHaveValue('02.01.2099')
     await userEvent.clear(hours)
     await userEvent.type(hours, '24')
     await userEvent.click(within(panel).getByRole('button', { name: 'Выбрать' }))

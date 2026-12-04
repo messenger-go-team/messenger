@@ -18,10 +18,10 @@ export function ProfilePage() {
   const letter = user?.username.trim().charAt(0).toUpperCase() || '?'
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-card text-foreground md:flex-row">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
       <AppNav active="profile" className="order-last md:order-first" />
 
-      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain lg:grid lg:grid-cols-[344px_minmax(0,1fr)]">
+      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain bg-card lg:grid lg:grid-cols-[344px_minmax(0,1fr)]">
         <header className="lg:border-r lg:border-border">
           <h1 className="flex h-[152px] items-center border-b border-border px-4 pt-12 text-lg/6 font-semibold md:h-[132px] md:px-6 md:pt-6 lg:h-[108px] lg:justify-center lg:p-0">
             Профиль

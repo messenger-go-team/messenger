@@ -140,7 +140,7 @@ export function MessageLaterMenu({
       placePanel(
         rect,
         floating,
-        panel === 'picker' ? 320 : PANEL_WIDTH,
+        PANEL_WIDTH,
         panel === 'picker' &&
           (window.matchMedia?.(`(max-width: ${BREAKPOINTS.tablet - 1}px)`).matches ??
             (viewport?.width ?? window.innerWidth) < BREAKPOINTS.tablet),
@@ -264,7 +264,7 @@ export function MessageLaterMenu({
       ? createPortal(
           <div
             ref={setFloating}
-            style={{ width: 320 }}
+            style={{ width: PANEL_WIDTH }}
             className="fixed z-50 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card shadow-md"
             aria-busy={busy}
           >
@@ -383,14 +383,14 @@ export function MessageLaterMenu({
         }}
       >
         <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-40 bg-slate-900/25 backdrop-blur-[2px]" />
+          <Dialog.Backdrop className="fixed inset-0 z-40 bg-slate-900/10" />
           <Dialog.Popup
             initialFocus={dateRef}
             finalFocus={triggerRef}
             ref={setFloating}
             aria-busy={busy}
-            style={{ width: 320 }}
-            className="fixed z-50 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card px-3 pt-2.5 pb-3.5 shadow-md"
+            style={{ width: PANEL_WIDTH }}
+            className="fixed z-50 overflow-y-auto overscroll-contain rounded-lg border border-border bg-card px-3 pt-2.5 pb-3.5 shadow-md"
           >
             <Dialog.Title className="border-b border-border pb-2 text-sm/5 font-medium">
               Напомнить
@@ -416,7 +416,7 @@ export function MessageLaterMenu({
               <Button
                 type="button"
                 variant="outline"
-                className="h-9 w-24"
+                className="h-9 w-20"
                 aria-disabled={busy}
                 onClick={submitPicker}
               >

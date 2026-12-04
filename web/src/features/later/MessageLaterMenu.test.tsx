@@ -67,15 +67,14 @@ describe('MessageLaterMenu', () => {
       await user.click(screen.getByRole('menuitem', { name: 'Выбрать время' }))
 
       const dialog = screen.getByRole('dialog', { name: 'Напомнить' })
-      expect(dialog).toHaveStyle({ width: '320px', left: '20px' })
-      expect(dialog.querySelector('.grid')).toHaveClass('grid-cols-2', 'gap-2.5')
+      expect(dialog).toHaveStyle({ width: '216px', left: '72px' })
       const date = within(dialog).getByLabelText('Дата')
       const hours = within(dialog).getByLabelText('Часы')
       const minutes = within(dialog).getByLabelText('Минуты')
       await waitFor(() => expect(date).toHaveFocus())
       await user.clear(date)
-      await user.type(date, '2099-12-31')
-      expect(screen.getByText('31.12.2099')).toBeInTheDocument()
+      await user.type(date, '31.12.2099')
+      expect(date).toHaveValue('31.12.2099')
       await user.clear(hours)
       await user.type(hours, '10')
       await user.clear(minutes)
@@ -107,7 +106,7 @@ describe('MessageLaterMenu', () => {
       await user.click(screen.getByRole('menuitem', { name: 'Выбрать время' }))
 
       const firstDialog = screen.getByRole('dialog', { name: 'Напомнить' })
-      expect(within(firstDialog).getByLabelText('Дата')).toHaveValue('2026-12-04')
+      expect(within(firstDialog).getByLabelText('Дата')).toHaveValue('Сегодня')
       expect(within(firstDialog).getByLabelText('Часы')).toHaveValue('23')
       expect(within(firstDialog).getByLabelText('Минуты')).toHaveValue('59')
       await user.keyboard('{Escape}')
@@ -118,7 +117,7 @@ describe('MessageLaterMenu', () => {
       await user.click(screen.getByRole('menuitem', { name: 'Выбрать время' }))
 
       const dialog = screen.getByRole('dialog', { name: 'Напомнить' })
-      expect(within(dialog).getByLabelText('Дата')).toHaveValue('2026-12-05')
+      expect(within(dialog).getByLabelText('Дата')).toHaveValue('Сегодня')
       expect(within(dialog).getByLabelText('Часы')).toHaveValue('00')
       expect(within(dialog).getByLabelText('Минуты')).toHaveValue('00')
       await user.click(within(dialog).getByRole('button', { name: 'Выбрать' }))
@@ -159,8 +158,7 @@ describe('MessageLaterMenu', () => {
       const date = within(dialog).getByLabelText('Дата')
       const hours = within(dialog).getByLabelText('Часы')
       const minutes = within(dialog).getByLabelText('Минуты')
-      expect(date).toHaveValue(today)
-      expect(screen.getByText('Сегодня')).toBeInTheDocument()
+      expect(date).toHaveValue('Сегодня')
 
       fireEvent.change(date, { target: { value: yesterdayValue } })
       await user.click(within(dialog).getByRole('button', { name: 'Выбрать' }))
@@ -236,8 +234,8 @@ describe('MessageLaterMenu', () => {
       viewport.dispatchEvent(new Event('resize'))
       expect(picker).toHaveStyle({
         top: '145px',
-        left: '359px',
-        width: '320px',
+        left: '463px',
+        width: '216px',
         maxHeight: '284px',
       })
 
@@ -246,8 +244,8 @@ describe('MessageLaterMenu', () => {
       viewport.dispatchEvent(new Event('resize'))
       expect(picker).toHaveStyle({
         top: '245px',
-        left: '27.5px',
-        width: '320px',
+        left: '79.5px',
+        width: '216px',
         maxHeight: '651px',
       })
 
@@ -390,8 +388,6 @@ describe('MessageLaterMenu', () => {
       if (panel === 'picker') {
         await user.keyboard('{ArrowUp}{Enter}')
         await waitFor(() => expect(screen.getByLabelText('Дата')).toHaveFocus())
-        await user.tab()
-        expect(screen.getByRole('button', { name: 'Календарь' })).toHaveFocus()
         await user.tab()
         expect(screen.getByLabelText('Часы')).toHaveFocus()
         await user.tab()

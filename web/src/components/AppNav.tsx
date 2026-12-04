@@ -29,8 +29,6 @@ interface AppNavProps {
  * - desktop (lg+): левый rail 48px
  */
 export function AppNav({ active, onLogout, laterDueCount = 0, className }: AppNavProps) {
-  const roomy = active === 'profile' || active === 'later'
-  const iconClassName = roomy ? 'size-11 lg:size-10' : 'size-10'
   return (
     <nav
       aria-label="Основная навигация"
@@ -42,17 +40,11 @@ export function AppNav({ active, onLogout, laterDueCount = 0, className }: AppNa
         'md:h-auto md:w-[68px] md:flex-col md:justify-between md:border-t-0 md:border-r md:px-0 md:py-6',
         // Desktop side rail 48px
         'lg:w-12 lg:py-3',
-        roomy &&
-          'h-[94px] items-start justify-center gap-6 bg-card px-0 pt-4 md:items-center md:justify-between md:pt-6 lg:py-4',
+        (active === 'profile' || active === 'later') && 'lg:bg-card lg:py-4',
         className,
       )}
     >
-      <div
-        className={cn(
-          'contents md:flex md:flex-col md:items-center md:gap-3',
-          roomy && 'md:gap-7 lg:gap-3',
-        )}
-      >
+      <div className="contents md:flex md:flex-col md:items-center md:gap-3">
         <NavItem
           label="Важно"
           to="/later"
@@ -66,7 +58,7 @@ export function AppNav({ active, onLogout, laterDueCount = 0, className }: AppNa
               alt=""
               width={40}
               height={40}
-              className={iconClassName}
+              className="size-10"
               aria-hidden
             />
             {laterDueCount > 0 ? (
@@ -85,7 +77,7 @@ export function AppNav({ active, onLogout, laterDueCount = 0, className }: AppNa
             alt=""
             width={40}
             height={40}
-            className={iconClassName}
+            className="size-10"
             aria-hidden
           />
         </NavItem>
@@ -95,19 +87,20 @@ export function AppNav({ active, onLogout, laterDueCount = 0, className }: AppNa
             alt=""
             width={40}
             height={40}
-            className={iconClassName}
+            className="size-10"
             aria-hidden
           />
         </NavItem>
       </div>
-      <div className="contents md:flex md:flex-col md:items-center md:gap-2">
+      {/* Keep the profile tab aligned on tablets when logout is available only in the profile. */}
+      <div className="contents md:flex md:flex-col md:items-center md:gap-2 md:max-lg:min-h-20">
         <NavItem label="Профиль" to="/profile" active={active === 'profile'} chipIcon>
           <img
             src={active === 'profile' ? userActiveIcon : userIcon}
             alt=""
             width={40}
             height={40}
-            className={iconClassName}
+            className="size-10"
             aria-hidden
           />
         </NavItem>

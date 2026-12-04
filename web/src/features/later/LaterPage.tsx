@@ -128,6 +128,7 @@ function LaterList({
   const rescheduleTriggerId = useRef('')
   const headingRef = useRef<HTMLHeadingElement>(null)
   const dateId = useId()
+  const dateRef = useRef<HTMLInputElement>(null)
   const timeId = useId()
 
   const visibleEntries = entries
@@ -158,13 +159,12 @@ function LaterList({
   useLayoutEffect(() => {
     if (!reschedulingId || !reschedulePopup) return
     const trigger = document.getElementById(rescheduleTriggerId.current)
-    const card = trigger?.closest('li')
-    reschedulePopup.toggleAttribute('data-anchored', Boolean(card))
-    if (!card) return
+    reschedulePopup.toggleAttribute('data-anchored', Boolean(trigger))
+    if (!trigger) return
 
     const viewport = window.visualViewport
     const updatePosition = () => {
-      const anchor = card.getBoundingClientRect()
+      const anchor = trigger.getBoundingClientRect()
       const { width, height } = reschedulePopup.getBoundingClientRect()
       const viewportLeft = viewport?.offsetLeft ?? 0
       const viewportTop = viewport?.offsetTop ?? 0
@@ -192,7 +192,7 @@ function LaterList({
     updatePosition()
     const observer =
       typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updatePosition)
-    observer?.observe(card)
+    observer?.observe(trigger)
     observer?.observe(reschedulePopup)
     window.addEventListener('resize', updatePosition)
     window.addEventListener('scroll', updatePosition, true)
@@ -416,30 +416,38 @@ function LaterList({
           />
         ) : (
           <p className="max-w-sm px-6 text-center text-sm text-muted-foreground">
-            Выберите категорию, чтобы начать
+            {visibleStatus === 'ready' && !showGroups
+              ? 'Пока ничего не отложено. Откройте меню сообщения и выберите «Вернуться позже»'
+              : 'Выберите категорию, чтобы начать'}
           </p>
         )}
       </main>
 
       {actionError === MESSAGE_UNAVAILABLE ? (
-        <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[60] flex -translate-y-1/2 justify-center px-4 lg:left-[392px]">
-          <div className="pointer-events-auto flex w-full max-w-[328px] items-center justify-between gap-2 rounded-lg border border-border bg-card p-4 shadow-lg">
-            <p role="alert" className="text-sm font-medium">
-              {MESSAGE_UNAVAILABLE}
-            </p>
-            <button
-              type="button"
-              aria-label="Закрыть уведомление"
-              className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-2"
-              onClick={() => {
-                setActionError(null)
-                headingRef.current?.focus()
-              }}
-            >
-              <X className="size-4" aria-hidden />
-            </button>
+        <>
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 z-[59] bg-slate-900/10 lg:hidden"
+          />
+          <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[60] flex -translate-y-1/2 justify-center px-4 lg:left-[392px]">
+            <div className="pointer-events-auto flex w-full max-w-[328px] items-center justify-between gap-2 rounded-lg border border-border bg-card p-4 shadow-lg">
+              <p role="alert" className="text-sm font-medium">
+                {MESSAGE_UNAVAILABLE}
+              </p>
+              <button
+                type="button"
+                aria-label="Закрыть уведомление"
+                className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-2"
+                onClick={() => {
+                  setActionError(null)
+                  headingRef.current?.focus()
+                }}
+              >
+                <X className="size-4" aria-hidden />
+              </button>
+            </div>
           </div>
-        </div>
+        </>
       ) : null}
 
       <Dialog.Root
@@ -456,9 +464,10 @@ function LaterList({
         }}
       >
         <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-40 bg-slate-900/25 backdrop-blur-[2px]" />
+          <Dialog.Backdrop className="fixed inset-0 z-40 bg-slate-900/10" />
           <Dialog.Popup
             ref={setReschedulePopup}
+            initialFocus={dateRef}
             finalFocus={() => {
               // Moving to another group remounts the row. A deleted row has no trigger to restore.
               const trigger = document.getElementById(rescheduleTriggerId.current)
@@ -467,7 +476,7 @@ function LaterList({
                 : headingRef.current
             }}
             aria-busy={rescheduleBusy}
-            className="fixed top-1/2 left-1/2 z-50 max-h-[calc(var(--app-height,100dvh)-1rem)] w-[min(calc(100%-1rem),320px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-card p-3 shadow-lg md:data-[anchored]:top-(--later-reschedule-top) md:data-[anchored]:left-(--later-reschedule-left) md:data-[anchored]:translate-none"
+            className="fixed top-1/2 left-1/2 z-50 max-h-[calc(var(--app-height,100dvh)-1rem)] w-[min(calc(100%-1rem),216px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-lg md:data-[anchored]:top-(--later-reschedule-top) md:data-[anchored]:left-(--later-reschedule-left) md:data-[anchored]:translate-none"
           >
             <Dialog.Title className="border-b border-border pb-2 text-sm/5 font-medium">
               Напомнить
@@ -475,6 +484,13 @@ function LaterList({
             <div className="mt-3.5">
               <LaterDateTimeFields
                 dateId={dateId}
+                dateRef={dateRef}
+                disabled={rescheduleBusy}
+                onClearDate={() => void submitReschedule(null)}
+                onCancel={() => {
+                  setReschedulingId(null)
+                  setRescheduleError(null)
+                }}
                 timeId={timeId}
                 date={picker.date}
                 time={picker.time}
@@ -492,29 +508,12 @@ function LaterList({
               <Button
                 type="button"
                 variant="outline"
-                className="h-9 w-24"
+                className="h-9 w-20"
                 disabled={rescheduleBusy}
                 onClick={submitPicker}
               >
                 Выбрать
               </Button>
-            </div>
-            <div className="mt-4 flex gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                className="flex-1"
-                disabled={rescheduleBusy}
-                onClick={() => void submitReschedule(null)}
-              >
-                Без срока
-              </Button>
-              <Dialog.Close
-                disabled={rescheduleBusy}
-                render={<Button type="button" variant="ghost" className="flex-1" />}
-              >
-                Отмена
-              </Dialog.Close>
             </div>
             {rescheduleError ? (
               <p className="mt-4 text-xs text-destructive" role="alert">

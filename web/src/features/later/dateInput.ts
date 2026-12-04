@@ -15,11 +15,11 @@ export function isTodayOrLaterLocalDate(value: string, now = new Date()): boolea
   )
 }
 
-/** Show the local current day as a label and other values as DD.MM.YYYY. */
+/** Show a local date as today or DD.MM.YYYY. Invalid drafts stay editable. */
 export function formatDateInputValue(value: string, now = new Date()): string {
   if (value === localDateInputValue(now)) return 'Сегодня'
-  const [year, month, day] = value.split('-')
-  return year && month && day ? [day, month, year].join('.') : 'Выберите дату'
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  return parts ? [parts[3], parts[2], parts[1]].join('.') : value
 }
 
 export function parseLaterDateTime(date: string, time: string): Date | null {

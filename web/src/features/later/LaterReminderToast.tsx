@@ -1,4 +1,5 @@
-import { useMatch, useNavigate } from 'react-router'
+import { createPortal } from 'react-dom'
+import { useNavigate } from 'react-router'
 import toastIcon from '@/assets/toast.svg'
 import { Button } from '@/components/ui/button'
 import { formatReminderDueLabel } from '@/features/chats/formatChatListTime'
@@ -7,17 +8,10 @@ import { cn } from '@/lib/utils'
 import { useAuth } from '@/features/auth/useAuth'
 import { useLaterAuthorNames } from '@/features/later/useLaterAuthorNames'
 
-/**
- * Toast напоминания Later (Figma desktop 426:22631 ≈ 328×212;
- * mobile 496:84911, tablet 537:110293).
- * Mobile (<580) — на всю ширину над нижним tab bar (60px или 94px + safe-area);
- * tablet+ (md:) — карточка справа внизу (навигация в rail).
- * «Позже» скрывает toast в этой сессии, «Открыть» переходит к сообщению в чате.
- */
-export function LaterReminderToast() {
+/** Напоминание остаётся над формой отправки, пока открыт чат. */
+export function LaterReminderToast({ chatAnchor }: { chatAnchor: HTMLDivElement | null }) {
   const { activeReminder, dismissReminder } = useLaterReminders()
   const navigate = useNavigate()
-  const laterPage = useMatch('/later')
   const { user, accessToken } = useAuth()
   const names = useLaterAuthorNames(activeReminder ? [activeReminder] : [], user?.id, accessToken)
 
@@ -41,19 +35,19 @@ export function LaterReminderToast() {
     }
   }
 
-  return (
+  const toast = (
     <div
       className={cn(
-        'pointer-events-none fixed inset-x-0 z-50 p-3 md:inset-x-auto md:right-4 md:bottom-4 md:w-[328px] md:p-0',
-        laterPage
-          ? 'bottom-[calc(94px+env(safe-area-inset-bottom,0px))]'
-          : 'bottom-[calc(60px+env(safe-area-inset-bottom,0px))]',
+        'pointer-events-none inset-x-4 z-30 md:left-auto md:right-6 md:w-[344px] lg:w-[328px]',
+        chatAnchor
+          ? 'absolute bottom-3'
+          : 'fixed bottom-[calc(72px+env(safe-area-inset-bottom,0px))] md:bottom-6 lg:bottom-12',
       )}
     >
       <section
         aria-label="Напоминание"
         aria-live="polite"
-        className="pointer-events-auto rounded-xl border border-border bg-card p-4 text-card-foreground shadow-lg"
+        className="pointer-events-auto max-h-[max(96px,calc(var(--app-height,100dvh)-10rem))] overflow-auto rounded-lg border border-border bg-card p-5 text-card-foreground shadow-lg lg:p-6"
       >
         <div className="flex items-center gap-2">
           <img
@@ -77,21 +71,27 @@ export function LaterReminderToast() {
         {author ? <p className="mt-3 truncate text-sm font-medium">{author}</p> : null}
         <p
           className={cn(
-            'line-clamp-3 text-sm leading-5 break-words text-muted-foreground',
+            'line-clamp-4 text-sm leading-5 wrap-anywhere text-muted-foreground lg:line-clamp-3',
             author ? 'mt-1' : 'mt-3',
           )}
         >
           {message.body}
         </p>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => dismissReminder(id)}>
+        <div className="mt-4 flex flex-wrap justify-end gap-2 lg:gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 w-[100px] lg:h-8 lg:w-20"
+            onClick={() => dismissReminder(id)}
+          >
             Позже
           </Button>
-          <Button type="button" onClick={open}>
+          <Button type="button" className="h-11 w-[100px] lg:h-8 lg:w-20" onClick={open}>
             Открыть
           </Button>
         </div>
       </section>
     </div>
   )
+  return chatAnchor ? createPortal(toast, chatAnchor) : toast
 }
