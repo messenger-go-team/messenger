@@ -868,7 +868,9 @@ components:
           format: int64
           minimum: 0
           maximum: 9007199254740991
-          description: Последняя публично подтверждённая граница прочтения.
+          description: >-
+            Последняя публично подтверждённая граница прочтения включительно.
+            При обычном просмотре конца чата охватывает и более ранние входящие.
     MarkChatReadRequest:
       type: object
       additionalProperties: false

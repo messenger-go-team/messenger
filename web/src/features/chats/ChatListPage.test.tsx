@@ -486,7 +486,14 @@ describe('ChatListPage', () => {
         observe(target: Element) {
           queueMicrotask(() =>
             this.callback(
-              [{ target, isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry],
+              [
+                {
+                  target,
+                  isIntersecting: true,
+                  intersectionRatio: 1,
+                  intersectionRect: new DOMRect(0, 0, 100, 100),
+                } as IntersectionObserverEntry,
+              ],
               this as unknown as IntersectionObserver,
             ),
           )
