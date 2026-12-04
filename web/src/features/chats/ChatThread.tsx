@@ -596,7 +596,7 @@ export function ChatThread({
       className="flex h-full min-h-0 w-full flex-col bg-background"
       aria-label={`Чат с ${title}`}
     >
-      <header className="flex items-center gap-3 border-b border-border px-3 py-3 md:px-5 lg:px-6">
+      <header className="flex items-center gap-3 border-b border-border px-3 py-3 md:px-5 lg:pl-10 lg:pr-6 lg:py-4">
         <Link
           to="/"
           className="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent lg:hidden"
