@@ -1,13 +1,16 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/api/auth'
 import { login } from '@/api/auth'
+import * as historyApi from '@/api/history'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
 import { ChatThread } from '@/features/chats/ChatThread'
 import { WsProvider } from '@/features/ws/WsProvider'
+import { useWs } from '@/features/ws/useWs'
 import { MockWebSocketServer } from '@/ws/mock/server'
 import { server } from '../../../mocks/server'
 import { INITIAL_CHAT_ID } from '../../../mocks/data/history'
@@ -35,15 +38,26 @@ async function authValue(): Promise<AuthContextValue> {
   }
 }
 
+function HistoryCursorProbe() {
+  const { client, snapshot } = useWs()
+  return (
+    <span data-testid="history-sync-cursor" hidden>
+      {`${snapshot.history}:${client?.getSyncedCursor(INITIAL_CHAT_ID) ?? 0}`}
+    </span>
+  )
+}
+
 function renderThread(
   auth: AuthContextValue,
   mockWs: MockWebSocketServer,
   onReadCommitted?: () => void,
+  children?: ReactNode,
 ) {
   return render(
     <AuthContext.Provider value={auth}>
       <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
         <MemoryRouter>
+          {children}
           <ChatThread
             chatId={INITIAL_CHAT_ID}
             peerUsername="bob_2"
@@ -715,7 +729,8 @@ describe('ChatThread', () => {
     expect(await screen.findAllByText(/Переподключение/i)).not.toHaveLength(0)
   })
 
-  it('does not POST /read for synced seq that never entered the viewport', async () => {
+  it('posts read only through a visible seq after History confirms the gap', async () => {
+    const markChatRead = vi.spyOn(historyApi, 'markChatRead')
     type Observed = {
       target: Element
       callback: IntersectionObserverCallback
@@ -813,7 +828,7 @@ describe('ChatThread', () => {
           return HttpResponse.json({
             messages,
             next_before_seq: messages[0]?.seq ?? null,
-            next_after_seq: syncedThrough,
+            next_after_seq: messages.at(-1)?.seq ?? null,
             has_more_before: false,
             has_more_after: false,
           })
@@ -837,7 +852,7 @@ describe('ChatThread', () => {
     const auth = await authValue()
     const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
     mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, 2)
-    renderThread(auth, mockWs)
+    renderThread(auth, mockWs, undefined, <HistoryCursorProbe />)
 
     await waitFor(() => expect(mockWs.connections.size).toBeGreaterThan(0))
     const connection = Array.from(mockWs.connections)[0]!
@@ -850,7 +865,7 @@ describe('ChatThread', () => {
           payload: {
             chat_id: INITIAL_CHAT_ID,
             client_msg_id: '30000000-0000-4000-8000-000000000005',
-            message_id: '40000000-0000-4000-8000-000000000005',
+            message_id: historyMessage(5, 'msg-5').id,
             sender_id: bobId,
             seq: 5,
             body: 'msg-5',
@@ -866,13 +881,14 @@ describe('ChatThread', () => {
     expect(await screen.findByText('msg-5')).toBeInTheDocument()
     expect(screen.getByText('msg-1')).toBeInTheDocument()
     expect(screen.getByText('msg-2')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByTestId('history-sync-cursor')).toHaveTextContent('ready:2'),
+    )
 
     await act(async () => {
       revealSeqs([5])
     })
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 40))
-    })
+    expect(markChatRead).not.toHaveBeenCalled()
     expect(readBodies).toEqual([])
 
     syncedThrough = 5
@@ -880,20 +896,12 @@ describe('ChatThread', () => {
     await act(async () => {
       mockWs.disconnectAll(1013, 'mock disconnect for catch-up')
     })
-    await waitFor(() => expect(mockWs.connections.size).toBeGreaterThan(0), {
-      timeout: 5_000,
-    })
-    await waitFor(() => expect(screen.queryByText(/Переподключение/i)).not.toBeInTheDocument(), {
-      timeout: 5_000,
-    })
-    await act(async () => {
-      revealSeqs([5])
-    })
-    await waitFor(() => {
-      expect(readBodies.at(-1)).toBe(5)
-    })
-    expect(readBodies).not.toContain(2)
-  })
+    await waitFor(
+      () => expect(screen.getByTestId('history-sync-cursor')).toHaveTextContent('ready:5'),
+      { timeout: 5_000 },
+    )
+    await waitFor(() => expect(readBodies).toEqual([5]))
+  }, 10_000)
 
   const LIST_TOP = 0
   const LIST_BOTTOM = 400
