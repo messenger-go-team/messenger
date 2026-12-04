@@ -1,4 +1,5 @@
 import {
+  createReceiptCommand,
   createMessageSendEvent,
   isValidOutgoingMessage,
   isValidUuid,
@@ -19,6 +20,9 @@ import {
   type MessageNewEvent,
   type PendingMessage,
   type ProtocolIssue,
+  type PublicReceipts,
+  type ReceiptEvent,
+  type ReceiptType,
   type StoredMessage,
   type TransportState,
   type UnknownServerEvent,
@@ -30,6 +34,7 @@ import {
 const OPEN = 1
 const ACK_TIMEOUT_CLOSE_CODE = 4000
 const HISTORY_SYNC_INTERVAL_MS = 30_000
+const RECEIPT_ACK_TIMEOUT_MS = 10_000
 const MAX_TIMEOUT_DELAY_MS = 2_147_483_647
 const NON_RETRYABLE_PROTOCOL_CLOSES = new Set([1000, 1002, 1003, 1007, 1009])
 
@@ -101,6 +106,17 @@ interface SendAttempt {
   envelopeId: string
 }
 
+interface MutableReceiptCommand {
+  type: ReceiptType
+  chatId: string
+  seq: number
+  desiredSeq: number
+  envelopeId?: string
+  timeout?: ReturnType<typeof setTimeout>
+  retryTimer?: ReturnType<typeof setTimeout>
+  backoff: ExponentialBackoff
+}
+
 function defaultFactory(url: string, protocols: string[]): WebSocketLike {
   return new WebSocket(url, protocols) as unknown as WebSocketLike
 }
@@ -151,6 +167,8 @@ export class MessengerWebSocketClient {
   private flushingPending = false
   private readonly messagesById = new Map<string, StoredMessage>()
   private readonly messageIdBySequence = new Map<string, string>()
+  private readonly receipts = new Map<string, PublicReceipts>()
+  private readonly receiptCommands = new Map<string, MutableReceiptCommand>()
   private liveMessageVersion = 0
   private recoveryVersion = 0
   private initialHistoryRequest = true
@@ -228,6 +246,7 @@ export class MessengerWebSocketClient {
     this.clearHistoryPeriodicTimer()
     this.clearStableTimer()
     this.clearPendingTimers()
+    this.clearReceiptCommands()
     this.bufferingMessages = false
     this.bufferedMessages = []
     this.detachVisibilityListener()
@@ -261,11 +280,67 @@ export class MessengerWebSocketClient {
       messages: Array.from(this.messagesById.values()).sort(
         (left, right) => left.chat_id.localeCompare(right.chat_id) || left.seq - right.seq,
       ),
+      receipts: Array.from(this.receipts.values()),
     }
   }
 
   getSyncedCursor(chatId: string): number {
     return this.syncedCursors.get(chatId.toLowerCase()) ?? 0
+  }
+
+  getReceipts(chatId: string, userId: string): PublicReceipts | undefined {
+    return this.receipts.get(`${chatId.toLowerCase()}:${userId.toLowerCase()}`)
+  }
+
+  /** Merge a History snapshot without rolling back newer WS events. */
+  mergeReceiptSnapshot(snapshot: {
+    chat_id: string
+    members: readonly {
+      user_id: string
+      last_delivered_seq: number
+      last_read_seq: number
+    }[]
+  }): void {
+    if (!isValidUuid(snapshot.chat_id)) return
+    let changed = false
+    for (const member of snapshot.members) {
+      changed =
+        this.mergeReceipt(
+          snapshot.chat_id,
+          member.user_id,
+          member.last_delivered_seq,
+          member.last_read_seq,
+        ) || changed
+    }
+    this.settleReceiptCommands()
+    this.queueDeliveredForKnownRange(snapshot.chat_id)
+    if (changed) this.emit()
+  }
+
+  /** Queue the latest safe cursor; a retry keeps the original seq and uses a new envelope id. */
+  sendReceipt(type: ReceiptType, chatId: string, seq: number): void {
+    if (this.stopped || !isValidUuid(chatId) || !Number.isSafeInteger(seq) || seq <= 0) return
+    chatId = chatId.toLowerCase()
+    const own = this.getReceipts(chatId, this.currentUserId)
+    const confirmed = type === 'message.read' ? (own?.readSeq ?? 0) : (own?.deliveredSeq ?? 0)
+    if (seq <= confirmed) return
+    const key = `${chatId}:${type}`
+    const existing = this.receiptCommands.get(key)
+    if (existing) {
+      existing.desiredSeq = Math.max(existing.desiredSeq, seq)
+      if (!existing.envelopeId && !existing.retryTimer) {
+        this.flushReceiptCommands()
+      }
+      return
+    }
+    this.receiptCommands.set(key, {
+      type,
+      chatId,
+      seq,
+      desiredSeq: seq,
+      backoff: new ExponentialBackoff({ random: this.random }),
+    })
+    this.flushReceiptCommands()
   }
 
   sendMessage(chatId: string, body: string, clientMsgId = this.createId()): PendingMessage {
@@ -363,6 +438,7 @@ export class MessengerWebSocketClient {
       }, this.stableConnectionMs)
       if (this.history) void this.synchronizeHistory()
       else this.flushPending()
+      this.flushReceiptCommands()
     }
 
     socket.onmessage = (event) => {
@@ -391,6 +467,7 @@ export class MessengerWebSocketClient {
     const shouldReconnect = !NON_RETRYABLE_PROTOCOL_CLOSES.has(code)
     // ACK timers belong to the old socket. Send backoff survives a recoverable close.
     this.clearPendingTimers(shouldRefresh || shouldReconnect)
+    this.resetReceiptAttempts()
     this.historyGeneration++
     this.historyPromise = null
     this.clearHistoryRetryTimer()
@@ -499,6 +576,10 @@ export class MessengerWebSocketClient {
       case 'message.new':
         this.handleNew(parsed.event)
         break
+      case 'message.delivered':
+      case 'message.read':
+        this.handleReceipt(parsed.event)
+        break
       case 'error':
         this.handleError(parsed.event)
         break
@@ -529,12 +610,20 @@ export class MessengerWebSocketClient {
     if (this.bufferingMessages) this.bufferedMessages.push(event)
     else {
       this.mergeNew(event)
+      this.queueDeliveredForKnownRange(event.payload.chat_id)
       this.liveMessageVersion += 1
       this.emit()
     }
   }
 
   private handleError(event: ErrorEvent): void {
+    if (
+      event.payload.request_type === 'message.delivered' ||
+      event.payload.request_type === 'message.read'
+    ) {
+      this.handleReceiptError(event)
+      return
+    }
     const clientMsgId = event.payload.client_msg_id
     if (!clientMsgId || event.payload.request_type !== 'message.send') return
     const pending = this.pending.get(clientMsgId.toLowerCase())
@@ -555,6 +644,149 @@ export class MessengerWebSocketClient {
       this.emit()
       this.flushPending()
     }
+  }
+
+  private handleReceipt(event: ReceiptEvent): void {
+    const { chat_id: chatId, user_id: userId, seq } = event.payload
+    const changed = this.mergeReceipt(
+      chatId,
+      userId,
+      event.type === 'message.delivered' ? seq : 0,
+      event.type === 'message.read' ? seq : 0,
+    )
+    this.settleReceiptCommands()
+    if (userId.toLowerCase() === this.currentUserId) this.queueDeliveredForKnownRange(chatId)
+    if (changed) this.emit()
+  }
+
+  private mergeReceipt(chatId: string, userId: string, delivered: number, read: number): boolean {
+    if (
+      !isValidUuid(userId) ||
+      !Number.isSafeInteger(delivered) ||
+      !Number.isSafeInteger(read) ||
+      delivered < 0 ||
+      read < 0
+    ) {
+      return false
+    }
+    const key = `${chatId.toLowerCase()}:${userId.toLowerCase()}`
+    const previous = this.receipts.get(key)
+    const readSeq = Math.max(previous?.readSeq ?? 0, read)
+    const deliveredSeq = Math.max(previous?.deliveredSeq ?? 0, delivered, readSeq)
+    if (previous?.readSeq === readSeq && previous.deliveredSeq === deliveredSeq) return false
+    this.receipts.set(key, {
+      chatId: chatId.toLowerCase(),
+      userId: userId.toLowerCase(),
+      deliveredSeq,
+      readSeq,
+    })
+    return true
+  }
+
+  private handleReceiptError(event: ErrorEvent): void {
+    const type = event.payload.request_type
+    if (type !== 'message.delivered' && type !== 'message.read') return
+    for (const [key, command] of this.receiptCommands) {
+      if (command.type !== type || command.envelopeId !== event.id) continue
+      this.clearReceiptAttempt(command)
+      if (event.payload.retryable) this.scheduleReceiptRetry(command)
+      else this.receiptCommands.delete(key)
+      break
+    }
+  }
+
+  private settleReceiptCommands(): void {
+    for (const [key, command] of this.receiptCommands) {
+      const own = this.getReceipts(command.chatId, this.currentUserId)
+      const confirmed =
+        command.type === 'message.read' ? (own?.readSeq ?? 0) : (own?.deliveredSeq ?? 0)
+      if (confirmed < command.seq) continue
+      this.clearReceiptAttempt(command)
+      if (confirmed >= command.desiredSeq) {
+        this.receiptCommands.delete(key)
+      } else {
+        command.seq = command.desiredSeq
+        command.backoff.reset()
+      }
+    }
+    this.flushReceiptCommands()
+  }
+
+  private flushReceiptCommands(): void {
+    const socket = this.socket
+    if (this.stopped || !socket || socket.readyState !== OPEN || this.transport !== 'connected') {
+      return
+    }
+    for (const command of this.receiptCommands.values()) {
+      if (command.envelopeId || command.retryTimer) continue
+      const event = createReceiptCommand(
+        command.type,
+        { chat_id: command.chatId, seq: command.seq },
+        this.createId(),
+        this.now().toISOString(),
+      )
+      command.envelopeId = event.id
+      try {
+        socket.send(serializeClientEvent(event))
+      } catch {
+        this.clearReceiptAttempt(command)
+        this.scheduleReceiptRetry(command)
+        continue
+      }
+      // A test socket may deliver a correlated response during send().
+      if (command.envelopeId !== event.id) continue
+      command.timeout = setTimeout(() => {
+        if (command.envelopeId !== event.id) return
+        this.clearReceiptAttempt(command)
+        this.scheduleReceiptRetry(command)
+      }, RECEIPT_ACK_TIMEOUT_MS)
+    }
+  }
+
+  private scheduleReceiptRetry(command: MutableReceiptCommand): void {
+    if (this.stopped || command.retryTimer) return
+    command.retryTimer = setTimeout(() => {
+      command.retryTimer = undefined
+      this.flushReceiptCommands()
+    }, command.backoff.nextDelay())
+  }
+
+  private clearReceiptAttempt(command: MutableReceiptCommand): void {
+    if (command.timeout) clearTimeout(command.timeout)
+    command.timeout = undefined
+    command.envelopeId = undefined
+  }
+
+  private resetReceiptAttempts(): void {
+    for (const command of this.receiptCommands.values()) {
+      this.clearReceiptAttempt(command)
+      if (command.retryTimer) clearTimeout(command.retryTimer)
+      command.retryTimer = undefined
+    }
+  }
+
+  private clearReceiptCommands(): void {
+    this.resetReceiptAttempts()
+    this.receiptCommands.clear()
+  }
+
+  private queueDeliveredForKnownRange(chatId: string): void {
+    chatId = chatId.toLowerCase()
+    const base = this.getReceipts(chatId, this.currentUserId)?.deliveredSeq ?? 0
+    let edge = Math.max(base, this.getSyncedCursor(chatId))
+    while (this.messageIdBySequence.has(`${chatId}:${edge + 1}`)) edge += 1
+    let incoming = 0
+    for (const message of this.messagesById.values()) {
+      if (
+        message.chat_id === chatId &&
+        message.sender_id !== this.currentUserId &&
+        message.seq > base &&
+        message.seq <= edge
+      ) {
+        incoming = Math.max(incoming, message.seq)
+      }
+    }
+    if (incoming > base) this.sendReceipt('message.delivered', chatId, incoming)
   }
 
   private markSent(
@@ -731,6 +963,7 @@ export class MessengerWebSocketClient {
       this.commitBufferedMessages()
       this.syncedCursors.clear()
       for (const [chatId, cursor] of stagedCursors) this.syncedCursors.set(chatId, cursor)
+      for (const chatId of stagedCursors.keys()) this.queueDeliveredForKnownRange(chatId)
       if (this.recoveringHistory) this.recoveryVersion += 1
       this.recoveringHistory = false
       this.setHistoryState('ready')

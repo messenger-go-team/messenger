@@ -5,6 +5,10 @@ import type {
   MessageNewEvent,
   MessageSendEvent,
   MessageSendPayload,
+  ReceiptCommandEvent,
+  ReceiptCommandPayload,
+  ReceiptEvent,
+  ReceiptType,
   ProtocolIssue,
   UnknownServerEvent,
 } from './types'
@@ -35,6 +39,10 @@ function isSequence(value: unknown): value is number {
   return Number.isSafeInteger(value) && Number(value) >= 1 && Number(value) <= MAX_SEQUENCE
 }
 
+function isReceiptSequence(value: unknown): value is number {
+  return Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= MAX_SEQUENCE
+}
+
 function issue(kind: ProtocolIssue['kind'], message: string): ParseResult {
   return { kind: 'invalid', issue: { kind, message } }
 }
@@ -60,6 +68,10 @@ function isAckPayload(value: Record<string, unknown>): boolean {
 
 function isNewPayload(value: Record<string, unknown>): boolean {
   return isAckPayload(value) && isUuid(value.sender_id) && typeof value.body === 'string'
+}
+
+function isReceiptPayload(value: Record<string, unknown>): boolean {
+  return isUuid(value.chat_id) && isUuid(value.user_id) && isReceiptSequence(value.seq)
 }
 
 function isErrorPayload(value: Record<string, unknown>): boolean {
@@ -108,6 +120,12 @@ export function parseServerMessage(data: unknown): ParseResult {
         return issue('invalid_payload', 'message.new has an invalid payload')
       }
       return { kind: 'known', event: value as unknown as MessageNewEvent }
+    case 'message.delivered':
+    case 'message.read':
+      if (!isReceiptPayload(payload)) {
+        return issue('invalid_payload', `${value.type} has an invalid payload`)
+      }
+      return { kind: 'known', event: value as unknown as ReceiptEvent }
     case 'error':
       if (!isErrorPayload(payload)) {
         return issue('invalid_payload', 'error has an invalid payload')
@@ -126,8 +144,17 @@ export function createMessageSendEvent(
   return { type: 'message.send', id, ts: timestamp, payload }
 }
 
-export function serializeClientEvent(event: MessageSendEvent): string {
+export function serializeClientEvent(event: MessageSendEvent | ReceiptCommandEvent): string {
   return JSON.stringify(event)
+}
+
+export function createReceiptCommand(
+  type: ReceiptType,
+  payload: ReceiptCommandPayload,
+  id: string,
+  timestamp: string,
+): ReceiptCommandEvent {
+  return { type, id, ts: timestamp, payload }
 }
 
 function hasUnpairedSurrogate(value: string): boolean {

@@ -13,6 +13,7 @@ export const idleSnapshot: WebSocketClientSnapshot = {
   history: 'not_started',
   pending: [],
   messages: [],
+  receipts: [],
   liveMessageVersion: 0,
   recoveryVersion: 0,
 }
