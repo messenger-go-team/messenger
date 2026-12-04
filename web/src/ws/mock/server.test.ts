@@ -43,7 +43,7 @@ describe('MockWebSocketServer input validation', () => {
     vi.useRealTimers()
   })
 
-  it.each(['future.command', 'message.read', 'message.ack', 'message.new'])(
+  it.each(['future.command', 'message.ack', 'message.new'])(
     'classifies client command %s as unsupported_type',
     async (requestType) => {
       const server = new MockWebSocketServer({ senderId: USER_ID })
@@ -205,7 +205,7 @@ describe('MockWebSocketServer input validation', () => {
 
     socket.send(
       JSON.stringify({
-        type: 'message.read',
+        type: 'future.command',
         id: INVALID_ENVELOPE_ID,
         ts: '2026-11-08T12:00:00Z',
         payload: { client_msg_id: CLIENT_ID },

@@ -86,6 +86,91 @@ describe('MessengerWebSocketClient connection and events', () => {
     vi.useRealTimers()
   })
 
+  it('keeps receipt cursors monotonic across WS events and an older History snapshot', async () => {
+    const server = new MockWebSocketServer({ senderId: USER_ID })
+    const client = new MessengerWebSocketClient({
+      accessToken: 'access',
+      currentUserId: USER_ID,
+      webSocketFactory: server.webSocketFactory,
+    })
+    client.start()
+    await flushMicrotasks()
+    const socket = latestConnection(server)
+    const receipt = (type: 'message.delivered' | 'message.read', seq: number) =>
+      socket.serverMessage(
+        JSON.stringify({
+          type,
+          id: crypto.randomUUID(),
+          ts: '2026-11-08T12:00:00Z',
+          payload: { chat_id: CHAT_ID, user_id: OTHER_USER_ID, seq },
+        }),
+      )
+    receipt('message.read', 5)
+    receipt('message.delivered', 3)
+    client.mergeReceiptSnapshot({
+      chat_id: CHAT_ID,
+      members: [{ user_id: OTHER_USER_ID, last_delivered_seq: 2, last_read_seq: 1 }],
+    })
+    expect(client.getReceipts(CHAT_ID, OTHER_USER_ID)).toMatchObject({
+      deliveredSeq: 5,
+      readSeq: 5,
+    })
+    client.stop()
+  })
+
+  it('retries a receipt with the same seq and a new envelope id after a retryable error', async () => {
+    const server = new MockWebSocketServer({ senderId: USER_ID })
+    const client = new MessengerWebSocketClient({
+      accessToken: 'access',
+      currentUserId: USER_ID,
+      webSocketFactory: server.webSocketFactory,
+      random: () => 0,
+    })
+    client.start()
+    await flushMicrotasks()
+    server.failNextCommand({
+      code: 'temporarily_unavailable',
+      message: 'retry',
+      retryable: true,
+      request_type: 'message.delivered',
+      client_msg_id: null,
+    })
+    client.sendReceipt('message.delivered', CHAT_ID, 7)
+    expect(server.receivedReceipts).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(server.receivedReceipts).toHaveLength(2)
+    expect(server.receivedReceipts.map((event) => event.payload.seq)).toEqual([7, 7])
+    expect(server.receivedReceipts[0]?.id).not.toBe(server.receivedReceipts[1]?.id)
+    expect(client.getReceipts(CHAT_ID, USER_ID)?.deliveredSeq).toBe(7)
+    client.stop()
+  })
+
+  it('retries the original receipt after reconnect before sending a newer boundary', async () => {
+    const server = new MockWebSocketServer({ senderId: USER_ID })
+    const client = new MessengerWebSocketClient({
+      accessToken: 'access',
+      currentUserId: USER_ID,
+      webSocketFactory: server.webSocketFactory,
+      random: () => 0,
+    })
+    client.start()
+    await flushMicrotasks()
+    server.failNextCommand({
+      code: 'temporarily_unavailable',
+      message: 'retry',
+      retryable: true,
+      request_type: 'message.delivered',
+      client_msg_id: null,
+    })
+    client.sendReceipt('message.delivered', CHAT_ID, 7)
+    server.disconnectAll()
+    client.sendReceipt('message.delivered', CHAT_ID, 8)
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(server.receivedReceipts.map((event) => event.payload.seq)).toEqual([7, 7, 8])
+    expect(server.receivedReceipts[0]?.id).not.toBe(server.receivedReceipts[1]?.id)
+    client.stop()
+  })
+
   it('connects to /ws with messenger.v1 and access JWT', async () => {
     const server = new MockWebSocketServer({ senderId: USER_ID, expectedAccessToken: 'access' })
     const client = new MessengerWebSocketClient({
