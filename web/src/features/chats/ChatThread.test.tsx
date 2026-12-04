@@ -888,40 +888,37 @@ describe('ChatThread', () => {
       created_at: `2026-11-19T10:0${seq}:00Z`,
     })
 
-    server.use(
-      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async ({ request }) => {
-        const url = new URL(request.url)
-        const afterRaw = url.searchParams.get('after_seq')
-        if (afterRaw != null) {
-          const after = Number(afterRaw)
+    // Control the two History consumers independently of the HTTP interceptor:
+    // the rendered page waits on the gate, while WS recovery pages can finish.
+    vi.spyOn(historyApi, 'getMessageHistory').mockImplementation(
+      async (_chatId, _token, options = {}) => {
+        if (options.afterSeq !== undefined) {
           const messages = []
-          for (let seq = after + 1; seq <= syncedThrough; seq += 1) {
+          for (let seq = options.afterSeq + 1; seq <= syncedThrough; seq += 1) {
             if (seq === 3 || seq === 4) continue
             messages.push(historyMessage(seq, `msg-${seq}`))
           }
-          return HttpResponse.json({
+          return {
             messages,
             next_before_seq: messages[0]?.seq ?? null,
             next_after_seq: messages.at(-1)?.seq ?? null,
             has_more_before: false,
             has_more_after: false,
-          })
+          }
         }
         await threadHistoryGate
-        return HttpResponse.json({
+        return {
           messages: [historyMessage(1, 'msg-1'), historyMessage(2, 'msg-2')],
           next_before_seq: null,
           next_after_seq: 2,
           has_more_before: false,
           has_more_after: false,
-        })
-      }),
-      http.post(`/chats/${INITIAL_CHAT_ID}/read`, async ({ request }) => {
-        const body = (await request.json()) as { seq: number }
-        readBodies.push(body.seq)
-        return new HttpResponse(null, { status: 204 })
-      }),
+        }
+      },
     )
+    markChatRead.mockImplementation(async (_chatId, seq) => {
+      readBodies.push(seq)
+    })
 
     const auth = await authValue()
     const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
