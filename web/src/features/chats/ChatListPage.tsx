@@ -322,17 +322,17 @@ export function ChatListPage() {
         className={cn(
           'relative z-10 min-h-0 min-w-0 flex-1 flex-col bg-card',
           // Tablet: full width after rail. Desktop: narrow list + split.
-          'lg:max-w-[380px] lg:border-r lg:border-border',
+          'lg:max-w-[344px] lg:border-r lg:border-border',
           chatId ? 'hidden lg:flex' : 'flex',
         )}
       >
-        <header className="flex items-center justify-between gap-3 px-4 pt-5 pb-3">
-          <h1 className="text-xl font-semibold tracking-tight">Чаты</h1>
+        <header className="flex items-center justify-between gap-3 px-4 pt-5 pb-3 lg:pt-3 lg:pb-2">
+          <h1 className="self-start text-xl font-semibold tracking-tight lg:mt-2">Чаты</h1>
           <Button
             type="button"
             size="icon"
             // Figma 415:8511 — solid primary circle, white +
-            className="size-10 rounded-full bg-primary bg-none from-transparent to-transparent text-white hover:opacity-90"
+            className="size-10 rounded-full bg-primary bg-none from-transparent to-transparent text-white hover:opacity-90 lg:size-8"
             aria-label="Новый чат"
             onClick={() => focusSearch()}
           >
@@ -345,7 +345,7 @@ export function ChatListPage() {
             Поиск по логину
           </label>
           {/* Figma Input: 312×40 stretch; filled/focus — white, border #94A3B8, radius 12 */}
-          <div className="relative h-10 w-full self-stretch">
+          <div className="relative h-10 w-full self-stretch lg:w-[312px]">
             <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               id={searchId}
@@ -415,7 +415,7 @@ export function ChatListPage() {
             onFocusConsumed={consumeFocusMessage}
           />
         ) : (
-          <ChatNotSelectedPanel onFindPerson={() => focusSearch()} />
+          <ChatNotSelectedPanel />
         )}
       </main>
     </div>
@@ -465,20 +465,13 @@ function ChatsPanel({
     return (
       <div className="flex flex-col">
         {refreshErrorBanner}
-        <div className="flex flex-col items-center gap-4 px-6 py-12 text-center">
-          <span
-            aria-hidden
-            className="inline-flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground"
+        <div className="flex flex-col items-center gap-5 px-6 pt-4 text-center">
+          <p className="text-base text-foreground">У вас нет чатов</p>
+          <Button
+            type="button"
+            className="h-11 rounded-xl px-4 text-base"
+            onClick={onFindPerson}
           >
-            <MessageCircle className="size-7" />
-          </span>
-          <div className="space-y-1">
-            <p className="text-base font-semibold text-foreground">Начните переписку</p>
-            <p className="text-sm text-muted-foreground">
-              У вас пока нет чатов. Найдите человека по логину и напишите первое сообщение.
-            </p>
-          </div>
-          <Button type="button" onClick={onFindPerson}>
             Найти человека
           </Button>
         </div>
@@ -633,7 +626,7 @@ function SearchPanel({
   )
 }
 
-function ChatNotSelectedPanel({ onFindPerson }: { onFindPerson: () => void }) {
+function ChatNotSelectedPanel() {
   return (
     <div className="flex max-w-md flex-col items-center gap-4 px-8 text-center">
       <span
@@ -648,9 +641,6 @@ function ChatNotSelectedPanel({ onFindPerson }: { onFindPerson: () => void }) {
           Откройте диалог слева или найдите человека по логину, чтобы начать переписку.
         </p>
       </div>
-      <Button type="button" variant="outline" onClick={onFindPerson}>
-        Найти человека
-      </Button>
     </div>
   )
 }
