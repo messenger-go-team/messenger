@@ -460,7 +460,9 @@ export function ChatThread({
           setVisibleSeqs(Array.from(visibleInWindow).sort((a, b) => a - b))
         }
       },
-      { root, threshold: 0.6 },
+      // A tiny positive threshold distinguishes edge contact (ratio 0) from
+      // any visible area, including bubbles taller than the viewport.
+      { root, threshold: Number.MIN_VALUE },
     )
 
     for (const node of messageNodeRefs.current.values()) {

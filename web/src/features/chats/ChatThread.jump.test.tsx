@@ -216,7 +216,7 @@ describe('ChatThread jump to message', () => {
     'keeps strict public read in a Later window until reaching the end by %s',
     async (navigation, targetSeq) => {
       const seen = new Set<number>()
-      let visibleSeq = targetSeq
+      let visibleSeq: number = targetSeq
       vi.stubGlobal(
         'IntersectionObserver',
         class {
@@ -284,7 +284,7 @@ describe('ChatThread jump to message', () => {
         fireEvent.scroll(scroller)
         expect(await screen.findByText(bodyOf(95))).toBeInTheDocument()
         expect(reads()).toEqual([])
-        if (navigation === 'scroll') visibleSeq = TOTAL
+        visibleSeq = navigation === 'scroll' ? TOTAL : 119
         fireEvent.scroll(scroller)
       }
 

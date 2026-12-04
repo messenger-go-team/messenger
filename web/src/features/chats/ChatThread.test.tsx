@@ -271,28 +271,41 @@ describe('ChatThread', () => {
     }
   })
 
-  it('does not confirm read when an incoming row only touches the viewport edge', async () => {
+  it('confirms a tall incoming row only after edge contact becomes a visible area', async () => {
     let report: ((width: number, height: number) => void) | undefined
     vi.stubGlobal(
       'IntersectionObserver',
       class {
-        constructor(privateCallback: IntersectionObserverCallback) {
-          this.callback = privateCallback
+        constructor(
+          callback: IntersectionObserverCallback,
+          options: IntersectionObserverInit = {},
+        ) {
+          this.callback = callback
+          const threshold = options.threshold ?? 0
+          this.thresholds = Array.isArray(threshold) ? threshold : [threshold]
         }
 
         readonly callback: IntersectionObserverCallback
+        readonly thresholds: number[]
 
         observe(target: HTMLElement) {
           if (target.dataset.seq !== '2') return
+          let previousThresholdIndex: number | undefined
           report = (width, height) => {
+            const ratio = (width * height) / (100 * 1600)
+            const thresholdIndex = this.thresholds.filter((threshold) => threshold <= ratio).length
+            // The row stays isIntersecting=true after first touching the edge.
+            // A browser reports again only when a configured threshold is crossed.
+            if (previousThresholdIndex === thresholdIndex) return
+            previousThresholdIndex = thresholdIndex
             this.callback(
               [
                 {
                   target,
                   isIntersecting: true,
-                  intersectionRatio: width > 0 && height > 0 ? 1 : 0,
+                  intersectionRatio: ratio,
                   intersectionRect: new DOMRect(0, 0, width, height),
-                  boundingClientRect: new DOMRect(0, 0, 100, 100),
+                  boundingClientRect: new DOMRect(0, 0, 100, 1600),
                   rootBounds: null,
                   time: 0,
                 },
@@ -321,7 +334,7 @@ describe('ChatThread', () => {
     expect(mockWs.receivedReceipts.some((event) => event.type === 'message.read')).toBe(false)
     await act(async () => report!(100, 0))
     expect(mockWs.receivedReceipts.some((event) => event.type === 'message.read')).toBe(false)
-    await act(async () => report!(100, 100))
+    await act(async () => report!(100, 400))
     await waitFor(() =>
       expect(mockWs.receivedReceipts).toContainEqual(
         expect.objectContaining({
