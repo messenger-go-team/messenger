@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Search, UserPlus, Users } from 'lucide-react'
+import { Plus, Search, Users } from 'lucide-react'
 import { addContact, getContacts, removeContact, searchUsers, type UserSummary } from '@/api/auth'
 import { ApiError } from '@/api/client'
 import { createPersonalChat } from '@/api/history'
@@ -245,7 +245,10 @@ export function ContactsPage() {
             Поиск контактов и людей
           </label>
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-[#94a3b8] dark:text-muted-foreground"
+            />
             <Input
               id={searchId}
               role="searchbox"
@@ -253,7 +256,7 @@ export function ContactsPage() {
               placeholder="найти"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              className="h-10 rounded-full border-transparent bg-muted pl-9"
+              className="h-11 rounded-lg border-[#94a3b8] pl-11 md:text-base lg:h-10 lg:text-sm dark:border-input dark:focus-visible:border-ring"
               autoComplete="off"
             />
           </div>
@@ -419,12 +422,16 @@ function ContactRow({
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{user.username}</p>
-          <p className="truncate text-xs text-muted-foreground">@{user.username}</p>
         </div>
         <Button
           type="button"
-          size={isContact ? 'icon' : 'sm'}
-          variant={isContact ? 'ghost' : 'outline'}
+          size="icon"
+          variant="ghost"
+          className={
+            isContact
+              ? undefined
+              : 'rounded-full border-0 bg-primary text-white hover:bg-primary/90 hover:text-white dark:text-primary-foreground dark:hover:bg-primary/90 dark:hover:text-primary-foreground'
+          }
           disabled={disabled}
           aria-label={isContact ? `Удалить ${user.username}` : `Добавить ${user.username}`}
           onClick={onToggle}
@@ -434,12 +441,13 @@ function ContactRow({
           ) : isContact ? (
             <img src={contactTrashIcon} alt="" className="size-8" />
           ) : (
-            <UserPlus className="size-4" />
+            <Plus aria-hidden="true" className="size-4" />
           )}
         </Button>
         <Button
           type="button"
-          size="sm"
+          variant="outline"
+          className="h-11 rounded-[8px] px-4 lg:h-8 lg:px-2.5"
           disabled={disabled}
           aria-label={`Написать ${user.username}`}
           onClick={onWrite}
