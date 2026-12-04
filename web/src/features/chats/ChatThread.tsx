@@ -716,8 +716,8 @@ export function ChatThread({
               ) : null}
               <div
                 className={cn(
-                  // Figma Message / Bubble: pad 12/16/20, gap 8, max 480
-                  'flex max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-5 pl-4 text-sm',
+                  // Figma Message / Bubble: top 12, sides 16, bottom 4, gap 8, max 480
+                  'flex max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-1 pl-4 text-sm',
                   getBubbleCornerClasses(messages, index),
                   'transition-[box-shadow] duration-1000 ease-out',
                   message.mine
