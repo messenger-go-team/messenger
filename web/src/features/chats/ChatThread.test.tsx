@@ -282,7 +282,8 @@ describe('ChatThread', () => {
         ) {
           this.callback = callback
           const threshold = options.threshold ?? 0
-          this.thresholds = Array.isArray(threshold) ? threshold : [threshold]
+          // Blink stores observer thresholds as float32.
+          this.thresholds = (Array.isArray(threshold) ? threshold : [threshold]).map(Math.fround)
         }
 
         readonly callback: IntersectionObserverCallback
@@ -330,6 +331,8 @@ describe('ChatThread', () => {
       expect(report).toBeDefined()
       expect(mockWs.receivedReceipts.some((event) => event.type === 'message.delivered')).toBe(true)
     })
+    // MIN_VALUE underflows in float32; the configured threshold must survive it.
+    expect(Math.fround(Number.MIN_VALUE)).toBe(0)
     await act(async () => report!(0, 100))
     expect(mockWs.receivedReceipts.some((event) => event.type === 'message.read')).toBe(false)
     await act(async () => report!(100, 0))

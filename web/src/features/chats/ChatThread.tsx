@@ -462,7 +462,7 @@ export function ChatThread({
       },
       // A tiny positive threshold distinguishes edge contact (ratio 0) from
       // any visible area, including bubbles taller than the viewport.
-      { root, threshold: Number.MIN_VALUE },
+      { root, threshold: Number.EPSILON },
     )
 
     for (const node of messageNodeRefs.current.values()) {
