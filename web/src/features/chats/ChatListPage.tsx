@@ -496,11 +496,7 @@ function ChatsPanel({
         {refreshErrorBanner}
         <div className="flex flex-col items-center gap-5 px-6 pt-4 text-center">
           <p className="text-base text-foreground">У вас нет чатов</p>
-          <Button
-            type="button"
-            className="h-11 rounded-xl px-4 text-base"
-            onClick={onFindPerson}
-          >
+          <Button type="button" className="h-11 rounded-xl px-4 text-base" onClick={onFindPerson}>
             Найти человека
           </Button>
         </div>
