@@ -17,6 +17,7 @@ export function LaterCard({
   completing,
   onReschedule,
   onComplete,
+  onOpenInline,
 }: {
   entry: LaterEntry
   authorName: string | undefined
@@ -24,6 +25,7 @@ export function LaterCard({
   completing: boolean
   onReschedule: (triggerId: string) => void
   onComplete: () => void
+  onOpenInline: () => boolean
 }) {
   const { message, due_at: dueAt } = entry
   const avatarColor =
@@ -61,6 +63,18 @@ export function LaterCard({
           <Link
             to={`/chats/${message.chat_id}`}
             state={{ focusMessageId: message.id }}
+            onClick={(event) => {
+              if (
+                event.button === 0 &&
+                !event.metaKey &&
+                !event.ctrlKey &&
+                !event.shiftKey &&
+                !event.altKey &&
+                onOpenInline()
+              ) {
+                event.preventDefault()
+              }
+            }}
             className={cn(
               buttonVariants({ variant: 'outline' }),
               'h-11 w-[92px] rounded-[8px] font-normal lg:h-8 lg:w-20 lg:text-xs',

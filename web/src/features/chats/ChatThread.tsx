@@ -61,6 +61,8 @@ interface ChatThreadProps {
   focusMessageId?: string | null
   /** Вызывается, когда ChatThread принял focusMessageId, чтобы родитель очистил одноразовый state. */
   onFocusConsumed?: () => void
+  onMessageUnavailable?: () => void
+  backToLater?: boolean
 }
 
 /** Окно переписки: REST-история вверх, WS send/ack/new, mark-read, индикатор связи. */
@@ -70,6 +72,8 @@ export function ChatThread({
   onReadCommitted,
   focusMessageId,
   onFocusConsumed,
+  onMessageUnavailable,
+  backToLater,
 }: ChatThreadProps) {
   const { user, accessToken } = useAuth()
   const { client, snapshot } = useWs()
@@ -92,6 +96,7 @@ export function ChatThread({
   /** Пока грузится новое окно, before/after-пагинация старого окна запрещена. */
   const historyLoadingRef = useRef(false)
   const onFocusConsumedRef = useRef(onFocusConsumed)
+  const onMessageUnavailableRef = useRef(onMessageUnavailable)
   const accessTokenRef = useRef(accessToken)
   const laterRemindersRef = useRef(laterReminders)
 
@@ -187,6 +192,10 @@ export function ChatThread({
           const reminders = laterRemindersRef.current
           const stale = reminders?.entries.find((entry) => entry.message.id === target)
           if (stale) reminders?.removeEntry(stale.id)
+          if (onMessageUnavailableRef.current) {
+            onMessageUnavailableRef.current()
+            return
+          }
           setNotice(MESSAGE_UNAVAILABLE_NOTICE)
         }
       }
@@ -211,6 +220,7 @@ export function ChatThread({
     accessTokenRef.current = accessToken
     laterRemindersRef.current = laterReminders
     onFocusConsumedRef.current = onFocusConsumed
+    onMessageUnavailableRef.current = onMessageUnavailable
   })
 
   // До mount-загрузки: запоминаем цель. Для уже открытого чата — сразу грузим её контекст.
@@ -627,9 +637,13 @@ export function ChatThread({
     >
       <header className="flex items-center gap-3 border-b border-border px-3 py-3 md:px-5 lg:pl-10 lg:pr-6 lg:py-4">
         <Link
-          to="/"
-          className="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent lg:hidden"
-          aria-label="К списку чатов"
+          to={backToLater ? '/later' : '/'}
+          replace={backToLater}
+          className={cn(
+            'inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent',
+            !backToLater && 'lg:hidden',
+          )}
+          aria-label={backToLater ? 'К списку напоминаний' : 'К списку чатов'}
         >
           <ArrowLeft className="size-5" />
         </Link>

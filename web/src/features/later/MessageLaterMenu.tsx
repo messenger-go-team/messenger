@@ -6,8 +6,13 @@ import { saveForLater } from '@/api/later'
 import { Button } from '@/components/ui/button'
 import { dueAtEvening, dueAtInOneHour, toDueAtPayload } from '@/features/later/dueAt'
 import { LaterDateTimeFields } from '@/features/later/LaterDateTimeFields'
-import { isTodayOrLaterLocalDate, localDateInputValue } from '@/features/later/dateInput'
+import {
+  isTodayOrLaterLocalDate,
+  localDateInputValue,
+  parseLaterDateTime,
+} from '@/features/later/dateInput'
 import { useOptionalLaterReminders } from '@/features/later/useLaterReminders'
+import { BREAKPOINTS } from '@/lib/breakpoints'
 import { cn } from '@/lib/utils'
 
 type Panel = 'closed' | 'menu' | 'picker'
@@ -44,7 +49,12 @@ function defaultPickerValues(now = new Date()) {
   }
 }
 
-function placePanel(trigger: DOMRect, element: HTMLDivElement, preferredWidth: number) {
+function placePanel(
+  trigger: DOMRect,
+  element: HTMLDivElement,
+  preferredWidth: number,
+  center = false,
+) {
   const viewport = window.visualViewport
   const viewportWidth = viewport?.width ?? window.innerWidth
   const viewportHeight = viewport?.height ?? window.innerHeight
@@ -64,6 +74,11 @@ function placePanel(trigger: DOMRect, element: HTMLDivElement, preferredWidth: n
     maxHeight,
     element.scrollHeight + element.offsetHeight - element.clientHeight,
   )
+  if (center) {
+    element.style.top = `${top + (maxHeight - height) / 2}px`
+    element.style.left = `${left + (maxWidth - width) / 2}px`
+    return
+  }
   const below = trigger.bottom + PANEL_GAP
   const above = trigger.top - PANEL_GAP
   const placeBelow = bottom - below >= height || bottom - below >= above - top
@@ -121,7 +136,15 @@ export function MessageLaterMenu({
     if (panel === 'closed' || !floating) return
     const update = () => {
       const rect = triggerRef.current?.getBoundingClientRect()
-      if (rect) placePanel(rect, floating, PANEL_WIDTH)
+      if (!rect) return
+      placePanel(
+        rect,
+        floating,
+        panel === 'picker' ? 320 : PANEL_WIDTH,
+        panel === 'picker' &&
+          (window.matchMedia?.(`(max-width: ${BREAKPOINTS.tablet - 1}px)`).matches ??
+            (viewport?.width ?? window.innerWidth) < BREAKPOINTS.tablet),
+      )
     }
     const viewport = window.visualViewport
     update()
@@ -224,8 +247,8 @@ export function MessageLaterMenu({
 
   function submitPicker() {
     if (saving.current) return
-    const local = new Date(`${picker.date}T${picker.time}:00`)
-    if (Number.isNaN(local.getTime())) {
+    const local = parseLaterDateTime(picker.date, picker.time)
+    if (local === null) {
       setError('Проверьте дату и время.')
       return
     }
@@ -241,7 +264,7 @@ export function MessageLaterMenu({
       ? createPortal(
           <div
             ref={setFloating}
-            style={{ width: PANEL_WIDTH }}
+            style={{ width: 320 }}
             className="fixed z-50 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card shadow-md"
             aria-busy={busy}
           >
@@ -366,7 +389,7 @@ export function MessageLaterMenu({
             finalFocus={triggerRef}
             ref={setFloating}
             aria-busy={busy}
-            style={{ width: PANEL_WIDTH }}
+            style={{ width: 320 }}
             className="fixed z-50 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card px-3 pt-2.5 pb-3.5 shadow-md"
           >
             <Dialog.Title className="border-b border-border pb-2 text-sm/5 font-medium">
@@ -383,7 +406,10 @@ export function MessageLaterMenu({
                   setError(null)
                   setPicker((value) => ({ ...value, date }))
                 }}
-                onTimeChange={(time) => setPicker((value) => ({ ...value, time }))}
+                onTimeChange={(time) => {
+                  setError(null)
+                  setPicker((value) => ({ ...value, time }))
+                }}
               />
             </div>
             <div className="mt-[13px] flex justify-center">

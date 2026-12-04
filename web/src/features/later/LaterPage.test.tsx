@@ -87,6 +87,44 @@ function renderLater(auth: AuthContextValue) {
 }
 
 describe('LaterPage', () => {
+  it('keeps Later open beside the chat and shows a section alert if the message is unavailable', async () => {
+    seedLaterMocks([
+      {
+        id: '98fcaed4-d453-4cba-b561-4100fe7aa314',
+        message: MESSAGE,
+        due_at: null,
+        created_at: '2026-11-14T15:00:00Z',
+        updated_at: '2026-11-14T15:00:00Z',
+      },
+    ])
+    const contextPath = '/chats/' + MESSAGE.chat_id + '/messages/' + MESSAGE.id + '/context'
+    const context = {
+      messages: [MESSAGE],
+      target_message_id: MESSAGE.id,
+      next_before_seq: MESSAGE.seq,
+      next_after_seq: MESSAGE.seq,
+      has_more_before: false,
+      has_more_after: false,
+    }
+    server.use(http.get(contextPath, () => HttpResponse.json(context)))
+    const user = userEvent.setup()
+    renderLater(await authValue())
+
+    await user.click(await screen.findByRole('link', { name: 'Открыть' }))
+    const chat = screen.getByRole('region', { name: /^Чат/ })
+    expect(await within(chat).findByText(MESSAGE.body)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Требует внимания' })).toBeInTheDocument()
+    await user.click(within(chat).getByRole('link', { name: 'К списку напоминаний' }))
+    expect(screen.queryByRole('region', { name: /^Чат/ })).not.toBeInTheDocument()
+
+    server.use(http.get(contextPath, () => new HttpResponse(null, { status: 404 })))
+    await user.click(screen.getByRole('link', { name: 'Открыть' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Сообщение недоступно')
+    expect(screen.queryByRole('link', { name: 'Открыть' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Закрыть уведомление' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('keeps keyboard focus and invalid dates inside the reschedule dialog', async () => {
     seedLaterMocks([
       {
@@ -103,7 +141,7 @@ describe('LaterPage', () => {
     trigger.focus()
     await user.keyboard('{Enter}')
 
-    const dialog = screen.getByRole('dialog', { name: 'Перенести срок' })
+    const dialog = screen.getByRole('dialog', { name: 'Напомнить' })
     const date = within(dialog).getByLabelText('Дата')
     await waitFor(() => expect(date).toHaveFocus())
     fireEvent.change(date, { target: { value: '' } })
@@ -149,7 +187,7 @@ describe('LaterPage', () => {
     renderLater(await authValue())
     const trigger = await screen.findByRole('button', { name: 'Перенести' })
     await user.click(trigger)
-    const dialog = screen.getByRole('dialog', { name: 'Перенести срок' })
+    const dialog = screen.getByRole('dialog', { name: 'Напомнить' })
     try {
       await user.click(within(dialog).getByRole('button', { name: 'Без срока' }))
       await requestStarted
@@ -246,7 +284,7 @@ describe('LaterPage', () => {
     seedLaterMocks([
       {
         id: '98fcaed4-d453-4cba-b561-4100fe7aa314',
-        message: MESSAGE,
+        message: { ...MESSAGE, sender_id: '00000000-0000-4000-8000-000000000002' },
         due_at: '2020-01-01T00:00:00.000Z',
         created_at: '2026-11-14T15:00:00Z',
         updated_at: '2026-11-14T15:00:00Z',
@@ -256,7 +294,6 @@ describe('LaterPage', () => {
         message: {
           ...MESSAGE,
           id: '20000000-0000-4000-8000-000000000002',
-          sender_id: '00000000-0000-4000-8000-000000000002',
           body: 'Через год',
         },
         due_at: '2099-01-01T00:00:00.000Z',
@@ -278,6 +315,8 @@ describe('LaterPage', () => {
     const auth = await authValue()
     renderLater(auth)
     expect(await screen.findByRole('heading', { name: /^Пора вернуться/ })).toBeInTheDocument()
+    const toast = await screen.findByRole('region', { name: 'Напоминание' })
+    expect(await within(toast).findByText('bob_2')).toBeInTheDocument()
     await dismissReminderToast()
     expect(screen.getByRole('heading', { name: /^Отложено/ })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /^Без срока/ })).toBeInTheDocument()
@@ -353,7 +392,7 @@ describe('LaterPage', () => {
     renderLater(await authValue())
     expect(await screen.findByText('Не забыть ответить')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Перенести' }))
-    const panel = screen.getByLabelText('Перенести срок')
+    const panel = screen.getByLabelText('Напомнить')
     await userEvent.click(within(panel).getByRole('button', { name: 'Без срока' }))
     expect(await screen.findByText('Сообщение недоступно')).toBeInTheDocument()
     expect(screen.queryByText('Не забыть ответить')).not.toBeInTheDocument()
@@ -389,13 +428,13 @@ describe('LaterPage', () => {
       renderLater(auth)
       await dismissReminderToast()
       await user.click(await screen.findByRole('button', { name: 'Перенести' }))
-      const dialog = screen.getByRole('dialog', { name: 'Перенести срок' })
+      const dialog = screen.getByRole('dialog', { name: 'Напомнить' })
       const date = within(dialog).getByLabelText('Дата')
-      const time = within(dialog).getByLabelText('Время')
-      expect(date).toHaveAttribute('min', today)
+      const hours = within(dialog).getByLabelText('Часы')
+      const minutes = within(dialog).getByLabelText('Минуты')
       expect(date).toHaveValue(oldDate)
-      expect(time).toHaveValue(oldTime)
-      expect(within(dialog).getByText(oldTime)).toBeInTheDocument()
+      expect(hours).toHaveValue(oldTime.slice(0, 2))
+      expect(minutes).toHaveValue(oldTime.slice(3))
 
       await user.click(within(dialog).getByRole('button', { name: 'Выбрать' }))
       expect(within(dialog).getByRole('alert')).toHaveTextContent(
@@ -404,7 +443,11 @@ describe('LaterPage', () => {
       expect(patchWrites).toBe(0)
       expect((await listLater(auth.accessToken!)).entries[0]?.due_at).toBe(entry.due_at)
 
-      fireEvent.change(date, { target: { value: today } })
+      await user.click(within(dialog).getByRole('button', { name: 'Календарь' }))
+      const calendar = within(dialog).getByRole('group', { name: 'Календарь' })
+      const todayButton = within(calendar).getByRole('button', { current: 'date' })
+      await user.click(todayButton)
+      expect(date).toHaveValue(today)
       expect(within(dialog).getByText('Сегодня')).toBeInTheDocument()
       await user.click(within(dialog).getByRole('button', { name: 'Выбрать' }))
       await waitFor(() => expect(dialog).not.toBeInTheDocument())
@@ -430,21 +473,25 @@ describe('LaterPage', () => {
     renderLater(auth)
     expect(await screen.findByRole('heading', { name: /^Без срока/ })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Перенести' }))
-    const panel = screen.getByLabelText('Перенести срок')
+    const panel = screen.getByLabelText('Напомнить')
     expect(panel.className).toContain('w-[min(calc(100%-1rem),320px)]')
     expect(panel.querySelector('.grid')).toHaveClass('grid-cols-2', 'gap-2.5')
     const date = within(panel).getByLabelText('Дата')
-    const time = within(panel).getByLabelText('Время')
-    expect(date).toHaveAttribute('min', localDateInputValue())
-    expect(date).toHaveClass('opacity-0')
-    expect(time).toHaveClass('opacity-0')
+    const hours = within(panel).getByLabelText('Часы')
+    const minutes = within(panel).getByLabelText('Минуты')
     date.focus()
     expect(date).toHaveFocus()
     await userEvent.clear(date)
     await userEvent.type(date, '2099-01-02')
     expect(screen.getByText('02.01.2099')).toBeInTheDocument()
-    await userEvent.clear(time)
-    await userEvent.type(time, '10:30')
+    await userEvent.clear(hours)
+    await userEvent.type(hours, '24')
+    await userEvent.click(within(panel).getByRole('button', { name: 'Выбрать' }))
+    expect(within(panel).getByRole('alert')).toHaveTextContent('Проверьте дату и время.')
+    await userEvent.clear(hours)
+    await userEvent.type(hours, '10')
+    await userEvent.clear(minutes)
+    await userEvent.type(minutes, '30')
     await userEvent.click(within(panel).getByRole('button', { name: 'Выбрать' }))
     expect(await screen.findByRole('heading', { name: /^Отложено/ })).toBeInTheDocument()
     await expectEmptyUnscheduledGroup()
@@ -595,7 +642,7 @@ describe('LaterPage', () => {
     expect(await screen.findByText('Десятое февраля')).toBeInTheDocument()
     const moveButtons = screen.getAllByRole('button', { name: 'Перенести' })
     await userEvent.click(moveButtons[1]!)
-    const panel = screen.getByLabelText('Перенести срок')
+    const panel = screen.getByLabelText('Напомнить')
     await userEvent.clear(within(panel).getByLabelText('Дата'))
     await userEvent.type(within(panel).getByLabelText('Дата'), '2099-02-05')
     await userEvent.click(within(panel).getByRole('button', { name: 'Выбрать' }))

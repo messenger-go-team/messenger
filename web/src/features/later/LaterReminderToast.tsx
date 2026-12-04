@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button'
 import { formatReminderDueLabel } from '@/features/chats/formatChatListTime'
 import { useLaterReminders } from '@/features/later/useLaterReminders'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/features/auth/useAuth'
+import { useLaterAuthorNames } from '@/features/later/useLaterAuthorNames'
 
 /**
  * Toast напоминания Later (Figma desktop 426:22631 ≈ 328×212;
@@ -11,23 +13,32 @@ import { cn } from '@/lib/utils'
  * Mobile (<580) — на всю ширину над нижним tab bar (60px или 94px + safe-area);
  * tablet+ (md:) — карточка справа внизу (навигация в rail).
  * «Позже» скрывает toast в этой сессии, «Открыть» переходит к сообщению в чате.
- *
- * Имя отправителя в макете есть, в Later Message контракте — только sender_id;
- * без отдельного lookup username не показываем.
  */
 export function LaterReminderToast() {
   const { activeReminder, dismissReminder } = useLaterReminders()
   const navigate = useNavigate()
   const laterPage = useMatch('/later')
+  const { user, accessToken } = useAuth()
+  const names = useLaterAuthorNames(activeReminder ? [activeReminder] : [], user?.id, accessToken)
 
   if (!activeReminder) return null
 
   const { message, due_at: dueAt, id } = activeReminder
   const dueLabel = dueAt ? formatReminderDueLabel(dueAt) : ''
+  const author =
+    message.sender_id === user?.id
+      ? user?.username
+      : names.get(message.chat_id)?.get(message.sender_id)
 
   function open() {
     dismissReminder(id)
-    navigate(`/chats/${message.chat_id}`, { state: { focusMessageId: message.id } })
+    if (user) {
+      navigate('/later', {
+        state: { laterChat: { chatId: message.chat_id, messageId: message.id, ownerId: user.id } },
+      })
+    } else {
+      navigate(`/chats/${message.chat_id}`, { state: { focusMessageId: message.id } })
+    }
   }
 
   return (
@@ -63,7 +74,13 @@ export function LaterReminderToast() {
             </time>
           ) : null}
         </div>
-        <p className="mt-3 line-clamp-3 text-sm leading-5 break-words text-muted-foreground">
+        {author ? <p className="mt-3 truncate text-sm font-medium">{author}</p> : null}
+        <p
+          className={cn(
+            'line-clamp-3 text-sm leading-5 break-words text-muted-foreground',
+            author ? 'mt-1' : 'mt-3',
+          )}
+        >
           {message.body}
         </p>
         <div className="mt-4 flex justify-end gap-2">

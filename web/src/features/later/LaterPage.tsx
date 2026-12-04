@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
 import { Dialog } from '@base-ui/react/dialog'
-import { ChevronDown, ChevronUp } from 'lucide-react'
+import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { completeLater, rescheduleLater, type LaterEntry, type LaterStatus } from '@/api/later'
 import { AppNav } from '@/components/AppNav'
@@ -8,9 +9,11 @@ import { ListSkeleton } from '@/components/ListSkeleton'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/features/auth/useAuth'
+import { ChatThread } from '@/features/chats/ChatThread'
+import { useWs } from '@/features/ws/useWs'
 import { LaterCard } from '@/features/later/LaterCard'
 import { LaterDateTimeFields } from '@/features/later/LaterDateTimeFields'
-import { isTodayOrLaterLocalDate } from '@/features/later/dateInput'
+import { isTodayOrLaterLocalDate, parseLaterDateTime } from '@/features/later/dateInput'
 import { toDueAtPayload } from '@/features/later/dueAt'
 import { compareLaterEntries } from '@/features/later/laterOrder'
 import type { LaterRemindersStatus } from '@/features/later/LaterRemindersStore'
@@ -100,6 +103,17 @@ function LaterList({
   loadError: string | null
 }) {
   const { user } = useAuth()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const { chatList } = useWs()
+  const selection = accessToken
+    ? (
+        location.state as {
+          laterChat?: { chatId: string; messageId: string; ownerId: string }
+        } | null
+      )?.laterChat
+    : undefined
+  const selectedChat = selection?.ownerId === user?.id ? selection : undefined
   const { refresh, removeEntry, replaceEntry } = useLaterReminders()
   const [actionError, setActionError] = useState<string | null>(null)
   const [completingId, setCompletingId] = useState<string | null>(null)
@@ -119,7 +133,12 @@ function LaterList({
   const visibleEntries = entries
   const visibleStatus = status
   const visibleError = actionError ?? loadError
-  const authorNames = useLaterAuthorNames(visibleEntries, user?.id, accessToken)
+  const authorNames = useLaterAuthorNames(
+    visibleEntries,
+    user?.id,
+    accessToken,
+    selectedChat?.chatId,
+  )
   if (visibleEntries.length > 0 && !hasHadEntries) setHasHadEntries(true)
   const showGroups = visibleEntries.length > 0 || hasHadEntries
 
@@ -139,12 +158,13 @@ function LaterList({
   useLayoutEffect(() => {
     if (!reschedulingId || !reschedulePopup) return
     const trigger = document.getElementById(rescheduleTriggerId.current)
-    reschedulePopup.toggleAttribute('data-anchored', Boolean(trigger))
-    if (!trigger) return
+    const card = trigger?.closest('li')
+    reschedulePopup.toggleAttribute('data-anchored', Boolean(card))
+    if (!card) return
 
     const viewport = window.visualViewport
     const updatePosition = () => {
-      const anchor = trigger.getBoundingClientRect()
+      const anchor = card.getBoundingClientRect()
       const { width, height } = reschedulePopup.getBoundingClientRect()
       const viewportLeft = viewport?.offsetLeft ?? 0
       const viewportTop = viewport?.offsetTop ?? 0
@@ -172,7 +192,7 @@ function LaterList({
     updatePosition()
     const observer =
       typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updatePosition)
-    observer?.observe(trigger)
+    observer?.observe(card)
     observer?.observe(reschedulePopup)
     window.addEventListener('resize', updatePosition)
     window.addEventListener('scroll', updatePosition, true)
@@ -207,6 +227,23 @@ function LaterList({
     }
   }
 
+  function openInline(entry: LaterEntry) {
+    if (!user) return false
+    setActionError(null)
+    navigate('/later', {
+      state: {
+        laterChat: { chatId: entry.message.chat_id, messageId: entry.message.id, ownerId: user.id },
+      },
+    })
+    return true
+  }
+
+  function showUnavailableMessage() {
+    setActionError(MESSAGE_UNAVAILABLE)
+    navigate('/later', { replace: true })
+    requestAnimationFrame(() => headingRef.current?.focus())
+  }
+
   function startReschedule(entry: LaterEntry, triggerId: string) {
     rescheduleTriggerId.current = triggerId
     setActionError(null)
@@ -238,8 +275,8 @@ function LaterList({
   }
 
   function submitPicker() {
-    const local = new Date(`${picker.date}T${picker.time}:00`)
-    if (Number.isNaN(local.getTime())) {
+    const local = parseLaterDateTime(picker.date, picker.time)
+    if (local === null) {
       setRescheduleError('Проверьте дату и время.')
       return
     }
@@ -251,14 +288,19 @@ function LaterList({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
       <AppNav
         active="later"
         laterDueCount={groups[0]?.items.length ?? 0}
-        className="order-last md:order-first"
+        className={cn('order-last md:order-first', selectedChat && 'max-lg:hidden')}
       />
 
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-card lg:w-[344px] lg:flex-none lg:border-r lg:border-border">
+      <section
+        className={cn(
+          'flex min-h-0 min-w-0 flex-1 flex-col bg-card lg:w-[344px] lg:flex-none lg:border-r lg:border-border',
+          selectedChat && 'max-lg:hidden',
+        )}
+      >
         <header className="h-[152px] shrink-0 border-b border-border px-4 pt-[72px] md:h-[132px] md:px-6 md:pt-[52px] lg:h-[108px] lg:px-4 lg:pt-7">
           <h1 ref={headingRef} tabIndex={-1} className="text-lg/6 font-semibold">
             Требует внимания
@@ -276,7 +318,7 @@ function LaterList({
             />
           ) : null}
 
-          {visibleStatus === 'ready' && visibleError ? (
+          {visibleStatus === 'ready' && visibleError && visibleError !== MESSAGE_UNAVAILABLE ? (
             <p className="px-4 pt-3 text-sm text-destructive" role="alert">
               {visibleError}
             </p>
@@ -339,6 +381,7 @@ function LaterList({
                             completing={completingId === entry.id}
                             onReschedule={(triggerId) => startReschedule(entry, triggerId)}
                             onComplete={() => void onComplete(entry.id)}
+                            onOpenInline={() => openInline(entry)}
                           />
                         ))}
                       </ul>
@@ -351,11 +394,53 @@ function LaterList({
         </div>
       </section>
 
-      <main className="hidden min-w-0 flex-1 items-center justify-center bg-muted/20 lg:flex">
-        <p className="max-w-sm px-6 text-center text-sm text-muted-foreground">
-          Выберите категорию, чтобы начать
-        </p>
+      <main
+        className={cn(
+          'min-h-0 min-w-0 flex-1 bg-muted/20',
+          selectedChat ? 'flex' : 'hidden items-center justify-center lg:flex',
+        )}
+      >
+        {selectedChat ? (
+          <ChatThread
+            key={location.key}
+            chatId={selectedChat.chatId}
+            peerUsername={
+              Array.from(authorNames.get(selectedChat.chatId) ?? []).find(
+                ([id]) => id !== user?.id,
+              )?.[1] ?? null
+            }
+            focusMessageId={selectedChat.messageId}
+            onReadCommitted={chatList.invalidate}
+            onMessageUnavailable={showUnavailableMessage}
+            backToLater
+          />
+        ) : (
+          <p className="max-w-sm px-6 text-center text-sm text-muted-foreground">
+            Выберите категорию, чтобы начать
+          </p>
+        )}
       </main>
+
+      {actionError === MESSAGE_UNAVAILABLE ? (
+        <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[60] flex -translate-y-1/2 justify-center px-4 lg:left-[392px]">
+          <div className="pointer-events-auto flex w-full max-w-[328px] items-center justify-between gap-2 rounded-lg border border-border bg-card p-4 shadow-lg">
+            <p role="alert" className="text-sm font-medium">
+              {MESSAGE_UNAVAILABLE}
+            </p>
+            <button
+              type="button"
+              aria-label="Закрыть уведомление"
+              className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-2"
+              onClick={() => {
+                setActionError(null)
+                headingRef.current?.focus()
+              }}
+            >
+              <X className="size-4" aria-hidden />
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <Dialog.Root
         open={reschedulingId !== null}
@@ -382,10 +467,10 @@ function LaterList({
                 : headingRef.current
             }}
             aria-busy={rescheduleBusy}
-            className="fixed top-1/2 left-1/2 z-50 max-h-[calc(var(--app-height,100dvh)-1rem)] w-[min(calc(100%-1rem),320px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-card p-3 shadow-lg lg:data-[anchored]:top-(--later-reschedule-top) lg:data-[anchored]:left-(--later-reschedule-left) lg:data-[anchored]:translate-none"
+            className="fixed top-1/2 left-1/2 z-50 max-h-[calc(var(--app-height,100dvh)-1rem)] w-[min(calc(100%-1rem),320px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-card p-3 shadow-lg md:data-[anchored]:top-(--later-reschedule-top) md:data-[anchored]:left-(--later-reschedule-left) md:data-[anchored]:translate-none"
           >
             <Dialog.Title className="border-b border-border pb-2 text-sm/5 font-medium">
-              Перенести срок
+              Напомнить
             </Dialog.Title>
             <div className="mt-3.5">
               <LaterDateTimeFields
@@ -397,7 +482,10 @@ function LaterList({
                   setRescheduleError(null)
                   setPicker((value) => ({ ...value, date }))
                 }}
-                onTimeChange={(time) => setPicker((value) => ({ ...value, time }))}
+                onTimeChange={(time) => {
+                  setRescheduleError(null)
+                  setPicker((value) => ({ ...value, time }))
+                }}
               />
             </div>
             <div className="mt-[13px] flex justify-center">
