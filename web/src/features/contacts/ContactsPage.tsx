@@ -19,6 +19,7 @@ import {
   USER_SEARCH_HINT,
 } from '@/features/chats/userSearchPrefix'
 import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
+import { cn } from '@/lib/utils'
 
 const SEARCH_DEBOUNCE_MS = 300
 
@@ -236,7 +237,7 @@ export function ContactsPage() {
       />
 
       <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-card lg:w-[344px] lg:flex-none lg:border-r lg:border-border">
-        <header className="flex items-center gap-3 px-4 pt-5 pb-3">
+        <header className="h-[72px] shrink-0 px-4 pt-5 lg:h-14">
           <h1 className="text-xl font-semibold tracking-tight">Контакты</h1>
         </header>
 
@@ -244,10 +245,10 @@ export function ContactsPage() {
           <label htmlFor={searchId} className="sr-only">
             Поиск контактов и людей
           </label>
-          <div className="relative">
+          <div className="relative h-10 w-full lg:w-[312px]">
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-[#94a3b8] dark:text-muted-foreground"
+              className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
             />
             <Input
               id={searchId}
@@ -256,7 +257,11 @@ export function ContactsPage() {
               placeholder="найти"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              className="h-11 rounded-lg border-[#94a3b8] pl-11 md:text-base lg:h-10 lg:text-sm dark:border-input dark:focus-visible:border-ring"
+              className={cn(
+                'h-10 min-h-9 w-full gap-2 rounded-[12px] border bg-card py-2.5 pr-4 pl-10',
+                'focus:border-[#94A3B8] focus:ring-0 focus-visible:border-[#94A3B8] focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring',
+                query.trim() ? 'border-[#94A3B8]' : 'border-border',
+              )}
               autoComplete="off"
             />
           </div>

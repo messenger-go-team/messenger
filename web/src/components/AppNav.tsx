@@ -28,6 +28,8 @@ interface AppNavProps {
  * - desktop (lg+): левый rail 48px
  */
 export function AppNav({ active, onLogout, className }: AppNavProps) {
+  const isProfile = active === 'profile'
+  const iconClassName = isProfile ? 'size-11 lg:size-10' : 'size-10'
   return (
     <nav
       aria-label="Основная навигация"
@@ -39,17 +41,24 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
         'md:h-auto md:w-[68px] md:flex-col md:justify-between md:border-t-0 md:border-r md:px-0 md:py-6',
         // Desktop side rail 48px
         'lg:w-12 lg:py-3',
+        isProfile &&
+          'h-[94px] items-start justify-center gap-6 bg-card px-0 pt-4 md:items-center md:justify-between md:pt-6 lg:py-4',
         className,
       )}
     >
-      <div className="contents md:flex md:flex-col md:items-center md:gap-3">
+      <div
+        className={cn(
+          'contents md:flex md:flex-col md:items-center md:gap-3',
+          isProfile && 'md:gap-7 lg:gap-3',
+        )}
+      >
         <NavItem label="Важно" to="/later" active={active === 'later'} chipIcon>
           <img
             src={active === 'later' ? attentionActiveIcon : attentionIcon}
             alt=""
             width={40}
             height={40}
-            className="size-10"
+            className={iconClassName}
             aria-hidden
           />
         </NavItem>
@@ -59,7 +68,7 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
             alt=""
             width={40}
             height={40}
-            className="size-10"
+            className={iconClassName}
             aria-hidden
           />
         </NavItem>
@@ -69,7 +78,7 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
             alt=""
             width={40}
             height={40}
-            className="size-10"
+            className={iconClassName}
             aria-hidden
           />
         </NavItem>
@@ -81,7 +90,7 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
             alt=""
             width={40}
             height={40}
-            className="size-10"
+            className={iconClassName}
             aria-hidden
           />
         </NavItem>
