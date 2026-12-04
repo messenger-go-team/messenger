@@ -179,16 +179,16 @@ describe('ChatThread', () => {
     })
   })
 
-  it('reads 50 incoming messages after showing the last seven, then reads the next live message', async () => {
+  it('reads the visible tail before full history sync and waits for a WS gap to close', async () => {
     const observe = IntersectionObserver.prototype.observe
     vi.spyOn(IntersectionObserver.prototype, 'observe').mockImplementation(function (
       this: IntersectionObserver,
       target: Element,
     ) {
-      if (Number((target as HTMLElement).dataset.seq) >= 44) observe.call(this, target)
+      if (Number((target as HTMLElement).dataset.seq) >= 994) observe.call(this, target)
     })
 
-    const messages = Array.from({ length: 50 }, (_, index) => {
+    const messages = Array.from({ length: 1000 }, (_, index) => {
       const seq = index + 1
       return {
         id: `40000000-0000-4000-8000-${String(seq).padStart(12, '0')}`,
@@ -205,13 +205,19 @@ describe('ChatThread', () => {
     })
     server.use(
       http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async ({ request }) => {
-        const after = new URL(request.url).searchParams.get('after_seq')
+        const params = new URL(request.url).searchParams
+        const after = params.get('after_seq')
+        const before = params.get('before_seq')
+        const limit = Number(params.get('limit'))
         if (after !== null) await historySync
-        const page = after === null ? messages : messages.filter(({ seq }) => seq > Number(after))
+        const page =
+          after === null
+            ? messages.filter(({ seq }) => before === null || seq < Number(before)).slice(-limit)
+            : messages.filter(({ seq }) => seq > Number(after)).slice(0, limit)
         return HttpResponse.json({
           messages: page,
-          has_more_before: false,
-          has_more_after: false,
+          has_more_before: (page[0]?.seq ?? 1) > 1,
+          has_more_after: (page.at(-1)?.seq ?? messages.length) < messages.length,
           next_before_seq: page[0]?.seq ?? null,
           next_after_seq: page.at(-1)?.seq ?? null,
         })
@@ -220,7 +226,7 @@ describe('ChatThread', () => {
 
     const auth = await authValue()
     const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
-    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, 50)
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, 1000)
     const readSeqs = () =>
       mockWs.receivedReceipts
         .filter((event) => event.type === 'message.read')
@@ -228,15 +234,24 @@ describe('ChatThread', () => {
     renderThread(auth, mockWs)
 
     try {
-      await waitFor(() => expect(readSeqs()).toEqual([50]))
+      expect(await screen.findByText('Received #951')).toBeInTheDocument()
+      expect(screen.queryByText('Received #950')).not.toBeInTheDocument()
+      await waitFor(() => expect(readSeqs()).toEqual([1000]))
+
       const connection = Array.from(mockWs.connections)[0]!
-      mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, 51)
+      mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, 1003)
       await act(async () => {
         releaseSync()
-        pushIncoming(connection, 51, 'Received live #51')
+        pushIncoming(connection, 1001, 'Received live #1001')
       })
-      expect(await screen.findByText('Received live #51')).toBeInTheDocument()
-      await waitFor(() => expect(readSeqs()).toEqual([50, 51]))
+      await waitFor(() => expect(readSeqs()).toEqual([1000, 1001]))
+
+      await act(async () => pushIncoming(connection, 1003, 'Received out of order #1003'))
+      expect(screen.getByText('Received out of order #1003')).toBeInTheDocument()
+      expect(readSeqs()).toEqual([1000, 1001])
+
+      await act(async () => pushIncoming(connection, 1002, 'Received late #1002'))
+      await waitFor(() => expect(readSeqs()).toEqual([1000, 1001, 1003]))
     } finally {
       releaseSync()
     }
@@ -954,20 +969,22 @@ describe('ChatThread', () => {
       messageId,
     }: { seq: number; body: string; senderId: string; messageId?: string },
   ) {
-    const id = messageId ?? `40000000-0000-4000-8000-0000000000${String(seq).padStart(2, '0')}`
+    const suffix = String(seq).padStart(12, '0')
+    const id = messageId ?? `40000000-0000-4000-8000-${suffix}`
+    const timestamp = new Date(Date.UTC(2026, 10, 21, 12, 0, seq)).toISOString()
     connection.serverMessage(
       JSON.stringify({
         type: 'message.new',
-        id: `50000000-0000-4000-8000-0000000000${String(seq).padStart(2, '0')}`,
-        ts: `2026-11-21T12:${String(seq).padStart(2, '0')}:00Z`,
+        id: `50000000-0000-4000-8000-${suffix}`,
+        ts: timestamp,
         payload: {
           chat_id: INITIAL_CHAT_ID,
-          client_msg_id: `30000000-0000-4000-8000-0000000000${String(seq).padStart(2, '0')}`,
+          client_msg_id: `30000000-0000-4000-8000-${suffix}`,
           message_id: id,
           sender_id: senderId,
           seq,
           body,
-          created_at: `2026-11-21T12:${String(seq).padStart(2, '0')}:00Z`,
+          created_at: timestamp,
         },
       }),
     )

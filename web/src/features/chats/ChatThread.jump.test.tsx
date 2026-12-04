@@ -207,65 +207,93 @@ describe('ChatThread jump to message', () => {
     expect(screen.queryByRole('button', { name: 'К последним сообщениям' })).not.toBeInTheDocument()
   })
 
-  it('keeps strict public read in a Later window until opening the latest page', async () => {
-    const seen = new Set<number>()
-    vi.stubGlobal(
-      'IntersectionObserver',
-      class {
-        readonly callback: IntersectionObserverCallback
+  it.each([
+    ['button', 20],
+    ['scroll', 20],
+    ['button at the tail', TOTAL],
+  ] as const)(
+    'keeps strict public read in a Later window until reaching the end by %s',
+    async (navigation, targetSeq) => {
+      const seen = new Set<number>()
+      let visibleSeq = targetSeq
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          readonly callback: IntersectionObserverCallback
 
-        constructor(callback: IntersectionObserverCallback) {
-          this.callback = callback
-        }
+          constructor(callback: IntersectionObserverCallback) {
+            this.callback = callback
+          }
 
-        observe(target: HTMLElement) {
-          const seq = Number(target.dataset.seq)
-          if (seq !== 20 && seq !== TOTAL) return
-          queueMicrotask(() => {
-            seen.add(seq)
-            const rect = target.getBoundingClientRect()
-            this.callback(
-              [
-                {
-                  target,
-                  isIntersecting: true,
-                  intersectionRatio: 1,
-                  boundingClientRect: rect,
-                  intersectionRect: rect,
-                  rootBounds: null,
-                  time: 0,
-                },
-              ],
-              this as unknown as IntersectionObserver,
-            )
-          })
-        }
+          observe(target: HTMLElement) {
+            const seq = Number(target.dataset.seq)
+            if (seq !== visibleSeq) return
+            queueMicrotask(() => {
+              seen.add(seq)
+              const rect = target.getBoundingClientRect()
+              this.callback(
+                [
+                  {
+                    target,
+                    isIntersecting: true,
+                    intersectionRatio: 1,
+                    boundingClientRect: rect,
+                    intersectionRect: rect,
+                    rootBounds: null,
+                    time: 0,
+                  },
+                ],
+                this as unknown as IntersectionObserver,
+              )
+            })
+          }
 
-        disconnect() {}
-      },
-    )
-    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
-    renderThread(await authValue(), { focusMessageId: messageId(20) }, mockWs)
+          unobserve() {}
 
-    await waitFor(() => {
-      expect(seen.has(20)).toBe(true)
-      expect(mockWs.receivedReceipts).toContainEqual(
-        expect.objectContaining({
-          type: 'message.delivered',
-          payload: { chat_id: INITIAL_CHAT_ID, seq: TOTAL },
-        }),
+          disconnect() {}
+
+          takeRecords(): IntersectionObserverEntry[] {
+            return []
+          }
+        },
       )
-    })
-    expect(mockWs.receivedReceipts.some((event) => event.type === 'message.read')).toBe(false)
+      const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+      renderThread(await authValue(), { focusMessageId: messageId(targetSeq) }, mockWs)
 
-    fireEvent.click(screen.getByRole('button', { name: 'К последним сообщениям' }))
+      await waitFor(() => {
+        expect(seen.has(targetSeq)).toBe(true)
+        expect(mockWs.receivedReceipts).toContainEqual(
+          expect.objectContaining({
+            type: 'message.delivered',
+            payload: { chat_id: INITIAL_CHAT_ID, seq: TOTAL },
+          }),
+        )
+      })
+      const reads = () => mockWs.receivedReceipts.filter((event) => event.type === 'message.read')
+      expect(reads()).toEqual([])
 
-    await waitFor(() => {
-      expect(mockWs.receivedReceipts.filter((event) => event.type === 'message.read')).toEqual([
-        expect.objectContaining({ payload: { chat_id: INITIAL_CHAT_ID, seq: TOTAL } }),
-      ])
-    })
-  })
+      if (navigation !== 'scroll') {
+        visibleSeq = TOTAL
+        fireEvent.click(screen.getByRole('button', { name: 'К последним сообщениям' }))
+      } else {
+        const scroller = screen.getByTestId('chat-thread-scroll')
+        Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 })
+        Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 })
+        scroller.scrollTop = 1590
+        fireEvent.scroll(scroller)
+        expect(await screen.findByText(bodyOf(95))).toBeInTheDocument()
+        expect(reads()).toEqual([])
+        visibleSeq = TOTAL
+        fireEvent.scroll(scroller)
+      }
+
+      await waitFor(() => {
+        expect(reads()).toEqual([
+          expect.objectContaining({ payload: { chat_id: INITIAL_CHAT_ID, seq: TOTAL } }),
+        ])
+      })
+    },
+  )
 
   it('on 404 drops the Later entry, says the message is unavailable and shows the chat', async () => {
     const missingId = '20000000-0000-4000-8000-0000000000ff'
