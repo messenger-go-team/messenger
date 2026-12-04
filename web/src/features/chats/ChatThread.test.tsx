@@ -179,6 +179,69 @@ describe('ChatThread', () => {
     })
   })
 
+  it('reads 50 incoming messages after showing the last seven, then reads the next live message', async () => {
+    const observe = IntersectionObserver.prototype.observe
+    vi.spyOn(IntersectionObserver.prototype, 'observe').mockImplementation(function (
+      this: IntersectionObserver,
+      target: Element,
+    ) {
+      if (Number((target as HTMLElement).dataset.seq) >= 44) observe.call(this, target)
+    })
+
+    const messages = Array.from({ length: 50 }, (_, index) => {
+      const seq = index + 1
+      return {
+        id: `40000000-0000-4000-8000-${String(seq).padStart(12, '0')}`,
+        chat_id: INITIAL_CHAT_ID,
+        seq,
+        sender_id: '00000000-0000-4000-8000-000000000002',
+        body: `Received #${seq}`,
+        created_at: '2026-11-21T12:00:00Z',
+      }
+    })
+    let releaseSync!: () => void
+    const historySync = new Promise<void>((resolve) => {
+      releaseSync = resolve
+    })
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async ({ request }) => {
+        const after = new URL(request.url).searchParams.get('after_seq')
+        if (after !== null) await historySync
+        const page = after === null ? messages : messages.filter(({ seq }) => seq > Number(after))
+        return HttpResponse.json({
+          messages: page,
+          has_more_before: false,
+          has_more_after: false,
+          next_before_seq: page[0]?.seq ?? null,
+          next_after_seq: page.at(-1)?.seq ?? null,
+        })
+      }),
+    )
+
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, 50)
+    const readSeqs = () =>
+      mockWs.receivedReceipts
+        .filter((event) => event.type === 'message.read')
+        .map((event) => event.payload.seq)
+    renderThread(auth, mockWs)
+
+    try {
+      await waitFor(() => expect(readSeqs()).toEqual([50]))
+      const connection = Array.from(mockWs.connections)[0]!
+      mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, 51)
+      await act(async () => {
+        releaseSync()
+        pushIncoming(connection, 51, 'Received live #51')
+      })
+      expect(await screen.findByText('Received live #51')).toBeInTheDocument()
+      await waitFor(() => expect(readSeqs()).toEqual([50, 51]))
+    } finally {
+      releaseSync()
+    }
+  })
+
   it('loads history and shows peer header', async () => {
     const auth = await authValue()
     const mockWs = new MockWebSocketServer({ senderId: ALICE.id })

@@ -70,8 +70,8 @@ function LaterCount() {
 function renderThread(
   auth: AuthContextValue,
   props: { focusMessageId?: string | null; onFocusConsumed?: () => void },
+  mockWs = new MockWebSocketServer({ senderId: ALICE.id }),
 ) {
-  const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
   mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, TOTAL)
   return render(
     <AuthContext.Provider value={auth}>
@@ -102,6 +102,7 @@ describe('ChatThread jump to message', () => {
 
   afterEach(() => {
     server.events.removeAllListeners()
+    vi.unstubAllGlobals()
     // @ts-expect-error jsdom не определяет scrollIntoView — возвращаем исходное состояние.
     delete Element.prototype.scrollIntoView
   })
@@ -204,6 +205,66 @@ describe('ChatThread jump to message', () => {
     expect(await screen.findByText(bodyOf(TOTAL))).toBeInTheDocument()
     expect(screen.queryByText(bodyOf(20))).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'К последним сообщениям' })).not.toBeInTheDocument()
+  })
+
+  it('keeps strict public read in a Later window until opening the latest page', async () => {
+    const seen = new Set<number>()
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        readonly callback: IntersectionObserverCallback
+
+        constructor(callback: IntersectionObserverCallback) {
+          this.callback = callback
+        }
+
+        observe(target: HTMLElement) {
+          const seq = Number(target.dataset.seq)
+          if (seq !== 20 && seq !== TOTAL) return
+          queueMicrotask(() => {
+            seen.add(seq)
+            const rect = target.getBoundingClientRect()
+            this.callback(
+              [
+                {
+                  target,
+                  isIntersecting: true,
+                  intersectionRatio: 1,
+                  boundingClientRect: rect,
+                  intersectionRect: rect,
+                  rootBounds: null,
+                  time: 0,
+                },
+              ],
+              this as unknown as IntersectionObserver,
+            )
+          })
+        }
+
+        disconnect() {}
+      },
+    )
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    renderThread(await authValue(), { focusMessageId: messageId(20) }, mockWs)
+
+    await waitFor(() => {
+      expect(seen.has(20)).toBe(true)
+      expect(mockWs.receivedReceipts).toContainEqual(
+        expect.objectContaining({
+          type: 'message.delivered',
+          payload: { chat_id: INITIAL_CHAT_ID, seq: TOTAL },
+        }),
+      )
+    })
+    expect(mockWs.receivedReceipts.some((event) => event.type === 'message.read')).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: 'К последним сообщениям' }))
+
+    await waitFor(() => {
+      expect(mockWs.receivedReceipts.filter((event) => event.type === 'message.read')).toEqual([
+        expect.objectContaining({ payload: { chat_id: INITIAL_CHAT_ID, seq: TOTAL } }),
+      ])
+    })
   })
 
   it('on 404 drops the Later entry, says the message is unavailable and shows the chat', async () => {

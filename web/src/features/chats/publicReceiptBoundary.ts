@@ -20,9 +20,9 @@ export function trustedReceiptEdge(
 }
 
 /**
- * Returns a public cursor only after every earlier incoming message since the
- * confirmed base is known. Read additionally requires each one to have been
- * visible in the active tab; own messages never advance a public read cursor.
+ * A regular latest page can anchor cumulative read without fetching its prefix.
+ * A context window keeps the stricter rule: all incoming messages through the
+ * candidate must have been shown. Delivery always uses the confirmed range.
  */
 export function resolvePublicReceiptSeq({
   kind,
@@ -32,6 +32,7 @@ export function resolvePublicReceiptSeq({
   chatId,
   currentUserId,
   visibleSeqs,
+  latestPageEnd = null,
 }: {
   kind: 'delivered' | 'read'
   base: number
@@ -40,8 +41,11 @@ export function resolvePublicReceiptSeq({
   chatId: string
   currentUserId: string
   visibleSeqs: ReadonlySet<number>
+  latestPageEnd?: number | null
 }): number {
-  const edge = trustedReceiptEdge(base, syncedCursor, messages, chatId)
+  const cumulativeRead = kind === 'read' && latestPageEnd !== null
+  const knownEdge = cumulativeRead ? Math.max(syncedCursor, latestPageEnd) : syncedCursor
+  const edge = trustedReceiptEdge(base, knownEdge, messages, chatId)
   if (edge <= base) return 0
 
   const incoming = messages
@@ -56,7 +60,10 @@ export function resolvePublicReceiptSeq({
 
   let candidate = 0
   for (const message of incoming) {
-    if (kind === 'read' && !visibleSeqs.has(message.seq)) break
+    if (kind === 'read' && !visibleSeqs.has(message.seq)) {
+      if (!cumulativeRead) break
+      continue
+    }
     candidate = message.seq
   }
   return candidate

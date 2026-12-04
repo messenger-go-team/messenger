@@ -96,6 +96,8 @@ export function ChatThread({
   const laterRemindersRef = useRef(laterReminders)
 
   const [history, setHistory] = useState<Message[]>([])
+  // A latest page has a trusted end. Context windows do not anchor cumulative read.
+  const [latestPageEnd, setLatestPageEnd] = useState<number | null>(null)
   const [historyStatus, setHistoryStatus] = useState<HistoryStatus>('loading')
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [hasMoreBefore, setHasMoreBefore] = useState(false)
@@ -138,13 +140,15 @@ export function ChatThread({
         messages: Message[],
         hasBefore: boolean,
         hasAfter: boolean,
-        stickToBottom: boolean,
+        windowMode: 'latest' | 'context',
       ) => {
+        const isLatest = windowMode === 'latest'
         setHistory(messages)
+        setLatestPageEnd(isLatest ? (messages.at(-1)?.seq ?? 0) : null)
         setHasMoreBefore(hasBefore)
         setHasMoreAfter(hasAfter)
         setHistoryStatus(messages.length === 0 ? 'empty' : 'ready')
-        stickToBottomRef.current = stickToBottom
+        stickToBottomRef.current = isLatest
         for (const item of messages) knownMessageIdsRef.current.add(item.id)
       }
 
@@ -157,7 +161,7 @@ export function ChatThread({
           if (requestId !== historyRequestRef.current) return
           jumpTargetRef.current = null
           pendingScrollRef.current = context.target_message_id
-          applyPage(context.messages, context.has_more_before, context.has_more_after, false)
+          applyPage(context.messages, context.has_more_before, context.has_more_after, 'context')
           return
         } catch (error) {
           if (requestId !== historyRequestRef.current) return
@@ -181,7 +185,7 @@ export function ChatThread({
       try {
         const page = await getMessageHistory(chatId, accessToken, { limit: HISTORY_PAGE_SIZE })
         if (requestId !== historyRequestRef.current) return
-        applyPage(page.messages, page.has_more_before, false, true)
+        applyPage(page.messages, page.has_more_before, false, 'latest')
       } catch (error) {
         if (requestId !== historyRequestRef.current) return
         setHistoryStatus('error')
@@ -454,16 +458,19 @@ export function ChatThread({
       kind: 'read',
       base,
       syncedCursor,
-      messages: snapshot.messages,
+      messages: [...history, ...snapshot.messages],
       chatId,
       currentUserId: user.id,
       visibleSeqs: visibleSeqsRef.current,
+      latestPageEnd,
     })
     if (seq > base) client.sendReceipt('message.read', chatId, seq)
   }, [
     chatId,
     client,
+    history,
     historyStatus,
+    latestPageEnd,
     snapshot.messages,
     snapshot.receipts,
     syncedCursor,

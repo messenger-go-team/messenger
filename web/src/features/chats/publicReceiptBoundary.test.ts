@@ -23,6 +23,7 @@ function cursor(
   syncedCursor: number,
   messages: StoredMessage[],
   visible: number[] = [],
+  latestPageEnd?: number,
 ) {
   return resolvePublicReceiptSeq({
     kind,
@@ -32,6 +33,7 @@ function cursor(
     chatId,
     currentUserId: me,
     visibleSeqs: new Set(visible),
+    latestPageEnd,
   })
 }
 
@@ -42,7 +44,22 @@ describe('public receipt boundary', () => {
     expect(cursor('delivered', 1, 1, [message(3)])).toBe(0)
   })
 
-  it('allows History-proven numeric gaps but read needs every earlier incoming visible', () => {
+  it('reads cumulatively from a latest page before full History sync', () => {
+    const messages = [message(951), message(994), message(1000)]
+    expect(cursor('read', 0, 0, messages, [], 1000)).toBe(0)
+    expect(cursor('read', 0, 0, messages, [994, 1000], 1000)).toBe(1000)
+    expect(cursor('read', 0, 0, messages, [994], 1000)).toBe(994)
+    expect(cursor('delivered', 0, 0, messages, [1000], 1000)).toBe(0)
+  })
+
+  it('reads later visible WS messages without crossing an unverified gap', () => {
+    const messages = [message(1001), message(1002, me), message(1004)]
+    expect(cursor('read', 1000, 0, messages, [1001, 1002, 1004], 1000)).toBe(1001)
+    expect(cursor('read', 1001, 1004, messages, [1004], 1000)).toBe(1004)
+    expect(cursor('read', 1001, 1004, messages, [1002], 1000)).toBe(0)
+  })
+
+  it('requires all earlier incoming to be visible in a context window', () => {
     const messages = [message(1), message(3, me), message(5)]
     expect(cursor('delivered', 0, 5, messages)).toBe(5)
     expect(cursor('read', 0, 5, messages, [5])).toBe(0)
