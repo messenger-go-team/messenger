@@ -88,7 +88,7 @@ describe('ChatThread', () => {
                 intersectionRatio: 1,
                 time: 0,
                 boundingClientRect: target.getBoundingClientRect(),
-                intersectionRect: target.getBoundingClientRect(),
+                intersectionRect: new DOMRect(0, 0, 100, 100),
                 rootBounds: null,
               },
             ],
@@ -269,6 +269,67 @@ describe('ChatThread', () => {
     } finally {
       releaseSync()
     }
+  })
+
+  it('does not confirm read when an incoming row only touches the viewport edge', async () => {
+    let report: ((width: number, height: number) => void) | undefined
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(privateCallback: IntersectionObserverCallback) {
+          this.callback = privateCallback
+        }
+
+        readonly callback: IntersectionObserverCallback
+
+        observe(target: HTMLElement) {
+          if (target.dataset.seq !== '2') return
+          report = (width, height) => {
+            this.callback(
+              [
+                {
+                  target,
+                  isIntersecting: true,
+                  intersectionRatio: width > 0 && height > 0 ? 1 : 0,
+                  intersectionRect: new DOMRect(0, 0, width, height),
+                  boundingClientRect: new DOMRect(0, 0, 100, 100),
+                  rootBounds: null,
+                  time: 0,
+                },
+              ],
+              this as unknown as IntersectionObserver,
+            )
+          }
+        }
+
+        disconnect() {}
+        unobserve() {}
+        takeRecords(): IntersectionObserverEntry[] {
+          return []
+        }
+      },
+    )
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    renderThread(auth, mockWs)
+
+    await waitFor(() => {
+      expect(report).toBeDefined()
+      expect(mockWs.receivedReceipts.some((event) => event.type === 'message.delivered')).toBe(true)
+    })
+    await act(async () => report!(0, 100))
+    expect(mockWs.receivedReceipts.some((event) => event.type === 'message.read')).toBe(false)
+    await act(async () => report!(100, 0))
+    expect(mockWs.receivedReceipts.some((event) => event.type === 'message.read')).toBe(false)
+    await act(async () => report!(100, 100))
+    await waitFor(() =>
+      expect(mockWs.receivedReceipts).toContainEqual(
+        expect.objectContaining({
+          type: 'message.read',
+          payload: { chat_id: INITIAL_CHAT_ID, seq: 2 },
+        }),
+      ),
+    )
   })
 
   it('loads history and shows peer header', async () => {
@@ -768,7 +829,7 @@ describe('ChatThread', () => {
 
     vi.stubGlobal('IntersectionObserver', SelectiveIntersectionObserver)
 
-    const revealSeqs = (seqs: number[]) => {
+    const revealSeqs = (seqs: number[], intersectsArea = true) => {
       const want = new Set(seqs)
       const byCallback = new Map<
         IntersectionObserverCallback,
@@ -787,7 +848,7 @@ describe('ChatThread', () => {
           intersectionRatio: 1,
           time: 0,
           boundingClientRect: item.target.getBoundingClientRect(),
-          intersectionRect: item.target.getBoundingClientRect(),
+          intersectionRect: new DOMRect(0, 0, intersectsArea ? 100 : 0, 100),
           rootBounds: null,
         } as IntersectionObserverEntry)
         byCallback.set(item.callback, bucket)
@@ -884,6 +945,12 @@ describe('ChatThread', () => {
     await waitFor(() =>
       expect(screen.getByTestId('history-sync-cursor')).toHaveTextContent('ready:2'),
     )
+
+    await act(async () => {
+      revealSeqs([5], false)
+    })
+    expect(markChatRead).not.toHaveBeenCalled()
+    expect(mockWs.receivedReceipts.some((event) => event.type === 'message.read')).toBe(false)
 
     await act(async () => {
       revealSeqs([5])

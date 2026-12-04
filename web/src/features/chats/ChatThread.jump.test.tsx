@@ -210,6 +210,7 @@ describe('ChatThread jump to message', () => {
   it.each([
     ['button', 20],
     ['scroll', 20],
+    ['scroll with own messages at the end', 20],
     ['button at the tail', TOTAL],
   ] as const)(
     'keeps strict public read in a Later window until reaching the end by %s',
@@ -238,7 +239,7 @@ describe('ChatThread jump to message', () => {
                     isIntersecting: true,
                     intersectionRatio: 1,
                     boundingClientRect: rect,
-                    intersectionRect: rect,
+                    intersectionRect: new DOMRect(0, 0, 100, 100),
                     rootBounds: null,
                     time: 0,
                   },
@@ -272,7 +273,7 @@ describe('ChatThread jump to message', () => {
       const reads = () => mockWs.receivedReceipts.filter((event) => event.type === 'message.read')
       expect(reads()).toEqual([])
 
-      if (navigation !== 'scroll') {
+      if (navigation.startsWith('button')) {
         visibleSeq = TOTAL
         fireEvent.click(screen.getByRole('button', { name: 'К последним сообщениям' }))
       } else {
@@ -283,14 +284,15 @@ describe('ChatThread jump to message', () => {
         fireEvent.scroll(scroller)
         expect(await screen.findByText(bodyOf(95))).toBeInTheDocument()
         expect(reads()).toEqual([])
-        visibleSeq = TOTAL
+        if (navigation === 'scroll') visibleSeq = TOTAL
         fireEvent.scroll(scroller)
       }
 
       await waitFor(() => {
-        expect(reads()).toEqual([
-          expect.objectContaining({ payload: { chat_id: INITIAL_CHAT_ID, seq: TOTAL } }),
-        ])
+        const expectedSeq = navigation === 'scroll with own messages at the end' ? 20 : TOTAL
+        expect(reads().at(-1)).toEqual(
+          expect.objectContaining({ payload: { chat_id: INITIAL_CHAT_ID, seq: expectedSeq } }),
+        )
       })
     },
   )

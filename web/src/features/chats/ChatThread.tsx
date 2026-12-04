@@ -294,7 +294,6 @@ export function ChatThread({
       })
       setHasMoreAfter(page.has_more_after)
       if (!page.has_more_after) {
-        resetVisibleSeqs()
         setLatestReadAnchor({ chatId, seq: page.messages.at(-1)?.seq ?? newest.seq })
       }
       setHistoryError(null)
@@ -303,7 +302,7 @@ export function ChatThread({
     } finally {
       setLoadingNewer(false)
     }
-  }, [accessToken, chatId, hasMoreAfter, history, historyStatus, loadingNewer, resetVisibleSeqs])
+  }, [accessToken, chatId, hasMoreAfter, history, historyStatus, loadingNewer])
 
   /** Выход из окна контекста к последним сообщениям чата. */
   const jumpToLatest = useCallback(() => {
@@ -445,7 +444,12 @@ export function ChatThread({
         if (document.hidden || visibleSeqsRef.current !== visibleInWindow) return
         let changed = false
         for (const entry of entries) {
-          if (!entry.isIntersecting) continue
+          if (
+            !entry.isIntersecting ||
+            entry.intersectionRect.width <= 0 ||
+            entry.intersectionRect.height <= 0
+          )
+            continue
           const seqAttr = (entry.target as HTMLElement).dataset.seq
           const seq = seqAttr ? Number(seqAttr) : NaN
           if (!Number.isFinite(seq) || seq <= 0 || visibleInWindow.has(seq)) continue
