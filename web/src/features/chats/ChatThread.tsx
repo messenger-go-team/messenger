@@ -731,7 +731,7 @@ export function ChatThread({
                 )}
               >
                 <p className="whitespace-pre-wrap break-words">{message.body}</p>
-                <div className="-mr-[13px] flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
+                <div className="flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
                   {message.createdAt && message.status !== 'sending' ? (
                     <time dateTime={message.createdAt}>
                       {formatChatListTime(message.createdAt)}
