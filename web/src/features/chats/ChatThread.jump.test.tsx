@@ -6,7 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/api/auth'
 import { login } from '@/api/auth'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
-import { isChatAccessBlocked, resetChatAccessBlocks } from '@/features/chats/chatAccessBlock'
+import {
+  isChatAccessBlocked,
+  recordChatAccessDenial,
+  resetChatAccessBlocks,
+} from '@/features/chats/chatAccessBlock'
 import { ChatThread } from '@/features/chats/ChatThread'
 import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
 import { useLaterReminders } from '@/features/later/useLaterReminders'
@@ -1189,7 +1193,7 @@ describe('ChatThread jump to message', () => {
     expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(false)
   })
 
-  it('does not stay on loading when a late 403 lands while the remounted History is in flight and then returns a pre-denial 200', async () => {
+  it('shows access denied with Retry immediately when a late 403 lands during loading, ignores the old 200 and restores after Retry', async () => {
     renderLeaveOpenHarness(await authValue())
     const staleBody = bodyOf(TOTAL)
     expect(await screen.findByText(staleBody)).toBeInTheDocument()
@@ -1203,7 +1207,7 @@ describe('ChatThread jump to message', () => {
       releaseHistory = resolve
     })
     let beforeStarted = false
-    let historyStarted = false
+    let historyStarted = 0
     server.use(
       http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async ({ request }) => {
         const url = new URL(request.url)
@@ -1215,7 +1219,9 @@ describe('ChatThread jump to message', () => {
             { status: 403 },
           )
         }
-        historyStarted = true
+        historyStarted += 1
+        // Только первый (ремаунтный, до отказа) запрос зависает; Retry идёт стандартным handler.
+        if (historyStarted > 1) return undefined
         await historyGate
         // Дальше — стандартный 200 из общих handlers (запрос начат до отказа).
         return undefined
@@ -1226,21 +1232,82 @@ describe('ChatThread jump to message', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'leave' }))
     fireEvent.click(screen.getByRole('button', { name: 'open' }))
-    await waitFor(() => expect(historyStarted).toBe(true))
+    await waitFor(() => expect(historyStarted).toBe(1))
 
-    // Поздний 403 приходит, пока новое окно ещё в loading.
+    // Поздний 403 приходит, пока новое окно ещё в loading: отказ и Retry видны сразу.
     await act(async () => {
       releaseDenied()
     })
     await waitFor(() => expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(true))
-    expect(screen.getByLabelText('Загрузка сообщений')).toBeInTheDocument()
+    expect(await screen.findByText(/Нет доступа к сообщениям/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Загрузка сообщений')).not.toBeInTheDocument()
 
-    // Ответ History 200 из прошлого поколения отклоняется, но loading не должен залипнуть.
+    // Retry стартует новый loadInitial, пока старый History ещё в полёте.
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(await screen.findByText(staleBody)).toBeInTheDocument()
+    expect(screen.queryByText(/Нет доступа к сообщениям/)).not.toBeInTheDocument()
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(false)
+
+    // Старый 200 (начат до отказа) устарел и не затирает новую попытку.
     await act(async () => {
       releaseHistory()
     })
+    expect(screen.getByText(staleBody)).toBeInTheDocument()
+    expect(screen.queryByText(/Нет доступа к сообщениям/)).not.toBeInTheDocument()
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(false)
+  })
+
+  it('does not restore the feed from an old 200 released before Retry after an immediate denial during loading', async () => {
+    renderLeaveOpenHarness(await authValue())
+    const staleBody = bodyOf(TOTAL)
+    expect(await screen.findByText(staleBody)).toBeInTheDocument()
+
+    let releaseDenied: () => void = () => undefined
+    const deniedGate = new Promise<void>((resolve) => {
+      releaseDenied = resolve
+    })
+    let releaseHistory: () => void = () => undefined
+    const historyGate = new Promise<void>((resolve) => {
+      releaseHistory = resolve
+    })
+    let beforeStarted = false
+    let historyStarted = 0
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async ({ request }) => {
+        const url = new URL(request.url)
+        if (url.searchParams.has('before_seq')) {
+          beforeStarted = true
+          await deniedGate
+          return HttpResponse.json(
+            { code: 'chat_membership_required', message: 'Chat membership is required' },
+            { status: 403 },
+          )
+        }
+        historyStarted += 1
+        if (historyStarted > 1) return undefined
+        await historyGate
+        return undefined
+      }),
+    )
+    await scrollToTopOfThread()
+    await waitFor(() => expect(beforeStarted).toBe(true))
+
+    fireEvent.click(screen.getByRole('button', { name: 'leave' }))
+    fireEvent.click(screen.getByRole('button', { name: 'open' }))
+    await waitFor(() => expect(historyStarted).toBe(1))
+
+    await act(async () => {
+      releaseDenied()
+    })
     expect(await screen.findByText(/Нет доступа к сообщениям/)).toBeInTheDocument()
-    expect(screen.queryByLabelText('Загрузка сообщений')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+
+    // Старый 200 из прошлого поколения не восстанавливает ленту и не снимает блокировку.
+    await act(async () => {
+      releaseHistory()
+    })
+    expect(screen.getByText(/Нет доступа к сообщениям/)).toBeInTheDocument()
     expect(screen.queryByText(staleBody)).not.toBeInTheDocument()
     expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(true)
 
@@ -1248,6 +1315,50 @@ describe('ChatThread jump to message', () => {
     expect(await screen.findByText(staleBody)).toBeInTheDocument()
     expect(screen.queryByText(/Нет доступа к сообщениям/)).not.toBeInTheDocument()
     expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(false)
+  })
+
+  it('disables Send and keeps the draft while the chat access is blocked', async () => {
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, TOTAL)
+    render(
+      <AuthContext.Provider value={await authValue()}>
+        <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+          <MemoryRouter>
+            <LaterRemindersProvider>
+              <ChatThread chatId={INITIAL_CHAT_ID} peerUsername="bob_2" />
+            </LaterRemindersProvider>
+          </MemoryRouter>
+        </WsProvider>
+      </AuthContext.Provider>,
+    )
+    expect(await screen.findByText(bodyOf(TOTAL))).toBeInTheDocument()
+
+    // Общий отказ приходит из другого окна/запроса.
+    act(() => {
+      recordChatAccessDenial(ALICE.id, 0, INITIAL_CHAT_ID)
+    })
+    expect(await screen.findByText(/Нет доступа к сообщениям/)).toBeInTheDocument()
+
+    const input = screen.getByLabelText('Сообщение')
+    const sendButton = screen.getByRole('button', { name: 'Отправить' })
+    const draftText = 'черновик при блокировке'
+    fireEvent.change(input, { target: { value: draftText } })
+    expect(input).toHaveValue(draftText)
+    expect(sendButton).toBeDisabled()
+
+    // Submit (Enter) тоже не отправляет и не очищает черновик.
+    fireEvent.submit(input.closest('form') as HTMLFormElement)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+    })
+    expect(input).toHaveValue(draftText)
+    expect(mockWs.received.map((event) => event.payload.body)).not.toContain(draftText)
+
+    // После Retry и восстановления доступа черновик цел, отправка снова доступна.
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(await screen.findByText(bodyOf(TOTAL))).toBeInTheDocument()
+    expect(screen.getByLabelText('Сообщение')).toHaveValue(draftText)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Отправить' })).toBeEnabled())
   })
 
   it('isolates access blocks across coordinatorEpoch with the same user.id', async () => {

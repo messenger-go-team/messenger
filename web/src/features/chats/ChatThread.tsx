@@ -120,12 +120,14 @@ export function ChatThread({
     () => false,
   )
   /**
-   * Общая блокировка могла прийти из другого (уже закрытого) окна: открытое окно в `ready`/`empty`
-   * показываем как ошибку доступа с Retry. `loading` остаётся loading — его завершит ответ запроса.
+   * Общая блокировка могла прийти из другого окна/запроса: при любом статусе (в т.ч. `loading`,
+   * пока в полёте запрос, не способный подтвердить доступ) показываем ошибку доступа с Retry.
+   * Собственная ошибка загрузки (`error`, напр. 503 после отказа) сохраняет своё сообщение.
    */
-  const accessDeniedView = accessBlocked && (historyStatus === 'ready' || historyStatus === 'empty')
+  const accessDeniedView = accessBlocked
   const viewStatus: HistoryStatus = accessDeniedView ? 'error' : historyStatus
-  const viewError = accessDeniedView ? ACCESS_DENIED_MESSAGE : historyError
+  const viewError =
+    accessDeniedView && historyStatus !== 'error' ? ACCESS_DENIED_MESSAGE : historyError
   const [hasMoreBefore, setHasMoreBefore] = useState(false)
   /** true, пока окно контекста не дошло до последнего сообщения чата. */
   const [hasMoreAfter, setHasMoreAfter] = useState(false)
@@ -715,7 +717,8 @@ export function ChatThread({
   const send = (event: FormEvent) => {
     event.preventDefault()
     const body = draft.trim()
-    if (!body || !client || !user) return
+    // Пока доступ к чату заблокирован, не отправляем и не очищаем черновик.
+    if (accessBlocked || !body || !client || !user) return
     if (body.length > MAX_BODY_LENGTH) {
       setSendError(`Сообщение не длиннее ${MAX_BODY_LENGTH} символов`)
       return
@@ -747,6 +750,7 @@ export function ChatThread({
   const title = peerUsername?.trim() || 'Чат'
   const letter = title.charAt(0).toUpperCase() || '?'
   const showFeed = !accessBlocked && messages.length > 0
+  const canSend = Boolean(draft.trim() && client && !accessBlocked)
 
   return (
     <section
@@ -965,14 +969,14 @@ export function ChatThread({
           // Active: brand cyan + glow; idle: pale circle + muted arrow
           className={cn(
             'size-10 shrink-0 rounded-full border-0 bg-none from-transparent to-transparent shadow-none disabled:opacity-100',
-            draft.trim() && client
+            canSend
               ? 'bg-[var(--brand-button-to)] text-white shadow-[0_4px_16px_color-mix(in_oklab,var(--brand-button-to)_55%,transparent)] hover:opacity-95'
               : 'bg-[#e8eef2] text-[#8fa0b0]',
           )}
-          disabled={!draft.trim() || !client}
+          disabled={!canSend}
           aria-label="Отправить"
         >
-          <ArrowUp className="size-5" strokeWidth={draft.trim() && client ? 2.5 : 2} />
+          <ArrowUp className="size-5" strokeWidth={canSend ? 2.5 : 2} />
         </Button>
       </form>
       {sendError ? (
