@@ -36,7 +36,7 @@ import { connectionStatusLabel } from '@/features/chats/connectionStatus'
 import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 import { formatChatListTime } from '@/features/chats/formatChatListTime'
 import { resolveMarkReadSeq } from '@/features/chats/markReadSeq'
-import { resolvePublicReceiptSeq } from '@/features/chats/publicReceiptBoundary'
+import { resolvePublicReadSeq } from '@/features/chats/publicReceiptBoundary'
 import { mergeThreadMessages, type ThreadMessage } from '@/features/chats/mergeThreadMessages'
 import { dismissVirtualKeyboardAfterSend } from '@/lib/dismissVirtualKeyboard'
 import { MessageLaterMenu } from '@/features/later/MessageLaterMenu'
@@ -96,6 +96,10 @@ export function ChatThread({
   const laterRemindersRef = useRef(laterReminders)
 
   const [history, setHistory] = useState<Message[]>([])
+  // null means no confirmed end of the chat; seq 0 means a confirmed empty chat.
+  const [latestReadAnchor, setLatestReadAnchor] = useState<{ chatId: string; seq: number } | null>(
+    null,
+  )
   const [historyStatus, setHistoryStatus] = useState<HistoryStatus>('loading')
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [hasMoreBefore, setHasMoreBefore] = useState(false)
@@ -119,6 +123,11 @@ export function ChatThread({
    */
   const knownMessageIdsRef = useRef(new Set<string>())
 
+  const resetVisibleSeqs = useCallback(() => {
+    visibleSeqsRef.current = new Set()
+    setVisibleSeqs([])
+  }, [])
+
   const loadInitial = useCallback(async () => {
     // Токен ротируется каждые ~14 мин: читаем актуальный, но не перезагружаем ленту (и окно прыжка).
     const accessToken = accessTokenRef.current
@@ -128,6 +137,8 @@ export function ChatThread({
     const requestId = ++historyRequestRef.current
     setHistoryStatus('loading')
     setHistoryError(null)
+    setLatestReadAnchor(null)
+    resetVisibleSeqs()
     knownMessageIdsRef.current = new Set()
     setShowNewMessagesChip(false)
     setHasMoreAfter(false)
@@ -138,13 +149,15 @@ export function ChatThread({
         messages: Message[],
         hasBefore: boolean,
         hasAfter: boolean,
-        stickToBottom: boolean,
+        windowMode: 'latest' | 'context',
       ) => {
+        const isLatest = windowMode === 'latest'
         setHistory(messages)
+        setLatestReadAnchor(isLatest ? { chatId, seq: messages.at(-1)?.seq ?? 0 } : null)
         setHasMoreBefore(hasBefore)
         setHasMoreAfter(hasAfter)
         setHistoryStatus(messages.length === 0 ? 'empty' : 'ready')
-        stickToBottomRef.current = stickToBottom
+        stickToBottomRef.current = isLatest
         for (const item of messages) knownMessageIdsRef.current.add(item.id)
       }
 
@@ -157,7 +170,7 @@ export function ChatThread({
           if (requestId !== historyRequestRef.current) return
           jumpTargetRef.current = null
           pendingScrollRef.current = context.target_message_id
-          applyPage(context.messages, context.has_more_before, context.has_more_after, false)
+          applyPage(context.messages, context.has_more_before, context.has_more_after, 'context')
           return
         } catch (error) {
           if (requestId !== historyRequestRef.current) return
@@ -181,7 +194,7 @@ export function ChatThread({
       try {
         const page = await getMessageHistory(chatId, accessToken, { limit: HISTORY_PAGE_SIZE })
         if (requestId !== historyRequestRef.current) return
-        applyPage(page.messages, page.has_more_before, false, true)
+        applyPage(page.messages, page.has_more_before, false, 'latest')
       } catch (error) {
         if (requestId !== historyRequestRef.current) return
         setHistoryStatus('error')
@@ -192,7 +205,7 @@ export function ChatThread({
     } finally {
       if (requestId === historyRequestRef.current) historyLoadingRef.current = false
     }
-  }, [chatId])
+  }, [chatId, resetVisibleSeqs])
 
   useEffect(() => {
     accessTokenRef.current = accessToken
@@ -280,6 +293,9 @@ export function ChatThread({
         return [...prev, ...newer]
       })
       setHasMoreAfter(page.has_more_after)
+      if (!page.has_more_after) {
+        setLatestReadAnchor({ chatId, seq: page.messages.at(-1)?.seq ?? newest.seq })
+      }
       setHistoryError(null)
     } catch {
       setHistoryError('Не удалось подгрузить новые сообщения.')
@@ -413,30 +429,40 @@ export function ChatThread({
 
   const connectionLabel = connectionStatusLabel(snapshot.transport)
   const syncedCursor = client?.getSyncedCursor(chatId) ?? 0
+  const latestPageEnd = latestReadAnchor?.chatId === chatId ? latestReadAnchor.seq : null
 
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined') return
+    if (historyStatus !== 'ready' && historyStatus !== 'empty') return
     const root = listRef.current
     if (!root) return
+    const visibleInWindow = visibleSeqsRef.current
 
     // Только фактическое пересечение с viewport — порог 80 px для stick-to-bottom сюда не переносим.
     const observer = new IntersectionObserver(
       (entries) => {
-        if (document.hidden) return
+        if (document.hidden || visibleSeqsRef.current !== visibleInWindow) return
         let changed = false
         for (const entry of entries) {
-          if (!entry.isIntersecting) continue
+          if (
+            !entry.isIntersecting ||
+            entry.intersectionRect.width <= 0 ||
+            entry.intersectionRect.height <= 0
+          )
+            continue
           const seqAttr = (entry.target as HTMLElement).dataset.seq
           const seq = seqAttr ? Number(seqAttr) : NaN
-          if (!Number.isFinite(seq) || seq <= 0 || visibleSeqsRef.current.has(seq)) continue
-          visibleSeqsRef.current.add(seq)
+          if (!Number.isFinite(seq) || seq <= 0 || visibleInWindow.has(seq)) continue
+          visibleInWindow.add(seq)
           changed = true
         }
         if (changed) {
-          setVisibleSeqs(Array.from(visibleSeqsRef.current).sort((a, b) => a - b))
+          setVisibleSeqs(Array.from(visibleInWindow).sort((a, b) => a - b))
         }
       },
-      { root, threshold: 0.6 },
+      // A tiny positive threshold distinguishes edge contact (ratio 0) from
+      // any visible area, including bubbles taller than the viewport.
+      { root, threshold: Number.EPSILON },
     )
 
     for (const node of messageNodeRefs.current.values()) {
@@ -444,26 +470,29 @@ export function ChatThread({
     }
 
     return () => observer.disconnect()
-  }, [messages, visibilityTick])
+  }, [historyStatus, messages, visibilityTick])
 
   useEffect(() => {
     if (!client || !user || document.hidden) return
     if (historyStatus !== 'ready' && historyStatus !== 'empty') return
     const base = client.getReceipts(chatId, user.id)?.readSeq ?? 0
-    const seq = resolvePublicReceiptSeq({
-      kind: 'read',
+    const seq = resolvePublicReadSeq({
       base,
       syncedCursor,
+      history,
       messages: snapshot.messages,
       chatId,
       currentUserId: user.id,
       visibleSeqs: visibleSeqsRef.current,
+      latestPageEnd,
     })
     if (seq > base) client.sendReceipt('message.read', chatId, seq)
   }, [
     chatId,
     client,
+    history,
     historyStatus,
+    latestPageEnd,
     snapshot.messages,
     snapshot.receipts,
     syncedCursor,
@@ -768,7 +797,7 @@ export function ChatThread({
           </p>
         ) : null}
 
-        {hasMoreAfter && historyStatus === 'ready' ? (
+        {latestPageEnd === null && historyStatus === 'ready' ? (
           <div className="flex justify-center pt-3">
             <Button type="button" variant="outline" size="sm" onClick={jumpToLatest}>
               К последним сообщениям
