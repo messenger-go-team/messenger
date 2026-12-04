@@ -58,8 +58,11 @@ const MAX_BODY_LENGTH = 4096
 const HIGHLIGHT_MS = 2250
 const RECEIPT_SYNC_INTERVAL_MS = 30_000
 const MESSAGE_UNAVAILABLE_NOTICE = 'Сообщение недоступно'
+const ACCESS_DENIED_MESSAGE = 'Нет доступа к сообщениям. Повторите попытку.'
 
 type HistoryStatus = 'loading' | 'ready' | 'error' | 'empty'
+/** apply — страницу можно применить; stale — окно сменилось; superseded — после старта был новый отказ. */
+type AccessConfirmation = 'apply' | 'stale' | 'superseded'
 
 interface ChatThreadProps {
   chatId: string
@@ -116,6 +119,13 @@ export function ChatThread({
     () => getChatAccessSnapshot(userId, sessionEpoch, chatId).blocked,
     () => false,
   )
+  /**
+   * Общая блокировка могла прийти из другого (уже закрытого) окна: открытое окно в `ready`/`empty`
+   * показываем как ошибку доступа с Retry. `loading` остаётся loading — его завершит ответ запроса.
+   */
+  const accessDeniedView = accessBlocked && (historyStatus === 'ready' || historyStatus === 'empty')
+  const viewStatus: HistoryStatus = accessDeniedView ? 'error' : historyStatus
+  const viewError = accessDeniedView ? ACCESS_DENIED_MESSAGE : historyError
   const [hasMoreBefore, setHasMoreBefore] = useState(false)
   /** true, пока окно контекста не дошло до последнего сообщения чата. */
   const [hasMoreAfter, setHasMoreAfter] = useState(false)
@@ -147,28 +157,32 @@ export function ChatThread({
   }, [accessBlocked])
 
   /** LATER-17 / #184: отказ в доступе общий для чата в сессии. */
-  const denyHistoryAccess = useCallback(() => {
-    recordChatAccessDenial(userId, sessionEpoch, chatId)
+  const showAccessDenied = useCallback(() => {
     setHistory([])
     setHasMoreBefore(false)
     setHasMoreAfter(false)
     knownMessageIdsRef.current = new Set()
     setShowNewMessagesChip(false)
-    setHistoryError(null)
-    setHistoryStatus('empty')
-  }, [chatId, sessionEpoch, userId])
+    setHistoryError(ACCESS_DENIED_MESSAGE)
+    setHistoryStatus('error')
+  }, [])
+
+  const denyHistoryAccess = useCallback(() => {
+    recordChatAccessDenial(userId, sessionEpoch, chatId)
+    showAccessDenied()
+  }, [chatId, sessionEpoch, showAccessDenied, userId])
 
   /**
    * Успешный History/Context подтверждает доступ только если запрос начат после последнего отказа.
    * Даже при устаревшем окне (requestId) разблокируем, но страницу в ленту не применяем.
    */
   const confirmAccessIfCurrent = useCallback(
-    (denialGenAtStart: number, requestId: number): boolean => {
+    (denialGenAtStart: number, requestId: number): AccessConfirmation => {
       if (getChatDenialGeneration(userId, sessionEpoch, chatId) !== denialGenAtStart) {
-        return false
+        return 'superseded'
       }
       clearChatAccessDenial(userId, sessionEpoch, chatId)
-      return requestId === historyRequestRef.current
+      return requestId === historyRequestRef.current ? 'apply' : 'stale'
     },
     [chatId, sessionEpoch, userId],
   )
@@ -191,6 +205,17 @@ export function ChatThread({
     // при временной ошибке старое окно остаётся целым, и WS-хвост не подмешивается рядом с Retry.
     pendingScrollRef.current = null
 
+    /**
+     * Ответ из прошлого поколения отказа не применяем, но актуальное окно не оставляем в loading:
+     * показываем ошибку доступа с Retry (пост-отказный запрос вернёт ленту).
+     */
+    const settleConfirmation = (confirmation: AccessConfirmation): boolean => {
+      if (confirmation === 'superseded' && requestId === historyRequestRef.current) {
+        showAccessDenied()
+      }
+      return confirmation === 'apply'
+    }
+
     try {
       const applyPage = (
         messages: Message[],
@@ -199,7 +224,7 @@ export function ChatThread({
         stickToBottom: boolean,
         denialGenAtStart: number,
       ) => {
-        if (!confirmAccessIfCurrent(denialGenAtStart, requestId)) return
+        if (!settleConfirmation(confirmAccessIfCurrent(denialGenAtStart, requestId))) return
         setHistory(messages)
         setHasMoreBefore(hasBefore)
         setHasMoreAfter(hasAfter)
@@ -222,7 +247,7 @@ export function ChatThread({
             limit: HISTORY_PAGE_SIZE,
           })
           // Подтверждаем доступ даже если окно уже сменилось; страницу применяем только к актуальному.
-          if (!confirmAccessIfCurrent(contextDenialGen, requestId)) return
+          if (!settleConfirmation(confirmAccessIfCurrent(contextDenialGen, requestId))) return
           jumpTargetRef.current = null
           pendingScrollRef.current = context.target_message_id
           setHistory(context.messages)
@@ -280,7 +305,7 @@ export function ChatThread({
     } finally {
       if (requestId === historyRequestRef.current) historyLoadingRef.current = false
     }
-  }, [chatId, confirmAccessIfCurrent, denyHistoryAccess, sessionEpoch, userId])
+  }, [chatId, confirmAccessIfCurrent, denyHistoryAccess, sessionEpoch, showAccessDenied, userId])
 
   useEffect(() => {
     accessTokenRef.current = accessToken
@@ -309,7 +334,7 @@ export function ChatThread({
   const loadOlder = useCallback(async () => {
     if (historyLoadingRef.current) return
     // Только готовое окно: после 503 перехода loadOlder иначе снимет «Повторить».
-    if (historyStatus !== 'ready') return
+    if (viewStatus !== 'ready') return
     if (!accessToken || loadingOlder || !hasMoreBefore || history.length === 0) return
     const oldest = history[0]
     if (!oldest) return
@@ -324,7 +349,7 @@ export function ChatThread({
         limit: HISTORY_PAGE_SIZE,
       })
       // Устаревшее окно не подмешиваем; ответ до последнего отказа не разблокирует.
-      if (!confirmAccessIfCurrent(denialGenAtStart, requestId)) return
+      if (confirmAccessIfCurrent(denialGenAtStart, requestId) !== 'apply') return
       setHistory((prev) => {
         const seen = new Set(prev.map((item) => item.id))
         const older = page.messages.filter((item) => !seen.has(item.id))
@@ -356,7 +381,7 @@ export function ChatThread({
     denyHistoryAccess,
     hasMoreBefore,
     history,
-    historyStatus,
+    viewStatus,
     loadingOlder,
     sessionEpoch,
     userId,
@@ -365,7 +390,7 @@ export function ChatThread({
   /** Продолжает обычную after_seq-пагинацию вниз от окна контекста до последнего сообщения. */
   const loadNewer = useCallback(async () => {
     if (historyLoadingRef.current) return
-    if (historyStatus !== 'ready') return
+    if (viewStatus !== 'ready') return
     if (!accessToken || loadingNewer || !hasMoreAfter || history.length === 0) return
     const newest = history[history.length - 1]
     if (!newest) return
@@ -377,7 +402,7 @@ export function ChatThread({
         afterSeq: newest.seq,
         limit: HISTORY_PAGE_SIZE,
       })
-      if (!confirmAccessIfCurrent(denialGenAtStart, requestId)) return
+      if (confirmAccessIfCurrent(denialGenAtStart, requestId) !== 'apply') return
       setHistory((prev) => {
         const seen = new Set(prev.map((item) => item.id))
         const newer = page.messages.filter((item) => !seen.has(item.id))
@@ -404,7 +429,7 @@ export function ChatThread({
     denyHistoryAccess,
     hasMoreAfter,
     history,
-    historyStatus,
+    viewStatus,
     loadingNewer,
     sessionEpoch,
     userId,
@@ -579,7 +604,7 @@ export function ChatThread({
 
   useEffect(() => {
     if (!client || !user || document.hidden) return
-    if (historyStatus !== 'ready' && historyStatus !== 'empty') return
+    if (viewStatus !== 'ready' && viewStatus !== 'empty') return
     const base = client.getReceipts(chatId, user.id)?.readSeq ?? 0
     const seq = resolvePublicReceiptSeq({
       kind: 'read',
@@ -594,7 +619,7 @@ export function ChatThread({
   }, [
     chatId,
     client,
-    historyStatus,
+    viewStatus,
     snapshot.messages,
     snapshot.receipts,
     syncedCursor,
@@ -605,7 +630,7 @@ export function ChatThread({
 
   useEffect(() => {
     if (!accessToken || !user || document.hidden) return
-    if (historyStatus !== 'ready' && historyStatus !== 'empty') return
+    if (viewStatus !== 'ready' && viewStatus !== 'empty') return
 
     const seqToMark = resolveMarkReadSeq({
       visibleSeqs,
@@ -641,7 +666,7 @@ export function ChatThread({
   }, [
     accessToken,
     chatId,
-    historyStatus,
+    viewStatus,
     messages,
     onReadCommitted,
     snapshot.history,
@@ -767,18 +792,18 @@ export function ChatThread({
         onScroll={onScroll}
         data-testid="chat-thread-scroll"
       >
-        {historyStatus === 'loading' && !showFeed ? (
+        {viewStatus === 'loading' && !showFeed ? (
           <ListSkeleton rows={8} label="Загрузка сообщений" className="px-0" />
         ) : null}
 
-        {historyStatus === 'error' ? (
+        {viewStatus === 'error' ? (
           <RetryPanel
-            message={historyError ?? 'Не удалось загрузить сообщения. Повторите попытку.'}
+            message={viewError ?? 'Не удалось загрузить сообщения. Повторите попытку.'}
             onRetry={() => void loadInitial()}
           />
         ) : null}
 
-        {historyStatus === 'empty' && messages.length === 0 && !accessBlocked ? (
+        {viewStatus === 'empty' && messages.length === 0 && !accessBlocked ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <span
               aria-hidden
@@ -799,7 +824,7 @@ export function ChatThread({
           </p>
         ) : null}
 
-        {historyError && historyStatus === 'ready' ? (
+        {historyError && viewStatus === 'ready' ? (
           <p className="pb-3 text-center text-xs text-destructive" role="status">
             {historyError}
           </p>
@@ -825,7 +850,7 @@ export function ChatThread({
         <ul className="flex flex-col gap-2">
           {/* После revoke (accessBlocked) ленту не рисуем; при временной ошибке уже открытый чат оставляем. */}
           {showFeed &&
-            historyStatus !== 'loading' &&
+            viewStatus !== 'loading' &&
             messages.map((message) => (
               <li
                 key={message.key}
@@ -903,7 +928,7 @@ export function ChatThread({
           </p>
         ) : null}
 
-        {hasMoreAfter && historyStatus === 'ready' ? (
+        {hasMoreAfter && viewStatus === 'ready' ? (
           <div className="flex justify-center pt-3">
             <Button type="button" variant="outline" size="sm" onClick={jumpToLatest}>
               К последним сообщениям
