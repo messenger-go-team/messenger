@@ -19,6 +19,7 @@ import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/useAuth'
+import { subscribeToRemoteReads } from '@/features/chats/chatReadSync'
 import { ChatThread } from '@/features/chats/ChatThread'
 import { formatChatListTime } from '@/features/chats/formatChatListTime'
 import { peerUsername } from '@/features/chats/peerUsername'
@@ -60,7 +61,7 @@ function peerStateFrom(state: unknown): { peerUsername: string } | null {
 
 /** Главный экран списка чатов и поиска пользователей (#43). */
 export function ChatListPage() {
-  const { user, accessToken, logout } = useAuth()
+  const { user, accessToken, coordinatorEpoch, logout } = useAuth()
   const { client, snapshot, chatList } = useWs()
   const { liveMessageVersion, recoveryVersion } = snapshot
   const { chatId } = useParams()
@@ -146,6 +147,11 @@ export function ChatListPage() {
 
   const reloadChats = useCallback(() => void refreshChats(), [refreshChats])
   const reloadAfterMutation = useCallback(() => void refreshChats(false, true), [refreshChats])
+
+  const userId = user?.id
+  useEffect(() => {
+    if (userId) return subscribeToRemoteReads(userId, coordinatorEpoch ?? 0, reloadAfterMutation)
+  }, [coordinatorEpoch, reloadAfterMutation, userId])
 
   useEffect(() => {
     if (!accessToken) return
@@ -335,6 +341,9 @@ export function ChatListPage() {
       ? location.state.focusMessageId
       : null
   const selectedChat = chatId ? chats.find((chat) => chat.id === chatId) : undefined
+  const selectedPeerId = selectedChat?.members
+    .find((member) => member.id !== user?.id)
+    ?.id.toLowerCase()
   const showListPlaceholder = !searching && (listStatus === 'loading' || listStatus === 'error')
   const selectedPeer = chatId
     ? (selectedChat && user ? peerUsername(selectedChat.members, user.id) : null) || peerFromState
@@ -441,6 +450,7 @@ export function ChatListPage() {
             key={chatId}
             chatId={chatId}
             peerUsername={selectedPeer}
+            peerId={selectedPeerId}
             backTo={location.state?.openedFromContacts === true ? 'contacts' : undefined}
             onReadCommitted={reloadAfterMutation}
             focusMessageId={focusMessageId}

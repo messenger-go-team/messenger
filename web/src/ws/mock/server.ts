@@ -8,6 +8,7 @@ import {
   type MessageSendEvent,
   type ReceiptCommandEvent,
   type ReceiptEvent,
+  type TypingCommand,
   type WebSocketCloseEventLike,
   type WebSocketFactory,
   type WebSocketLike,
@@ -48,6 +49,7 @@ export class MockWebSocketServer {
   readonly connections = new Set<MockWebSocket>()
   readonly received: MessageSendEvent[] = []
   readonly receivedReceipts: ReceiptCommandEvent[] = []
+  readonly receivedTyping: TypingCommand[] = []
   private readonly senderId: string
   private readonly now: () => Date
   private readonly createId: () => string
@@ -141,6 +143,26 @@ export class MockWebSocketServer {
     const requestType = typeof event.type === 'string' ? event.type : null
     const errorId =
       typeof event.id === 'string' && isValidUuid(event.id) ? event.id : this.createId()
+    if (requestType === 'typing') {
+      if (
+        !isObject(event.payload) ||
+        Object.keys(event.payload).sort().join(',') !== 'chat_id,is_typing' ||
+        typeof event.payload.chat_id !== 'string' ||
+        !isValidUuid(event.payload.chat_id) ||
+        typeof event.payload.is_typing !== 'boolean'
+      ) {
+        this.sendError(socket, errorId, {
+          code: 'invalid_payload',
+          message: 'Invalid typing command',
+          retryable: false,
+          request_type: requestType,
+          client_msg_id: null,
+        })
+        return
+      }
+      this.receivedTyping.push(event as unknown as TypingCommand)
+      return
+    }
     if (requestType === 'message.delivered' || requestType === 'message.read') {
       if (
         !isObject(event.payload) ||
