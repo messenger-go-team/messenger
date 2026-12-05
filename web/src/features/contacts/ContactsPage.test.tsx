@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { MemoryRouter, Route, Routes } from 'react-router'
@@ -10,9 +10,11 @@ import { AuthProvider } from '@/features/auth/AuthProvider'
 import { getSharedRefreshCoordinator } from '@/features/auth/refreshCoordinator'
 import { idleSnapshot, WsContext } from '@/features/ws/ws-context'
 import { createChatListReader } from '@/features/ws/chatListReader'
+import { WsProvider } from '@/features/ws/WsProvider'
 import { ContactsPage } from '@/features/contacts/ContactsPage'
 import { expectScrollChainWithinViewport } from '@/test/scrollChain'
 import { expectMainTabs } from '@/test/mainTabs'
+import { MockWebSocketServer } from '@/ws/mock/server'
 import { server } from '../../../mocks/server'
 import { addUser } from '../../../mocks/data/auth'
 
@@ -79,18 +81,24 @@ async function authValue(): Promise<AuthContextValue> {
   }
 }
 
-function renderContacts(auth?: AuthContextValue) {
+function renderContacts(auth?: AuthContextValue, socketServer?: MockWebSocketServer) {
   const routes = (
     <MemoryRouter initialEntries={['/contacts']}>
       <Routes>
         <Route
           path="/contacts"
           element={
-            <WsContext.Provider
-              value={{ client: null, snapshot: idleSnapshot, chatList: createChatListReader() }}
-            >
-              <ContactsPage />
-            </WsContext.Provider>
+            socketServer ? (
+              <WsProvider webSocketFactory={socketServer.webSocketFactory} disableApiMockSocket>
+                <ContactsPage />
+              </WsProvider>
+            ) : (
+              <WsContext.Provider
+                value={{ client: null, snapshot: idleSnapshot, chatList: createChatListReader() }}
+              >
+                <ContactsPage />
+              </WsContext.Provider>
+            )
           }
         />
         <Route path="/chats/:chatId" element={<h1>Чат</h1>} />
@@ -108,25 +116,70 @@ function renderContacts(auth?: AuthContextValue) {
 }
 
 describe('ContactsPage', () => {
-  it('keeps the filtered contacts and marks the selected row when opening a chat on desktop', async () => {
+  it('keeps the selected contact and shows peer activity in the desktop thread', async () => {
     vi.stubGlobal('innerWidth', 1440)
     try {
+      const chat = createdChat()
       server.use(
         http.get('/contacts', () => HttpResponse.json({ contacts: [CHARLIE] })),
-        http.post('/chats/personal', () => HttpResponse.json(createdChat())),
+        http.post('/chats/personal', () => HttpResponse.json(chat)),
+        http.get(`/chats/${chat.id}/messages`, () =>
+          HttpResponse.json({
+            messages: [],
+            next_before_seq: null,
+            next_after_seq: null,
+            has_more_before: false,
+            has_more_after: false,
+          }),
+        ),
       )
       const user = userEvent.setup()
-      renderContacts(await authValue())
+      const socketServer = new MockWebSocketServer({ senderId: ALICE.id })
+      renderContacts(await authValue(), socketServer)
 
       const search = await screen.findByRole('searchbox')
       await user.type(search, 'char')
       const write = await screen.findByRole('button', { name: 'Написать charlie_3' })
       await user.click(write)
 
-      expect(await screen.findByRole('region', { name: 'Чат с charlie_3' })).toBeVisible()
+      const thread = await screen.findByRole('region', { name: 'Чат с charlie_3' })
+      expect(thread).toBeVisible()
       expect(screen.getByRole('heading', { name: 'Контакты' })).toBeVisible()
       expect(search).toHaveValue('char')
       expect(write.closest('li')).toHaveAttribute('aria-current', 'true')
+
+      const socket = await waitFor(() => {
+        const current = [...socketServer.connections][0]
+        expect(current?.readyState).toBe(1)
+        return current!
+      })
+      act(() => {
+        socket.serverMessage(
+          JSON.stringify({
+            type: 'presence',
+            id: crypto.randomUUID(),
+            ts: new Date().toISOString(),
+            payload: { user_id: CHARLIE_ID, status: 'online', last_seen_at: null },
+          }),
+        )
+      })
+      expect(within(thread).getByText('online')).toBeVisible()
+      act(() => {
+        socket.serverMessage(
+          JSON.stringify({
+            type: 'typing',
+            id: crypto.randomUUID(),
+            ts: new Date().toISOString(),
+            payload: {
+              chat_id: chat.id,
+              user_id: CHARLIE_ID,
+              is_typing: true,
+              expires_at: new Date(Date.now() + 5_000).toISOString(),
+            },
+          }),
+        )
+      })
+      expect(within(thread).getByText('печатает…')).toBeVisible()
     } finally {
       vi.unstubAllGlobals()
     }
