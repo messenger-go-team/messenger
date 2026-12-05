@@ -13,7 +13,7 @@
 - js-yaml **4.3.2**: CLI/converters; yaml **2.9.1**: filestore/js и прямой парсер OpenAPI. Проверяется обычный разбор обоими парсерами и реальная компиляция обоих контрактов через yaml/Ajv.
 - csv-parse **7.0.2**: CLI. Проверяется синхронный API и настоящий CLI-прогон с однострочным `compatibility.csv`; первый запрос обязательно проверяет полученное значение итерации.
 - glob **14.0.6** и minimatch **11.0.1**: `requests → secret-manager → google-gax → rimraf → glob → minimatch`. Проверяются используемые API globSync/minimatch на файлах коллекции. Удаление временных файлов runner выполняет штатным fs, а Google Secret Manager не используется.
-- cross-spawn **7.1.0**: транзитивный запуск процессов. Закреплён вместе с обновлением glob 1 декабря 2026 года. [cross-spawn](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) · [glob](https://github.com/advisories/GHSA-qxr8-q827-836c)
+- cross-spawn **7.1.1**: транзитивный запуск процессов. Override обновлён для устранения CVE-2026-137197. [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f)
 - uuid **11.1.1**: js/requests и их зависимости. Проверяются CommonJS загрузка, v4 и validate.
 
 Пути и конкретные GHSA исходного уязвимого дерева перечислены в разборе T24. Для текущего дерева повторить:
