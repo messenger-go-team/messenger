@@ -128,6 +128,80 @@ function deliverMessage(mockWs: MockWebSocketServer, message: ReturnType<typeof 
 }
 
 describe('ChatListPage', () => {
+  it('applies a slow reconciliation response when another periodic tick arrives', async () => {
+    const visibility = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    const first = savedMessage(1, 'Непрочитанное')
+    let calls = 0
+    let release!: () => void
+    let releaseThird!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const thirdGate = new Promise<void>((resolve) => {
+      releaseThird = resolve
+    })
+    server.use(
+      http.get('/chats', async () => {
+        calls++
+        if (calls === 2) await gate
+        if (calls === 3) await thirdGate
+        return chatListResponse(first, calls === 1 ? 1 : 0)
+      }),
+    )
+    const auth = await authValue()
+    const ticks: Array<() => void> = []
+    const realInterval = window.setInterval.bind(window)
+    const interval = vi.spyOn(window, 'setInterval').mockImplementation((handler, delay) => {
+      if (delay === 30_000 && typeof handler === 'function') {
+        ticks.push(handler as () => void)
+        return 12345 as unknown as ReturnType<typeof setInterval>
+      }
+      return realInterval(handler, delay) as unknown as ReturnType<typeof setInterval>
+    })
+    try {
+      const view = renderChats(auth)
+      const row = await screen.findByRole('link', { name: /bob_2/i })
+      expect(within(row).getByText('1')).toBeInTheDocument()
+      await waitFor(() =>
+        expect(screen.getByTestId('history-sync-state')).toHaveTextContent('ready'),
+      )
+      expect(ticks.length).toBeGreaterThan(0)
+      act(() => ticks.forEach((tick) => tick()))
+      await waitFor(() => expect(calls).toBe(2))
+      act(() => ticks.forEach((tick) => tick()))
+      await act(async () => release())
+      await waitFor(() => expect(within(row).queryByText('1')).not.toBeInTheDocument())
+      view.unmount()
+    } finally {
+      release()
+      releaseThird()
+      interval.mockRestore()
+      visibility.mockRestore()
+    }
+  })
+  it('refreshes unread on the periodic reconciliation while the tab remains visible', async () => {
+    const first = savedMessage(1, 'Непрочитанное')
+    let unread = 1
+    server.use(http.get('/chats', () => chatListResponse(first, unread)))
+    const auth = await authValue()
+    let tick: (() => void) | undefined
+    const interval = vi.spyOn(window, 'setInterval').mockImplementation((handler, delay) => {
+      if (delay === 30_000 && typeof handler === 'function') tick = handler as () => void
+      return 12345 as unknown as ReturnType<typeof setInterval>
+    })
+    try {
+      const view = renderChats(auth)
+      const row = await screen.findByRole('link', { name: /bob_2/i })
+      expect(within(row).getByText('1')).toBeInTheDocument()
+      expect(tick).toBeDefined()
+      unread = 0
+      act(() => tick!())
+      await waitFor(() => expect(within(row).queryByText('1')).not.toBeInTheDocument())
+      view.unmount()
+    } finally {
+      interval.mockRestore()
+    }
+  })
   it('loads chats sorted by last message and hides zero unread badges', async () => {
     server.use(
       http.get('/chats', () =>
@@ -412,7 +486,14 @@ describe('ChatListPage', () => {
         observe(target: Element) {
           queueMicrotask(() =>
             this.callback(
-              [{ target, isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry],
+              [
+                {
+                  target,
+                  isIntersecting: true,
+                  intersectionRatio: 1,
+                  intersectionRect: new DOMRect(0, 0, 100, 100),
+                } as IntersectionObserverEntry,
+              ],
               this as unknown as IntersectionObserver,
             ),
           )
@@ -457,8 +538,7 @@ describe('ChatListPage', () => {
     const auth = await authValue()
     renderChats(auth)
 
-    expect(await screen.findByText('Начните переписку')).toBeInTheDocument()
-    expect(screen.getByText(/пока нет чатов/i)).toBeInTheDocument()
+    expect(await screen.findByText('У вас нет чатов')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Найти человека' }).length).toBeGreaterThan(0)
   })
 
@@ -649,7 +729,7 @@ describe('ChatListPage', () => {
     const user = userEvent.setup()
     renderChats(auth)
 
-    await screen.findByText('Начните переписку')
+    await screen.findByText('У вас нет чатов')
     await user.type(screen.getByRole('searchbox', { name: 'Поиск по логину' }), 'char')
     await user.click(await screen.findByRole('button', { name: /Написать charlie_3/i }))
 
@@ -660,7 +740,7 @@ describe('ChatListPage', () => {
     const retry = within(listAlert.closest('[role="alert"]') as HTMLElement).getByRole('button', {
       name: 'Повторить',
     })
-    expect(screen.getByText(/пока нет чатов/i)).toBeInTheDocument()
+    expect(screen.getByText('У вас нет чатов')).toBeInTheDocument()
 
     failListAfterCreate = false
     await user.click(retry)
