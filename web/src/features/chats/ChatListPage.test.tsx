@@ -131,12 +131,22 @@ function deliverMessage(mockWs: MockWebSocketServer, message: ReturnType<typeof 
 }
 
 describe('ChatListPage', () => {
-  it('shows the selected peer presence and typing in the header', async () => {
+  it('updates peer activity without scrolling a thread near the bottom', async () => {
     const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
     renderChats(await authValue(), `/chats/${INITIAL_CHAT_ID}`, mockWs)
     const heading = await screen.findByRole('heading', { name: 'bob_2' })
     const header = within(heading.closest('header')!)
+    await screen.findByText('Да, договорились.', { selector: 'p' })
+    await waitFor(() => expect(screen.getByTestId('history-sync-state')).toHaveTextContent('ready'))
     const socket = [...mockWs.connections][0]!
+    const scroller = screen.getByTestId('chat-thread-scroll')
+    Object.defineProperties(scroller, {
+      scrollHeight: { value: 2_000 },
+      clientHeight: { value: 400 },
+    })
+    const readingPosition = 1_560
+    scroller.scrollTop = readingPosition
+    fireEvent.scroll(scroller)
     const sendFrame = (type: 'presence' | 'typing', payload: object, offset = 0) => {
       act(() =>
         socket.serverMessage(
@@ -148,6 +158,7 @@ describe('ChatListPage', () => {
           }),
         ),
       )
+      expect(scroller.scrollTop).toBe(readingPosition)
     }
 
     expect(header.getByText('unknown')).toBeInTheDocument()
@@ -165,6 +176,13 @@ describe('ChatListPage', () => {
     expect(header.getByText('печатает…')).toBeInTheDocument()
     sendFrame('typing', { ...typing, is_typing: false, expires_at: new Date().toISOString() }, 5)
     expect(header.getByText('offline')).toBeInTheDocument()
+
+    act(() => deliverMessage(mockWs, savedMessage(7, 'Новое сообщение у нижней границы')))
+    expect(
+      await screen.findByText('Новое сообщение у нижней границы', { selector: 'p' }),
+    ).toBeInTheDocument()
+    expect(scroller.scrollTop).toBe(scroller.scrollHeight)
+
     act(() => mockWs.disconnectAll())
     expect(header.getByText('unknown')).toBeInTheDocument()
   })

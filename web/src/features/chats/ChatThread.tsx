@@ -552,12 +552,14 @@ export function ChatThread({
     }
   }, [accessToken, chatId, client, snapshot.recoveryVersion, snapshot.transport, user])
 
+  // WS snapshots can rebuild the same rows when only the header or receipts change.
+  const messageRowOrder = useMemo(() => messages.map(({ key }) => key).join('\n'), [messages])
   useEffect(() => {
     if (!stickToBottomRef.current) return
     const list = listRef.current
     if (!list) return
     list.scrollTop = list.scrollHeight
-  }, [messages])
+  }, [history, messageRowOrder])
 
   useEffect(() => {
     if (stickToBottomRef.current) {
