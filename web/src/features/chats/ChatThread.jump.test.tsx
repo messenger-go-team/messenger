@@ -15,6 +15,7 @@ import { ChatThread } from '@/features/chats/ChatThread'
 import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
 import { useLaterReminders } from '@/features/later/useLaterReminders'
 import { WsProvider } from '@/features/ws/WsProvider'
+import { useWs } from '@/features/ws/useWs'
 import { MockWebSocketServer } from '@/ws/mock/server'
 import { server } from '../../../mocks/server'
 import { INITIAL_CHAT_ID, addMockHistoryMessage } from '../../../mocks/data/history'
@@ -72,6 +73,15 @@ function LaterCount() {
   return <p data-testid="later-count">{entries.length}</p>
 }
 
+function HistoryCursorProbe() {
+  const { client, snapshot } = useWs()
+  return (
+    <span data-testid="history-sync-cursor" hidden>
+      {`${snapshot.history}:${client?.getSyncedCursor(INITIAL_CHAT_ID) ?? 0}:${snapshot.transport}:${snapshot.recoveryVersion}`}
+    </span>
+  )
+}
+
 function renderThread(
   auth: AuthContextValue,
   props: { focusMessageId?: string | null; onFocusConsumed?: () => void },
@@ -84,6 +94,7 @@ function renderThread(
         <MemoryRouter>
           <LaterRemindersProvider>
             <LaterCount />
+            <HistoryCursorProbe />
             <ChatThread chatId={INITIAL_CHAT_ID} peerUsername="bob_2" {...props} />
           </LaterRemindersProvider>
         </MemoryRouter>
@@ -1450,6 +1461,108 @@ describe('ChatThread jump to message', () => {
     expect(await screen.findByText(bodyOf(TOTAL))).toBeInTheDocument()
     expect(screen.getByLabelText('Сообщение')).toHaveValue(draftText)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Отправить' })).toBeEnabled())
+  })
+
+  it('keeps Later context bounds and blocks public read after WS reconnect', async () => {
+    // seq чётный → входящее от BOB; показываем только цель Later, более ранние входящие вне viewport.
+    const TARGET = 20
+    const EARLIER_INCOMING = 18
+    const seen = new Set<number>()
+    const visibleSeq = TARGET
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        readonly callback: IntersectionObserverCallback
+
+        constructor(callback: IntersectionObserverCallback) {
+          this.callback = callback
+        }
+
+        observe(target: HTMLElement) {
+          const seq = Number(target.dataset.seq)
+          if (seq !== visibleSeq) return
+          queueMicrotask(() => {
+            seen.add(seq)
+            const rect = target.getBoundingClientRect()
+            this.callback(
+              [
+                {
+                  target,
+                  isIntersecting: true,
+                  intersectionRatio: 1,
+                  boundingClientRect: rect,
+                  intersectionRect: new DOMRect(0, 0, 100, 100),
+                  rootBounds: null,
+                  time: 0,
+                },
+              ],
+              this as unknown as IntersectionObserver,
+            )
+          })
+        }
+
+        unobserve() {}
+
+        disconnect() {}
+
+        takeRecords(): IntersectionObserverEntry[] {
+          return []
+        }
+      },
+    )
+
+    const recoveryAfterSeqs: string[] = []
+    let captureRecovery = false
+    server.events.on('request:start', ({ request }) => {
+      if (!captureRecovery) return
+      const url = new URL(request.url)
+      if (
+        url.pathname === `/chats/${INITIAL_CHAT_ID}/messages` &&
+        url.searchParams.has('after_seq')
+      ) {
+        recoveryAfterSeqs.push(url.searchParams.get('after_seq')!)
+      }
+    })
+
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    renderThread(await authValue(), { focusMessageId: messageId(TARGET) }, mockWs)
+
+    expect(await screen.findByText(bodyOf(TARGET))).toBeInTheDocument()
+    expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(seen.has(TARGET)).toBe(true)
+      expect(seen.has(EARLIER_INCOMING)).toBe(false)
+      expect(screen.getByTestId('history-sync-cursor').textContent).toBe(
+        `ready:${TOTAL}:connected:0`,
+      )
+    })
+    const savedCursor = TOTAL
+    const reads = () => mockWs.receivedReceipts.filter((event) => event.type === 'message.read')
+    expect(reads()).toEqual([])
+
+    captureRecovery = true
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await act(async () => {
+        mockWs.disconnectAll()
+        await vi.advanceTimersByTimeAsync(2_000)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+
+    // Без disconnectAll recoveryVersion остаётся 0 и after_seq recovery не появляется.
+    await waitFor(() => {
+      expect(screen.getByTestId('history-sync-cursor').textContent).toBe(
+        `ready:${TOTAL}:connected:1`,
+      )
+      expect(recoveryAfterSeqs[0]).toBe(String(savedCursor))
+    })
+    expect(await screen.findByText(bodyOf(TARGET))).toBeInTheDocument()
+    expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
+    expect(seen.has(EARLIER_INCOMING)).toBe(false)
+    expect(reads()).toEqual([])
+    expect(screen.getByRole('button', { name: 'К последним сообщениям' })).toBeInTheDocument()
   })
 
   it('isolates access blocks across coordinatorEpoch with the same user.id', async () => {
