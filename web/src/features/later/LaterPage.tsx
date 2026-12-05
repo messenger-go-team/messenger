@@ -500,7 +500,7 @@ function LaterList({
             className="fixed top-1/2 left-1/2 z-50 max-h-[calc(var(--app-height,100dvh)-1rem)] w-[min(calc(100%-1rem),216px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-lg md:data-[anchored]:top-(--later-reschedule-top) md:data-[anchored]:left-(--later-reschedule-left) md:data-[anchored]:translate-none"
           >
             <Dialog.Title className="border-b border-border pb-2 text-sm/5 font-medium">
-              Напомнить
+              Перенести напоминание
             </Dialog.Title>
             <div className="mt-3.5">
               <LaterDateTimeFields
