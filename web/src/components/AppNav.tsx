@@ -18,6 +18,7 @@ interface AppNavProps {
   active: AppNavActive
   /** «Выйти» только в side rail (md+). На mobile logout в профиле. */
   onLogout?: () => void
+  laterDueCount?: number
   className?: string
 }
 
@@ -27,7 +28,7 @@ interface AppNavProps {
  * - tablet (md…lg): левый rail 68px (Figma Tablet navigation)
  * - desktop (lg+): левый rail 48px
  */
-export function AppNav({ active, onLogout, className }: AppNavProps) {
+export function AppNav({ active, onLogout, laterDueCount = 0, className }: AppNavProps) {
   return (
     <nav
       aria-label="Основная навигация"
@@ -39,19 +40,36 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
         'md:h-auto md:w-[68px] md:flex-col md:justify-between md:border-t-0 md:border-r md:px-0 md:py-6',
         // Desktop side rail 48px
         'lg:w-12 lg:py-3',
+        (active === 'profile' || active === 'later') && 'lg:bg-card lg:py-4',
         className,
       )}
     >
       <div className="contents md:flex md:flex-col md:items-center md:gap-3">
-        <NavItem label="Важно" to="/later" active={active === 'later'} chipIcon>
-          <img
-            src={active === 'later' ? attentionActiveIcon : attentionIcon}
-            alt=""
-            width={40}
-            height={40}
-            className="size-10"
-            aria-hidden
-          />
+        <NavItem
+          label="Важно"
+          to="/later"
+          active={active === 'later'}
+          chipIcon
+          description={laterDueCount > 0 ? `Пора вернуться: ${laterDueCount}` : undefined}
+        >
+          <span className="relative inline-flex">
+            <img
+              src={active === 'later' ? attentionActiveIcon : attentionIcon}
+              alt=""
+              width={40}
+              height={40}
+              className="size-10"
+              aria-hidden
+            />
+            {laterDueCount > 0 ? (
+              <span
+                aria-hidden
+                className="absolute -top-2 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-xs font-medium text-white"
+              >
+                {laterDueCount > 99 ? '99+' : laterDueCount}
+              </span>
+            ) : null}
+          </span>
         </NavItem>
         <NavItem label="Чаты" to="/" active={active === 'chats'} chipIcon>
           <img
@@ -74,7 +92,8 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
           />
         </NavItem>
       </div>
-      <div className="contents md:flex md:flex-col md:items-center md:gap-2">
+      {/* Keep the profile tab aligned on tablets when logout is available only in the profile. */}
+      <div className="contents md:flex md:flex-col md:items-center md:gap-2 md:max-lg:min-h-20">
         <NavItem label="Профиль" to="/profile" active={active === 'profile'} chipIcon>
           <img
             src={active === 'profile' ? userActiveIcon : userIcon}
@@ -109,6 +128,7 @@ function NavItem({
   to,
   active,
   chipIcon = false,
+  description,
 }: {
   children: ReactNode
   label: string
@@ -116,6 +136,7 @@ function NavItem({
   active: boolean
   /** Иконка уже с подложкой (Figma chip) — не красим bg-accent повторно. */
   chipIcon?: boolean
+  description?: string
 }) {
   const className = cn(
     // Figma tablet hit 44×44; mobile tabs slightly larger
@@ -128,14 +149,26 @@ function NavItem({
 
   if (active) {
     return (
-      <span className={className} aria-label={label} title={label} aria-current="page">
+      <span
+        className={className}
+        aria-label={label}
+        aria-description={description}
+        title={label}
+        aria-current="page"
+      >
         {children}
       </span>
     )
   }
 
   return (
-    <Link to={to} className={className} aria-label={label} title={label}>
+    <Link
+      to={to}
+      className={className}
+      aria-label={label}
+      aria-description={description}
+      title={label}
+    >
       {children}
     </Link>
   )

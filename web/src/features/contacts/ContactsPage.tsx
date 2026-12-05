@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
-import { Search, UserPlus, Users } from 'lucide-react'
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router'
+import { Plus, Search, Users } from 'lucide-react'
 import { addContact, getContacts, removeContact, searchUsers, type UserSummary } from '@/api/auth'
 import { ApiError } from '@/api/client'
 import { createPersonalChat } from '@/api/history'
 import { markUnauthorizedRequest } from '@/api/unauthorized'
+import contactTrashIcon from '@/assets/contact-trash.svg'
 import { AppNav } from '@/components/AppNav'
 import { ListSkeleton } from '@/components/ListSkeleton'
+import { WorkspacePlaceholder } from '@/components/ScreenPlaceholders'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,7 +19,11 @@ import {
   normalizeUserSearchInput,
   USER_SEARCH_HINT,
 } from '@/features/chats/userSearchPrefix'
+import { ChatThread } from '@/features/chats/ChatThread'
+import { WsContext } from '@/features/ws/ws-context'
+import { BREAKPOINTS } from '@/lib/breakpoints'
 import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
+import { cn } from '@/lib/utils'
 
 const SEARCH_DEBOUNCE_MS = 300
 
@@ -34,6 +40,19 @@ type PendingAction = {
 export function ContactsPage() {
   const { user, accessToken, logout, coordinatorEpoch } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const ws = useContext(WsContext)
+  const contactChat = (
+    location.state as {
+      contactChat?: {
+        chatId: string
+        peerUsername: string
+        ownerId: string
+        contactId: string
+      }
+    } | null
+  )?.contactChat
+  const selectedChat = user && contactChat?.ownerId === user.id ? contactChat : undefined
   const searchId = useId()
   const mountedRef = useRef(true)
   const listRequestRef = useRef(0)
@@ -151,7 +170,22 @@ export function ContactsPage() {
           const chat = await createPersonalChat(action.target.id, token, unauthorizedHandling)
           if (!mountedRef.current) return
           setPendingAction(null)
-          navigate(`/chats/${chat.id}`, { state: { peerUsername: action.target.username } })
+          if (user && window.innerWidth >= BREAKPOINTS.desktop) {
+            navigate('/contacts', {
+              state: {
+                contactChat: {
+                  chatId: chat.id,
+                  peerUsername: action.target.username,
+                  ownerId: user.id,
+                  contactId: action.target.id,
+                },
+              },
+            })
+          } else {
+            navigate(`/chats/${chat.id}`, {
+              state: { peerUsername: action.target.username, openedFromContacts: true },
+            })
+          }
           return
         }
         if (action.isContact) await removeContact(action.target.id, token, unauthorizedHandling)
@@ -194,7 +228,7 @@ export function ContactsPage() {
         if (mountedRef.current) setBusyId(null)
       }
     },
-    [accessToken, busyId, coordinatorEpoch, navigate],
+    [accessToken, busyId, coordinatorEpoch, navigate, user],
   )
 
   const openChat = useCallback(
@@ -212,6 +246,7 @@ export function ContactsPage() {
   )
 
   const showListRetry = Boolean(listError)
+  const showListPlaceholder = contacts.length === 0 && (listStatus === 'loading' || showListRetry)
   const showGlobalEmpty =
     searching &&
     !searchInvalid &&
@@ -227,15 +262,20 @@ export function ContactsPage() {
     (!searchMatchesCurrent || globalStatus === 'loading' || globalStatus === 'idle')
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
       <AppNav
         active="contacts"
         onLogout={() => void logout()}
-        className="order-last md:order-first"
+        className={cn('order-last md:order-first', selectedChat && 'max-lg:hidden')}
       />
 
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-card lg:w-[480px] lg:flex-none lg:border-r lg:border-border">
-        <header className="flex items-center gap-3 px-4 pt-5 pb-3">
+      <section
+        className={cn(
+          'flex min-h-0 min-w-0 flex-1 flex-col bg-card lg:w-[344px] lg:flex-none lg:border-r lg:border-border',
+          selectedChat && 'max-lg:hidden',
+        )}
+      >
+        <header className="h-[72px] shrink-0 px-4 pt-5 lg:h-14">
           <h1 className="text-xl font-semibold tracking-tight">Контакты</h1>
         </header>
 
@@ -243,8 +283,11 @@ export function ContactsPage() {
           <label htmlFor={searchId} className="sr-only">
             Поиск контактов и людей
           </label>
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <div className="relative h-10 w-full lg:w-[312px]">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
+            />
             <Input
               id={searchId}
               role="searchbox"
@@ -252,7 +295,11 @@ export function ContactsPage() {
               placeholder="найти"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              className="h-10 rounded-full border-transparent bg-muted pl-9"
+              className={cn(
+                'h-10 min-h-9 w-full gap-2 rounded-[12px] border bg-card py-2.5 pr-4 pl-10',
+                'focus:border-[#94A3B8] focus:ring-0 focus-visible:border-[#94A3B8] focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring',
+                query.trim() ? 'border-[#94A3B8]' : 'border-border',
+              )}
               autoComplete="off"
             />
           </div>
@@ -263,12 +310,8 @@ export function ContactsPage() {
             <p className="px-4 py-6 text-sm text-muted-foreground">{USER_SEARCH_HINT}</p>
           ) : null}
 
-          {listStatus === 'loading' && contacts.length === 0 ? (
-            <ListSkeleton label="Загрузка контактов" />
-          ) : null}
-
-          {listError && contacts.length === 0 ? (
-            <RetryPanel message={listError} onRetry={() => setReloadKey((v) => v + 1)} />
+          {showListPlaceholder ? (
+            <ListSkeleton label="Загрузка контактов" decorative={showListRetry} />
           ) : null}
 
           {listStatus === 'ready' && !searching && contacts.length === 0 && !listError ? (
@@ -290,14 +333,15 @@ export function ContactsPage() {
 
           {filteredContacts.length > 0 ? (
             <div>
-              <p className="px-4 pt-2 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                Контакты
-              </p>
+              <h2 className="px-4 pt-2 pb-1 text-sm font-medium text-muted-foreground">
+                Мои контакты
+              </h2>
               <ul>
                 {filteredContacts.map((item) => (
                   <ContactRow
                     key={item.id}
                     user={item}
+                    selected={selectedChat?.contactId === item.id}
                     isContact
                     busy={busyId === item.id}
                     disabled={busyId !== null}
@@ -338,6 +382,7 @@ export function ContactsPage() {
                   <ContactRow
                     key={item.id}
                     user={item}
+                    selected={selectedChat?.contactId === item.id}
                     isContact={false}
                     busy={busyId === item.id}
                     disabled={busyId !== null}
@@ -382,17 +427,46 @@ export function ContactsPage() {
         </div>
       </section>
 
-      <main className="hidden min-w-0 flex-1 items-center justify-center bg-muted/20 lg:flex">
-        <p className="max-w-sm px-6 text-center text-sm text-muted-foreground">
-          Выберите контакт или найдите человека, чтобы начать переписку
-        </p>
+      <main
+        className={cn(
+          'min-h-0 min-w-0 flex-1 bg-muted/20',
+          selectedChat ? 'flex' : 'hidden items-center justify-center lg:flex',
+        )}
+      >
+        {selectedChat ? (
+          <ChatThread
+            key={selectedChat.chatId}
+            chatId={selectedChat.chatId}
+            peerUsername={selectedChat.peerUsername}
+            backTo="contacts"
+            onReadCommitted={ws?.chatList.invalidate}
+          />
+        ) : showListPlaceholder ? (
+          <WorkspacePlaceholder />
+        ) : (
+          <p className="max-w-sm px-6 text-center text-sm text-muted-foreground">
+            Выберите контакт или найдите человека, чтобы начать переписку
+          </p>
+        )}
       </main>
+
+      {listError && showListPlaceholder ? (
+        <RetryPanel
+          overlay
+          className={
+            selectedChat ? 'max-lg:hidden lg:left-12 lg:right-auto lg:w-[344px]' : undefined
+          }
+          message={listError}
+          onRetry={() => setReloadKey((value) => value + 1)}
+        />
+      ) : null}
     </div>
   )
 }
 
 function ContactRow({
   user,
+  selected,
   isContact,
   busy,
   disabled,
@@ -400,6 +474,7 @@ function ContactRow({
   onToggle,
 }: {
   user: UserSummary
+  selected: boolean
   isContact: boolean
   busy: boolean
   disabled: boolean
@@ -408,7 +483,10 @@ function ContactRow({
 }) {
   const letter = user.username.trim().charAt(0).toUpperCase() || '?'
   return (
-    <li className="border-b border-border">
+    <li
+      className={cn('border-b border-border', selected && 'bg-muted')}
+      aria-current={selected ? 'true' : undefined}
+    >
       <div className="flex items-center gap-3 px-4 py-3">
         <span
           aria-hidden
@@ -418,21 +496,35 @@ function ContactRow({
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{user.username}</p>
-          <p className="truncate text-xs text-muted-foreground">@{user.username}</p>
         </div>
         <Button
           type="button"
-          size="sm"
-          variant="outline"
+          size="icon"
+          variant="ghost"
+          className={
+            isContact
+              ? undefined
+              : 'rounded-full border-0 bg-primary text-white hover:bg-primary/90 hover:text-white dark:text-primary-foreground dark:hover:bg-primary/90 dark:hover:text-primary-foreground'
+          }
           disabled={disabled}
           aria-label={isContact ? `Удалить ${user.username}` : `Добавить ${user.username}`}
           onClick={onToggle}
         >
-          {busy ? '…' : isContact ? 'Удалить' : <UserPlus className="size-4" />}
+          {busy ? (
+            '…'
+          ) : isContact ? (
+            <img src={contactTrashIcon} alt="" className="size-8" />
+          ) : (
+            <Plus aria-hidden="true" className="size-4" />
+          )}
         </Button>
         <Button
           type="button"
-          size="sm"
+          variant="outline"
+          className={cn(
+            'h-11 rounded-[8px] px-4 lg:h-8 lg:px-2.5',
+            selected && 'border-transparent bg-[#acf0f2] text-slate-900 hover:bg-[#acf0f2]',
+          )}
           disabled={disabled}
           aria-label={`Написать ${user.username}`}
           onClick={onWrite}

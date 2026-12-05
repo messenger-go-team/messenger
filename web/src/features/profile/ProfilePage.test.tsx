@@ -54,9 +54,10 @@ describe('ProfilePage', () => {
 
     expect(screen.getByRole('heading', { name: 'Профиль' })).toBeInTheDocument()
     expect(screen.getByText('alice_1')).toBeInTheDocument()
+    expect(screen.queryByText('@alice_1')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Выйти' }))
-    expect(screen.getByRole('alertdialog')).toHaveTextContent(/Выйти из аккаунта/i)
-    await user.click(screen.getByRole('button', { name: 'Выйти из аккаунта' }))
+    const dialog = screen.getByRole('alertdialog', { name: 'Выйти из аккаунта' })
+    await user.click(within(dialog).getByRole('button', { name: 'Выйти' }))
     expect(logout).toHaveBeenCalledTimes(1)
   })
 
@@ -69,7 +70,7 @@ describe('ProfilePage', () => {
     await user.keyboard('{Enter}')
     const dialog = await screen.findByRole('alertdialog')
     const cancel = within(dialog).getByRole('button', { name: 'Отмена' })
-    const confirm = within(dialog).getByRole('button', { name: 'Выйти из аккаунта' })
+    const confirm = within(dialog).getByRole('button', { name: 'Выйти' })
     await waitFor(() => expect(cancel).toHaveFocus())
 
     const focusStaysInModal = () => {
