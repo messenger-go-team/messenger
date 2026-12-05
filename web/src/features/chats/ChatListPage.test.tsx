@@ -313,14 +313,28 @@ describe('ChatListPage', () => {
         ),
       )
       expect(within(laterThread).getByText('online')).toBeInTheDocument()
+      act(() =>
+        socket.serverMessage(
+          JSON.stringify({
+            type: 'typing',
+            payload: {
+              chat_id: INITIAL_CHAT_ID,
+              user_id: BOB_ID,
+              is_typing: true,
+              expires_at: new Date(Date.now() + 5_000).toISOString(),
+            },
+            ts: new Date().toISOString(),
+            id: crypto.randomUUID(),
+          }),
+        ),
+      )
+      expect(within(laterThread).getByText('печатает…')).toBeInTheDocument()
       await user.click(await screen.findByRole('button', { name: 'Готово' }))
       await user.click(
         within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Готово' }),
       )
-      await waitFor(() => {
-        expect(laterGroup).toBeDisabled()
-        expect(laterGroup).toHaveAttribute('aria-description', 'Напоминаний: 0')
-      })
+      expect(await screen.findByText('Вы всё разобрали')).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Открыть' })).not.toBeInTheDocument()
       await user.click(screen.getByRole('link', { name: 'Чаты' }))
       const row = await screen.findByRole('link', { name: /bob_2/i })
       expect(within(row).getByText('1')).toBeInTheDocument()
