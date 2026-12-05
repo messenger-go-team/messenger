@@ -5,6 +5,8 @@ import type {
   ErrorEvent,
   ErrorPayload,
   MessageAckEvent,
+  PresenceEvent,
+  TypingEvent,
   WebSocketFactory,
   WebSocketLike,
 } from './types'
@@ -12,6 +14,7 @@ import type {
 const USER_ID = '60000000-0000-4000-8000-000000000001'
 const OTHER_USER_ID = '60000000-0000-4000-8000-000000000002'
 const CHAT_ID = '20000000-0000-4000-8000-000000000001'
+const OTHER_CHAT_ID = '20000000-0000-4000-8000-000000000002'
 const CLIENT_ID = '30000000-0000-4000-8000-000000000001'
 const UNKNOWN_CLIENT_ID = '30000000-0000-4000-8000-000000000002'
 
@@ -41,6 +44,27 @@ function latestConnection(server: MockWebSocketServer): MockWebSocket {
   const connection = connections.at(-1)
   if (!connection) throw new Error('Expected a mock connection')
   return connection
+}
+
+function deliverActivity(
+  socket: MockWebSocket,
+  type: 'presence',
+  payload: PresenceEvent['payload'],
+  ts?: string,
+): void
+function deliverActivity(
+  socket: MockWebSocket,
+  type: 'typing',
+  payload: TypingEvent['payload'],
+  ts?: string,
+): void
+function deliverActivity(
+  socket: MockWebSocket,
+  type: 'presence' | 'typing',
+  payload: PresenceEvent['payload'] | TypingEvent['payload'],
+  ts = new Date().toISOString(),
+): void {
+  socket.serverMessage(JSON.stringify({ type, payload, ts, id: crypto.randomUUID() }))
 }
 
 function errorEvent(
@@ -84,6 +108,236 @@ describe('MessengerWebSocketClient connection and events', () => {
   afterEach(() => {
     vi.clearAllTimers()
     vi.useRealTimers()
+  })
+
+  it('orders presence within a socket and waits for a new snapshot after reconnect', async () => {
+    const server = new MockWebSocketServer({ senderId: USER_ID })
+    const client = new MessengerWebSocketClient({
+      accessToken: 'access',
+      currentUserId: USER_ID,
+      webSocketFactory: server.webSocketFactory,
+      random: () => 0,
+    })
+    client.start()
+    await flushMicrotasks()
+    const first = latestConnection(server)
+    const online = { user_id: OTHER_USER_ID, status: 'online', last_seen_at: null } as const
+    const offline = { ...online, status: 'offline' } as const
+
+    deliverActivity(first, 'presence', online, '2026-11-08T12:00:00.000000002Z')
+    deliverActivity(first, 'presence', offline, '2026-11-08T12:00:00.000000001Z')
+    expect(client.getSnapshot().presence).toEqual([online])
+
+    const firstSocketListener = first.onmessage!
+    server.disconnectAll()
+    expect(client.getSnapshot().presence).toEqual([])
+    await vi.advanceTimersByTimeAsync(2_000)
+    firstSocketListener({
+      data: JSON.stringify({
+        type: 'presence',
+        payload: online,
+        ts: '2026-11-08T12:00:01Z',
+        id: crypto.randomUUID(),
+      }),
+    })
+    expect(client.getSnapshot().presence).toEqual([])
+    deliverActivity(latestConnection(server), 'presence', offline, '2026-11-08T12:00:00Z')
+    expect(client.getSnapshot().presence).toEqual([offline])
+    client.stop()
+    expect(client.getSnapshot().presence).toEqual([])
+  })
+
+  it('expires typing at the earlier of expires_at and five seconds after receipt', async () => {
+    vi.setSystemTime(new Date('2026-11-08T12:00:00Z'))
+    const server = new MockWebSocketServer({ senderId: USER_ID })
+    const client = new MessengerWebSocketClient({
+      accessToken: 'access',
+      currentUserId: USER_ID,
+      webSocketFactory: server.webSocketFactory,
+    })
+    client.start()
+    await flushMicrotasks()
+    const socket = latestConnection(server)
+    const early = {
+      chat_id: CHAT_ID,
+      user_id: OTHER_USER_ID,
+      is_typing: true,
+      expires_at: '2026-11-08T12:00:01Z',
+    }
+    const capped = { ...early, chat_id: OTHER_CHAT_ID, expires_at: '2026-11-08T12:01:00Z' }
+    const snapshots = vi.fn()
+    client.subscribe(snapshots)
+    deliverActivity(socket, 'typing', early)
+    deliverActivity(socket, 'typing', capped)
+    expect(snapshots.mock.lastCall?.[0].typing).toEqual([early, capped])
+
+    await vi.advanceTimersByTimeAsync(999)
+    expect(snapshots.mock.lastCall?.[0].typing).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(snapshots.mock.lastCall?.[0].typing).toEqual([capped])
+    await vi.advanceTimersByTimeAsync(3_999)
+    expect(snapshots.mock.lastCall?.[0].typing).toEqual([capped])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(snapshots.mock.lastCall?.[0].typing).toEqual([])
+    client.stop()
+  })
+
+  it('keeps the typing timestamp after false and expiry, and clears activity on disconnect', async () => {
+    vi.setSystemTime(new Date('2026-11-08T12:00:00Z'))
+    const server = new MockWebSocketServer({ senderId: USER_ID })
+    const client = new MessengerWebSocketClient({
+      accessToken: 'access',
+      currentUserId: USER_ID,
+      webSocketFactory: server.webSocketFactory,
+    })
+    client.start()
+    await flushMicrotasks()
+    const socket = latestConnection(server)
+    const active = {
+      chat_id: CHAT_ID,
+      user_id: OTHER_USER_ID,
+      is_typing: true,
+      expires_at: '2026-11-08T12:00:01Z',
+    }
+    deliverActivity(socket, 'typing', active, '2026-11-08T12:00:00.2Z')
+    deliverActivity(socket, 'typing', { ...active, is_typing: false }, '2026-11-08T12:00:00.1Z')
+    expect(client.getSnapshot().typing).toEqual([active])
+    deliverActivity(socket, 'typing', { ...active, is_typing: false }, '2026-11-08T12:00:00.3Z')
+    deliverActivity(socket, 'typing', active, '2026-11-08T12:00:00.2Z')
+    expect(client.getSnapshot().typing).toEqual([])
+    deliverActivity(socket, 'typing', active, '2026-11-08T12:00:00.4Z')
+    await vi.advanceTimersByTimeAsync(1_000)
+    const laterDeadline = { ...active, expires_at: '2026-11-08T12:01:00Z' }
+    deliverActivity(socket, 'typing', laterDeadline, '2026-11-08T12:00:00.35Z')
+    expect(client.getSnapshot().typing).toEqual([])
+    deliverActivity(socket, 'typing', active, '2026-11-08T12:00:01Z')
+    expect(client.getSnapshot().typing).toEqual([])
+    deliverActivity(socket, 'typing', laterDeadline, '2026-11-08T12:00:01.1Z')
+    expect(client.getSnapshot().typing).toEqual([laterDeadline])
+    server.disconnectAll()
+    expect(client.getSnapshot().typing).toEqual([])
+    client.stop()
+  })
+
+  it('throttles typing across chats, sends false on idle, and does not replay on reconnect', async () => {
+    const server = new MockWebSocketServer({ senderId: USER_ID })
+    const client = new MessengerWebSocketClient({
+      accessToken: 'access',
+      currentUserId: USER_ID,
+      webSocketFactory: server.webSocketFactory,
+      random: () => 0,
+    })
+    client.start()
+    client.setTyping(CHAT_ID, true)
+    await flushMicrotasks()
+    expect(server.receivedTyping).toEqual([])
+    const frames = () => server.receivedTyping.map(({ payload }) => payload)
+    client.setTyping(CHAT_ID, true)
+    await vi.advanceTimersByTimeAsync(1_000)
+    client.setTyping(CHAT_ID, true)
+    client.setTyping(CHAT_ID, false)
+    client.setTyping(OTHER_CHAT_ID, true)
+    expect(frames()).toEqual([
+      { chat_id: CHAT_ID, is_typing: true },
+      { chat_id: CHAT_ID, is_typing: false },
+    ])
+    await vi.advanceTimersByTimeAsync(1_000)
+    client.setTyping(OTHER_CHAT_ID, true)
+    await vi.advanceTimersByTimeAsync(2_999)
+    expect(frames().at(-1)).toEqual({ chat_id: OTHER_CHAT_ID, is_typing: true })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(frames().at(-1)).toEqual({ chat_id: OTHER_CHAT_ID, is_typing: false })
+    client.setTyping(OTHER_CHAT_ID, true)
+    server.disconnectAll()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(frames()).toHaveLength(5)
+    expect(client.getSnapshot().transport).toBe('connected')
+    client.stop()
+  })
+
+  it('keeps receipt cursors monotonic across WS events and an older History snapshot', async () => {
+    const server = new MockWebSocketServer({ senderId: USER_ID })
+    const client = new MessengerWebSocketClient({
+      accessToken: 'access',
+      currentUserId: USER_ID,
+      webSocketFactory: server.webSocketFactory,
+    })
+    client.start()
+    await flushMicrotasks()
+    const socket = latestConnection(server)
+    const receipt = (type: 'message.delivered' | 'message.read', seq: number) =>
+      socket.serverMessage(
+        JSON.stringify({
+          type,
+          id: crypto.randomUUID(),
+          ts: '2026-11-08T12:00:00Z',
+          payload: { chat_id: CHAT_ID, user_id: OTHER_USER_ID, seq },
+        }),
+      )
+    receipt('message.read', 5)
+    receipt('message.delivered', 3)
+    client.mergeReceiptSnapshot({
+      chat_id: CHAT_ID,
+      members: [{ user_id: OTHER_USER_ID, last_delivered_seq: 2, last_read_seq: 1 }],
+    })
+    expect(client.getReceipts(CHAT_ID, OTHER_USER_ID)).toMatchObject({
+      deliveredSeq: 5,
+      readSeq: 5,
+    })
+    client.stop()
+  })
+
+  it('retries a receipt with the same seq and a new envelope id after a retryable error', async () => {
+    const server = new MockWebSocketServer({ senderId: USER_ID })
+    const client = new MessengerWebSocketClient({
+      accessToken: 'access',
+      currentUserId: USER_ID,
+      webSocketFactory: server.webSocketFactory,
+      random: () => 0,
+    })
+    client.start()
+    await flushMicrotasks()
+    server.failNextCommand({
+      code: 'temporarily_unavailable',
+      message: 'retry',
+      retryable: true,
+      request_type: 'message.delivered',
+      client_msg_id: null,
+    })
+    client.sendReceipt('message.delivered', CHAT_ID, 7)
+    expect(server.receivedReceipts).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(server.receivedReceipts).toHaveLength(2)
+    expect(server.receivedReceipts.map((event) => event.payload.seq)).toEqual([7, 7])
+    expect(server.receivedReceipts[0]?.id).not.toBe(server.receivedReceipts[1]?.id)
+    expect(client.getReceipts(CHAT_ID, USER_ID)?.deliveredSeq).toBe(7)
+    client.stop()
+  })
+
+  it('retries the original receipt after reconnect before sending a newer boundary', async () => {
+    const server = new MockWebSocketServer({ senderId: USER_ID })
+    const client = new MessengerWebSocketClient({
+      accessToken: 'access',
+      currentUserId: USER_ID,
+      webSocketFactory: server.webSocketFactory,
+      random: () => 0,
+    })
+    client.start()
+    await flushMicrotasks()
+    server.failNextCommand({
+      code: 'temporarily_unavailable',
+      message: 'retry',
+      retryable: true,
+      request_type: 'message.delivered',
+      client_msg_id: null,
+    })
+    client.sendReceipt('message.delivered', CHAT_ID, 7)
+    server.disconnectAll()
+    client.sendReceipt('message.delivered', CHAT_ID, 8)
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(server.receivedReceipts.map((event) => event.payload.seq)).toEqual([7, 7, 8])
+    expect(server.receivedReceipts[0]?.id).not.toBe(server.receivedReceipts[1]?.id)
+    client.stop()
   })
 
   it('connects to /ws with messenger.v1 and access JWT', async () => {
@@ -407,7 +661,7 @@ describe('MessengerWebSocketClient connection and events', () => {
     await flushMicrotasks()
     latestConnection(server).serverMessage(
       JSON.stringify({
-        type: 'typing',
+        type: 'future.event',
         id: '10000000-0000-4000-8000-000000000001',
         ts: '2026-11-08T12:00:00Z',
         payload: { value: true },

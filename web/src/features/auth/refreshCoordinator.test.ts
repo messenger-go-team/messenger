@@ -1358,6 +1358,166 @@ describe('createRefreshCoordinator', () => {
     tab.dispose()
   })
 
+  describe('rejectedAccessToken', () => {
+    it('skips a fresh local cache holding the rejected token', async () => {
+      const refresh = vi
+        .fn()
+        .mockResolvedValueOnce(session('rejected'))
+        .mockResolvedValueOnce(session('rotated'))
+      const tab = createTab(
+        refresh,
+        createSerialLockManager(),
+        createChannelHub(),
+        createMemoryRefreshStore(),
+      )
+
+      await expect(tab.requestRefresh()).resolves.toMatchObject({ access_token: 'rejected' })
+      await expect(
+        tab.requestRefreshForEpoch(0, { rejectedAccessToken: 'rejected' }),
+      ).resolves.toMatchObject({ access_token: 'rotated' })
+      expect(refresh).toHaveBeenCalledTimes(2)
+
+      // Кэш с другим токеном переиспользуется как раньше.
+      await expect(
+        tab.requestRefreshForEpoch(0, { rejectedAccessToken: 'rejected' }),
+      ).resolves.toMatchObject({ access_token: 'rotated' })
+      expect(refresh).toHaveBeenCalledTimes(2)
+
+      tab.dispose()
+    })
+
+    it('skips the rejected token broadcast by a neighbour tab', async () => {
+      const refresh = vi
+        .fn()
+        .mockResolvedValueOnce(session('rejected'))
+        .mockResolvedValueOnce(session('rotated'))
+      const locks = createSerialLockManager()
+      const hub = createChannelHub()
+      const store = createMemoryRefreshStore()
+      const leader = createTab(refresh, locks, hub, store)
+      const follower = createTab(refresh, locks, hub, store)
+
+      await leader.requestRefresh()
+      // Без опции follower взял бы JWT лидера без POST.
+      await expect(
+        follower.requestRefreshForEpoch(0, { rejectedAccessToken: 'rejected' }),
+      ).resolves.toMatchObject({ access_token: 'rotated' })
+      expect(refresh).toHaveBeenCalledTimes(2)
+
+      leader.dispose()
+      follower.dispose()
+    })
+
+    it('does not take the rejected token from a joined in-flight refresh', async () => {
+      const refresh = vi
+        .fn()
+        .mockResolvedValueOnce(session('rejected'))
+        .mockResolvedValueOnce(session('rotated'))
+      const tab = createTab(
+        refresh,
+        createSerialLockManager(),
+        createChannelHub(),
+        createMemoryRefreshStore(),
+      )
+      await tab.requestRefresh()
+
+      // Обычный запрос уже в полёте и вернёт отклонённый токен из кэша.
+      const plain = tab.requestRefreshForEpoch(0)
+      const replacing = tab.requestRefreshForEpoch(0, { rejectedAccessToken: 'rejected' })
+
+      await expect(plain).resolves.toMatchObject({ access_token: 'rejected' })
+      await expect(replacing).resolves.toMatchObject({ access_token: 'rotated' })
+      expect(refresh).toHaveBeenCalledTimes(2)
+
+      tab.dispose()
+    })
+
+    it('joins an in-flight refresh that yields a different token without a second POST', async () => {
+      let release: (value: AccessTokenResponse) => void = () => undefined
+      const refresh = vi.fn(
+        () =>
+          new Promise<AccessTokenResponse>((resolve) => {
+            release = resolve
+          }),
+      )
+      const tab = createTab(
+        refresh,
+        createSerialLockManager(),
+        createChannelHub(),
+        createMemoryRefreshStore(),
+      )
+
+      const first = tab.requestRefresh()
+      const replacing = tab.requestRefreshForEpoch(0, { rejectedAccessToken: 'old' })
+      await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+      release(session('fresh'))
+
+      await expect(first).resolves.toMatchObject({ access_token: 'fresh' })
+      await expect(replacing).resolves.toMatchObject({ access_token: 'fresh' })
+      expect(refresh).toHaveBeenCalledTimes(1)
+
+      tab.dispose()
+    })
+
+    it('accepts the same JWT when a real refresh POST returns it', async () => {
+      const refresh = vi.fn(async () => session('same-second-jwt'))
+      const tab = createTab(
+        refresh,
+        createSerialLockManager(),
+        createChannelHub(),
+        createMemoryRefreshStore(),
+      )
+
+      await expect(
+        tab.requestRefreshForEpoch(0, { rejectedAccessToken: 'same-second-jwt' }),
+      ).resolves.toMatchObject({ access_token: 'same-second-jwt' })
+      expect(refresh).toHaveBeenCalledTimes(1)
+
+      tab.dispose()
+    })
+
+    it('shares one POST that returns the rejected JWT for two concurrent recoveries', async () => {
+      let release: (value: AccessTokenResponse) => void = () => undefined
+      const refresh = vi.fn(
+        () =>
+          new Promise<AccessTokenResponse>((resolve) => {
+            release = resolve
+          }),
+      )
+      const tab = createTab(
+        refresh,
+        createSerialLockManager(),
+        createChannelHub(),
+        createMemoryRefreshStore(),
+      )
+
+      const first = tab.requestRefreshForEpoch(0, { rejectedAccessToken: 'T' })
+      const second = tab.requestRefreshForEpoch(0, { rejectedAccessToken: 'T' })
+      await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+      release(session('T'))
+
+      await expect(first).resolves.toMatchObject({ access_token: 'T' })
+      await expect(second).resolves.toMatchObject({ access_token: 'T' })
+      expect(refresh).toHaveBeenCalledTimes(1)
+
+      tab.dispose()
+    })
+
+    it('does not refresh when the epoch already moved to another account', async () => {
+      const refresh = vi.fn(async () => session('should-not-run'))
+      const store = createMemoryRefreshStore()
+      const tab = createTab(refresh, createSerialLockManager(), createChannelHub(), store)
+      store.setEpoch(1)
+
+      await expect(
+        tab.requestRefreshForEpoch(0, { rejectedAccessToken: 'a-token' }),
+      ).rejects.toBeInstanceOf(RefreshCancelledError)
+      expect(refresh).not.toHaveBeenCalled()
+
+      tab.dispose()
+    })
+  })
+
   it('rejects requestRefreshForEpoch without POST when shared epoch already moved', async () => {
     const refresh = vi.fn(async () => session('should-not-run'))
     const locks = createSerialLockManager()

@@ -3,6 +3,9 @@ import type { LaterEntry } from '@/api/later'
 /** Максимальный интервал между успешными GET /later, пока вкладка видима. */
 export const MAX_POLL_INTERVAL_MS = 30_000
 
+/** Запас для задержки обработки ответа и запуска таймера браузером. */
+export const POLL_INTERVAL_MS = 29_500
+
 /** Не чаще одного GET в секунду из-за due-таймера, даже при расхождении часов. */
 export const MIN_DUE_REFETCH_MS = 1_000
 

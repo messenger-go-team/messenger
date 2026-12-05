@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import {
@@ -13,8 +13,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { User } from '@/api/auth'
 import { login } from '@/api/auth'
 import * as historyApi from '@/api/history'
+import { saveForLater } from '@/api/later'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
 import { ChatListPage } from '@/features/chats/ChatListPage'
+import { LaterPage } from '@/features/later/LaterPage'
+import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
 import { WsProvider } from '@/features/ws/WsProvider'
 import { useWs } from '@/features/ws/useWs'
 import { MockWebSocketServer } from '@/ws/mock/server'
@@ -43,6 +46,7 @@ async function authValue(): Promise<AuthContextValue> {
     isAuthenticated: true,
     logoutError: null,
     sessionLoadError: null,
+    coordinatorEpoch: 0,
     retrySessionLoad: async () => undefined,
     login: async () => undefined,
     register: async () => undefined,
@@ -127,6 +131,311 @@ function deliverMessage(mockWs: MockWebSocketServer, message: ReturnType<typeof 
 }
 
 describe('ChatListPage', () => {
+  it('updates peer activity without scrolling a thread near the bottom', async () => {
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    renderChats(await authValue(), `/chats/${INITIAL_CHAT_ID}`, mockWs)
+    const heading = await screen.findByRole('heading', { name: 'bob_2' })
+    const header = within(heading.closest('header')!)
+    await screen.findByText('Да, договорились.', { selector: 'p' })
+    await waitFor(() => expect(screen.getByTestId('history-sync-state')).toHaveTextContent('ready'))
+    const socket = [...mockWs.connections][0]!
+    const scroller = screen.getByTestId('chat-thread-scroll')
+    Object.defineProperties(scroller, {
+      scrollHeight: { value: 2_000 },
+      clientHeight: { value: 400 },
+    })
+    const readingPosition = 1_560
+    scroller.scrollTop = readingPosition
+    fireEvent.scroll(scroller)
+    const sendFrame = (type: 'presence' | 'typing', payload: object, offset = 0) => {
+      act(() =>
+        socket.serverMessage(
+          JSON.stringify({
+            type,
+            payload,
+            ts: new Date(Date.now() + offset).toISOString(),
+            id: crypto.randomUUID(),
+          }),
+        ),
+      )
+      expect(scroller.scrollTop).toBe(readingPosition)
+    }
+
+    expect(header.getByText('unknown')).toBeInTheDocument()
+    sendFrame('presence', { user_id: CHARLIE_ID, status: 'online', last_seen_at: null })
+    expect(header.getByText('unknown')).toBeInTheDocument()
+    sendFrame('presence', { user_id: BOB_ID, status: 'online', last_seen_at: null })
+    expect(header.getByText('online')).toBeInTheDocument()
+    const lastSeen = '2026-11-25T10:00:00Z'
+    sendFrame('presence', { user_id: BOB_ID, status: 'offline', last_seen_at: lastSeen }, 5)
+    expect(header.getByText('offline')).toBeInTheDocument()
+    expect(header.getByRole('time')).toHaveAttribute('datetime', lastSeen)
+
+    const typing = { chat_id: INITIAL_CHAT_ID, user_id: BOB_ID, is_typing: true }
+    sendFrame('typing', { ...typing, expires_at: new Date(Date.now() + 5_000).toISOString() })
+    expect(header.getByText('печатает…')).toBeInTheDocument()
+    sendFrame('typing', { ...typing, is_typing: false, expires_at: new Date().toISOString() }, 5)
+    expect(header.getByText('offline')).toBeInTheDocument()
+
+    act(() => deliverMessage(mockWs, savedMessage(7, 'Новое сообщение у нижней границы')))
+    expect(
+      await screen.findByText('Новое сообщение у нижней границы', { selector: 'p' }),
+    ).toBeInTheDocument()
+    expect(scroller.scrollTop).toBe(scroller.scrollHeight)
+
+    act(() => mockWs.disconnectAll())
+    expect(header.getByText('unknown')).toBeInTheDocument()
+  })
+
+  it('resets the peer status when the auth session changes with the same account', async () => {
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    function PeerStatus() {
+      const { snapshot } = useWs()
+      return (
+        <output>
+          {snapshot.presence.find((entry) => entry.user_id === BOB_ID)?.status ?? 'unknown'}
+        </output>
+      )
+    }
+    const view = (value: AuthContextValue) => (
+      <AuthContext.Provider value={value}>
+        <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+          <PeerStatus />
+        </WsProvider>
+      </AuthContext.Provider>
+    )
+    const { rerender } = render(view(auth))
+    await waitFor(() => expect([...mockWs.connections][0]?.readyState).toBe(1))
+    const oldSocket = [...mockWs.connections][0]!
+    act(() =>
+      oldSocket.serverMessage(
+        JSON.stringify({
+          type: 'presence',
+          payload: { user_id: BOB_ID, status: 'online', last_seen_at: null },
+          ts: new Date().toISOString(),
+          id: crypto.randomUUID(),
+        }),
+      ),
+    )
+    expect(screen.getByText('online')).toBeInTheDocument()
+    rerender(view({ ...auth, coordinatorEpoch: 1 }))
+    expect(screen.getByText('unknown')).toBeInTheDocument()
+    await waitFor(() => {
+      expect([...mockWs.connections]).not.toContain(oldSocket)
+      expect([...mockWs.connections][0]?.readyState).toBe(1)
+    })
+  })
+
+  it('stops typing on send and when leaving the thread', async () => {
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    renderChats(await authValue(), `/chats/${INITIAL_CHAT_ID}`, mockWs)
+    await screen.findByRole('heading', { name: 'bob_2' })
+    const sent = vi.spyOn([...mockWs.connections][0]!, 'send')
+    const input = screen.getByRole('textbox', { name: 'Сообщение' })
+    let now = 0
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    try {
+      fireEvent.change(input, { target: { value: 'Привет' } })
+      fireEvent.submit(input.closest('form')!)
+      const sentTypes = sent.mock.calls
+        .map(([frame]) => JSON.parse(frame).type)
+        .filter((type) => type === 'typing' || type === 'message.send')
+      expect(sentTypes).toEqual(['typing', 'typing', 'message.send'])
+      expect(mockWs.receivedTyping.map((event) => event.payload.is_typing)).toEqual([true, false])
+      now += 2_000
+      fireEvent.change(input, { target: { value: 'Ухожу' } })
+      fireEvent.click(screen.getByRole('link', { name: 'К списку чатов' }))
+      expect(mockWs.receivedTyping.map((event) => event.payload.is_typing)).toEqual([
+        true,
+        false,
+        true,
+        false,
+      ])
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('reconciles unread after a private read in another tab without waiting for a poll', async () => {
+    const auth = await authValue()
+    const message = savedMessage(3, 'Остался непрочитанным')
+    let unread = 3
+    server.use(http.get('/chats', () => chatListResponse(message, unread)))
+    renderChats(auth)
+    const row = await screen.findByRole('link', { name: /bob_2/i })
+    expect(within(row).getByText('3')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('history-sync-state')).toHaveTextContent('ready'))
+    const otherTab = new BroadcastChannel(`messenger:chat-read:${ALICE.id}:0`)
+    try {
+      unread = 2
+      otherTab.postMessage({ type: 'read-committed', tabId: 'other-tab' })
+      expect(await within(row).findByText('2')).toBeInTheDocument()
+      expect(within(row).queryByText('3')).not.toBeInTheDocument()
+    } finally {
+      otherTab.close()
+    }
+  })
+
+  it('preserves unread on open and when completing an unread message in Later', async () => {
+    const auth = await authValue()
+    const messages = await historyApi.getMessageHistory(INITIAL_CHAT_ID, auth.accessToken!)
+    const unreadMessage = messages.messages.at(-1)!
+    await saveForLater(auth.accessToken!, {
+      chat_id: INITIAL_CHAT_ID,
+      message_id: unreadMessage.id,
+      due_at: null,
+    })
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    const markRead = vi.spyOn(historyApi, 'markChatRead')
+    try {
+      render(
+        <AuthContext.Provider value={auth}>
+          <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+            <MemoryRouter>
+              <LaterRemindersProvider>
+                <Routes>
+                  <Route path="/" element={<ChatListPage />} />
+                  <Route path="/chats/:chatId" element={<ChatListPage />} />
+                  <Route path="/later" element={<LaterPage />} />
+                </Routes>
+              </LaterRemindersProvider>
+            </MemoryRouter>
+          </WsProvider>
+        </AuthContext.Provider>,
+      )
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole('link', { name: /bob_2/i }))
+      expect(
+        await within(screen.getByRole('region', { name: 'Чат с bob_2' })).findByText(
+          unreadMessage.body,
+        ),
+      ).toBeInTheDocument()
+      expect(
+        within(screen.getByRole('link', { name: /bob_2/i })).getByText('1'),
+      ).toBeInTheDocument()
+      await user.click(screen.getByRole('link', { name: 'Важно' }))
+      const laterGroup = await screen.findByRole('button', { name: 'Без срока' })
+      if (laterGroup.getAttribute('aria-expanded') === 'false') await user.click(laterGroup)
+      await user.click(await screen.findByRole('link', { name: 'Открыть' }))
+      const laterThread = await screen.findByRole('region', { name: 'Чат с bob_2' })
+      const socket = [...mockWs.connections][0]!
+      act(() =>
+        socket.serverMessage(
+          JSON.stringify({
+            type: 'presence',
+            payload: { user_id: BOB_ID, status: 'online', last_seen_at: null },
+            ts: new Date().toISOString(),
+            id: crypto.randomUUID(),
+          }),
+        ),
+      )
+      expect(within(laterThread).getByText('online')).toBeInTheDocument()
+      act(() =>
+        socket.serverMessage(
+          JSON.stringify({
+            type: 'typing',
+            payload: {
+              chat_id: INITIAL_CHAT_ID,
+              user_id: BOB_ID,
+              is_typing: true,
+              expires_at: new Date(Date.now() + 5_000).toISOString(),
+            },
+            ts: new Date().toISOString(),
+            id: crypto.randomUUID(),
+          }),
+        ),
+      )
+      expect(within(laterThread).getByText('печатает…')).toBeInTheDocument()
+      await user.click(await screen.findByRole('button', { name: 'Готово' }))
+      await user.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Готово' }),
+      )
+      expect(await screen.findByText('Вы всё разобрали')).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Открыть' })).not.toBeInTheDocument()
+      await user.click(screen.getByRole('link', { name: 'Чаты' }))
+      const row = await screen.findByRole('link', { name: /bob_2/i })
+      expect(within(row).getByText('1')).toBeInTheDocument()
+      expect(markRead).not.toHaveBeenCalled()
+    } finally {
+      markRead.mockRestore()
+    }
+  })
+
+  it('applies a slow reconciliation response when another periodic tick arrives', async () => {
+    const visibility = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    const first = savedMessage(1, 'Непрочитанное')
+    let calls = 0
+    let release!: () => void
+    let releaseThird!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const thirdGate = new Promise<void>((resolve) => {
+      releaseThird = resolve
+    })
+    server.use(
+      http.get('/chats', async () => {
+        calls++
+        if (calls === 2) await gate
+        if (calls === 3) await thirdGate
+        return chatListResponse(first, calls === 1 ? 1 : 0)
+      }),
+    )
+    const auth = await authValue()
+    const ticks: Array<() => void> = []
+    const realInterval = window.setInterval.bind(window)
+    const interval = vi.spyOn(window, 'setInterval').mockImplementation((handler, delay) => {
+      if (delay === 30_000 && typeof handler === 'function') {
+        ticks.push(handler as () => void)
+        return 12345 as unknown as ReturnType<typeof setInterval>
+      }
+      return realInterval(handler, delay) as unknown as ReturnType<typeof setInterval>
+    })
+    try {
+      const view = renderChats(auth)
+      const row = await screen.findByRole('link', { name: /bob_2/i })
+      expect(within(row).getByText('1')).toBeInTheDocument()
+      await waitFor(() =>
+        expect(screen.getByTestId('history-sync-state')).toHaveTextContent('ready'),
+      )
+      expect(ticks.length).toBeGreaterThan(0)
+      act(() => ticks.forEach((tick) => tick()))
+      await waitFor(() => expect(calls).toBe(2))
+      act(() => ticks.forEach((tick) => tick()))
+      await act(async () => release())
+      await waitFor(() => expect(within(row).queryByText('1')).not.toBeInTheDocument())
+      view.unmount()
+    } finally {
+      release()
+      releaseThird()
+      interval.mockRestore()
+      visibility.mockRestore()
+    }
+  })
+  it('refreshes unread on the periodic reconciliation while the tab remains visible', async () => {
+    const first = savedMessage(1, 'Непрочитанное')
+    let unread = 1
+    server.use(http.get('/chats', () => chatListResponse(first, unread)))
+    const auth = await authValue()
+    let tick: (() => void) | undefined
+    const interval = vi.spyOn(window, 'setInterval').mockImplementation((handler, delay) => {
+      if (delay === 30_000 && typeof handler === 'function') tick = handler as () => void
+      return 12345 as unknown as ReturnType<typeof setInterval>
+    })
+    try {
+      const view = renderChats(auth)
+      const row = await screen.findByRole('link', { name: /bob_2/i })
+      expect(within(row).getByText('1')).toBeInTheDocument()
+      expect(tick).toBeDefined()
+      unread = 0
+      act(() => tick!())
+      await waitFor(() => expect(within(row).queryByText('1')).not.toBeInTheDocument())
+      view.unmount()
+    } finally {
+      interval.mockRestore()
+    }
+  })
   it('loads chats sorted by last message and hides zero unread badges', async () => {
     server.use(
       http.get('/chats', () =>
@@ -356,9 +665,10 @@ describe('ChatListPage', () => {
     expect(calls).toBe(3)
   })
 
-  it('discards the pending list response after a successful mark-read', async () => {
-    const message = savedMessage(1, 'Непрочитанное')
-    const stale = { ...message, body: 'Устаревший ответ' }
+  it('discards the pending list response after a partial mark-read', async () => {
+    const message = savedMessage(1, 'Показано')
+    const laterMessage = savedMessage(2, 'Ещё не показано')
+    const stale = { ...laterMessage, body: 'Устаревший ответ' }
     let releaseRead!: () => void
     let releaseOldList!: () => void
     let releaseNewList!: () => void
@@ -377,20 +687,22 @@ describe('ChatListPage', () => {
         calls += 1
         if (calls === 2) {
           await oldListGate
-          return chatListResponse(stale, 1)
+          return chatListResponse(stale, 2)
         }
         if (calls === 3) {
           await newListGate
-          return chatListResponse(message, 0)
+          return chatListResponse(laterMessage, 1)
         }
-        return chatListResponse(message, 1)
+        return chatListResponse(laterMessage, 2)
       }),
       http.get(`/chats/${INITIAL_CHAT_ID}/messages`, ({ request }) =>
         HttpResponse.json({
-          messages: [message],
+          messages: [message, laterMessage],
           next_before_seq: null,
           has_more: false,
-          next_after_seq: new URL(request.url).searchParams.has('after_seq') ? message.seq : null,
+          next_after_seq: new URL(request.url).searchParams.has('after_seq')
+            ? laterMessage.seq
+            : null,
           has_more_after: false,
         }),
       ),
@@ -400,6 +712,9 @@ describe('ChatListPage', () => {
       }),
     )
     const markRead = vi.spyOn(historyApi, 'markChatRead')
+    const otherTab = new BroadcastChannel(`messenger:chat-read:${ALICE.id}:0`)
+    const onRead = vi.fn()
+    otherTab.onmessage = ({ data }) => onRead(data)
     vi.stubGlobal(
       'IntersectionObserver',
       class {
@@ -409,9 +724,17 @@ describe('ChatListPage', () => {
           this.callback = callback
         }
         observe(target: Element) {
+          if ((target as HTMLElement).dataset.seq !== '1') return
           queueMicrotask(() =>
             this.callback(
-              [{ target, isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry],
+              [
+                {
+                  target,
+                  isIntersecting: true,
+                  intersectionRatio: 1,
+                  intersectionRect: new DOMRect(0, 0, 100, 100),
+                } as IntersectionObserverEntry,
+              ],
               this as unknown as IntersectionObserver,
             ),
           )
@@ -424,7 +747,10 @@ describe('ChatListPage', () => {
       const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
       renderChats(await authValue(), `/chats/${INITIAL_CHAT_ID}`, mockWs)
       const row = await screen.findByRole('link', { name: /bob_2/i })
-      await waitFor(() => expect(markRead).toHaveBeenCalled())
+      await waitFor(() =>
+        expect(markRead).toHaveBeenCalledWith(INITIAL_CHAT_ID, 1, expect.any(String)),
+      )
+      expect(within(row).getByText('2')).toBeInTheDocument()
       await waitFor(() =>
         expect(screen.getByTestId('history-sync-state')).toHaveTextContent('ready'),
       )
@@ -437,15 +763,20 @@ describe('ChatListPage', () => {
         await markRead.mock.results[0]?.value
       })
       expect(calls).toBe(2)
+      await waitFor(() =>
+        expect(onRead).toHaveBeenCalledWith(expect.objectContaining({ type: 'read-committed' })),
+      )
       await act(async () => releaseOldList())
       await waitFor(() => expect(calls).toBe(3))
       expect(within(row).queryByText(stale.body)).not.toBeInTheDocument()
       await act(async () => releaseNewList())
-      await waitFor(() => expect(within(row).queryByText('1')).not.toBeInTheDocument())
+      expect(await within(row).findByText('1')).toBeInTheDocument()
+      expect(within(row).queryByText('2')).not.toBeInTheDocument()
     } finally {
       releaseRead()
       releaseOldList()
       releaseNewList()
+      otherTab.close()
       markRead.mockRestore()
       vi.unstubAllGlobals()
     }
@@ -456,8 +787,7 @@ describe('ChatListPage', () => {
     const auth = await authValue()
     renderChats(auth)
 
-    expect(await screen.findByText('Начните переписку')).toBeInTheDocument()
-    expect(screen.getByText(/пока нет чатов/i)).toBeInTheDocument()
+    expect(await screen.findByText('У вас нет чатов')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Найти человека' }).length).toBeGreaterThan(0)
   })
 
@@ -648,7 +978,7 @@ describe('ChatListPage', () => {
     const user = userEvent.setup()
     renderChats(auth)
 
-    await screen.findByText('Начните переписку')
+    await screen.findByText('У вас нет чатов')
     await user.type(screen.getByRole('searchbox', { name: 'Поиск по логину' }), 'char')
     await user.click(await screen.findByRole('button', { name: /Написать charlie_3/i }))
 
@@ -659,7 +989,7 @@ describe('ChatListPage', () => {
     const retry = within(listAlert.closest('[role="alert"]') as HTMLElement).getByRole('button', {
       name: 'Повторить',
     })
-    expect(screen.getByText(/пока нет чатов/i)).toBeInTheDocument()
+    expect(screen.getByText('У вас нет чатов')).toBeInTheDocument()
 
     failListAfterCreate = false
     await user.click(retry)
@@ -1037,6 +1367,29 @@ describe('ChatListPage', () => {
     const auth = await authValue()
     const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
     const targetId = '20000000-0000-4000-8000-000000000003'
+    const target = { ...savedMessage(3, 'Как дела?'), id: targetId }
+    // The target exercises the context response, independently of background History catch-up.
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages/${targetId}/context`, () =>
+        HttpResponse.json({
+          target_message_id: targetId,
+          messages: [target],
+          next_before_seq: target.seq,
+          next_after_seq: target.seq,
+          has_more_before: true,
+          has_more_after: true,
+        }),
+      ),
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, () =>
+        HttpResponse.json({
+          messages: [],
+          next_before_seq: null,
+          next_after_seq: null,
+          has_more_before: false,
+          has_more_after: false,
+        }),
+      ),
+    )
 
     function LocationState() {
       const location = useLocation()

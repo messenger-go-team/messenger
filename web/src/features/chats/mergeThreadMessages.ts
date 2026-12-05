@@ -1,8 +1,8 @@
 import type { Message } from '@/api/history'
 import type { PendingMessage, StoredMessage } from '@/ws'
 
-/** Статус пузыря в ленте (MVP: delivered/read собеседнику — этап 2). */
-export type ThreadMessageStatus = 'sending' | 'sent' | 'failed' | 'received'
+/** Статус пузыря в ленте. */
+export type ThreadMessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed' | 'received'
 
 /** Унифицированное сообщение для окна чата. */
 export interface ThreadMessage {
@@ -29,6 +29,7 @@ export function mergeThreadMessages({
   windowMaxSeq = null,
   wsMessages,
   pending,
+  peerReceipts,
 }: {
   currentUserId: string
   chatId: string
@@ -40,6 +41,7 @@ export function mergeThreadMessages({
   windowMaxSeq?: number | null
   wsMessages: readonly StoredMessage[]
   pending: readonly PendingMessage[]
+  peerReceipts?: { deliveredSeq: number; readSeq: number }
 }): ThreadMessage[] {
   const byId = new Map<string, ThreadMessage>()
   const byClientMsgId = new Map<string, string>()
@@ -60,7 +62,7 @@ export function mergeThreadMessages({
       senderId: message.sender_id,
       body: message.body,
       createdAt: message.created_at,
-      status: mine ? 'sent' : 'received',
+      status: mine ? statusFromPeerCursor(message.seq, peerReceipts) : 'received',
       mine,
     }
     byId.set(message.id, item)
@@ -100,7 +102,7 @@ export function mergeThreadMessages({
         senderId: currentUserId,
         body: item.body,
         createdAt: item.createdAt ?? new Date(0).toISOString(),
-        status: 'sent',
+        status: item.seq != null ? statusFromPeerCursor(item.seq, peerReceipts) : 'sent',
         mine: true,
       }
       byId.set(item.messageId, confirmed)
@@ -132,6 +134,15 @@ export function mergeThreadMessages({
     if (left.seq == null && right.seq != null) return 1
     return left.createdAt.localeCompare(right.createdAt) || left.key.localeCompare(right.key)
   })
+}
+
+function statusFromPeerCursor(
+  seq: number,
+  peerReceipts: { deliveredSeq: number; readSeq: number } | undefined,
+): ThreadMessageStatus {
+  if (peerReceipts && seq <= peerReceipts.readSeq) return 'read'
+  if (peerReceipts && seq <= peerReceipts.deliveredSeq) return 'delivered'
+  return 'sent'
 }
 
 /** Максимальный подтверждённый seq в ленте — для mark-read и курсора. */

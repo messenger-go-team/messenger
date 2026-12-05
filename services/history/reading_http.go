@@ -13,9 +13,9 @@ import (
 	"github.com/messenger-go-team/messenger/services/history/internal/reading"
 )
 
-func readingRoutes(mux *http.ServeMux, service *reading.Service, verifier *jwtauth.Verifier) {
+func readingRoutes(register func(string, http.Handler), service *reading.Service, verifier *jwtauth.Verifier) {
 	handle := func(pattern string, next func(http.ResponseWriter, *http.Request, string) error) {
-		mux.Handle(pattern, verifier.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		register(pattern, verifier.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-store")
 			ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 			defer cancel()

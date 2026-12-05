@@ -1,9 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 import { login } from '@/api/auth'
 import { listLater } from '@/api/later'
+import { localDateInputValue } from '@/features/later/dateInput'
 import { MessageLaterMenu } from '@/features/later/MessageLaterMenu'
 import { server } from '../../../mocks/server'
 import { INITIAL_CHAT_ID } from '../../../mocks/data/history'
@@ -40,7 +41,143 @@ describe('MessageLaterMenu', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'Выбрать время' }))
     expect(screen.getByText('Напомнить')).toBeInTheDocument()
     expect(screen.getByLabelText('Дата')).toBeInTheDocument()
-    expect(screen.getByLabelText('Время')).toBeInTheDocument()
+    expect(screen.getByLabelText('Часы')).toBeInTheDocument()
+    expect(screen.getByLabelText('Минуты')).toBeInTheDocument()
+  })
+
+  it('keeps the reminder year readable at 360px and saves the selected due_at', async () => {
+    const viewport = Object.assign(new EventTarget(), {
+      width: 360,
+      height: 800,
+      offsetLeft: 0,
+      offsetTop: 0,
+    })
+    vi.stubGlobal('visualViewport', viewport)
+    try {
+      const session = await login({ username: 'alice_1', password: 'correct-horse-battery' })
+      const user = userEvent.setup()
+      render(
+        <MessageLaterMenu
+          accessToken={session.access_token}
+          chatId={INITIAL_CHAT_ID}
+          messageId="20000000-0000-4000-8000-000000000003"
+        />,
+      )
+      await user.click(screen.getByRole('button', { name: 'Действия с сообщением' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Выбрать время' }))
+
+      const dialog = screen.getByRole('dialog', { name: 'Напомнить' })
+      expect(dialog).toHaveStyle({ width: '216px', left: '72px' })
+      const date = within(dialog).getByLabelText('Дата')
+      const hours = within(dialog).getByLabelText('Часы')
+      const minutes = within(dialog).getByLabelText('Минуты')
+      await waitFor(() => expect(date).toHaveFocus())
+      await user.clear(date)
+      await user.type(date, '31.12.2099')
+      expect(date).toHaveValue('31.12.2099')
+      await user.clear(hours)
+      await user.type(hours, '10')
+      await user.clear(minutes)
+      await user.type(minutes, '30')
+      await user.click(within(dialog).getByRole('button', { name: 'Выбрать' }))
+
+      expect(await screen.findByRole('status')).toBeInTheDocument()
+      const saved = await listLater(session.access_token)
+      expect(saved.entries[0]?.due_at).toBe(new Date('2099-12-31T10:30:00').toISOString())
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('prefills the local date and time on each open and saves them without edits', async () => {
+    vi.setSystemTime(new Date(2026, 11, 4, 23, 59, 38))
+    try {
+      const session = await login({ username: 'alice_1', password: 'correct-horse-battery' })
+      const user = userEvent.setup()
+      render(
+        <MessageLaterMenu
+          accessToken={session.access_token}
+          chatId={INITIAL_CHAT_ID}
+          messageId="20000000-0000-4000-8000-000000000003"
+        />,
+      )
+      const trigger = screen.getByRole('button', { name: 'Действия с сообщением' })
+      await user.click(trigger)
+      await user.click(screen.getByRole('menuitem', { name: 'Выбрать время' }))
+
+      const firstDialog = screen.getByRole('dialog', { name: 'Напомнить' })
+      expect(within(firstDialog).getByLabelText('Дата')).toHaveValue('Сегодня')
+      expect(within(firstDialog).getByLabelText('Часы')).toHaveValue('23')
+      expect(within(firstDialog).getByLabelText('Минуты')).toHaveValue('59')
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(trigger).toHaveFocus())
+
+      vi.setSystemTime(new Date(2026, 11, 5, 0, 0, 29))
+      await user.click(trigger)
+      await user.click(screen.getByRole('menuitem', { name: 'Выбрать время' }))
+
+      const dialog = screen.getByRole('dialog', { name: 'Напомнить' })
+      expect(within(dialog).getByLabelText('Дата')).toHaveValue('Сегодня')
+      expect(within(dialog).getByLabelText('Часы')).toHaveValue('00')
+      expect(within(dialog).getByLabelText('Минуты')).toHaveValue('00')
+      await user.click(within(dialog).getByRole('button', { name: 'Выбрать' }))
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Напоминание сохранено')
+      const saved = await listLater(session.access_token)
+      expect(saved.entries[0]?.due_at).toBe(new Date(2026, 11, 5, 0, 0).toISOString())
+      expect(saved.entries[0]?.status).toBe('due')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('rejects a past reminder date before POST and accepts today', async () => {
+    const session = await login({ username: 'alice_1', password: 'correct-horse-battery' })
+    const today = localDateInputValue()
+    const yesterday = new Date()
+    yesterday.setDate(yesterday.getDate() - 1)
+    const yesterdayValue = localDateInputValue(yesterday)
+    const user = userEvent.setup()
+    let postWrites = 0
+    const observePost = ({ request }: { request: Request }) => {
+      if (request.method === 'POST' && new URL(request.url).pathname === '/later') postWrites += 1
+    }
+    server.events.on('request:start', observePost)
+
+    try {
+      render(
+        <MessageLaterMenu
+          accessToken={session.access_token}
+          chatId={INITIAL_CHAT_ID}
+          messageId="20000000-0000-4000-8000-000000000003"
+        />,
+      )
+      await user.click(screen.getByRole('button', { name: 'Действия с сообщением' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Выбрать время' }))
+      const dialog = screen.getByRole('dialog', { name: 'Напомнить' })
+      const date = within(dialog).getByLabelText('Дата')
+      const hours = within(dialog).getByLabelText('Часы')
+      const minutes = within(dialog).getByLabelText('Минуты')
+      expect(date).toHaveValue('Сегодня')
+
+      fireEvent.change(date, { target: { value: yesterdayValue } })
+      await user.click(within(dialog).getByRole('button', { name: 'Выбрать' }))
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(
+        'Выберите сегодняшнюю или будущую дату.',
+      )
+      expect(postWrites).toBe(0)
+
+      fireEvent.change(date, { target: { value: today } })
+      fireEvent.change(hours, { target: { value: '10' } })
+      fireEvent.change(minutes, { target: { value: '34' } })
+      await user.click(within(dialog).getByRole('button', { name: 'Выбрать' }))
+      expect(await screen.findByRole('status')).toBeInTheDocument()
+      expect(postWrites).toBe(1)
+      const saved = await listLater(session.access_token)
+      expect(saved.entries[0]?.due_at).toBe(new Date(today + 'T10:34:00').toISOString())
+    } finally {
+      server.events.removeListener('request:start', observePost)
+    }
   })
 
   it('keeps the trigger visible for touch and portals the menu', async () => {
@@ -95,12 +232,22 @@ describe('MessageLaterMenu', () => {
       const picker = screen.getByRole('dialog', { name: 'Напомнить' })
       Object.defineProperty(picker, 'scrollHeight', { value: 177 })
       viewport.dispatchEvent(new Event('resize'))
-      expect(picker).toHaveStyle({ top: '145px', left: '465px', maxHeight: '284px' })
+      expect(picker).toHaveStyle({
+        top: '145px',
+        left: '463px',
+        width: '216px',
+        maxHeight: '284px',
+      })
 
       Object.assign(viewport, { width: 375, height: 667, offsetLeft: 0, offsetTop: 0 })
       anchor.mockReturnValue(new DOMRect(300, 160, 28, 28))
       viewport.dispatchEvent(new Event('resize'))
-      expect(picker).toHaveStyle({ top: '196px', left: '153px', maxHeight: '651px' })
+      expect(picker).toHaveStyle({
+        top: '245px',
+        left: '79.5px',
+        width: '216px',
+        maxHeight: '651px',
+      })
 
       Object.assign(viewport, { height: 160, offsetTop: 40 })
       viewport.dispatchEvent(new Event('scroll'))
@@ -241,8 +388,10 @@ describe('MessageLaterMenu', () => {
       if (panel === 'picker') {
         await user.keyboard('{ArrowUp}{Enter}')
         await waitFor(() => expect(screen.getByLabelText('Дата')).toHaveFocus())
-        // Focus starts on date → time → «Выбрать» (no «Назад» in Figma).
         await user.tab()
+        expect(screen.getByLabelText('Часы')).toHaveFocus()
+        await user.tab()
+        expect(screen.getByLabelText('Минуты')).toHaveFocus()
         await user.tab()
         submit = screen.getByRole('button', { name: 'Выбрать' })
       }

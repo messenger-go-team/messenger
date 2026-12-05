@@ -52,18 +52,31 @@ func requestLogging(logger *slog.Logger, next http.Handler) http.Handler {
 	})
 }
 
+type historyHTTPRoutes struct {
+	mux      *http.ServeMux
+	requests *metrics.Requests
+}
+
+func newHistoryHTTPRoutes() *historyHTTPRoutes {
+	return &historyHTTPRoutes{
+		mux:      http.NewServeMux(),
+		requests: metrics.NewRequests("history", "http"),
+	}
+}
+
+func (r *historyHTTPRoutes) handle(pattern string, handler http.Handler) {
+	r.mux.Handle(pattern, handler)
+	r.requests.InitializeHTTPCounters(pattern)
+}
+
 func newHandler(ready *atomic.Bool, logger *slog.Logger) http.Handler {
-	return newServiceHandler(ready, logger, http.NotFoundHandler())
+	return newServiceHandlerWithReadiness(ready, logger, newHistoryHTTPRoutes(), nil)
 }
 
 // Public infrastructure routes bypass application authentication. Services mount
 // their protected application mux through jwtauth.Middleware before passing it here.
-func newServiceHandler(ready *atomic.Bool, logger *slog.Logger, application http.Handler) http.Handler {
-	return newServiceHandlerWithReadiness(ready, logger, application, nil)
-}
-
-func newServiceHandlerWithReadiness(ready *atomic.Bool, logger *slog.Logger, application http.Handler, check func(context.Context) error, collectors ...prometheus.Collector) http.Handler {
-	requests := metrics.NewRequests("history", "http")
+func newServiceHandlerWithReadiness(ready *atomic.Bool, logger *slog.Logger, application *historyHTTPRoutes, check func(context.Context) error, collectors ...prometheus.Collector) http.Handler {
+	requests := application.requests
 	mux := http.NewServeMux()
 	mux.Handle("GET /metrics", metrics.NewHandler(append(requests.Collectors(), collectors...)...))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +99,7 @@ func newServiceHandlerWithReadiness(ready *atomic.Bool, logger *slog.Logger, app
 	for _, path := range []string{"/healthz", "/readyz", "/metrics"} {
 		router.Handle(path, mux)
 	}
-	router.Handle("/", application)
+	router.Handle("/", application.mux)
 	return requestLogging(logger, recoverPanic(router, requests.ObserveHTTP))
 }
 

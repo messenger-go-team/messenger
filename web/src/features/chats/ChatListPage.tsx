@@ -14,10 +14,12 @@ import { searchUsers } from '@/api/auth'
 import { createPersonalChat, type ChatListItem } from '@/api/history'
 import { AppNav } from '@/components/AppNav'
 import { ListSkeleton } from '@/components/ListSkeleton'
+import { WorkspacePlaceholder } from '@/components/ScreenPlaceholders'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/useAuth'
+import { subscribeToRemoteReads } from '@/features/chats/chatReadSync'
 import { ChatThread } from '@/features/chats/ChatThread'
 import { formatChatListTime } from '@/features/chats/formatChatListTime'
 import { peerUsername } from '@/features/chats/peerUsername'
@@ -59,7 +61,7 @@ function peerStateFrom(state: unknown): { peerUsername: string } | null {
 
 /** Главный экран списка чатов и поиска пользователей (#43). */
 export function ChatListPage() {
-  const { user, accessToken, logout } = useAuth()
+  const { user, accessToken, coordinatorEpoch, logout } = useAuth()
   const { client, snapshot, chatList } = useWs()
   const { liveMessageVersion, recoveryVersion } = snapshot
   const { chatId } = useParams()
@@ -85,6 +87,7 @@ export function ChatListPage() {
   const openRequestRef = useRef(0)
   const listLoadRef = useRef<ListLoad | null>(null)
   const signalsRef = useRef({ client, liveMessageVersion: 0, recoveryVersion: 0 })
+  const ownReadSeqsRef = useRef(new Map<string, number>())
   const locationKeyRef = useRef(location.key)
 
   useLayoutEffect(() => {
@@ -145,6 +148,11 @@ export function ChatListPage() {
   const reloadChats = useCallback(() => void refreshChats(), [refreshChats])
   const reloadAfterMutation = useCallback(() => void refreshChats(false, true), [refreshChats])
 
+  const userId = user?.id
+  useEffect(() => {
+    if (userId) return subscribeToRemoteReads(userId, coordinatorEpoch ?? 0, reloadAfterMutation)
+  }, [coordinatorEpoch, reloadAfterMutation, userId])
+
   useEffect(() => {
     if (!accessToken) return
     listLoadRef.current = {
@@ -173,6 +181,34 @@ export function ChatListPage() {
       void refreshChats(!receivedLive)
     }
   }, [client, liveMessageVersion, recoveryVersion, refreshChats])
+
+  useEffect(() => {
+    if (!user) return
+    let readAdvanced = false
+    for (const receipt of snapshot.receipts ?? []) {
+      if (receipt.userId !== user.id) continue
+      const previous = ownReadSeqsRef.current.get(receipt.chatId) ?? 0
+      if (receipt.readSeq > previous) {
+        ownReadSeqsRef.current.set(receipt.chatId, receipt.readSeq)
+        readAdvanced = true
+      }
+    }
+    if (readAdvanced) reloadAfterMutation()
+  }, [reloadAfterMutation, snapshot.receipts, user])
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (!document.hidden) reloadChats()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    const timer = window.setInterval(() => {
+      if (!document.hidden) reloadChats()
+    }, 30_000)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.clearInterval(timer)
+    }
+  }, [reloadChats])
 
   const searchPrefix = normalizeUserSearchInput(query)
   const searching = searchPrefix.length > 0
@@ -305,12 +341,16 @@ export function ChatListPage() {
       ? location.state.focusMessageId
       : null
   const selectedChat = chatId ? chats.find((chat) => chat.id === chatId) : undefined
+  const selectedPeerId = selectedChat?.members
+    .find((member) => member.id !== user?.id)
+    ?.id.toLowerCase()
+  const showListPlaceholder = !searching && (listStatus === 'loading' || listStatus === 'error')
   const selectedPeer = chatId
     ? (selectedChat && user ? peerUsername(selectedChat.members, user.id) : null) || peerFromState
     : null
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
       {/* Mobile/tablet: hide nav in thread (Figma full-bleed chat). Desktop keeps rail. */}
       <AppNav
         active="chats"
@@ -322,17 +362,17 @@ export function ChatListPage() {
         className={cn(
           'relative z-10 min-h-0 min-w-0 flex-1 flex-col bg-card',
           // Tablet: full width after rail. Desktop: narrow list + split.
-          'lg:max-w-[380px] lg:border-r lg:border-border',
+          'lg:max-w-[344px] lg:border-r lg:border-border',
           chatId ? 'hidden lg:flex' : 'flex',
         )}
       >
-        <header className="flex items-center justify-between gap-3 px-4 pt-5 pb-3">
-          <h1 className="text-xl font-semibold tracking-tight">Чаты</h1>
+        <header className="flex items-center justify-between gap-3 px-4 pt-5 pb-3 lg:pt-3 lg:pb-2">
+          <h1 className="self-start text-xl font-semibold tracking-tight lg:mt-2">Чаты</h1>
           <Button
             type="button"
             size="icon"
             // Figma 415:8511 — solid primary circle, white +
-            className="size-10 rounded-full bg-primary bg-none from-transparent to-transparent text-white hover:opacity-90"
+            className="size-10 rounded-full bg-primary bg-none from-transparent to-transparent text-white hover:opacity-90 lg:size-8"
             aria-label="Новый чат"
             onClick={() => focusSearch()}
           >
@@ -345,7 +385,7 @@ export function ChatListPage() {
             Поиск по логину
           </label>
           {/* Figma Input: 312×40 stretch; filled/focus — white, border #94A3B8, radius 12 */}
-          <div className="relative h-10 w-full self-stretch">
+          <div className="relative h-10 w-full self-stretch lg:w-[312px]">
             <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               id={searchId}
@@ -410,14 +450,27 @@ export function ChatListPage() {
             key={chatId}
             chatId={chatId}
             peerUsername={selectedPeer}
+            peerId={selectedPeerId}
+            backTo={location.state?.openedFromContacts === true ? 'contacts' : undefined}
             onReadCommitted={reloadAfterMutation}
             focusMessageId={focusMessageId}
             onFocusConsumed={consumeFocusMessage}
           />
+        ) : showListPlaceholder ? (
+          <WorkspacePlaceholder />
         ) : (
-          <ChatNotSelectedPanel onFindPerson={() => focusSearch()} />
+          <ChatNotSelectedPanel />
         )}
       </main>
+
+      {!searching && listStatus === 'error' ? (
+        <RetryPanel
+          overlay
+          className={chatId ? 'max-lg:hidden lg:left-12 lg:right-auto lg:w-[344px]' : undefined}
+          message={listError ?? 'Не удалось загрузить чаты. Повторите попытку.'}
+          onRetry={reloadChats}
+        />
+      ) : null}
     </div>
   )
 }
@@ -439,15 +492,12 @@ function ChatsPanel({
   onRetry: () => void
   onFindPerson: () => void
 }) {
-  if (status === 'loading') {
-    return <ListSkeleton label="Загрузка чатов" />
-  }
-
-  if (status === 'error') {
+  if (status === 'loading' || status === 'error') {
     return (
-      <RetryPanel
-        message={error ?? 'Не удалось загрузить чаты. Повторите попытку.'}
-        onRetry={onRetry}
+      <ListSkeleton
+        label="Загрузка чатов"
+        desktopSecondRow={Boolean(selectedChatId)}
+        decorative={status === 'error'}
       />
     )
   }
@@ -465,20 +515,9 @@ function ChatsPanel({
     return (
       <div className="flex flex-col">
         {refreshErrorBanner}
-        <div className="flex flex-col items-center gap-4 px-6 py-12 text-center">
-          <span
-            aria-hidden
-            className="inline-flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground"
-          >
-            <MessageCircle className="size-7" />
-          </span>
-          <div className="space-y-1">
-            <p className="text-base font-semibold text-foreground">Начните переписку</p>
-            <p className="text-sm text-muted-foreground">
-              У вас пока нет чатов. Найдите человека по логину и напишите первое сообщение.
-            </p>
-          </div>
-          <Button type="button" onClick={onFindPerson}>
+        <div className="flex flex-col items-center gap-5 px-6 pt-4 text-center">
+          <p className="text-base text-foreground">У вас нет чатов</p>
+          <Button type="button" className="h-11 rounded-xl px-4 text-base" onClick={onFindPerson}>
             Найти человека
           </Button>
         </div>
@@ -633,7 +672,7 @@ function SearchPanel({
   )
 }
 
-function ChatNotSelectedPanel({ onFindPerson }: { onFindPerson: () => void }) {
+function ChatNotSelectedPanel() {
   return (
     <div className="flex max-w-md flex-col items-center gap-4 px-8 text-center">
       <span
@@ -648,9 +687,6 @@ function ChatNotSelectedPanel({ onFindPerson }: { onFindPerson: () => void }) {
           Откройте диалог слева или найдите человека по логину, чтобы начать переписку.
         </p>
       </div>
-      <Button type="button" variant="outline" onClick={onFindPerson}>
-        Найти человека
-      </Button>
     </div>
   )
 }

@@ -2,9 +2,11 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type FormEvent,
   type UIEvent,
 } from 'react'
@@ -12,6 +14,7 @@ import { Link } from 'react-router'
 import {
   ArrowLeft,
   Check,
+  CheckCheck,
   CircleAlert,
   LoaderCircle,
   MessageCircle,
@@ -19,16 +22,31 @@ import {
   ArrowUp,
 } from 'lucide-react'
 import { ApiError } from '@/api/client'
-import { getMessageContext, getMessageHistory, markChatRead, type Message } from '@/api/history'
-import { ListSkeleton } from '@/components/ListSkeleton'
+import {
+  getChatReceipts,
+  getMessageContext,
+  getMessageHistory,
+  markChatRead,
+  type Message,
+} from '@/api/history'
+import { ThreadPlaceholder } from '@/components/ScreenPlaceholders'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/useAuth'
+import {
+  clearChatAccessDenial,
+  getChatAccessSnapshot,
+  getChatDenialGeneration,
+  recordChatAccessDenial,
+  subscribeChatAccess,
+} from '@/features/chats/chatAccessBlock'
+import { broadcastReadCommitted } from '@/features/chats/chatReadSync'
 import { connectionStatusLabel } from '@/features/chats/connectionStatus'
 import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 import { formatChatListTime } from '@/features/chats/formatChatListTime'
 import { resolveMarkReadSeq } from '@/features/chats/markReadSeq'
+import { resolvePublicReadSeq } from '@/features/chats/publicReceiptBoundary'
 import { mergeThreadMessages, type ThreadMessage } from '@/features/chats/mergeThreadMessages'
 import { dismissVirtualKeyboardAfterSend } from '@/lib/dismissVirtualKeyboard'
 import { MessageLaterMenu } from '@/features/later/MessageLaterMenu'
@@ -40,29 +58,43 @@ const HISTORY_PAGE_SIZE = 50
 const MAX_BODY_LENGTH = 4096
 /** Сколько держать подсветку после scrollIntoView; снятие анимируется CSS ~1s. */
 const HIGHLIGHT_MS = 2250
+const RECEIPT_SYNC_INTERVAL_MS = 30_000
 const MESSAGE_UNAVAILABLE_NOTICE = 'Сообщение недоступно'
+const ACCESS_DENIED_MESSAGE = 'Нет доступа к сообщениям. Повторите попытку.'
+const lastSeenFormat = new Intl.DateTimeFormat('ru-RU', {
+  dateStyle: 'short',
+  timeStyle: 'short',
+})
 
 type HistoryStatus = 'loading' | 'ready' | 'error' | 'empty'
+/** apply — страницу можно применить; stale — окно сменилось; superseded — после старта был новый отказ. */
+type AccessConfirmation = 'apply' | 'stale' | 'superseded'
 
 interface ChatThreadProps {
   chatId: string
   peerUsername: string | null
+  peerId?: string
   onReadCommitted?: () => void
   /** Серверный id сообщения, к которому нужно перейти (Later: «Открыть» / ссылка в списке). */
   focusMessageId?: string | null
   /** Вызывается, когда ChatThread принял focusMessageId, чтобы родитель очистил одноразовый state. */
   onFocusConsumed?: () => void
+  onMessageUnavailable?: () => void
+  backTo?: 'contacts' | 'later'
 }
 
 /** Окно переписки: REST-история вверх, WS send/ack/new, mark-read, индикатор связи. */
 export function ChatThread({
   chatId,
   peerUsername,
+  peerId,
   onReadCommitted,
   focusMessageId,
   onFocusConsumed,
+  onMessageUnavailable,
+  backTo,
 }: ChatThreadProps) {
-  const { user, accessToken } = useAuth()
+  const { user, accessToken, coordinatorEpoch } = useAuth()
   const { client, snapshot } = useWs()
   const laterReminders = useOptionalLaterReminders()
   const composerId = useId()
@@ -83,12 +115,43 @@ export function ChatThread({
   /** Пока грузится новое окно, before/after-пагинация старого окна запрещена. */
   const historyLoadingRef = useRef(false)
   const onFocusConsumedRef = useRef(onFocusConsumed)
+  const onMessageUnavailableRef = useRef(onMessageUnavailable)
   const accessTokenRef = useRef(accessToken)
   const laterRemindersRef = useRef(laterReminders)
+  const historyLengthRef = useRef(0)
+  const accessBlockedRef = useRef(false)
 
   const [history, setHistory] = useState<Message[]>([])
+  // null means no confirmed end of the chat; seq 0 means a confirmed empty chat.
+  const [latestReadAnchor, setLatestReadAnchor] = useState<{ chatId: string; seq: number } | null>(
+    null,
+  )
   const [historyStatus, setHistoryStatus] = useState<HistoryStatus>('loading')
   const [historyError, setHistoryError] = useState<string | null>(null)
+  const userId = user?.id ?? ''
+  const sessionEpoch = coordinatorEpoch ?? 0
+  /** Общая блокировка чата в сессии: обновляет и уже открытый экземпляр ChatThread. */
+  const accessBlocked = useSyncExternalStore(
+    subscribeChatAccess,
+    () => getChatAccessSnapshot(userId, sessionEpoch, chatId).blocked,
+    () => false,
+  )
+  useLayoutEffect(() => {
+    if (accessBlocked) return
+    return () => client?.setTyping(chatId, false)
+  }, [accessBlocked, chatId, client])
+  useLayoutEffect(() => {
+    if (accessBlocked && peerId) client?.forgetPeerActivity(chatId, peerId)
+  }, [accessBlocked, chatId, client, peerId])
+  /**
+   * Общая блокировка могла прийти из другого окна/запроса: при любом статусе (в т.ч. `loading`,
+   * пока в полёте запрос, не способный подтвердить доступ) показываем ошибку доступа с Retry.
+   * Собственная ошибка загрузки (`error`, напр. 503 после отказа) сохраняет своё сообщение.
+   */
+  const accessDeniedView = accessBlocked
+  const viewStatus: HistoryStatus = accessDeniedView ? 'error' : historyStatus
+  const viewError =
+    accessDeniedView && historyStatus !== 'error' ? ACCESS_DENIED_MESSAGE : historyError
   const [hasMoreBefore, setHasMoreBefore] = useState(false)
   /** true, пока окно контекста не дошло до последнего сообщения чата. */
   const [hasMoreAfter, setHasMoreAfter] = useState(false)
@@ -110,6 +173,53 @@ export function ChatThread({
    */
   const knownMessageIdsRef = useRef(new Set<string>())
 
+  useEffect(() => {
+    // При блокировке не сохраняем «есть лента» для preserveFeed — иначе Retry+кэш.
+    historyLengthRef.current = accessBlocked ? 0 : history.length
+  }, [accessBlocked, history.length])
+
+  useEffect(() => {
+    accessBlockedRef.current = accessBlocked
+  }, [accessBlocked])
+
+  const resetVisibleSeqs = useCallback(() => {
+    visibleSeqsRef.current = new Set()
+    setVisibleSeqs([])
+  }, [])
+
+  /** LATER-17 / #184: отказ в доступе общий для чата в сессии. */
+  const showAccessDenied = useCallback(() => {
+    setHistory([])
+    setHasMoreBefore(false)
+    setHasMoreAfter(false)
+    setLatestReadAnchor(null)
+    resetVisibleSeqs()
+    knownMessageIdsRef.current = new Set()
+    setShowNewMessagesChip(false)
+    setHistoryError(ACCESS_DENIED_MESSAGE)
+    setHistoryStatus('error')
+  }, [resetVisibleSeqs])
+
+  const denyHistoryAccess = useCallback(() => {
+    recordChatAccessDenial(userId, sessionEpoch, chatId)
+    showAccessDenied()
+  }, [chatId, sessionEpoch, showAccessDenied, userId])
+
+  /**
+   * Успешный History/Context подтверждает доступ только если запрос начат после последнего отказа.
+   * Даже при устаревшем окне (requestId) разблокируем, но страницу в ленту не применяем.
+   */
+  const confirmAccessIfCurrent = useCallback(
+    (denialGenAtStart: number, requestId: number): AccessConfirmation => {
+      if (getChatDenialGeneration(userId, sessionEpoch, chatId) !== denialGenAtStart) {
+        return 'superseded'
+      }
+      clearChatAccessDenial(userId, sessionEpoch, chatId)
+      return requestId === historyRequestRef.current ? 'apply' : 'stale'
+    },
+    [chatId, sessionEpoch, userId],
+  )
+
   const loadInitial = useCallback(async () => {
     // Токен ротируется каждые ~14 мин: читаем актуальный, но не перезагружаем ленту (и окно прыжка).
     const accessToken = accessTokenRef.current
@@ -117,40 +227,87 @@ export function ChatThread({
     initialLoadStartedRef.current = true
     historyLoadingRef.current = true
     const requestId = ++historyRequestRef.current
-    setHistoryStatus('loading')
+    const preserveFeed = historyLengthRef.current > 0 && !accessBlockedRef.current
+    if (!preserveFeed) {
+      setHistoryStatus('loading')
+      knownMessageIdsRef.current = new Set()
+      setShowNewMessagesChip(false)
+    }
     setHistoryError(null)
-    knownMessageIdsRef.current = new Set()
-    setShowNewMessagesChip(false)
-    setHasMoreAfter(false)
+    // Границы окна (hasMoreBefore/After) не сбрасываем до applyPage / denyHistoryAccess:
+    // при временной ошибке старое окно остаётся целым, и WS-хвост не подмешивается рядом с Retry.
+    setLatestReadAnchor(null)
+    resetVisibleSeqs()
     pendingScrollRef.current = null
+
+    /**
+     * Ответ из прошлого поколения отказа не применяем, но актуальное окно не оставляем в loading:
+     * показываем ошибку доступа с Retry (пост-отказный запрос вернёт ленту).
+     */
+    const settleConfirmation = (confirmation: AccessConfirmation): boolean => {
+      if (confirmation === 'superseded' && requestId === historyRequestRef.current) {
+        showAccessDenied()
+      }
+      return confirmation === 'apply'
+    }
 
     try {
       const applyPage = (
         messages: Message[],
         hasBefore: boolean,
         hasAfter: boolean,
-        stickToBottom: boolean,
+        windowMode: 'latest' | 'context',
+        denialGenAtStart: number,
       ) => {
+        if (!settleConfirmation(confirmAccessIfCurrent(denialGenAtStart, requestId))) return
+        const isLatest = windowMode === 'latest'
         setHistory(messages)
+        setLatestReadAnchor(isLatest ? { chatId, seq: messages.at(-1)?.seq ?? 0 } : null)
         setHasMoreBefore(hasBefore)
         setHasMoreAfter(hasAfter)
         setHistoryStatus(messages.length === 0 ? 'empty' : 'ready')
-        stickToBottomRef.current = stickToBottom
+        stickToBottomRef.current = isLatest
         for (const item of messages) knownMessageIdsRef.current.add(item.id)
+      }
+
+      const reportUnavailableTarget = (messageId: string) => {
+        const reminders = laterRemindersRef.current
+        const stale = reminders?.entries.find((entry) => entry.message.id === messageId)
+        if (stale) reminders?.removeEntry(stale.id)
+        const showUnavailable = onMessageUnavailableRef.current
+        if (showUnavailable) showUnavailable()
+        else setNotice(MESSAGE_UNAVAILABLE_NOTICE)
       }
 
       const target = jumpTargetRef.current
       if (target) {
+        const contextDenialGen = getChatDenialGeneration(userId, sessionEpoch, chatId)
         try {
           const context = await getMessageContext(chatId, target, accessToken, {
             limit: HISTORY_PAGE_SIZE,
           })
-          if (requestId !== historyRequestRef.current) return
+          // Подтверждаем доступ даже если окно уже сменилось; страницу применяем только к актуальному.
           jumpTargetRef.current = null
           pendingScrollRef.current = context.target_message_id
-          applyPage(context.messages, context.has_more_before, context.has_more_after, false)
+          applyPage(
+            context.messages,
+            context.has_more_before,
+            context.has_more_after,
+            'context',
+            contextDenialGen,
+          )
           return
         } catch (error) {
+          if (error instanceof ApiError && error.status === 403) {
+            // Отказ Context: фиксируем denial даже для устаревшего прыжка той же сессии.
+            const stale = requestId !== historyRequestRef.current
+            denyHistoryAccess()
+            if (!stale) {
+              jumpTargetRef.current = null
+              reportUnavailableTarget(target)
+            }
+            return
+          }
           if (requestId !== historyRequestRef.current) return
           if (!(error instanceof ApiError && error.status === 404)) {
             // Временная ошибка: цель сохраняем, «Повторить» снова запросит контекст.
@@ -160,20 +317,23 @@ export function ChatThread({
             )
             return
           }
-          // 404: сообщение недоступно — убираем запись Later и показываем обычную ленту.
+          // 404: сообщение недоступно — убираем запись Later и пробуем обычную ленту.
           jumpTargetRef.current = null
-          const reminders = laterRemindersRef.current
-          const stale = reminders?.entries.find((entry) => entry.message.id === target)
-          if (stale) reminders?.removeEntry(stale.id)
-          setNotice(MESSAGE_UNAVAILABLE_NOTICE)
+          reportUnavailableTarget(target)
         }
       }
 
+      // Отдельное поколение на History, в т.ч. после Context 404.
+      const historyDenialGen = getChatDenialGeneration(userId, sessionEpoch, chatId)
       try {
         const page = await getMessageHistory(chatId, accessToken, { limit: HISTORY_PAGE_SIZE })
-        if (requestId !== historyRequestRef.current) return
-        applyPage(page.messages, page.has_more_before, false, true)
+        applyPage(page.messages, page.has_more_before, false, 'latest', historyDenialGen)
       } catch (error) {
+        const denied = error instanceof ApiError && (error.status === 403 || error.status === 404)
+        if (denied) {
+          denyHistoryAccess()
+          return
+        }
         if (requestId !== historyRequestRef.current) return
         setHistoryStatus('error')
         setHistoryError(
@@ -183,12 +343,21 @@ export function ChatThread({
     } finally {
       if (requestId === historyRequestRef.current) historyLoadingRef.current = false
     }
-  }, [chatId])
+  }, [
+    chatId,
+    confirmAccessIfCurrent,
+    denyHistoryAccess,
+    resetVisibleSeqs,
+    sessionEpoch,
+    showAccessDenied,
+    userId,
+  ])
 
   useEffect(() => {
     accessTokenRef.current = accessToken
     laterRemindersRef.current = laterReminders
     onFocusConsumedRef.current = onFocusConsumed
+    onMessageUnavailableRef.current = onMessageUnavailable
   })
 
   // До mount-загрузки: запоминаем цель. Для уже открытого чата — сразу грузим её контекст.
@@ -212,21 +381,22 @@ export function ChatThread({
   const loadOlder = useCallback(async () => {
     if (historyLoadingRef.current) return
     // Только готовое окно: после 503 перехода loadOlder иначе снимет «Повторить».
-    if (historyStatus !== 'ready') return
+    if (viewStatus !== 'ready') return
     if (!accessToken || loadingOlder || !hasMoreBefore || history.length === 0) return
     const oldest = history[0]
     if (!oldest) return
     const list = listRef.current
     const previousHeight = list?.scrollHeight ?? 0
     const requestId = historyRequestRef.current
+    const denialGenAtStart = getChatDenialGeneration(userId, sessionEpoch, chatId)
     setLoadingOlder(true)
     try {
       const page = await getMessageHistory(chatId, accessToken, {
         beforeSeq: oldest.seq,
         limit: HISTORY_PAGE_SIZE,
       })
-      // Окно могло смениться (прыжок к сообщению) — устаревшую страницу не подмешиваем.
-      if (requestId !== historyRequestRef.current) return
+      // Устаревшее окно не подмешиваем; ответ до последнего отказа не разблокирует.
+      if (confirmAccessIfCurrent(denialGenAtStart, requestId) !== 'apply') return
       setHistory((prev) => {
         const seen = new Set(prev.map((item) => item.id))
         const older = page.messages.filter((item) => !seen.has(item.id))
@@ -241,28 +411,45 @@ export function ChatThread({
         // После восстановления прокрутки — измерить новые входящие (WS во время before_seq).
         requestAnimationFrame(() => setLayoutTick((value) => value + 1))
       })
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+        denyHistoryAccess()
+        return
+      }
+      if (requestId !== historyRequestRef.current) return
       setHistoryError('Не удалось подгрузить историю.')
     } finally {
       setLoadingOlder(false)
     }
-  }, [accessToken, chatId, hasMoreBefore, history, historyStatus, loadingOlder])
+  }, [
+    accessToken,
+    chatId,
+    confirmAccessIfCurrent,
+    denyHistoryAccess,
+    hasMoreBefore,
+    history,
+    viewStatus,
+    loadingOlder,
+    sessionEpoch,
+    userId,
+  ])
 
   /** Продолжает обычную after_seq-пагинацию вниз от окна контекста до последнего сообщения. */
   const loadNewer = useCallback(async () => {
     if (historyLoadingRef.current) return
-    if (historyStatus !== 'ready') return
+    if (viewStatus !== 'ready') return
     if (!accessToken || loadingNewer || !hasMoreAfter || history.length === 0) return
     const newest = history[history.length - 1]
     if (!newest) return
     const requestId = historyRequestRef.current
+    const denialGenAtStart = getChatDenialGeneration(userId, sessionEpoch, chatId)
     setLoadingNewer(true)
     try {
       const page = await getMessageHistory(chatId, accessToken, {
         afterSeq: newest.seq,
         limit: HISTORY_PAGE_SIZE,
       })
-      if (requestId !== historyRequestRef.current) return
+      if (confirmAccessIfCurrent(denialGenAtStart, requestId) !== 'apply') return
       setHistory((prev) => {
         const seen = new Set(prev.map((item) => item.id))
         const newer = page.messages.filter((item) => !seen.has(item.id))
@@ -271,13 +458,32 @@ export function ChatThread({
         return [...prev, ...newer]
       })
       setHasMoreAfter(page.has_more_after)
+      if (!page.has_more_after) {
+        setLatestReadAnchor({ chatId, seq: page.messages.at(-1)?.seq ?? newest.seq })
+      }
       setHistoryError(null)
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+        denyHistoryAccess()
+        return
+      }
+      if (requestId !== historyRequestRef.current) return
       setHistoryError('Не удалось подгрузить новые сообщения.')
     } finally {
       setLoadingNewer(false)
     }
-  }, [accessToken, chatId, hasMoreAfter, history, historyStatus, loadingNewer])
+  }, [
+    accessToken,
+    chatId,
+    confirmAccessIfCurrent,
+    denyHistoryAccess,
+    hasMoreAfter,
+    history,
+    viewStatus,
+    loadingNewer,
+    sessionEpoch,
+    userId,
+  ])
 
   /** Выход из окна контекста к последним сообщениям чата. */
   const jumpToLatest = useCallback(() => {
@@ -286,7 +492,10 @@ export function ChatThread({
   }, [loadInitial])
 
   const messages = useMemo(() => {
-    if (!user) return []
+    if (!user || accessBlocked) return []
+    const peerReceipts = (snapshot.receipts ?? []).find(
+      (receipt) => receipt.chatId === chatId && receipt.userId !== user.id,
+    )
     return mergeThreadMessages({
       currentUserId: user.id,
       chatId,
@@ -295,15 +504,62 @@ export function ChatThread({
       windowMaxSeq: hasMoreAfter ? (history[history.length - 1]?.seq ?? null) : null,
       wsMessages: snapshot.messages,
       pending: snapshot.pending,
+      peerReceipts,
     })
-  }, [chatId, hasMoreAfter, history, snapshot.messages, snapshot.pending, user])
+  }, [
+    accessBlocked,
+    chatId,
+    hasMoreAfter,
+    history,
+    snapshot.messages,
+    snapshot.pending,
+    snapshot.receipts,
+    user,
+  ])
 
+  useEffect(() => {
+    if (!client || !accessToken || !user) return
+    let cancelled = false
+    let inFlight = false
+    const controller = new AbortController()
+    const refresh = async () => {
+      if (inFlight) return
+      inFlight = true
+      try {
+        const receipts = await getChatReceipts(chatId, accessToken, controller.signal)
+        if (!cancelled && receipts.chat_id.toLowerCase() === chatId.toLowerCase()) {
+          client.mergeReceiptSnapshot(receipts)
+        }
+      } catch {
+        // Keep the latest WS cursors; the next periodic or foreground sync retries.
+      } finally {
+        inFlight = false
+      }
+    }
+    void refresh()
+    const onVisibility = () => {
+      if (!document.hidden) void refresh()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refresh()
+    }, RECEIPT_SYNC_INTERVAL_MS)
+    return () => {
+      cancelled = true
+      controller.abort()
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.clearInterval(timer)
+    }
+  }, [accessToken, chatId, client, snapshot.recoveryVersion, snapshot.transport, user])
+
+  // WS snapshots can rebuild the same rows when only the header or receipts change.
+  const messageRowOrder = useMemo(() => messages.map(({ key }) => key).join('\n'), [messages])
   useEffect(() => {
     if (!stickToBottomRef.current) return
     const list = listRef.current
     if (!list) return
     list.scrollTop = list.scrollHeight
-  }, [messages])
+  }, [history, messageRowOrder])
 
   useEffect(() => {
     if (stickToBottomRef.current) {
@@ -365,29 +621,40 @@ export function ChatThread({
 
   const connectionLabel = connectionStatusLabel(snapshot.transport)
   const syncedCursor = client?.getSyncedCursor(chatId) ?? 0
+  const latestPageEnd = latestReadAnchor?.chatId === chatId ? latestReadAnchor.seq : null
 
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined') return
+    if (viewStatus !== 'ready' && viewStatus !== 'empty') return
     const root = listRef.current
     if (!root) return
+    const visibleInWindow = visibleSeqsRef.current
 
     // Только фактическое пересечение с viewport — порог 80 px для stick-to-bottom сюда не переносим.
     const observer = new IntersectionObserver(
       (entries) => {
+        if (document.hidden || visibleSeqsRef.current !== visibleInWindow) return
         let changed = false
         for (const entry of entries) {
-          if (!entry.isIntersecting) continue
+          if (
+            !entry.isIntersecting ||
+            entry.intersectionRect.width <= 0 ||
+            entry.intersectionRect.height <= 0
+          )
+            continue
           const seqAttr = (entry.target as HTMLElement).dataset.seq
           const seq = seqAttr ? Number(seqAttr) : NaN
-          if (!Number.isFinite(seq) || seq <= 0 || visibleSeqsRef.current.has(seq)) continue
-          visibleSeqsRef.current.add(seq)
+          if (!Number.isFinite(seq) || seq <= 0 || visibleInWindow.has(seq)) continue
+          visibleInWindow.add(seq)
           changed = true
         }
         if (changed) {
-          setVisibleSeqs(Array.from(visibleSeqsRef.current).sort((a, b) => a - b))
+          setVisibleSeqs(Array.from(visibleInWindow).sort((a, b) => a - b))
         }
       },
-      { root, threshold: 0.6 },
+      // A tiny positive threshold distinguishes edge contact (ratio 0) from
+      // any visible area, including bubbles taller than the viewport.
+      { root, threshold: Number.EPSILON },
     )
 
     for (const node of messageNodeRefs.current.values()) {
@@ -395,11 +662,40 @@ export function ChatThread({
     }
 
     return () => observer.disconnect()
-  }, [messages])
+  }, [messages, viewStatus, visibilityTick])
+
+  useEffect(() => {
+    if (!client || !user || document.hidden) return
+    if (viewStatus !== 'ready' && viewStatus !== 'empty') return
+    const base = client.getReceipts(chatId, user.id)?.readSeq ?? 0
+    const seq = resolvePublicReadSeq({
+      base,
+      syncedCursor,
+      history,
+      messages: snapshot.messages,
+      chatId,
+      currentUserId: user.id,
+      visibleSeqs: visibleSeqsRef.current,
+      latestPageEnd,
+    })
+    if (seq > base) client.sendReceipt('message.read', chatId, seq)
+  }, [
+    chatId,
+    client,
+    history,
+    latestPageEnd,
+    snapshot.messages,
+    snapshot.receipts,
+    syncedCursor,
+    user,
+    viewStatus,
+    visibilityTick,
+    visibleSeqs,
+  ])
 
   useEffect(() => {
     if (!accessToken || !user || document.hidden) return
-    if (historyStatus !== 'ready' && historyStatus !== 'empty') return
+    if (viewStatus !== 'ready' && viewStatus !== 'empty') return
 
     const seqToMark = resolveMarkReadSeq({
       visibleSeqs,
@@ -420,6 +716,7 @@ export function ChatThread({
       .then(() => {
         if (requested > markedSeqRef.current) markedSeqRef.current = requested
         onReadCommitted?.()
+        broadcastReadCommitted(user.id, sessionEpoch)
       })
       .catch(() => {
         // Временная ошибка: повторим, когда снова изменится лента / видимость.
@@ -435,9 +732,10 @@ export function ChatThread({
   }, [
     accessToken,
     chatId,
-    historyStatus,
+    viewStatus,
     messages,
     onReadCommitted,
+    sessionEpoch,
     snapshot.history,
     syncedCursor,
     user,
@@ -484,7 +782,8 @@ export function ChatThread({
   const send = (event: FormEvent) => {
     event.preventDefault()
     const body = draft.trim()
-    if (!body || !client || !user) return
+    // Пока доступ к чату заблокирован, не отправляем и не очищаем черновик.
+    if (accessBlocked || !body || !client || !user) return
     if (body.length > MAX_BODY_LENGTH) {
       setSendError(`Сообщение не длиннее ${MAX_BODY_LENGTH} символов`)
       return
@@ -515,28 +814,68 @@ export function ChatThread({
 
   const title = peerUsername?.trim() || 'Чат'
   const letter = title.charAt(0).toUpperCase() || '?'
+  const showFeed = !accessBlocked && messages.length > 0
+  const canSend = Boolean(draft.trim() && client && !accessBlocked)
+  const peerPresence = accessBlocked
+    ? undefined
+    : snapshot.presence.find((entry) => entry.user_id === peerId)
+  const peerTyping =
+    !accessBlocked &&
+    snapshot.typing.some(
+      (entry) => entry.chat_id === chatId.toLowerCase() && entry.user_id === peerId,
+    )
 
   return (
     <section
       className="flex h-full min-h-0 w-full flex-col bg-background"
       aria-label={`Чат с ${title}`}
     >
-      <header className="flex items-center gap-3 border-b border-border px-3 py-3 md:px-5 lg:px-6">
+      <header className="flex items-center gap-3 border-b border-border px-3 py-3 md:px-5 lg:pl-10 lg:pr-6 lg:py-4">
         <Link
-          to="/"
-          className="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent lg:hidden"
-          aria-label="К списку чатов"
+          to={backTo ? '/' + backTo : '/'}
+          replace={Boolean(backTo)}
+          className={cn(
+            'inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent',
+            backTo !== 'later' && 'lg:hidden',
+          )}
+          aria-label={
+            backTo === 'later'
+              ? 'К списку напоминаний'
+              : backTo === 'contacts'
+                ? 'К списку контактов'
+                : 'К списку чатов'
+          }
         >
           <ArrowLeft className="size-5" />
         </Link>
         <span
           aria-hidden
-          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--brand-button-to)_35%,white)] text-sm font-semibold"
+          className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--brand-button-to)_35%,white)] text-sm font-semibold"
         >
           {letter}
+          {peerPresence?.status === 'online' && (
+            <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-background bg-green-500" />
+          )}
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base font-semibold">{title}</h2>
+          <p className="text-sm text-muted-foreground" role="status">
+            {peerTyping ? (
+              'печатает…'
+            ) : (
+              <>
+                <span lang="en">{peerPresence?.status ?? 'unknown'}</span>
+                {peerPresence?.last_seen_at && (
+                  <>
+                    {' · '}
+                    <time dateTime={peerPresence.last_seen_at}>
+                      {lastSeenFormat.format(new Date(peerPresence.last_seen_at))}
+                    </time>
+                  </>
+                )}
+              </>
+            )}
+          </p>
           {connectionLabel ? (
             <p className="truncate text-xs text-amber-700 dark:text-amber-400" role="status">
               {connectionLabel}
@@ -556,22 +895,40 @@ export function ChatThread({
 
       <div
         ref={listRef}
-        className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-4 md:px-5 lg:px-6"
+        className={cn(
+          'relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-4 md:px-5 lg:px-6',
+          (backTo === 'contacts' ||
+            (!showFeed && (viewStatus === 'loading' || viewStatus === 'error'))) &&
+            'bg-muted/40',
+        )}
         onScroll={onScroll}
         data-testid="chat-thread-scroll"
       >
-        {historyStatus === 'loading' ? (
-          <ListSkeleton rows={8} label="Загрузка сообщений" className="px-0" />
+        {!showFeed && (viewStatus === 'loading' || viewStatus === 'error') ? (
+          <ThreadPlaceholder decorative={viewStatus === 'error'} />
         ) : null}
 
-        {historyStatus === 'error' ? (
+        {viewStatus === 'error' ? (
           <RetryPanel
-            message={historyError ?? 'Не удалось загрузить сообщения. Повторите попытку.'}
+            message={viewError ?? 'Не удалось загрузить сообщения. Повторите попытку.'}
             onRetry={() => void loadInitial()}
+            overlay={!showFeed}
           />
         ) : null}
 
-        {historyStatus === 'empty' && messages.length === 0 ? (
+        {viewStatus === 'empty' &&
+        messages.length === 0 &&
+        !accessBlocked &&
+        backTo === 'contacts' ? (
+          <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-muted-foreground">
+            Напишите первое сообщение
+          </p>
+        ) : null}
+
+        {viewStatus === 'empty' &&
+        messages.length === 0 &&
+        !accessBlocked &&
+        backTo !== 'contacts' ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <span
               aria-hidden
@@ -592,13 +949,13 @@ export function ChatThread({
           </p>
         ) : null}
 
-        {historyError && historyStatus === 'ready' ? (
+        {historyError && viewStatus === 'ready' ? (
           <p className="pb-3 text-center text-xs text-destructive" role="status">
             {historyError}
           </p>
         ) : null}
 
-        {showNewMessagesChip ? (
+        {showNewMessagesChip && !accessBlocked ? (
           <div className="sticky top-0 z-10 mb-3 flex justify-center">
             <button
               type="button"
@@ -616,75 +973,79 @@ export function ChatThread({
         ) : null}
 
         <ul className="flex flex-col gap-2">
-          {messages.map((message) => (
-            <li
-              key={message.key}
-              ref={(node) => bindMessageNode(message, node)}
-              data-seq={message.seq}
-              data-message-id={message.id}
-              data-highlighted={message.id && message.id === highlightedId ? 'true' : undefined}
-              className={cn(
-                'group/bubble flex items-end gap-1',
-                message.mine ? 'justify-end' : 'justify-start',
-                message.mine &&
-                  message.status === 'sending' &&
-                  'animate-in fade-in slide-in-from-bottom-1 duration-200',
-              )}
-            >
-              {!message.mine && message.id && accessToken ? (
-                <MessageLaterMenu
-                  accessToken={accessToken}
-                  chatId={chatId}
-                  messageId={message.id}
-                  align="start"
-                />
-              ) : null}
-              <div
+          {/* После revoke (accessBlocked) ленту не рисуем; при временной ошибке уже открытый чат оставляем. */}
+          {showFeed &&
+            viewStatus !== 'loading' &&
+            messages.map((message, index) => (
+              <li
+                key={message.key}
+                ref={(node) => bindMessageNode(message, node)}
+                data-seq={message.seq}
+                data-message-id={message.id}
+                data-highlighted={message.id && message.id === highlightedId ? 'true' : undefined}
                 className={cn(
-                  // Figma Message / Bubble: pad 12/16/20, gap 8, max 480
-                  'flex max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-5 pl-4 text-sm',
-                  'transition-[box-shadow] duration-1000 ease-out',
-                  message.mine
-                    ? // bubbles out: gradient, radius 16 16 4 16, без stroke (только shadow)
-                      'rounded-tl-[16px] rounded-tr-[16px] rounded-br-[4px] rounded-bl-[16px] border-0 bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4] text-foreground shadow-[0_4px_12px_rgba(56,189,248,0.15)]'
-                    : // bubbles in: white, radius 16 16 16 4, без stroke
-                      'rounded-tl-[16px] rounded-tr-[16px] rounded-br-[16px] rounded-bl-[4px] border-0 bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
-                  message.status === 'failed' && 'ring-2 ring-destructive/60',
-                  message.status === 'sending' && 'opacity-80',
-                  message.id && message.id === highlightedId && 'ring-2 ring-primary',
+                  'group/bubble flex items-end gap-1',
+                  message.mine ? 'justify-end' : 'justify-start',
+                  message.mine &&
+                    message.status === 'sending' &&
+                    'animate-in fade-in slide-in-from-bottom-1 duration-200',
                 )}
               >
-                <p className="whitespace-pre-wrap break-words">{message.body}</p>
-                <div className="flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
-                  {message.createdAt && message.status !== 'sending' ? (
-                    <time dateTime={message.createdAt}>
-                      {formatChatListTime(message.createdAt)}
-                    </time>
-                  ) : null}
-                  {message.mine ? <StatusLabel status={message.status} /> : null}
-                  {message.status === 'failed' ? (
-                    <button
-                      type="button"
-                      className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
-                      onClick={() => retry(message)}
-                      aria-label="Повторить отправку"
-                    >
-                      <RotateCcw className="size-3" />
-                      Повторить
-                    </button>
-                  ) : null}
+                {!message.mine && message.id && accessToken ? (
+                  <MessageLaterMenu
+                    accessToken={accessToken}
+                    chatId={chatId}
+                    messageId={message.id}
+                    align="start"
+                  />
+                ) : null}
+                <div
+                  className={cn(
+                    // Figma Message / Bubble: top 12, sides 16, bottom 4, gap 8, max 480
+                    'flex max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-1 pl-4 text-sm',
+                    getBubbleCornerClasses(messages, index),
+                    'transition-[box-shadow] duration-1000 ease-out',
+                    message.mine
+                      ? // bubbles out: thin cyan stroke, pale fill, alignment-specific corners
+                        'border border-[#A5E8F0] bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4] text-foreground shadow-[0_4px_12px_rgba(56,189,248,0.15)]'
+                      : // bubbles in: thin neutral stroke, white fill
+                        'border border-border bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
+                    message.status === 'failed' && 'ring-2 ring-destructive/60',
+                    message.status === 'sending' && 'opacity-80',
+                    message.id && message.id === highlightedId && 'ring-2 ring-primary',
+                  )}
+                >
+                  <p className="whitespace-pre-wrap break-words">{message.body}</p>
+                  <div className="flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
+                    {message.createdAt && message.status !== 'sending' ? (
+                      <time dateTime={message.createdAt}>
+                        {formatChatListTime(message.createdAt)}
+                      </time>
+                    ) : null}
+                    {message.mine ? <StatusLabel status={message.status} /> : null}
+                    {message.status === 'failed' ? (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
+                        onClick={() => retry(message)}
+                        aria-label="Повторить отправку"
+                      >
+                        <RotateCcw className="size-3" />
+                        Повторить
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
-              {message.mine && message.id && accessToken ? (
-                <MessageLaterMenu
-                  accessToken={accessToken}
-                  chatId={chatId}
-                  messageId={message.id}
-                  align="end"
-                />
-              ) : null}
-            </li>
-          ))}
+                {message.mine && message.id && accessToken ? (
+                  <MessageLaterMenu
+                    accessToken={accessToken}
+                    chatId={chatId}
+                    messageId={message.id}
+                    align="end"
+                  />
+                ) : null}
+              </li>
+            ))}
         </ul>
 
         {loadingNewer ? (
@@ -693,7 +1054,7 @@ export function ChatThread({
           </p>
         ) : null}
 
-        {hasMoreAfter && historyStatus === 'ready' ? (
+        {latestPageEnd === null && viewStatus === 'ready' ? (
           <div className="flex justify-center pt-3">
             <Button type="button" variant="outline" size="sm" onClick={jumpToLatest}>
               К последним сообщениям
@@ -702,6 +1063,7 @@ export function ChatThread({
         ) : null}
       </div>
 
+      <ChatReminderAnchor />
       <form
         onSubmit={send}
         // Figma Composer ~72 hug: input 40 + вертикальные отступы
@@ -714,9 +1076,12 @@ export function ChatThread({
           id={composerId}
           value={draft}
           onChange={(event) => {
-            setDraft(event.target.value)
+            const value = event.target.value
+            setDraft(value)
             setSendError(null)
+            if (!accessBlocked) client?.setTyping(chatId, Boolean(value.trim()))
           }}
+          onBlur={() => client?.setTyping(chatId, false)}
           placeholder="Сообщение"
           maxLength={MAX_BODY_LENGTH}
           autoComplete="off"
@@ -730,14 +1095,14 @@ export function ChatThread({
           // Active: brand cyan + glow; idle: pale circle + muted arrow
           className={cn(
             'size-10 shrink-0 rounded-full border-0 bg-none from-transparent to-transparent shadow-none disabled:opacity-100',
-            draft.trim() && client
+            canSend
               ? 'bg-[var(--brand-button-to)] text-white shadow-[0_4px_16px_color-mix(in_oklab,var(--brand-button-to)_55%,transparent)] hover:opacity-95'
               : 'bg-[#e8eef2] text-[#8fa0b0]',
           )}
-          disabled={!draft.trim() || !client}
+          disabled={!canSend}
           aria-label="Отправить"
         >
-          <ArrowUp className="size-5" strokeWidth={draft.trim() && client ? 2.5 : 2} />
+          <ArrowUp className="size-5" strokeWidth={canSend ? 2.5 : 2} />
         </Button>
       </form>
       {sendError ? (
@@ -747,6 +1112,41 @@ export function ChatThread({
       ) : null}
     </section>
   )
+}
+
+function ChatReminderAnchor() {
+  const registerAnchor = useOptionalLaterReminders()?.setChatReminderAnchor
+  const anchorRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      registerAnchor?.(element)
+    },
+    [registerAnchor],
+  )
+  return registerAnchor ? <div ref={anchorRef} className="relative shrink-0" /> : null
+}
+
+function getBubbleCornerClasses(messages: readonly ThreadMessage[], index: number): string {
+  const message = messages[index]
+  if (!message) return ''
+
+  const sameSenderBefore = messages[index - 1]?.mine === message.mine
+  const sameSenderAfter = messages[index + 1]?.mine === message.mine
+
+  return message.mine
+    ? cn(
+        'rounded-tl-[16px] rounded-bl-[16px]',
+        sameSenderBefore ? 'rounded-tr-[4px]' : 'rounded-tr-[16px]',
+        sameSenderAfter
+          ? 'rounded-br-[4px]'
+          : sameSenderBefore
+            ? 'rounded-br-[16px]'
+            : 'rounded-br-[4px]',
+      )
+    : cn(
+        'rounded-tr-[16px] rounded-br-[16px]',
+        sameSenderBefore ? 'rounded-tl-[4px]' : 'rounded-tl-[16px]',
+        sameSenderBefore && !sameSenderAfter ? 'rounded-bl-[16px]' : 'rounded-bl-[4px]',
+      )
 }
 
 function StatusLabel({ status }: { status: ThreadMessage['status'] }) {
@@ -771,6 +1171,15 @@ function StatusLabel({ status }: { status: ThreadMessage['status'] }) {
       <span className="inline-flex items-center gap-1" title="Отправлено">
         <Check className="size-3" aria-hidden />
         <span className="sr-only">отправлено</span>
+      </span>
+    )
+  }
+  if (status === 'delivered' || status === 'read') {
+    const label = status === 'read' ? 'Просмотрено' : 'Доставлено'
+    return (
+      <span className="inline-flex items-center gap-1" title={label}>
+        <CheckCheck className={cn('size-3', status === 'read' && 'text-[#32b9e8]')} aria-hidden />
+        <span className="sr-only">{label.toLowerCase()}</span>
       </span>
     )
   }
