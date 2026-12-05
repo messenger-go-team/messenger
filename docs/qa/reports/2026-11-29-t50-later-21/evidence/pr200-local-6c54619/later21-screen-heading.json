@@ -1,0 +1,58 @@
+{
+  "caseId": "LATER-21",
+  "scope": "Visible level-one heading after opening Later from app navigation",
+  "expected": "Требует внимания",
+  "spec": "FR-LATER-2",
+  "figmaFrame": "426-22666",
+  "artifactId": 15901170331,
+  "environment": "Local isolated Docker Compose from PR #200 QA artifact",
+  "origin": "https://127.0.0.1:19585",
+  "startedAt": "2026-12-05T09:23:27.065Z",
+  "revisionBefore": "6c54619bd73c065b734a62ea49eaa258d1638dad",
+  "imageTags": {
+    "auth": "messenger-qa-auth:6c54619bd73c065b734a62ea49eaa258d1638dad",
+    "chat": "messenger-qa-chat:6c54619bd73c065b734a62ea49eaa258d1638dad",
+    "history": "messenger-qa-history:6c54619bd73c065b734a62ea49eaa258d1638dad",
+    "gateway": "messenger-qa-web:6c54619bd73c065b734a62ea49eaa258d1638dad",
+    "faults": "messenger-qa-tools:6c54619bd73c065b734a62ea49eaa258d1638dad"
+  },
+  "variants": [
+    {
+      "width": 360,
+      "height": 840,
+      "pathname": "/app/later",
+      "readySignal": "Без срока",
+      "navigationAccessibleName": "Важно",
+      "visibleHeadings": [
+        "Требует внимания"
+      ],
+      "status": "Passed"
+    },
+    {
+      "width": 768,
+      "height": 840,
+      "pathname": "/app/later",
+      "readySignal": "Без срока",
+      "navigationAccessibleName": "Важно",
+      "visibleHeadings": [
+        "Требует внимания"
+      ],
+      "status": "Passed"
+    },
+    {
+      "width": 1440,
+      "height": 840,
+      "pathname": "/app/later",
+      "readySignal": "Без срока",
+      "navigationAccessibleName": "Важно",
+      "visibleHeadings": [
+        "Требует внимания"
+      ],
+      "status": "Passed"
+    }
+  ],
+  "chromium": "159.0.8154.6",
+  "revisionAfter": "6c54619bd73c065b734a62ea49eaa258d1638dad",
+  "finishedAt": "2026-12-05T09:23:37.685Z",
+  "result": "Passed"
+}

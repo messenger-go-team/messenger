@@ -1,0 +1,97 @@
+{
+  "caseId": "LATER-17",
+  "pullRequest": 194,
+  "artifactId": 15923890785,
+  "archiveDigest": "c314e52e933f00c990c8ce0f9f24f462b21b82cedc1f967043ebcf66a23fe50d",
+  "origin": "https://127.0.0.1:19584",
+  "environment": "Isolated local Docker Compose from QA staging bundle, HTTPS/WSS on loopback",
+  "os": "win32",
+  "startedAt": "2026-12-05T08:41:18.727Z",
+  "revisionBefore": "bcbd3ab65f95abc82a35a7e7e36132c8ef1cea69",
+  "verifiedImageTags": {
+    "auth": "messenger-qa-auth:bcbd3ab65f95abc82a35a7e7e36132c8ef1cea69",
+    "chat": "messenger-qa-chat:bcbd3ab65f95abc82a35a7e7e36132c8ef1cea69",
+    "history": "messenger-qa-history:bcbd3ab65f95abc82a35a7e7e36132c8ef1cea69",
+    "gateway": "messenger-qa-web:bcbd3ab65f95abc82a35a7e7e36132c8ef1cea69",
+    "faults": "messenger-qa-tools:bcbd3ab65f95abc82a35a7e7e36132c8ef1cea69"
+  },
+  "variants": [
+    {
+      "action": "reschedule",
+      "before": {
+        "historyCount": 1,
+        "messageVisible": true,
+        "wssStatus": 101
+      },
+      "membershipRevoked": true,
+      "response": {
+        "status": 404,
+        "code": "not_found",
+        "requestId": "I3OCF26H2XEZBDHZTAZV76DUIZ"
+      },
+      "uniform404WithoutPrivateFields": true,
+      "noticeVisible": true,
+      "staleMessageCount": 0,
+      "staleRowCount": 0,
+      "refreshedListStatus": 200,
+      "refreshedEntryCount": 0,
+      "originalDueAt": "2026-12-05T08:42:24.615Z",
+      "checkedAtOrAfterDue": "2026-12-05T08:42:25.142Z",
+      "reminderObserved": false,
+      "status": "Passed"
+    },
+    {
+      "action": "done",
+      "before": {
+        "historyCount": 1,
+        "messageVisible": true,
+        "wssStatus": 101
+      },
+      "membershipRevoked": true,
+      "response": {
+        "status": 404,
+        "code": "not_found",
+        "requestId": "XYEBQ2D6HPXORAJ3EB4NX5OYPN"
+      },
+      "uniform404WithoutPrivateFields": true,
+      "noticeVisible": true,
+      "staleMessageCount": 0,
+      "staleRowCount": 0,
+      "refreshedListStatus": 200,
+      "refreshedEntryCount": 0,
+      "originalDueAt": "2026-12-05T08:42:27.773Z",
+      "checkedAtOrAfterDue": "2026-12-05T08:42:28.300Z",
+      "reminderObserved": false,
+      "status": "Passed"
+    },
+    {
+      "action": "context",
+      "before": {
+        "historyCount": 1,
+        "messageVisible": true,
+        "wssStatus": 101
+      },
+      "membershipRevoked": true,
+      "response": {
+        "status": 404,
+        "code": "not_found",
+        "requestId": "Z4VMAMWYSE64EKGB6DF7EZDG7I"
+      },
+      "uniform404WithoutPrivateFields": true,
+      "contextFallbackHistoryStatus": 403,
+      "noticeVisible": true,
+      "staleMessageCount": 0,
+      "staleRowCount": 0,
+      "refreshedListStatus": 200,
+      "refreshedEntryCount": 0,
+      "originalDueAt": "2026-12-05T08:42:26.013Z",
+      "checkedAtOrAfterDue": "2026-12-05T08:42:26.538Z",
+      "reminderObserved": false,
+      "status": "Passed"
+    }
+  ],
+  "chromium": "159.0.8154.6",
+  "revisionAfter": "bcbd3ab65f95abc82a35a7e7e36132c8ef1cea69",
+  "finishedAt": "2026-12-05T08:42:28.381Z",
+  "result": "Passed"
+}

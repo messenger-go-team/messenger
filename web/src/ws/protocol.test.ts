@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   createMessageSendEvent,
   createReceiptCommand,
+  createTypingCommand,
   isValidOutgoingMessage,
   parseServerMessage,
 } from './protocol'
@@ -16,6 +17,29 @@ function envelope(type: string, payload: object) {
 }
 
 describe('WebSocket protocol', () => {
+  it('distinguishes typing commands from server events and validates activity payloads', () => {
+    const ts = '2026-11-08T12:00:00Z'
+    const user = { user_id: CLIENT_ID }
+    const typing = { chat_id: CHAT_ID, is_typing: true }
+    const command = createTypingCommand(typing, ENVELOPE_ID, ts)
+    expect(command.payload).toEqual({ chat_id: CHAT_ID, is_typing: true })
+    expect(parseServerMessage(JSON.stringify(command)).kind).toBe('invalid')
+    expect(
+      parseServerMessage(envelope('typing', { ...typing, ...user, expires_at: ts })).kind,
+    ).toBe('known')
+    expect(
+      parseServerMessage(envelope('typing', { ...typing, ...user, expires_at: 'later' })).kind,
+    ).toBe('invalid')
+    expect(
+      parseServerMessage(envelope('presence', { ...user, status: 'offline', last_seen_at: null }))
+        .kind,
+    ).toBe('known')
+    expect(
+      parseServerMessage(envelope('presence', { ...user, status: 'online', last_seen_at: ts }))
+        .kind,
+    ).toBe('invalid')
+  })
+
   it('creates a receipt without actor fields and validates server receipt sequences', () => {
     expect(
       createReceiptCommand(

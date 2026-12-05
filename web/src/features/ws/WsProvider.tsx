@@ -39,15 +39,20 @@ export function WsProvider({
   webSocketFactory,
   disableApiMockSocket = false,
 }: WsProviderProps) {
-  const { user, accessToken, isAuthenticated } = useAuth()
-  const [snapshot, setSnapshot] = useState<WebSocketClientSnapshot>(idleSnapshot)
+  const { user, accessToken, isAuthenticated, coordinatorEpoch } = useAuth()
   const clientRef = useRef<MessengerWebSocketClient | null>(null)
   const mockServerRef = useRef<MockWebSocketServer | null>(null)
-  const [client, setClient] = useState<MessengerWebSocketClient | null>(null)
+  const [connection, setConnection] = useState<{
+    client: MessengerWebSocketClient
+    chatList: ReturnType<typeof createChatListReader>
+    snapshot: WebSocketClientSnapshot
+  } | null>(null)
   const userId = user?.id
   const chatList = useMemo(
     () => (isAuthenticated && userId ? createChatListReader() : idleChatList),
-    [isAuthenticated, userId],
+    // A new auth session owns a new reader even when its user ID is the same.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [coordinatorEpoch, isAuthenticated, userId],
   )
 
   const authAdapter = useMemo<AuthAdapter>(
@@ -112,8 +117,7 @@ export function WsProvider({
         clientRef.current?.stop()
         clientRef.current = null
         mockServerRef.current = null
-        setClient(null)
-        setSnapshot(idleSnapshot)
+        setConnection(null)
         return
       }
 
@@ -133,8 +137,9 @@ export function WsProvider({
         webSocketFactory: factory,
       })
       clientRef.current = next
-      setClient(next)
-      unsubscribe = next.subscribe(setSnapshot)
+      unsubscribe = next.subscribe((snapshot) =>
+        setConnection({ client: next, chatList, snapshot }),
+      )
       next.start()
     }, 0)
 
@@ -148,13 +153,13 @@ export function WsProvider({
         clientRef.current = null
         mockServerRef.current = null
       }
-      setClient(null)
-      setSnapshot(idleSnapshot)
+      setConnection(null)
     }
     // accessToken намеренно только на старте сессии пользователя
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recreate on identity, not refresh
   }, [
     authAdapter,
+    chatList,
     disableApiMockSocket,
     historyAdapter,
     isAuthenticated,
@@ -162,6 +167,9 @@ export function WsProvider({
     webSocketFactory,
   ])
 
+  const active = connection?.chatList === chatList ? connection : null
+  const client = active?.client ?? null
+  const snapshot = active?.snapshot ?? idleSnapshot
   const value = useMemo(() => ({ client, snapshot, chatList }), [client, snapshot, chatList])
 
   return <WsContext.Provider value={value}>{children}</WsContext.Provider>
