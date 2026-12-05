@@ -1516,7 +1516,10 @@ describe('ChatThread jump to message', () => {
     server.events.on('request:start', ({ request }) => {
       if (!captureRecovery) return
       const url = new URL(request.url)
-      if (url.pathname === `/chats/${INITIAL_CHAT_ID}/messages` && url.searchParams.has('after_seq')) {
+      if (
+        url.pathname === `/chats/${INITIAL_CHAT_ID}/messages` &&
+        url.searchParams.has('after_seq')
+      ) {
         recoveryAfterSeqs.push(url.searchParams.get('after_seq')!)
       }
     })
