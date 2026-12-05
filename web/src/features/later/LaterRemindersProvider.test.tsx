@@ -185,6 +185,28 @@ describe('LaterRemindersProvider polling', () => {
     expect(listLaterMock).toHaveBeenCalledTimes(2)
   })
 
+  it('shows an overdue reminder after returning to a tab whose due passed while hidden, even if GET is delayed', async () => {
+    listLaterMock.mockResolvedValueOnce(list([scheduledEntry('a', 10_000)]))
+    let resolveVisible: (value: LaterList) => void = () => undefined
+    listLaterMock.mockReturnValueOnce(new Promise<LaterList>((done) => (resolveVisible = done)))
+    render(tree(auth(ALICE)))
+    await flush()
+    expect(screen.queryByRole('region', { name: 'Напоминание' })).not.toBeInTheDocument()
+
+    act(() => setHidden(true))
+    await advance(60_000)
+    expect(listLaterMock).toHaveBeenCalledTimes(1)
+
+    act(() => setHidden(false))
+    await flush()
+    expect(listLaterMock).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('region', { name: 'Напоминание' })).not.toBeInTheDocument()
+
+    await act(async () => resolveVisible(list([dueEntry('a')])))
+    await flush()
+    expect(screen.getByRole('region', { name: 'Напоминание' })).toBeInTheDocument()
+  })
+
   it('refreshes when the window regains focus', async () => {
     listLaterMock.mockResolvedValue(list([]))
     render(tree(auth(ALICE)))
@@ -568,6 +590,28 @@ describe('LaterRemindersProvider account changes', () => {
     expect(screen.getByTestId('ids')).not.toHaveTextContent('alice-entry')
     expect(screen.queryByRole('region', { name: 'Напоминание' })).not.toBeInTheDocument()
     expect(listLaterMock.mock.calls.at(-1)?.[0]).toBe('token-bob')
+  })
+
+  it('ignores a late due toast from the previous account after the owner already switched', async () => {
+    listLaterMock.mockResolvedValueOnce(list([scheduledEntry('alice-sched', 60_000)]))
+    const view = render(tree(auth(ALICE)))
+    await flush()
+
+    let resolveAlicePoll: (value: LaterList) => void = () => undefined
+    listLaterMock.mockReturnValueOnce(new Promise<LaterList>((done) => (resolveAlicePoll = done)))
+    await advance(30_000)
+    expect(listLaterMock).toHaveBeenCalledTimes(2)
+
+    listLaterMock.mockResolvedValue(list([entry('bob-only')]))
+    view.rerender(tree(auth(BOB, 'token-bob')))
+    await flush()
+    expect(screen.getByTestId('ids')).toHaveTextContent('bob-only')
+
+    await act(async () => resolveAlicePoll(list([dueEntry('alice-sched')])))
+    await flush()
+    expect(screen.getByTestId('ids')).toHaveTextContent('bob-only')
+    expect(screen.getByTestId('ids')).not.toHaveTextContent('alice-sched')
+    expect(screen.queryByRole('region', { name: 'Напоминание' })).not.toBeInTheDocument()
   })
 
   it('does not carry dismissed reminders over to another account', async () => {

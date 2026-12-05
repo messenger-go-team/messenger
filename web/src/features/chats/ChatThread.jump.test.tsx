@@ -15,6 +15,7 @@ import { ChatThread } from '@/features/chats/ChatThread'
 import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
 import { useLaterReminders } from '@/features/later/useLaterReminders'
 import { WsProvider } from '@/features/ws/WsProvider'
+import { useWs } from '@/features/ws/useWs'
 import { MockWebSocketServer } from '@/ws/mock/server'
 import { server } from '../../../mocks/server'
 import { INITIAL_CHAT_ID, addMockHistoryMessage } from '../../../mocks/data/history'
@@ -72,6 +73,15 @@ function LaterCount() {
   return <p data-testid="later-count">{entries.length}</p>
 }
 
+function HistoryCursorProbe() {
+  const { client, snapshot } = useWs()
+  return (
+    <span data-testid="history-sync-cursor" hidden>
+      {`${snapshot.history}:${client?.getSyncedCursor(INITIAL_CHAT_ID) ?? 0}:${snapshot.transport}`}
+    </span>
+  )
+}
+
 function renderThread(
   auth: AuthContextValue,
   props: { focusMessageId?: string | null; onFocusConsumed?: () => void },
@@ -84,6 +94,7 @@ function renderThread(
         <MemoryRouter>
           <LaterRemindersProvider>
             <LaterCount />
+            <HistoryCursorProbe />
             <ChatThread chatId={INITIAL_CHAT_ID} peerUsername="bob_2" {...props} />
           </LaterRemindersProvider>
         </MemoryRouter>
@@ -1450,6 +1461,37 @@ describe('ChatThread jump to message', () => {
     expect(await screen.findByText(bodyOf(TOTAL))).toBeInTheDocument()
     expect(screen.getByLabelText('Сообщение')).toHaveValue(draftText)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Отправить' })).toBeEnabled())
+  })
+
+  it('keeps Later context bounds and blocks public read after WS reconnect', async () => {
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    renderThread(await authValue(), { focusMessageId: messageId(20) }, mockWs)
+
+    expect(await screen.findByText(bodyOf(20))).toBeInTheDocument()
+    expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByTestId('history-sync-cursor').textContent).toMatch(/:connected$/),
+    )
+    const reads = () => mockWs.receivedReceipts.filter((event) => event.type === 'message.read')
+    expect(reads()).toEqual([])
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await act(async () => {
+        mockWs.disconnectAll()
+        await vi.advanceTimersByTimeAsync(2_000)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+
+    await waitFor(() =>
+      expect(screen.getByTestId('history-sync-cursor').textContent).toMatch(/:connected$/),
+    )
+    expect(await screen.findByText(bodyOf(20))).toBeInTheDocument()
+    expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
+    expect(reads()).toEqual([])
+    expect(screen.getByRole('button', { name: 'К последним сообщениям' })).toBeInTheDocument()
   })
 
   it('isolates access blocks across coordinatorEpoch with the same user.id', async () => {
