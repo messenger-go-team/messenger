@@ -25,6 +25,7 @@ export interface Frame {
     client_msg_id?: string
     message_id?: string
     sender_id?: string
+    user_id?: string
     seq?: number
   }
 }

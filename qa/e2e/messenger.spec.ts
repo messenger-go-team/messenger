@@ -59,6 +59,60 @@ test('message reaches the peer and reload retrieves it from History', async ({
   await expect(messageRow(peer, a, body)).toHaveAttribute('data-message-id', message.payload.message_id!)
 })
 
+test('personal chat exchanges messages and shows delivered before read', async ({
+  page, peer, request, baseURL,
+}) => {
+  if (!baseURL) throw new Error('Configure the E2E baseURL')
+  const a = await register(request)
+  const b = await register(request)
+  const aFrames = incomingFrames(page, baseURL)
+  const bFrames = incomingFrames(peer, baseURL)
+  await login(page, a)
+  await login(peer, b)
+  const chatId = await openPersonalChat(page, a, b, 201)
+  expect(await openPersonalChat(peer, b, a, 200)).toBe(chatId)
+
+  // Keep B connected with the chat closed so delivery can be observed before reading.
+  const navigation = peer.getByRole('navigation', { name: 'Основная навигация' })
+  await navigation.getByRole('link', { name: 'Контакты', exact: true }).click()
+  await expect(peer).toHaveURL(/\/app\/contacts$/)
+
+  const body = `E2E receipts ${randomUUID()}`
+  await sendMessage(page, b, body)
+  const incoming = await waitForFrame(bFrames, (frame) =>
+    frame.type === 'message.new' && frame.payload.chat_id === chatId && frame.payload.body === body,
+  'B receives the message over WebSocket with the chat closed')
+  expect(incoming.payload).toMatchObject({ sender_id: a.id, seq: 1, message_id: expect.any(String) })
+
+  const receiptMatches = (frame: Frame) =>
+    frame.payload.chat_id === chatId && frame.payload.user_id === b.id &&
+    frame.payload.seq === incoming.payload.seq
+  await waitForFrame(aFrames, (frame) => frame.type === 'message.delivered' && receiptMatches(frame),
+    'A receives the public delivery cursor for B and the sent message')
+  const outgoing = messageRow(page, b, body)
+  await expect(outgoing).toHaveCount(1)
+  await expect(outgoing).toHaveAttribute('data-message-id', incoming.payload.message_id!)
+  await expect(outgoing.getByTitle('Доставлено', { exact: true })).toBeVisible()
+  await expect(outgoing.getByTitle('Просмотрено', { exact: true })).toHaveCount(0)
+
+  await peer.bringToFront()
+  await peer.goto(`/app/chats/${chatId}`)
+  await expect(messageRow(peer, a, body)).toBeInViewport()
+  await waitForFrame(aFrames, (frame) => frame.type === 'message.read' && receiptMatches(frame),
+    'A receives the public read cursor after B sees the message')
+  await expect(outgoing.getByTitle('Просмотрено', { exact: true })).toBeVisible()
+
+  const reply = `E2E reply ${randomUUID()}`
+  await sendMessage(peer, a, reply)
+  const receivedReply = await waitForFrame(aFrames, (frame) =>
+    frame.type === 'message.new' && frame.payload.chat_id === chatId &&
+    frame.payload.sender_id === b.id && frame.payload.body === reply,
+  'A receives the reply from B over WebSocket')
+  const replyRow = messageRow(page, b, reply)
+  await expect(replyRow).toBeVisible()
+  await expect(replyRow).toHaveAttribute('data-message-id', receivedReply.payload.message_id!)
+})
+
 interface Attempt {
   frame: Frame
   server: WebSocketRoute
@@ -169,7 +223,8 @@ test('reconnect retries a committed send once without creating another message',
   await expect(sent).toHaveCount(1)
   await expect(sent).toHaveAttribute('data-message-id', firstAck.payload.message_id!)
   await expect(sent).toHaveAttribute('data-seq', String(firstAck.payload.seq))
-  await expect(sent.getByTitle('Отправлено')).toBeVisible()
+  // The peer may have already delivered or read the committed message during reconnect.
+  await expect(sent.getByTitle(/^(Отправлено|Доставлено|Просмотрено)$/)).toBeVisible()
   await expect(messageRow(peer, a, body)).toHaveCount(1)
   expect(await history(request, chatId, peerToken)).toMatchObject([expected])
   expect(attempts.length).toBe(2)

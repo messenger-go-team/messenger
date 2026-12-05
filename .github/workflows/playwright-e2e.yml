@@ -85,7 +85,7 @@ jobs:
               suite_started=$SECONDS
               status=0
               E2E_RUN="run-$run" npm test || status=$?
-              printf "Browser suite %s: %s s, exit %s\n" "$run" "$((SECONDS - suite_started))" "$status" >> "$GITHUB_STEP_SUMMARY"
+              printf "Browser suite %s: %s s, exit %s\n" "$run" "$((SECONDS - suite_started))" "$status" | tee -a "$GITHUB_STEP_SUMMARY"
               if (( status != 0 )); then
                 exit "$status"
               fi
@@ -102,7 +102,7 @@ jobs:
         run: |
           finished=${E2E_FINISHED_AT_MS:-$(date +%s%3N)}
           elapsed=$((finished - E2E_STARTED_AT_MS))
-          printf "Total E2E time from before checkout: %d.%03d s (budget 600 s)\n" "$((elapsed / 1000))" "$((elapsed % 1000))" >> "$GITHUB_STEP_SUMMARY"
+          printf "Total E2E time from before checkout: %d.%03d s (budget 600 s)\n" "$((elapsed / 1000))" "$((elapsed % 1000))" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Remove the isolated services and data
         if: always() && steps.compose.outcome != 'skipped'
