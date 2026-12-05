@@ -1,0 +1,43 @@
+{
+  "caseId": "WEB-02",
+  "expected": "Shift+Enter sends one message from the focused composer",
+  "environment": "Isolated local Docker Compose from CI archive, HTTPS/WSS on loopback",
+  "origin": "https://127.0.0.1:19576",
+  "os": "win32",
+  "startedAt": "2026-12-05T07:45:19.866Z",
+  "revisionBefore": "96cba39a8095636fffddd1cab0ebd0f993a35ada",
+  "images": {
+    "auth": "messenger-qa-auth:96cba39a8095636fffddd1cab0ebd0f993a35ada",
+    "chat": "messenger-qa-chat:96cba39a8095636fffddd1cab0ebd0f993a35ada",
+    "history": "messenger-qa-history:96cba39a8095636fffddd1cab0ebd0f993a35ada",
+    "gateway": "messenger-qa-web:96cba39a8095636fffddd1cab0ebd0f993a35ada",
+    "faults": "messenger-qa-tools:96cba39a8095636fffddd1cab0ebd0f993a35ada"
+  },
+  "chromium": "159.0.8154.6",
+  "baseline": {
+    "historyStatus": 200,
+    "historyCount": 0
+  },
+  "wss": {
+    "sender": 101,
+    "recipient": 101
+  },
+  "key": "Shift+Enter",
+  "keyPressedAt": "2026-12-05T07:45:29.856Z",
+  "delivery": {
+    "input": "Shift+Enter",
+    "outgoingSendCount": 1,
+    "senderAckCount": 1,
+    "recipientNewCount": 1,
+    "messageId": "ebb54f59-4fc8-4bb3-9609-278dbb133918",
+    "seq": 1,
+    "matchingBody": true,
+    "historyStatus": 200,
+    "historyMatchingCount": 1,
+    "browserRecipientMatchingCountAfterReload": 1,
+    "draftCleared": true
+  },
+  "result": "Passed",
+  "revisionAfter": "96cba39a8095636fffddd1cab0ebd0f993a35ada",
+  "finishedAt": "2026-12-05T07:45:30.175Z"
+}

@@ -1,0 +1,199 @@
+{
+  "case": "CONTACT-13",
+  "issue": 183,
+  "origin": "https://staging.tidingm.ru",
+  "frontendRevision": "50533d02af0fff523d5c538ce2fd49e884ff5fb7",
+  "backendRevision": "50533d02af0fff523d5c538ce2fd49e884ff5fb7",
+  "revisionSource": "https://github.com/messenger-go-team/messenger/actions/runs/46970157234/job/143782308327",
+  "revisionMethod": "Бэкенд подтверждён журналом последнего выката. Для фронтенда SHA-256 HTML, JS и CSS до и после прогона совпали с файлами из CI-архива сборки.",
+  "startedAt": "2026-12-02T21:50:42.929Z",
+  "browser": {
+    "version": "159.0.8154.6",
+    "os": "win32",
+    "headless": true,
+    "initialScripts": [
+      "/app/assets/index-BgM7os7q.js"
+    ]
+  },
+  "fixture": {
+    "syntheticAccounts": 3,
+    "initialChatCreated": true,
+    "initialContactCreated": true,
+    "contactCleanupStatus": 204,
+    "logoutStatus": 204
+  },
+  "checks": {
+    "write401": {
+      "status": "Passed",
+      "flow": [
+        {
+          "at": "2026-12-02T21:51:10.155Z",
+          "method": "POST",
+          "path": "/chats/personal",
+          "status": 401
+        },
+        {
+          "at": "2026-12-02T21:51:10.184Z",
+          "method": "POST",
+          "path": "/auth/refresh",
+          "status": 200
+        },
+        {
+          "at": "2026-12-02T21:51:10.214Z",
+          "method": "POST",
+          "path": "/chats/personal",
+          "status": 200
+        }
+      ],
+      "injected": "Для первой попытки в тестовом браузере удалён Authorization. Ответ 401 сформировал staging.",
+      "originalRequestHadBearer": true,
+      "openedSameChat": true,
+      "startedAt": "2026-12-02T21:51:10.083Z",
+      "attempts": 2,
+      "refreshCount": 1,
+      "retryUsedRefreshResponseToken": true,
+      "manualRetryClicks": 0
+    },
+    "deleteDelayed": {
+      "status": "Passed",
+      "disabledAndBusy": true,
+      "requestsWhileHeld": 1,
+      "statusCode": 204,
+      "totalRequests": 1
+    },
+    "putDelayed": {
+      "status": "Passed",
+      "disabledAndBusy": true,
+      "requestsWhileHeld": 1,
+      "statusCode": 204,
+      "totalRequests": 1
+    },
+    "delete401": {
+      "status": "Passed",
+      "flow": [
+        {
+          "at": "2026-12-02T21:51:11.694Z",
+          "method": "DELETE",
+          "path": "/contacts/{contact_id}",
+          "status": 401
+        },
+        {
+          "at": "2026-12-02T21:51:11.719Z",
+          "method": "POST",
+          "path": "/auth/refresh",
+          "status": 200
+        },
+        {
+          "at": "2026-12-02T21:51:11.744Z",
+          "method": "DELETE",
+          "path": "/contacts/{contact_id}",
+          "status": 204
+        }
+      ],
+      "injected": "Для первой попытки в тестовом браузере удалён Authorization. Ответ 401 сформировал staging.",
+      "originalRequestHadBearer": true,
+      "startedAt": "2026-12-02T21:51:11.633Z",
+      "attempts": 2,
+      "refreshCount": 1,
+      "retryUsedRefreshResponseToken": true,
+      "manualRetryClicks": 0
+    },
+    "put401": {
+      "status": "Passed",
+      "flow": [
+        {
+          "at": "2026-12-02T21:51:11.943Z",
+          "method": "PUT",
+          "path": "/contacts/{contact_id}",
+          "status": 401
+        },
+        {
+          "at": "2026-12-02T21:51:11.971Z",
+          "method": "POST",
+          "path": "/auth/refresh",
+          "status": 200
+        },
+        {
+          "at": "2026-12-02T21:51:12Z",
+          "method": "PUT",
+          "path": "/contacts/{contact_id}",
+          "status": 204
+        }
+      ],
+      "injected": "Для первой попытки в тестовом браузере удалён Authorization. Ответ 401 сформировал staging.",
+      "originalRequestHadBearer": true,
+      "startedAt": "2026-12-02T21:51:11.884Z",
+      "attempts": 2,
+      "refreshCount": 1,
+      "retryUsedRefreshResponseToken": true,
+      "manualRetryClicks": 0
+    },
+    "writeDelayed": {
+      "status": "Passed",
+      "disabledAndBusy": true,
+      "requestsWhileHeld": 1,
+      "statusCode": 200,
+      "openedSameChat": true,
+      "totalRequests": 1
+    },
+    "deleteNetworkError": {
+      "status": "Passed",
+      "errorShownAndStatePreserved": true,
+      "browserNetworkFailures": 1,
+      "manualRetryStatus": 204
+    },
+    "putNetworkError": {
+      "status": "Passed",
+      "errorShownAndStatePreserved": true,
+      "browserNetworkFailures": 1,
+      "manualRetryStatus": 204
+    },
+    "writeNetworkError": {
+      "status": "Passed",
+      "errorShownAndStatePreserved": true,
+      "browserNetworkFailures": 1,
+      "manualRetryStatus": 200,
+      "openedSameChat": true
+    },
+    "searchNetworkError": {
+      "status": "Passed",
+      "onlyGlobalSearchFailedAndLocalContactRemained": true,
+      "retryStatus": 200,
+      "noDuplicateResultsAndErrorCleared": true
+    }
+  },
+  "assetsBefore": {
+    "index": "d7ed503a21f64b3cbcdea62b764cb06e88d298a35eb0441289dc11c48ce31b35",
+    "assets": [
+      {
+        "path": "/app/assets/index-BgM7os7q.js",
+        "sha256": "b28eac59d6cd214a5cf3433fe67963e848f2ff5dabe9b97d93fa7cc088cbbc16"
+      },
+      {
+        "path": "/app/assets/index-WUwO3ZrG.css",
+        "sha256": "a19c4ca63818ca596d8cc1ef932cdd91b78e012707697dd6043843cfe81afa9f"
+      }
+    ]
+  },
+  "assetsAfter": {
+    "index": "d7ed503a21f64b3cbcdea62b764cb06e88d298a35eb0441289dc11c48ce31b35",
+    "assets": [
+      {
+        "path": "/app/assets/index-BgM7os7q.js",
+        "sha256": "b28eac59d6cd214a5cf3433fe67963e848f2ff5dabe9b97d93fa7cc088cbbc16"
+      },
+      {
+        "path": "/app/assets/index-WUwO3ZrG.css",
+        "sha256": "a19c4ca63818ca596d8cc1ef932cdd91b78e012707697dd6043843cfe81afa9f"
+      }
+    ]
+  },
+  "assetsStable": true,
+  "finishedAt": "2026-12-02T21:51:26.755Z",
+  "frontendArtifact": {
+    "id": 15653315792,
+    "zipSha256": "03e347cb89dbcb23d11b2b50537b02df280423e7dd5380b740fbc68a8a562151",
+    "allThreeFilesMatchedBeforeAndAfter": true
+  },
+  "status": "Passed"
+}
