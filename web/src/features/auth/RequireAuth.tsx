@@ -1,6 +1,8 @@
 import { Navigate, Outlet } from 'react-router'
 import { NetworkStatusBanner } from '@/components/NetworkStatusBanner'
 import { SessionBootstrapStatus } from '@/features/auth/SessionBootstrapStatus'
+import { SessionExpiredScreen } from '@/features/auth/SessionExpiredScreen'
+import { hasSessionExpired } from '@/features/auth/sessionEnded'
 import { useAuth } from '@/features/auth/useAuth'
 
 /** Закрывает маршруты без сессии; до готовности Auth показывает заглушку. */
@@ -12,7 +14,7 @@ export function RequireAuth() {
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />
+    return hasSessionExpired() ? <SessionExpiredScreen /> : <Navigate to="/login" replace />
   }
 
   return (

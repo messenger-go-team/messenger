@@ -8,6 +8,8 @@ import { login, refresh, searchUsers } from '@/api/auth'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { getSharedRefreshCoordinator } from '@/features/auth/refreshCoordinator'
+import { idleSnapshot, WsContext } from '@/features/ws/ws-context'
+import { createChatListReader } from '@/features/ws/chatListReader'
 import { ContactsPage } from '@/features/contacts/ContactsPage'
 import { expectScrollChainWithinViewport } from '@/test/scrollChain'
 import { expectMainTabs } from '@/test/mainTabs'
@@ -81,7 +83,16 @@ function renderContacts(auth?: AuthContextValue) {
   const routes = (
     <MemoryRouter initialEntries={['/contacts']}>
       <Routes>
-        <Route path="/contacts" element={<ContactsPage />} />
+        <Route
+          path="/contacts"
+          element={
+            <WsContext.Provider
+              value={{ client: null, snapshot: idleSnapshot, chatList: createChatListReader() }}
+            >
+              <ContactsPage />
+            </WsContext.Provider>
+          }
+        />
         <Route path="/chats/:chatId" element={<h1>Чат</h1>} />
         <Route path="/profile" element={<h1>Профиль</h1>} />
       </Routes>
@@ -97,6 +108,30 @@ function renderContacts(auth?: AuthContextValue) {
 }
 
 describe('ContactsPage', () => {
+  it('keeps the filtered contacts and marks the selected row when opening a chat on desktop', async () => {
+    vi.stubGlobal('innerWidth', 1440)
+    try {
+      server.use(
+        http.get('/contacts', () => HttpResponse.json({ contacts: [CHARLIE] })),
+        http.post('/chats/personal', () => HttpResponse.json(createdChat())),
+      )
+      const user = userEvent.setup()
+      renderContacts(await authValue())
+
+      const search = await screen.findByRole('searchbox')
+      await user.type(search, 'char')
+      const write = await screen.findByRole('button', { name: 'Написать charlie_3' })
+      await user.click(write)
+
+      expect(await screen.findByRole('region', { name: 'Чат с charlie_3' })).toBeVisible()
+      expect(screen.getByRole('heading', { name: 'Контакты' })).toBeVisible()
+      expect(search).toHaveValue('char')
+      expect(write.closest('li')).toHaveAttribute('aria-current', 'true')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('opens profile from the navigation link', async () => {
     server.use(http.get('/contacts', () => HttpResponse.json({ contacts: [] })))
     const auth = await authValue()
@@ -145,7 +180,20 @@ describe('ContactsPage', () => {
         <AuthContext.Provider value={auth}>
           <MemoryRouter basename="/app" initialEntries={['/app/contacts']}>
             <Routes>
-              <Route path="/contacts" element={<ContactsPage />} />
+              <Route
+                path="/contacts"
+                element={
+                  <WsContext.Provider
+                    value={{
+                      client: null,
+                      snapshot: idleSnapshot,
+                      chatList: createChatListReader(),
+                    }}
+                  >
+                    <ContactsPage />
+                  </WsContext.Provider>
+                }
+              />
             </Routes>
           </MemoryRouter>
         </AuthContext.Provider>,
@@ -646,7 +694,16 @@ describe('ContactsPage', () => {
         </AuthContext.Consumer>
         <MemoryRouter initialEntries={['/contacts']}>
           <Routes>
-            <Route path="/contacts" element={<ContactsPage />} />
+            <Route
+              path="/contacts"
+              element={
+                <WsContext.Provider
+                  value={{ client: null, snapshot: idleSnapshot, chatList: createChatListReader() }}
+                >
+                  <ContactsPage />
+                </WsContext.Provider>
+              }
+            />
             <Route path="/chats/:chatId" element={<h1>Чат</h1>} />
           </Routes>
         </MemoryRouter>

@@ -9,6 +9,14 @@ export function markSessionExpired(): void {
   }
 }
 
+export function hasSessionExpired(): boolean {
+  try {
+    return sessionStorage.getItem(STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 /** Читает и сбрасывает флаг истекшей сессии (один показ на login). */
 export function consumeSessionExpired(): boolean {
   try {
