@@ -6,6 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/api/auth'
 import { login } from '@/api/auth'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
+import {
+  isChatAccessBlocked,
+  recordChatAccessDenial,
+  resetChatAccessBlocks,
+} from '@/features/chats/chatAccessBlock'
 import { ChatThread } from '@/features/chats/ChatThread'
 import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
 import { useLaterReminders } from '@/features/later/useLaterReminders'
@@ -87,6 +92,52 @@ function renderThread(
   )
 }
 
+const BOB: User = {
+  id: BOB_ID,
+  username: 'bob_2',
+  created_at: '2026-01-01T00:00:00Z',
+}
+
+async function bobAuthValue(): Promise<AuthContextValue> {
+  const session = await login({ username: 'bob_2', password: 'correct-horse-battery' })
+  return { ...(await authValue()), user: BOB, accessToken: session.access_token }
+}
+
+/** Harness с кнопкой «jump»: переключает focusMessageId на `next` в уже открытом чате. */
+function renderJumpHarness(
+  auth: AuthContextValue,
+  initial: string | null,
+  next: string | null,
+  senderId: string = ALICE.id,
+) {
+  const mockWs = new MockWebSocketServer({ senderId })
+  mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, TOTAL)
+
+  function Harness() {
+    const [focus, setFocus] = useState<string | null>(initial)
+    return (
+      <>
+        <button type="button" onClick={() => setFocus(next)}>
+          jump
+        </button>
+        <ChatThread chatId={INITIAL_CHAT_ID} peerUsername="bob_2" focusMessageId={focus} />
+      </>
+    )
+  }
+
+  return render(
+    <AuthContext.Provider value={auth}>
+      <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+        <MemoryRouter>
+          <LaterRemindersProvider>
+            <Harness />
+          </LaterRemindersProvider>
+        </MemoryRouter>
+      </WsProvider>
+    </AuthContext.Provider>,
+  )
+}
+
 function bubble(seq: number) {
   return document.querySelector(`[data-message-id="${messageId(seq)}"]`)
 }
@@ -102,6 +153,7 @@ describe('ChatThread jump to message', () => {
 
   afterEach(() => {
     server.events.removeAllListeners()
+    resetChatAccessBlocks()
     vi.unstubAllGlobals()
     // @ts-expect-error jsdom не определяет scrollIntoView — возвращаем исходное состояние.
     delete Element.prototype.scrollIntoView
@@ -324,6 +376,85 @@ describe('ChatThread jump to message', () => {
     await waitFor(() => expect(screen.getByTestId('later-count')).toHaveTextContent('0'))
   })
 
+  it('clears previously loaded chat text when jump hits 404 context and 403 history after revoke', async () => {
+    const targetId = messageId(10)
+    seedLaterMocks([
+      {
+        id: '98fcaed4-d453-4cba-b561-4100fe7aa314',
+        message: {
+          id: targetId,
+          chat_id: INITIAL_CHAT_ID,
+          seq: 10,
+          sender_id: BOB_ID,
+          body: bodyOf(10),
+          created_at: '2026-11-02T10:00:00Z',
+        },
+        due_at: null,
+        created_at: '2026-11-14T15:00:00Z',
+        updated_at: '2026-11-14T15:00:00Z',
+      },
+    ])
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, TOTAL)
+
+    function Harness() {
+      const [focus, setFocus] = useState<string | null>(null)
+      return (
+        <>
+          <button type="button" onClick={() => setFocus(targetId)}>
+            jump
+          </button>
+          <LaterCount />
+          <ChatThread
+            chatId={INITIAL_CHAT_ID}
+            peerUsername="bob_2"
+            focusMessageId={focus}
+            onFocusConsumed={() => setFocus(null)}
+          />
+        </>
+      )
+    }
+
+    render(
+      <AuthContext.Provider value={auth}>
+        <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+          <MemoryRouter>
+            <LaterRemindersProvider>
+              <Harness />
+            </LaterRemindersProvider>
+          </MemoryRouter>
+        </WsProvider>
+      </AuthContext.Provider>,
+    )
+
+    const staleBody = bodyOf(TOTAL)
+    expect(await screen.findByText(staleBody)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('later-count')).toHaveTextContent('1'))
+
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages/${targetId}/context`, () =>
+        HttpResponse.json({ code: 'not_found', message: 'Сообщение недоступно.' }, { status: 404 }),
+      ),
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, () =>
+        HttpResponse.json(
+          { code: 'chat_membership_required', message: 'Chat membership is required' },
+          { status: 403 },
+        ),
+      ),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'jump' }))
+
+    expect(await screen.findByText('Сообщение недоступно')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('later-count')).toHaveTextContent('0'))
+    // History 403 после context 404 может завершиться чуть позже notice/Later.
+    await waitFor(() => {
+      expect(screen.queryByText(staleBody)).not.toBeInTheDocument()
+      expect(screen.queryByText(bodyOf(10))).not.toBeInTheDocument()
+    })
+  })
+
   it('does not merge the previous page into a context window that is still loading', async () => {
     let release: () => void = () => undefined
     const contextReady = new Promise<void>((resolve) => {
@@ -446,6 +577,190 @@ describe('ChatThread jump to message', () => {
     expect(calls).toBe(2)
   })
 
+  it('clears the thread when before_seq pagination is denied with 403', async () => {
+    renderThread(await authValue(), { focusMessageId: messageId(60) })
+    await screen.findByText(bodyOf(60))
+
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, ({ request }) => {
+        const url = new URL(request.url)
+        if (!url.searchParams.has('before_seq')) return
+        return HttpResponse.json(
+          { code: 'chat_membership_required', message: 'Chat membership is required' },
+          { status: 403 },
+        )
+      }),
+    )
+
+    const scroller = screen.getByTestId('chat-thread-scroll')
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 })
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 })
+    await act(async () => {
+      scroller.scrollTop = 0
+      scroller.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByText(bodyOf(60))).not.toBeInTheDocument()
+      expect(screen.queryByText(bodyOf(35))).not.toBeInTheDocument()
+      expect(screen.queryByText('Привет, Боб!')).not.toBeInTheDocument()
+    })
+  })
+
+  it('clears the thread when after_seq pagination is denied with 403', async () => {
+    renderThread(await authValue(), { focusMessageId: messageId(20) })
+    await screen.findByText(bodyOf(20))
+
+    const scroller = screen.getByTestId('chat-thread-scroll')
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 })
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 })
+    await act(async () => {
+      scroller.scrollTop = 1590
+      scroller.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+    expect(await screen.findByText(bodyOf(46))).toBeInTheDocument()
+
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, ({ request }) => {
+        const url = new URL(request.url)
+        if (!url.searchParams.has('after_seq')) return
+        return HttpResponse.json(
+          { code: 'chat_membership_required', message: 'Chat membership is required' },
+          { status: 403 },
+        )
+      }),
+    )
+
+    await act(async () => {
+      scroller.scrollTop = 1590
+      scroller.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByText(bodyOf(46))).not.toBeInTheDocument()
+      expect(screen.queryByText(bodyOf(20))).not.toBeInTheDocument()
+      expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
+    })
+  })
+
+  it('keeps access block after leave so a later 503 does not revive WS-cached messages', async () => {
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, TOTAL)
+
+    function Harness() {
+      const [open, setOpen] = useState(true)
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(false)}>
+            leave
+          </button>
+          <button type="button" onClick={() => setOpen(true)}>
+            open
+          </button>
+          {open ? <ChatThread chatId={INITIAL_CHAT_ID} peerUsername="bob_2" /> : null}
+        </>
+      )
+    }
+
+    render(
+      <AuthContext.Provider value={auth}>
+        <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+          <MemoryRouter>
+            <LaterRemindersProvider>
+              <Harness />
+            </LaterRemindersProvider>
+          </MemoryRouter>
+        </WsProvider>
+      </AuthContext.Provider>,
+    )
+
+    const staleBody = bodyOf(TOTAL)
+    expect(await screen.findByText(staleBody)).toBeInTheDocument()
+
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, ({ request }) => {
+        const url = new URL(request.url)
+        if (!url.searchParams.has('before_seq')) return
+        return HttpResponse.json(
+          { code: 'chat_membership_required', message: 'Chat membership is required' },
+          { status: 403 },
+        )
+      }),
+    )
+
+    const scroller = screen.getByTestId('chat-thread-scroll')
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 })
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 })
+    await act(async () => {
+      scroller.scrollTop = 0
+      scroller.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByText(staleBody)).not.toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'leave' }))
+    expect(screen.queryByTestId('chat-thread-scroll')).not.toBeInTheDocument()
+
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, () =>
+        HttpResponse.json({ code: 'service_unavailable', message: 'down' }, { status: 503 }),
+      ),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'open' }))
+
+    expect(await screen.findByText(/Не удалось загрузить сообщения/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+    expect(screen.queryByText(staleBody)).not.toBeInTheDocument()
+  })
+
+  it('keeps already-loaded messages visible after a temporary 503 on context jump', async () => {
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages/${messageId(20)}/context`, () =>
+        HttpResponse.json({ code: 'service_unavailable', message: 'down' }, { status: 503 }),
+      ),
+    )
+
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, TOTAL)
+
+    function Harness() {
+      const [focus, setFocus] = useState<string | null>(null)
+      return (
+        <>
+          <button type="button" onClick={() => setFocus(messageId(20))}>
+            jump
+          </button>
+          <ChatThread chatId={INITIAL_CHAT_ID} peerUsername="bob_2" focusMessageId={focus} />
+        </>
+      )
+    }
+
+    render(
+      <AuthContext.Provider value={auth}>
+        <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+          <MemoryRouter>
+            <LaterRemindersProvider>
+              <Harness />
+            </LaterRemindersProvider>
+          </MemoryRouter>
+        </WsProvider>
+      </AuthContext.Provider>,
+    )
+
+    const staleBody = bodyOf(TOTAL)
+    expect(await screen.findByText(staleBody)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'jump' }))
+
+    expect(await screen.findByText(/Не удалось открыть сообщение/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+    expect(screen.getByText(staleBody)).toBeInTheDocument()
+  })
+
   it('keeps Retry after a 503 jump in an open chat when the user scrolls up', async () => {
     server.use(
       http.get(`/chats/${INITIAL_CHAT_ID}/messages/${messageId(20)}/context`, () =>
@@ -505,5 +820,676 @@ describe('ChatThread jump to message', () => {
     expect(screen.getByText(/Не удалось открыть сообщение/)).toBeInTheDocument()
     expect(screen.queryByText(bodyOf(20))).not.toBeInTheDocument()
     expect(beforeRequests).toEqual([])
+  })
+
+  it('hides the feed when a late 403 from superseded before_seq pagination arrives after a 503 jump', async () => {
+    const auth = await authValue()
+    renderJumpHarness(auth, messageId(60), messageId(20))
+    await screen.findByText(bodyOf(60))
+
+    let releasePage: () => void = () => undefined
+    const pageGate = new Promise<void>((resolve) => {
+      releasePage = resolve
+    })
+    let beforeStarted = false
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async ({ request }) => {
+        const url = new URL(request.url)
+        if (!url.searchParams.has('before_seq')) return
+        beforeStarted = true
+        await pageGate
+        return HttpResponse.json(
+          { code: 'chat_membership_required', message: 'Chat membership is required' },
+          { status: 403 },
+        )
+      }),
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages/${messageId(20)}/context`, () =>
+        HttpResponse.json({ code: 'service_unavailable', message: 'down' }, { status: 503 }),
+      ),
+    )
+
+    const scroller = screen.getByTestId('chat-thread-scroll')
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 })
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 })
+    await act(async () => {
+      scroller.scrollTop = 0
+      scroller.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+    await waitFor(() => expect(beforeStarted).toBe(true))
+
+    fireEvent.click(screen.getByRole('button', { name: 'jump' }))
+    expect(await screen.findByText(/Не удалось открыть сообщение/)).toBeInTheDocument()
+    expect(screen.getByText(bodyOf(60))).toBeInTheDocument()
+
+    releasePage()
+
+    await waitFor(() => {
+      expect(screen.queryByText(bodyOf(60))).not.toBeInTheDocument()
+      expect(screen.queryByText('Привет, Боб!')).not.toBeInTheDocument()
+    })
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(true)
+  })
+
+  it('keeps context window bounds on a 503 second jump so newer WS messages stay out', async () => {
+    const auth = await authValue()
+    renderJumpHarness(auth, messageId(20), messageId(21))
+    expect(await screen.findByText(bodyOf(20))).toBeInTheDocument()
+    expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
+
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages/${messageId(21)}/context`, () =>
+        HttpResponse.json({ code: 'service_unavailable', message: 'down' }, { status: 503 }),
+      ),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'jump' }))
+
+    expect(await screen.findByText(/Не удалось открыть сообщение/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+    expect(screen.getByText(bodyOf(20))).toBeInTheDocument()
+    // Дать WS-снимку шанс просочиться в ленту рядом с Retry.
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
+    expect(screen.getByText(bodyOf(20))).toBeInTheDocument()
+  })
+
+  it('scopes access blocks to the user: Bob does not inherit Alice 403 block on 503', async () => {
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, () =>
+        HttpResponse.json(
+          { code: 'chat_membership_required', message: 'Chat membership is required' },
+          { status: 403 },
+        ),
+      ),
+    )
+    const aliceView = renderJumpHarness(await authValue(), null, null)
+    await waitFor(() => expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(true))
+    expect(isChatAccessBlocked(BOB.id, INITIAL_CHAT_ID)).toBe(false)
+    aliceView.unmount()
+
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, () =>
+        HttpResponse.json({ code: 'service_unavailable', message: 'down' }, { status: 503 }),
+      ),
+    )
+    renderJumpHarness(await bobAuthValue(), null, null, BOB_ID)
+
+    expect(await screen.findByText(/Не удалось загрузить сообщения/)).toBeInTheDocument()
+    // Нет блокировки: WS-сообщение Боба (отправка) попадает в ленту рядом с Retry.
+    fireEvent.change(screen.getByLabelText('Сообщение'), { target: { value: 'Привет от Боба' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }))
+    // Ключ строки меняется при ack, поэтому проверяем через waitFor, а не по найденному узлу.
+    await waitFor(() => expect(screen.getByText('Привет от Боба')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('отправлено')).toBeInTheDocument())
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(true)
+    expect(isChatAccessBlocked(BOB.id, INITIAL_CHAT_ID)).toBe(false)
+  })
+
+  it('hides remounted chat when a delayed 403 arrives after reopen 503 (same session)', async () => {
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, TOTAL)
+
+    function Harness() {
+      const [open, setOpen] = useState(true)
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(false)}>
+            leave
+          </button>
+          <button type="button" onClick={() => setOpen(true)}>
+            open
+          </button>
+          {open ? <ChatThread chatId={INITIAL_CHAT_ID} peerUsername="bob_2" /> : null}
+        </>
+      )
+    }
+
+    render(
+      <AuthContext.Provider value={auth}>
+        <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+          <MemoryRouter>
+            <LaterRemindersProvider>
+              <Harness />
+            </LaterRemindersProvider>
+          </MemoryRouter>
+        </WsProvider>
+      </AuthContext.Provider>,
+    )
+
+    const staleBody = bodyOf(TOTAL)
+    expect(await screen.findByText(staleBody)).toBeInTheDocument()
+
+    let releasePage: () => void = () => undefined
+    const pageGate = new Promise<void>((resolve) => {
+      releasePage = resolve
+    })
+    let beforeStarted = false
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async ({ request }) => {
+        const url = new URL(request.url)
+        if (!url.searchParams.has('before_seq')) return
+        beforeStarted = true
+        await pageGate
+        return HttpResponse.json(
+          { code: 'chat_membership_required', message: 'Chat membership is required' },
+          { status: 403 },
+        )
+      }),
+    )
+
+    const scroller = screen.getByTestId('chat-thread-scroll')
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 })
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 })
+    await act(async () => {
+      scroller.scrollTop = 0
+      scroller.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+    await waitFor(() => expect(beforeStarted).toBe(true))
+
+    fireEvent.click(screen.getByRole('button', { name: 'leave' }))
+    expect(screen.queryByTestId('chat-thread-scroll')).not.toBeInTheDocument()
+
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, ({ request }) => {
+        const url = new URL(request.url)
+        if (url.searchParams.has('before_seq')) {
+          // Старый in-flight before_seq уже стартовал на предыдущем handler.
+          return undefined
+        }
+        return HttpResponse.json({ code: 'service_unavailable', message: 'down' }, { status: 503 })
+      }),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'open' }))
+    expect(await screen.findByText(/Не удалось загрузить сообщения/)).toBeInTheDocument()
+    // До отпускания 403 кэш/WS ещё может быть виден рядом с Retry.
+    expect(screen.getByText(staleBody)).toBeInTheDocument()
+
+    await act(async () => {
+      releasePage()
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByText(staleBody)).not.toBeInTheDocument()
+    })
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(true)
+  })
+
+  it('hides the feed when a delayed before_seq 403 arrives after a later context 200', async () => {
+    const auth = await authValue()
+    renderJumpHarness(auth, messageId(60), messageId(20))
+    await screen.findByText(bodyOf(60))
+
+    let releasePage: () => void = () => undefined
+    const pageGate = new Promise<void>((resolve) => {
+      releasePage = resolve
+    })
+    let beforeStarted = false
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async ({ request }) => {
+        const url = new URL(request.url)
+        if (!url.searchParams.has('before_seq')) return
+        beforeStarted = true
+        await pageGate
+        return HttpResponse.json(
+          { code: 'chat_membership_required', message: 'Chat membership is required' },
+          { status: 403 },
+        )
+      }),
+    )
+
+    const scroller = screen.getByTestId('chat-thread-scroll')
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 })
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 })
+    await act(async () => {
+      scroller.scrollTop = 0
+      scroller.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+    await waitFor(() => expect(beforeStarted).toBe(true))
+
+    fireEvent.click(screen.getByRole('button', { name: 'jump' }))
+    expect(await screen.findByText(bodyOf(20))).toBeInTheDocument()
+    expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
+
+    await act(async () => {
+      releasePage()
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByText(bodyOf(20))).not.toBeInTheDocument()
+      expect(screen.queryByText(bodyOf(60))).not.toBeInTheDocument()
+      expect(screen.queryByText('Привет, Боб!')).not.toBeInTheDocument()
+    })
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(true)
+  })
+
+  it('keeps the feed hidden when an older 200 finishes after a newer denial, then restores after a post-denial load', async () => {
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, TOTAL)
+
+    function Harness() {
+      const [open, setOpen] = useState(true)
+      const [focus, setFocus] = useState<string | null>(messageId(60))
+      return (
+        <>
+          <button type="button" onClick={() => setFocus(messageId(20))}>
+            jump
+          </button>
+          <button type="button" onClick={() => setOpen(false)}>
+            leave
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setFocus(null)
+              setOpen(true)
+            }}
+          >
+            open
+          </button>
+          {open ? (
+            <ChatThread chatId={INITIAL_CHAT_ID} peerUsername="bob_2" focusMessageId={focus} />
+          ) : null}
+        </>
+      )
+    }
+
+    render(
+      <AuthContext.Provider value={auth}>
+        <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+          <MemoryRouter>
+            <LaterRemindersProvider>
+              <Harness />
+            </LaterRemindersProvider>
+          </MemoryRouter>
+        </WsProvider>
+      </AuthContext.Provider>,
+    )
+    await screen.findByText(bodyOf(60))
+
+    let releaseOlder: () => void = () => undefined
+    const olderGate = new Promise<void>((resolve) => {
+      releaseOlder = resolve
+    })
+    let olderStarted = false
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async ({ request }) => {
+        const url = new URL(request.url)
+        if (!url.searchParams.has('before_seq')) return
+        olderStarted = true
+        await olderGate
+        // Успех после отказа: поколение запроса старше последнего denial.
+        return HttpResponse.json({
+          messages: [
+            {
+              id: messageId(35),
+              chat_id: INITIAL_CHAT_ID,
+              seq: 35,
+              sender_id: BOB_ID,
+              body: bodyOf(35),
+              created_at: '2026-11-02T10:00:00Z',
+            },
+          ],
+          next_before_seq: null,
+          next_after_seq: 35,
+          has_more_before: false,
+          has_more_after: true,
+        })
+      }),
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages/${messageId(20)}/context`, () =>
+        HttpResponse.json(
+          { code: 'chat_membership_required', message: 'Chat membership is required' },
+          { status: 403 },
+        ),
+      ),
+    )
+
+    const scroller = screen.getByTestId('chat-thread-scroll')
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 })
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 })
+    await act(async () => {
+      scroller.scrollTop = 0
+      scroller.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+    await waitFor(() => expect(olderStarted).toBe(true))
+
+    fireEvent.click(screen.getByRole('button', { name: 'jump' }))
+    await waitFor(() => expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(true))
+    expect(screen.queryByText(bodyOf(60))).not.toBeInTheDocument()
+
+    await act(async () => {
+      releaseOlder()
+    })
+    // Дать устаревшему 200 шанс ошибочно вернуть ленту.
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText(bodyOf(35))).not.toBeInTheDocument()
+    expect(screen.queryByText(bodyOf(60))).not.toBeInTheDocument()
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(true)
+
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, () =>
+        HttpResponse.json({
+          messages: [
+            {
+              id: messageId(TOTAL),
+              chat_id: INITIAL_CHAT_ID,
+              seq: TOTAL,
+              sender_id: BOB_ID,
+              body: bodyOf(TOTAL),
+              created_at: '2026-11-02T10:00:00Z',
+            },
+          ],
+          next_before_seq: TOTAL,
+          next_after_seq: null,
+          has_more_before: true,
+          has_more_after: false,
+        }),
+      ),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'leave' }))
+    fireEvent.click(screen.getByRole('button', { name: 'open' }))
+    expect(await screen.findByText(bodyOf(TOTAL))).toBeInTheDocument()
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(false)
+  })
+
+  /** leave/open harness для сценариев «старый запрос из закрытого окна отказывает в доступе». */
+  function renderLeaveOpenHarness(auth: AuthContextValue) {
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, TOTAL)
+
+    function Harness() {
+      const [open, setOpen] = useState(true)
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(false)}>
+            leave
+          </button>
+          <button type="button" onClick={() => setOpen(true)}>
+            open
+          </button>
+          {open ? <ChatThread chatId={INITIAL_CHAT_ID} peerUsername="bob_2" /> : null}
+        </>
+      )
+    }
+
+    return render(
+      <AuthContext.Provider value={auth}>
+        <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+          <MemoryRouter>
+            <LaterRemindersProvider>
+              <Harness />
+            </LaterRemindersProvider>
+          </MemoryRouter>
+        </WsProvider>
+      </AuthContext.Provider>,
+    )
+  }
+
+  async function scrollToTopOfThread() {
+    const scroller = screen.getByTestId('chat-thread-scroll')
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 })
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 })
+    await act(async () => {
+      scroller.scrollTop = 0
+      scroller.dispatchEvent(new Event('scroll', { bubbles: true }))
+    })
+  }
+
+  it('shows an access error with Retry when a late 403 hides a ready remounted window, then restores after a post-denial load', async () => {
+    renderLeaveOpenHarness(await authValue())
+    const staleBody = bodyOf(TOTAL)
+    expect(await screen.findByText(staleBody)).toBeInTheDocument()
+
+    let releaseDenied: () => void = () => undefined
+    const deniedGate = new Promise<void>((resolve) => {
+      releaseDenied = resolve
+    })
+    let beforeStarted = false
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async ({ request }) => {
+        const url = new URL(request.url)
+        if (!url.searchParams.has('before_seq')) return
+        beforeStarted = true
+        await deniedGate
+        return HttpResponse.json(
+          { code: 'chat_membership_required', message: 'Chat membership is required' },
+          { status: 403 },
+        )
+      }),
+    )
+    await scrollToTopOfThread()
+    await waitFor(() => expect(beforeStarted).toBe(true))
+
+    // Новое окно сразу получает History 200 (ready), старый before_seq всё ещё в полёте.
+    fireEvent.click(screen.getByRole('button', { name: 'leave' }))
+    fireEvent.click(screen.getByRole('button', { name: 'open' }))
+    expect(await screen.findByText(staleBody)).toBeInTheDocument()
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(false)
+
+    await act(async () => {
+      releaseDenied()
+    })
+
+    expect(await screen.findByText(/Нет доступа к сообщениям/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+    expect(screen.queryByText(staleBody)).not.toBeInTheDocument()
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(true)
+
+    // Запрос, начатый после отказа, возвращает ленту и снимает блокировку.
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(await screen.findByText(staleBody)).toBeInTheDocument()
+    expect(screen.queryByText(/Нет доступа к сообщениям/)).not.toBeInTheDocument()
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(false)
+  })
+
+  it('shows access denied with Retry immediately when a late 403 lands during loading, ignores the old 200 and restores after Retry', async () => {
+    renderLeaveOpenHarness(await authValue())
+    const staleBody = bodyOf(TOTAL)
+    expect(await screen.findByText(staleBody)).toBeInTheDocument()
+
+    let releaseDenied: () => void = () => undefined
+    const deniedGate = new Promise<void>((resolve) => {
+      releaseDenied = resolve
+    })
+    let releaseHistory: () => void = () => undefined
+    const historyGate = new Promise<void>((resolve) => {
+      releaseHistory = resolve
+    })
+    let beforeStarted = false
+    let historyStarted = 0
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async ({ request }) => {
+        const url = new URL(request.url)
+        if (url.searchParams.has('before_seq')) {
+          beforeStarted = true
+          await deniedGate
+          return HttpResponse.json(
+            { code: 'chat_membership_required', message: 'Chat membership is required' },
+            { status: 403 },
+          )
+        }
+        historyStarted += 1
+        // Только первый (ремаунтный, до отказа) запрос зависает; Retry идёт стандартным handler.
+        if (historyStarted > 1) return undefined
+        await historyGate
+        // Дальше — стандартный 200 из общих handlers (запрос начат до отказа).
+        return undefined
+      }),
+    )
+    await scrollToTopOfThread()
+    await waitFor(() => expect(beforeStarted).toBe(true))
+
+    fireEvent.click(screen.getByRole('button', { name: 'leave' }))
+    fireEvent.click(screen.getByRole('button', { name: 'open' }))
+    await waitFor(() => expect(historyStarted).toBe(1))
+
+    // Поздний 403 приходит, пока новое окно ещё в loading: отказ и Retry видны сразу.
+    await act(async () => {
+      releaseDenied()
+    })
+    await waitFor(() => expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(true))
+    expect(await screen.findByText(/Нет доступа к сообщениям/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Загрузка сообщений')).not.toBeInTheDocument()
+
+    // Retry стартует новый loadInitial, пока старый History ещё в полёте.
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(await screen.findByText(staleBody)).toBeInTheDocument()
+    expect(screen.queryByText(/Нет доступа к сообщениям/)).not.toBeInTheDocument()
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(false)
+
+    // Старый 200 (начат до отказа) устарел и не затирает новую попытку.
+    await act(async () => {
+      releaseHistory()
+    })
+    expect(screen.getByText(staleBody)).toBeInTheDocument()
+    expect(screen.queryByText(/Нет доступа к сообщениям/)).not.toBeInTheDocument()
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(false)
+  })
+
+  it('does not restore the feed from an old 200 released before Retry after an immediate denial during loading', async () => {
+    renderLeaveOpenHarness(await authValue())
+    const staleBody = bodyOf(TOTAL)
+    expect(await screen.findByText(staleBody)).toBeInTheDocument()
+
+    let releaseDenied: () => void = () => undefined
+    const deniedGate = new Promise<void>((resolve) => {
+      releaseDenied = resolve
+    })
+    let releaseHistory: () => void = () => undefined
+    const historyGate = new Promise<void>((resolve) => {
+      releaseHistory = resolve
+    })
+    let beforeStarted = false
+    let historyStarted = 0
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async ({ request }) => {
+        const url = new URL(request.url)
+        if (url.searchParams.has('before_seq')) {
+          beforeStarted = true
+          await deniedGate
+          return HttpResponse.json(
+            { code: 'chat_membership_required', message: 'Chat membership is required' },
+            { status: 403 },
+          )
+        }
+        historyStarted += 1
+        if (historyStarted > 1) return undefined
+        await historyGate
+        return undefined
+      }),
+    )
+    await scrollToTopOfThread()
+    await waitFor(() => expect(beforeStarted).toBe(true))
+
+    fireEvent.click(screen.getByRole('button', { name: 'leave' }))
+    fireEvent.click(screen.getByRole('button', { name: 'open' }))
+    await waitFor(() => expect(historyStarted).toBe(1))
+
+    await act(async () => {
+      releaseDenied()
+    })
+    expect(await screen.findByText(/Нет доступа к сообщениям/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+
+    // Старый 200 из прошлого поколения не восстанавливает ленту и не снимает блокировку.
+    await act(async () => {
+      releaseHistory()
+    })
+    expect(screen.getByText(/Нет доступа к сообщениям/)).toBeInTheDocument()
+    expect(screen.queryByText(staleBody)).not.toBeInTheDocument()
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(await screen.findByText(staleBody)).toBeInTheDocument()
+    expect(screen.queryByText(/Нет доступа к сообщениям/)).not.toBeInTheDocument()
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(false)
+  })
+
+  it('disables Send and keeps the draft while the chat access is blocked', async () => {
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, TOTAL)
+    render(
+      <AuthContext.Provider value={await authValue()}>
+        <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+          <MemoryRouter>
+            <LaterRemindersProvider>
+              <ChatThread chatId={INITIAL_CHAT_ID} peerUsername="bob_2" />
+            </LaterRemindersProvider>
+          </MemoryRouter>
+        </WsProvider>
+      </AuthContext.Provider>,
+    )
+    expect(await screen.findByText(bodyOf(TOTAL))).toBeInTheDocument()
+
+    // Общий отказ приходит из другого окна/запроса.
+    act(() => {
+      recordChatAccessDenial(ALICE.id, 0, INITIAL_CHAT_ID)
+    })
+    expect(await screen.findByText(/Нет доступа к сообщениям/)).toBeInTheDocument()
+
+    const input = screen.getByLabelText('Сообщение')
+    const sendButton = screen.getByRole('button', { name: 'Отправить' })
+    const draftText = 'черновик при блокировке'
+    fireEvent.change(input, { target: { value: draftText } })
+    expect(input).toHaveValue(draftText)
+    expect(sendButton).toBeDisabled()
+
+    // Submit (Enter) тоже не отправляет и не очищает черновик.
+    fireEvent.submit(input.closest('form') as HTMLFormElement)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+    })
+    expect(input).toHaveValue(draftText)
+    expect(mockWs.received.map((event) => event.payload.body)).not.toContain(draftText)
+
+    // После Retry и восстановления доступа черновик цел, отправка снова доступна.
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(await screen.findByText(bodyOf(TOTAL))).toBeInTheDocument()
+    expect(screen.getByLabelText('Сообщение')).toHaveValue(draftText)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Отправить' })).toBeEnabled())
+  })
+
+  it('isolates access blocks across coordinatorEpoch with the same user.id', async () => {
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, () =>
+        HttpResponse.json(
+          { code: 'chat_membership_required', message: 'Chat membership is required' },
+          { status: 403 },
+        ),
+      ),
+    )
+    const first = await authValue()
+    const firstView = renderJumpHarness(first, null, null)
+    await waitFor(() => expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID, 0)).toBe(true))
+    firstView.unmount()
+
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, () =>
+        HttpResponse.json({
+          messages: [
+            {
+              id: messageId(TOTAL),
+              chat_id: INITIAL_CHAT_ID,
+              seq: TOTAL,
+              sender_id: BOB_ID,
+              body: bodyOf(TOTAL),
+              created_at: '2026-11-02T10:00:00Z',
+            },
+          ],
+          next_before_seq: TOTAL,
+          next_after_seq: null,
+          has_more_before: true,
+          has_more_after: false,
+        }),
+      ),
+    )
+    const second = { ...first, coordinatorEpoch: 1, accessToken: first.accessToken }
+    renderJumpHarness(second, null, null)
+    expect(await screen.findByText(bodyOf(TOTAL))).toBeInTheDocument()
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID, 0)).toBe(true)
+    expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID, 1)).toBe(false)
   })
 })

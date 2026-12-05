@@ -8,6 +8,7 @@ import { login } from '@/api/auth'
 import { listLater } from '@/api/later'
 import { formatDateInputValue, localDateInputValue } from '@/features/later/dateInput'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
+import { isChatAccessBlocked, resetChatAccessBlocks } from '@/features/chats/chatAccessBlock'
 import { LaterPage } from '@/features/later/LaterPage'
 import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
 import { expectScrollChainWithinViewport } from '@/test/scrollChain'
@@ -117,12 +118,23 @@ describe('LaterPage', () => {
     await user.click(within(chat).getByRole('link', { name: 'К списку напоминаний' }))
     expect(screen.queryByRole('region', { name: /^Чат/ })).not.toBeInTheDocument()
 
-    server.use(http.get(contextPath, () => new HttpResponse(null, { status: 404 })))
-    await user.click(screen.getByRole('link', { name: 'Открыть' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Сообщение недоступно')
-    expect(screen.queryByRole('link', { name: 'Открыть' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Закрыть уведомление' }))
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    server.use(
+      http.get(contextPath, () => new HttpResponse(null, { status: 404 })),
+      http.get(
+        '/chats/' + MESSAGE.chat_id + '/messages',
+        () => new HttpResponse(null, { status: 403 }),
+      ),
+    )
+    try {
+      await user.click(screen.getByRole('link', { name: 'Открыть' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Сообщение недоступно')
+      expect(screen.queryByRole('link', { name: 'Открыть' })).not.toBeInTheDocument()
+      await waitFor(() => expect(isChatAccessBlocked(ALICE.id, MESSAGE.chat_id)).toBe(true))
+      await user.click(screen.getByRole('button', { name: 'Закрыть уведомление' }))
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    } finally {
+      resetChatAccessBlocks()
+    }
   })
 
   it('keeps keyboard focus and invalid dates inside the reschedule dialog', async () => {
