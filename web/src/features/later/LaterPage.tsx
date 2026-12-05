@@ -309,12 +309,8 @@ function LaterList({
           selectedChat && 'max-lg:hidden',
         )}
       >
-        <header className="h-[152px] shrink-0 border-b border-border px-4 pt-[72px] md:h-[100px] md:pt-5 lg:h-[108px]">
-          <h1
-            ref={headingRef}
-            tabIndex={-1}
-            className="text-lg/6 font-semibold md:text-xl/7 md:tracking-tight"
-          >
+        <header className="h-[100px] shrink-0 border-b border-border px-4 pt-5 lg:h-[108px]">
+          <h1 ref={headingRef} tabIndex={-1} className="text-xl/7 font-semibold tracking-tight">
             Требует внимания
           </h1>
           <p className="mt-3 text-sm/5 text-slate-500">Видно только вам</p>

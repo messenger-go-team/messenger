@@ -23,7 +23,7 @@ export function ProfilePage() {
 
       <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain bg-card lg:grid lg:grid-cols-[344px_minmax(0,1fr)]">
         <header className="lg:border-r lg:border-border">
-          <h1 className="flex h-[152px] items-center border-b border-border px-4 pt-12 text-lg/6 font-semibold md:max-lg:h-16 md:max-lg:items-start md:max-lg:pt-5 md:max-lg:text-xl/7 md:max-lg:tracking-tight lg:h-[108px] lg:justify-center lg:p-0">
+          <h1 className="flex h-16 items-start border-b border-border px-4 pt-5 text-xl/7 font-semibold tracking-tight lg:h-[108px] lg:items-center lg:justify-center lg:p-0 lg:text-lg/6 lg:tracking-normal">
             Профиль
           </h1>
         </header>
