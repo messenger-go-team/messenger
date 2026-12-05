@@ -40,7 +40,6 @@ export function AppNav({ active, onLogout, laterDueCount = 0, className }: AppNa
         'md:h-auto md:w-[68px] md:flex-col md:justify-between md:border-t-0 md:border-r md:px-0 md:py-6',
         // Desktop side rail 48px
         'lg:w-12 lg:py-3',
-        (active === 'profile' || active === 'later') && 'lg:bg-card',
         className,
       )}
     >
@@ -92,8 +91,8 @@ export function AppNav({ active, onLogout, laterDueCount = 0, className }: AppNa
           />
         </NavItem>
       </div>
-      {/* Keep the profile tab aligned on tablets when logout is available only in the profile. */}
-      <div className="contents md:flex md:flex-col md:items-center md:gap-2 md:max-lg:min-h-20">
+      {/* Reserve the logout slot so the profile tab stays in place across sections. */}
+      <div className="contents md:flex md:min-h-20 md:flex-col md:items-center md:gap-2 lg:min-h-[76px]">
         <NavItem label="Профиль" to="/profile" active={active === 'profile'} chipIcon>
           <img
             src={active === 'profile' ? userActiveIcon : userIcon}
