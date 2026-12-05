@@ -1,0 +1,276 @@
+{
+  "case": "LATER-21",
+  "defect": 187,
+  "scope": "Полный год в «Напомнить» и «Перенести срок» и проверка due_at после reload",
+  "origin": "https://staging.tidingm.ru",
+  "frontendRevision": "b8ec1c36acdb8175af0c2e01b9c90b6df95a8e4e",
+  "backendRevision": "b8ec1c36acdb8175af0c2e01b9c90b6df95a8e4e",
+  "deployment": "https://github.com/messenger-go-team/messenger/actions/runs/47177896514/job/144508914290",
+  "artifactId": 15760303374,
+  "startedAt": "2026-12-03T19:34:31.470Z",
+  "timezone": "Europe/Moscow",
+  "widths": [
+    {
+      "width": 360,
+      "height": 820,
+      "menuItems": [
+        "Просто сохранить",
+        "Через 1 час",
+        "Вечеромзавтра в 19:00",
+        "Выбрать время"
+      ],
+      "remind": {
+        "title": "Напомнить",
+        "rendered": "29.11.2027",
+        "fieldWidthCssPx": 90,
+        "textWidthCssPx": 65.2,
+        "textFits": true,
+        "dialogFitsViewport": true,
+        "dialogCenterCssPx": {
+          "x": 244,
+          "y": 253.7
+        },
+        "screenshot": "later21-remind-360.png"
+      },
+      "save": {
+        "httpStatus": 201,
+        "expected": "2027-11-29T16:20:00+03:00",
+        "dueAt": "2027-11-29T13:20:00Z"
+      },
+      "rescheduleTrigger": {
+        "x": 300,
+        "y": 130
+      },
+      "move": {
+        "title": "Перенести срок",
+        "rendered": "30.11.2027",
+        "fieldWidthCssPx": 142,
+        "textWidthCssPx": 66.11,
+        "textFits": true,
+        "dialogFitsViewport": true,
+        "dialogCenterCssPx": {
+          "x": 180,
+          "y": 410
+        },
+        "screenshot": "later21-move-360.png"
+      },
+      "patch": {
+        "httpStatus": 200,
+        "sameEntryId": true,
+        "expected": "2027-11-30T17:45:00+03:00",
+        "dueAt": "2027-11-30T14:45:00Z"
+      },
+      "afterReload": {
+        "method": "GET",
+        "path": "/later",
+        "httpStatus": 200,
+        "reloadDocumentStarted": true,
+        "sameEntryCount": 1,
+        "dueAt": "2027-11-30T14:45:00Z",
+        "uiDueAt": "2027-11-30T14:45:00Z",
+        "firstGetObservedAfterNavigationStarted": true
+      },
+      "cleanup": {
+        "doneStatus": 204,
+        "entryGone": true
+      },
+      "status": "Passed"
+    },
+    {
+      "width": 768,
+      "height": 820,
+      "menuItems": [
+        "Просто сохранить",
+        "Через 1 час",
+        "Вечеромзавтра в 19:00",
+        "Выбрать время"
+      ],
+      "remind": {
+        "title": "Напомнить",
+        "rendered": "29.11.2027",
+        "fieldWidthCssPx": 90,
+        "textWidthCssPx": 65.2,
+        "textFits": true,
+        "dialogFitsViewport": true,
+        "dialogCenterCssPx": {
+          "x": 652,
+          "y": 337.41
+        },
+        "screenshot": "later21-remind-768.png"
+      },
+      "save": {
+        "httpStatus": 201,
+        "expected": "2027-11-29T16:20:00+03:00",
+        "dueAt": "2027-11-29T13:20:00Z"
+      },
+      "rescheduleTrigger": {
+        "x": 635,
+        "y": 130
+      },
+      "move": {
+        "title": "Перенести срок",
+        "rendered": "30.11.2027",
+        "fieldWidthCssPx": 142,
+        "textWidthCssPx": 66.11,
+        "textFits": true,
+        "dialogFitsViewport": true,
+        "dialogCenterCssPx": {
+          "x": 384,
+          "y": 410
+        },
+        "screenshot": "later21-move-768.png"
+      },
+      "patch": {
+        "httpStatus": 200,
+        "sameEntryId": true,
+        "expected": "2027-11-30T17:45:00+03:00",
+        "dueAt": "2027-11-30T14:45:00Z"
+      },
+      "afterReload": {
+        "method": "GET",
+        "path": "/later",
+        "httpStatus": 200,
+        "reloadDocumentStarted": true,
+        "sameEntryCount": 1,
+        "dueAt": "2027-11-30T14:45:00Z",
+        "uiDueAt": "2027-11-30T14:45:00Z",
+        "firstGetObservedAfterNavigationStarted": true
+      },
+      "cleanup": {
+        "doneStatus": 204,
+        "entryGone": true
+      },
+      "status": "Passed"
+    },
+    {
+      "width": 1440,
+      "height": 820,
+      "menuItems": [
+        "Просто сохранить",
+        "Через 1 час",
+        "Вечеромзавтра в 19:00",
+        "Выбрать время"
+      ],
+      "remind": {
+        "title": "Напомнить",
+        "rendered": "29.11.2027",
+        "fieldWidthCssPx": 90,
+        "textWidthCssPx": 65.2,
+        "textFits": true,
+        "dialogFitsViewport": true,
+        "dialogCenterCssPx": {
+          "x": 1324,
+          "y": 421.11
+        },
+        "screenshot": "later21-remind-1440.png"
+      },
+      "save": {
+        "httpStatus": 201,
+        "expected": "2027-11-29T16:20:00+03:00",
+        "dueAt": "2027-11-29T13:20:00Z"
+      },
+      "rescheduleTrigger": {
+        "x": 394,
+        "y": 130
+      },
+      "move": {
+        "title": "Перенести срок",
+        "rendered": "30.11.2027",
+        "fieldWidthCssPx": 142,
+        "textWidthCssPx": 66.11,
+        "textFits": true,
+        "dialogFitsViewport": true,
+        "dialogCenterCssPx": {
+          "x": 720,
+          "y": 410
+        },
+        "screenshot": "later21-move-1440.png"
+      },
+      "patch": {
+        "httpStatus": 200,
+        "sameEntryId": true,
+        "expected": "2027-11-30T17:45:00+03:00",
+        "dueAt": "2027-11-30T14:45:00Z"
+      },
+      "afterReload": {
+        "method": "GET",
+        "path": "/later",
+        "httpStatus": 200,
+        "reloadDocumentStarted": true,
+        "sameEntryCount": 1,
+        "dueAt": "2027-11-30T14:45:00Z",
+        "uiDueAt": "2027-11-30T14:45:00Z",
+        "firstGetObservedAfterNavigationStarted": true
+      },
+      "cleanup": {
+        "doneStatus": 204,
+        "entryGone": true
+      },
+      "status": "Passed"
+    }
+  ],
+  "zipSha256": "41b5cfeaf2753463f922664b7a67bb8fc861d1f3703f58d3d55db5f496b81d26",
+  "assetsBefore": [
+    {
+      "path": "/app/assets/index-BuqJRmqq.js",
+      "sha256": "5b7d014563567aff31dbbe4e338736936b4480e6f26ebfa83fd7d9c5b82625c6"
+    },
+    {
+      "path": "/app/assets/index-CT6pvqWA.css",
+      "sha256": "4bf080860878b5b2aa703eb9e082b4c4ad57661bc0b00cb858e4b4b3a9de0985"
+    },
+    {
+      "path": "/app/",
+      "sha256": "efe242bd13aec2c714e6fc96d21e675519b19f98f8c851194d5ca41792fc1af1"
+    }
+  ],
+  "browser": {
+    "version": "159.0.8154.6",
+    "platform": "win32",
+    "mode": "headless Chromium",
+    "cacheDisabled": true,
+    "loadedExpectedJs": true
+  },
+  "fixture": {
+    "syntheticAccounts": 2,
+    "newPersonalChat": true
+  },
+  "result": "Passed",
+  "logout": 204,
+  "assetsAfter": [
+    {
+      "path": "/app/assets/index-BuqJRmqq.js",
+      "sha256": "5b7d014563567aff31dbbe4e338736936b4480e6f26ebfa83fd7d9c5b82625c6"
+    },
+    {
+      "path": "/app/assets/index-CT6pvqWA.css",
+      "sha256": "4bf080860878b5b2aa703eb9e082b4c4ad57661bc0b00cb858e4b4b3a9de0985"
+    },
+    {
+      "path": "/app/",
+      "sha256": "efe242bd13aec2c714e6fc96d21e675519b19f98f8c851194d5ca41792fc1af1"
+    }
+  ],
+  "assetsMatchedBeforeAndAfter": true,
+  "finishedAt": "2026-12-03T19:35:08.082Z",
+  "previousReviewerRetest": {
+    "revision": "cf2349888ee855d1295b17ee2a8fe333c88bb06e",
+    "source": "https://github.com/messenger-go-team/messenger/issues/187#issuecomment-7375700345",
+    "scope": "Включал проверку на физическом телефоне"
+  },
+  "desktopLayout": {
+    "figma": "https://www.figma.com/design/EFuhVfzVCm1GHqmkD5t9Aj/messenger-team?node-id=426-22666",
+    "expected": "Диалог возле карточки",
+    "actual": "Диалог в центре окна",
+    "triggerCenterCssPx": {
+      "x": 394,
+      "y": 130
+    },
+    "dialogCenterCssPx": {
+      "x": 720,
+      "y": 410
+    },
+    "status": "Failed"
+  },
+  "caseStatus": "Failed"
+}

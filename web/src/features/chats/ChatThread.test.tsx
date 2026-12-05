@@ -376,7 +376,7 @@ describe('ChatThread', () => {
     expect(screen.getByRole('menuitem', { name: /Вечером/ })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Выбрать время' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('menuitem', { name: 'Просто сохранить' }))
-    expect(await screen.findByRole('status')).toHaveTextContent(/Сохранено без срока/i)
+    expect(await screen.findByText('Сохранено без срока')).toHaveAttribute('role', 'status')
   })
 
   it('shows loading then error with retry', async () => {
@@ -495,7 +495,7 @@ describe('ChatThread', () => {
       within(sentBubble as HTMLElement).getByRole('button', { name: 'Действия с сообщением' }),
     )
     await user.click(screen.getByRole('menuitem', { name: 'Просто сохранить' }))
-    expect(await screen.findByRole('status')).toHaveTextContent(/Сохранено без срока/i)
+    expect(await screen.findByText('Сохранено без срока')).toHaveAttribute('role', 'status')
   })
 
   it('shows failed status and retries with the same client_msg_id', async () => {
