@@ -8,6 +8,7 @@ import type { User } from '@/api/auth'
 import { login } from '@/api/auth'
 import * as historyApi from '@/api/history'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
+import { resetChatAccessBlocks } from '@/features/chats/chatAccessBlock'
 import { ChatThread } from '@/features/chats/ChatThread'
 import { WsProvider } from '@/features/ws/WsProvider'
 import { useWs } from '@/features/ws/useWs'
@@ -115,6 +116,7 @@ describe('ChatThread', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    resetChatAccessBlocks()
     vi.restoreAllMocks()
   })
 

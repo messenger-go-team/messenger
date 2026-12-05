@@ -12,8 +12,8 @@
 - `@faker-js/faker` **10.5.0**: `CLI → @usebruno/requests → Faker`. Проверяется загрузка из CommonJS на Node 24 и обычный `helpers.fake` с генерацией UUID. Недоверенные шаблоны не используются.
 - js-yaml **4.3.2**: CLI/converters; yaml **2.9.1**: filestore/js и прямой парсер OpenAPI. Проверяется обычный разбор обоими парсерами и реальная компиляция обоих контрактов через yaml/Ajv.
 - csv-parse **7.0.2**: CLI. Проверяется синхронный API и настоящий CLI-прогон с однострочным `compatibility.csv`; первый запрос обязательно проверяет полученное значение итерации.
-- glob **14.0.6** и minimatch **11.0.1**: `requests → secret-manager → google-gax → rimraf → glob → minimatch`. Проверяются используемые API globSync/minimatch на файлах коллекции. Удаление временных файлов runner выполняет штатным fs, а Google Secret Manager не используется.
-- cross-spawn **7.1.0**: транзитивный запуск процессов. Закреплён вместе с обновлением glob 1 декабря 2026 года. [cross-spawn](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) · [glob](https://github.com/advisories/GHSA-qxr8-q827-836c)
+- glob **14.0.6** и minimatch **11.0.10**: `requests → secret-manager → google-gax → rimraf → glob → minimatch`. Проверяются используемые API globSync/minimatch на файлах коллекции. Удаление временных файлов runner выполняет штатным fs, а Google Secret Manager не используется. minimatch поднят с 11.0.8 5 декабря 2026 из‑за [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w).
+- cross-spawn **7.1.2**: транзитивный запуск процессов. Поднят с 7.1.0 5 декабря 2026 из‑за [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f). Ранее: [cross-spawn](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) · [glob](https://github.com/advisories/GHSA-qxr8-q827-836c)
 - uuid **11.1.1**: js/requests и их зависимости. Проверяются CommonJS загрузка, v4 и validate.
 
 Пути и конкретные GHSA исходного уязвимого дерева перечислены в разборе T24. Для текущего дерева повторить:
