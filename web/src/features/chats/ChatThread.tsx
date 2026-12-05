@@ -29,7 +29,7 @@ import {
   markChatRead,
   type Message,
 } from '@/api/history'
-import { ListSkeleton } from '@/components/ListSkeleton'
+import { ThreadPlaceholder } from '@/components/ScreenPlaceholders'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -41,6 +41,7 @@ import {
   recordChatAccessDenial,
   subscribeChatAccess,
 } from '@/features/chats/chatAccessBlock'
+import { broadcastReadCommitted } from '@/features/chats/chatReadSync'
 import { connectionStatusLabel } from '@/features/chats/connectionStatus'
 import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 import { formatChatListTime } from '@/features/chats/formatChatListTime'
@@ -78,6 +79,8 @@ interface ChatThreadProps {
   focusMessageId?: string | null
   /** Вызывается, когда ChatThread принял focusMessageId, чтобы родитель очистил одноразовый state. */
   onFocusConsumed?: () => void
+  onMessageUnavailable?: () => void
+  backTo?: 'contacts' | 'later'
 }
 
 /** Окно переписки: REST-история вверх, WS send/ack/new, mark-read, индикатор связи. */
@@ -88,6 +91,8 @@ export function ChatThread({
   onReadCommitted,
   focusMessageId,
   onFocusConsumed,
+  onMessageUnavailable,
+  backTo,
 }: ChatThreadProps) {
   const { user, accessToken, coordinatorEpoch } = useAuth()
   const { client, snapshot } = useWs()
@@ -110,6 +115,7 @@ export function ChatThread({
   /** Пока грузится новое окно, before/after-пагинация старого окна запрещена. */
   const historyLoadingRef = useRef(false)
   const onFocusConsumedRef = useRef(onFocusConsumed)
+  const onMessageUnavailableRef = useRef(onMessageUnavailable)
   const accessTokenRef = useRef(accessToken)
   const laterRemindersRef = useRef(laterReminders)
   const historyLengthRef = useRef(0)
@@ -264,10 +270,13 @@ export function ChatThread({
         for (const item of messages) knownMessageIdsRef.current.add(item.id)
       }
 
-      const dropLaterForTarget = (messageId: string) => {
+      const reportUnavailableTarget = (messageId: string) => {
         const reminders = laterRemindersRef.current
         const stale = reminders?.entries.find((entry) => entry.message.id === messageId)
         if (stale) reminders?.removeEntry(stale.id)
+        const showUnavailable = onMessageUnavailableRef.current
+        if (showUnavailable) showUnavailable()
+        else setNotice(MESSAGE_UNAVAILABLE_NOTICE)
       }
 
       const target = jumpTargetRef.current
@@ -295,8 +304,7 @@ export function ChatThread({
             denyHistoryAccess()
             if (!stale) {
               jumpTargetRef.current = null
-              dropLaterForTarget(target)
-              setNotice(MESSAGE_UNAVAILABLE_NOTICE)
+              reportUnavailableTarget(target)
             }
             return
           }
@@ -311,8 +319,7 @@ export function ChatThread({
           }
           // 404: сообщение недоступно — убираем запись Later и пробуем обычную ленту.
           jumpTargetRef.current = null
-          dropLaterForTarget(target)
-          setNotice(MESSAGE_UNAVAILABLE_NOTICE)
+          reportUnavailableTarget(target)
         }
       }
 
@@ -350,6 +357,7 @@ export function ChatThread({
     accessTokenRef.current = accessToken
     laterRemindersRef.current = laterReminders
     onFocusConsumedRef.current = onFocusConsumed
+    onMessageUnavailableRef.current = onMessageUnavailable
   })
 
   // До mount-загрузки: запоминаем цель. Для уже открытого чата — сразу грузим её контекст.
@@ -706,6 +714,7 @@ export function ChatThread({
       .then(() => {
         if (requested > markedSeqRef.current) markedSeqRef.current = requested
         onReadCommitted?.()
+        broadcastReadCommitted(user.id, sessionEpoch)
       })
       .catch(() => {
         // Временная ошибка: повторим, когда снова изменится лента / видимость.
@@ -724,6 +733,7 @@ export function ChatThread({
     viewStatus,
     messages,
     onReadCommitted,
+    sessionEpoch,
     snapshot.history,
     syncedCursor,
     user,
@@ -818,11 +828,21 @@ export function ChatThread({
       className="flex h-full min-h-0 w-full flex-col bg-background"
       aria-label={`Чат с ${title}`}
     >
-      <header className="flex items-center gap-3 border-b border-border px-3 py-3 md:px-5 lg:px-6">
+      <header className="flex items-center gap-3 border-b border-border px-3 py-3 md:px-5 lg:pl-10 lg:pr-6 lg:py-4">
         <Link
-          to="/"
-          className="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent lg:hidden"
-          aria-label="К списку чатов"
+          to={backTo ? '/' + backTo : '/'}
+          replace={Boolean(backTo)}
+          className={cn(
+            'inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent',
+            backTo !== 'later' && 'lg:hidden',
+          )}
+          aria-label={
+            backTo === 'later'
+              ? 'К списку напоминаний'
+              : backTo === 'contacts'
+                ? 'К списку контактов'
+                : 'К списку чатов'
+          }
         >
           <ArrowLeft className="size-5" />
         </Link>
@@ -873,22 +893,40 @@ export function ChatThread({
 
       <div
         ref={listRef}
-        className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-4 md:px-5 lg:px-6"
+        className={cn(
+          'relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-4 md:px-5 lg:px-6',
+          (backTo === 'contacts' ||
+            (!showFeed && (viewStatus === 'loading' || viewStatus === 'error'))) &&
+            'bg-muted/40',
+        )}
         onScroll={onScroll}
         data-testid="chat-thread-scroll"
       >
-        {viewStatus === 'loading' && !showFeed ? (
-          <ListSkeleton rows={8} label="Загрузка сообщений" className="px-0" />
+        {!showFeed && (viewStatus === 'loading' || viewStatus === 'error') ? (
+          <ThreadPlaceholder decorative={viewStatus === 'error'} />
         ) : null}
 
         {viewStatus === 'error' ? (
           <RetryPanel
             message={viewError ?? 'Не удалось загрузить сообщения. Повторите попытку.'}
             onRetry={() => void loadInitial()}
+            overlay={!showFeed}
           />
         ) : null}
 
-        {viewStatus === 'empty' && messages.length === 0 && !accessBlocked ? (
+        {viewStatus === 'empty' &&
+        messages.length === 0 &&
+        !accessBlocked &&
+        backTo === 'contacts' ? (
+          <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-muted-foreground">
+            Напишите первое сообщение
+          </p>
+        ) : null}
+
+        {viewStatus === 'empty' &&
+        messages.length === 0 &&
+        !accessBlocked &&
+        backTo !== 'contacts' ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <span
               aria-hidden
@@ -936,7 +974,7 @@ export function ChatThread({
           {/* После revoke (accessBlocked) ленту не рисуем; при временной ошибке уже открытый чат оставляем. */}
           {showFeed &&
             viewStatus !== 'loading' &&
-            messages.map((message) => (
+            messages.map((message, index) => (
               <li
                 key={message.key}
                 ref={(node) => bindMessageNode(message, node)}
@@ -961,14 +999,15 @@ export function ChatThread({
                 ) : null}
                 <div
                   className={cn(
-                    // Figma Message / Bubble: pad 12/16/20, gap 8, max 480
-                    'flex max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-5 pl-4 text-sm',
+                    // Figma Message / Bubble: top 12, sides 16, bottom 4, gap 8, max 480
+                    'flex max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-1 pl-4 text-sm',
+                    getBubbleCornerClasses(messages, index),
                     'transition-[box-shadow] duration-1000 ease-out',
                     message.mine
-                      ? // bubbles out: gradient, radius 16 16 4 16, без stroke (только shadow)
-                        'rounded-tl-[16px] rounded-tr-[16px] rounded-br-[4px] rounded-bl-[16px] border-0 bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4] text-foreground shadow-[0_4px_12px_rgba(56,189,248,0.15)]'
-                      : // bubbles in: white, radius 16 16 16 4, без stroke
-                        'rounded-tl-[16px] rounded-tr-[16px] rounded-br-[16px] rounded-bl-[4px] border-0 bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
+                      ? // bubbles out: thin cyan stroke, pale fill, alignment-specific corners
+                        'border border-[#A5E8F0] bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4] text-foreground shadow-[0_4px_12px_rgba(56,189,248,0.15)]'
+                      : // bubbles in: thin neutral stroke, white fill
+                        'border border-border bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
                     message.status === 'failed' && 'ring-2 ring-destructive/60',
                     message.status === 'sending' && 'opacity-80',
                     message.id && message.id === highlightedId && 'ring-2 ring-primary',
@@ -1022,6 +1061,7 @@ export function ChatThread({
         ) : null}
       </div>
 
+      <ChatReminderAnchor />
       <form
         onSubmit={send}
         // Figma Composer ~72 hug: input 40 + вертикальные отступы
@@ -1070,6 +1110,41 @@ export function ChatThread({
       ) : null}
     </section>
   )
+}
+
+function ChatReminderAnchor() {
+  const registerAnchor = useOptionalLaterReminders()?.setChatReminderAnchor
+  const anchorRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      registerAnchor?.(element)
+    },
+    [registerAnchor],
+  )
+  return registerAnchor ? <div ref={anchorRef} className="relative shrink-0" /> : null
+}
+
+function getBubbleCornerClasses(messages: readonly ThreadMessage[], index: number): string {
+  const message = messages[index]
+  if (!message) return ''
+
+  const sameSenderBefore = messages[index - 1]?.mine === message.mine
+  const sameSenderAfter = messages[index + 1]?.mine === message.mine
+
+  return message.mine
+    ? cn(
+        'rounded-tl-[16px] rounded-bl-[16px]',
+        sameSenderBefore ? 'rounded-tr-[4px]' : 'rounded-tr-[16px]',
+        sameSenderAfter
+          ? 'rounded-br-[4px]'
+          : sameSenderBefore
+            ? 'rounded-br-[16px]'
+            : 'rounded-br-[4px]',
+      )
+    : cn(
+        'rounded-tr-[16px] rounded-br-[16px]',
+        sameSenderBefore ? 'rounded-tl-[4px]' : 'rounded-tl-[16px]',
+        sameSenderBefore && !sameSenderAfter ? 'rounded-bl-[16px]' : 'rounded-bl-[4px]',
+      )
 }
 
 function StatusLabel({ status }: { status: ThreadMessage['status'] }) {

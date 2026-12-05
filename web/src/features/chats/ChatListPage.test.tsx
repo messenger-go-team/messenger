@@ -251,7 +251,7 @@ describe('ChatListPage', () => {
     const otherTab = new BroadcastChannel(`messenger:chat-read:${ALICE.id}:0`)
     try {
       unread = 2
-      otherTab.postMessage('read-committed')
+      otherTab.postMessage({ type: 'read-committed', tabId: 'other-tab' })
       expect(await within(row).findByText('2')).toBeInTheDocument()
       expect(within(row).queryByText('3')).not.toBeInTheDocument()
     } finally {
@@ -297,11 +297,30 @@ describe('ChatListPage', () => {
         within(screen.getByRole('link', { name: /bob_2/i })).getByText('1'),
       ).toBeInTheDocument()
       await user.click(screen.getByRole('link', { name: 'Важно' }))
+      const laterGroup = await screen.findByRole('button', { name: 'Без срока' })
+      if (laterGroup.getAttribute('aria-expanded') === 'false') await user.click(laterGroup)
+      await user.click(await screen.findByRole('link', { name: 'Открыть' }))
+      const laterThread = await screen.findByRole('region', { name: 'Чат с bob_2' })
+      const socket = [...mockWs.connections][0]!
+      act(() =>
+        socket.serverMessage(
+          JSON.stringify({
+            type: 'presence',
+            payload: { user_id: BOB_ID, status: 'online', last_seen_at: null },
+            ts: new Date().toISOString(),
+            id: crypto.randomUUID(),
+          }),
+        ),
+      )
+      expect(within(laterThread).getByText('online')).toBeInTheDocument()
       await user.click(await screen.findByRole('button', { name: 'Готово' }))
       await user.click(
         within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Готово' }),
       )
-      expect(await screen.findByText('Пока пусто')).toBeInTheDocument()
+      await waitFor(() => {
+        expect(laterGroup).toBeDisabled()
+        expect(laterGroup).toHaveAttribute('aria-description', 'Напоминаний: 0')
+      })
       await user.click(screen.getByRole('link', { name: 'Чаты' }))
       const row = await screen.findByRole('link', { name: /bob_2/i })
       expect(within(row).getByText('1')).toBeInTheDocument()
@@ -661,6 +680,9 @@ describe('ChatListPage', () => {
       }),
     )
     const markRead = vi.spyOn(historyApi, 'markChatRead')
+    const otherTab = new BroadcastChannel(`messenger:chat-read:${ALICE.id}:0`)
+    const onRead = vi.fn()
+    otherTab.onmessage = ({ data }) => onRead(data)
     vi.stubGlobal(
       'IntersectionObserver',
       class {
@@ -709,6 +731,9 @@ describe('ChatListPage', () => {
         await markRead.mock.results[0]?.value
       })
       expect(calls).toBe(2)
+      await waitFor(() =>
+        expect(onRead).toHaveBeenCalledWith(expect.objectContaining({ type: 'read-committed' })),
+      )
       await act(async () => releaseOldList())
       await waitFor(() => expect(calls).toBe(3))
       expect(within(row).queryByText(stale.body)).not.toBeInTheDocument()
@@ -719,6 +744,7 @@ describe('ChatListPage', () => {
       releaseRead()
       releaseOldList()
       releaseNewList()
+      otherTab.close()
       markRead.mockRestore()
       vi.unstubAllGlobals()
     }
@@ -729,8 +755,7 @@ describe('ChatListPage', () => {
     const auth = await authValue()
     renderChats(auth)
 
-    expect(await screen.findByText('Начните переписку')).toBeInTheDocument()
-    expect(screen.getByText(/пока нет чатов/i)).toBeInTheDocument()
+    expect(await screen.findByText('У вас нет чатов')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Найти человека' }).length).toBeGreaterThan(0)
   })
 
@@ -921,7 +946,7 @@ describe('ChatListPage', () => {
     const user = userEvent.setup()
     renderChats(auth)
 
-    await screen.findByText('Начните переписку')
+    await screen.findByText('У вас нет чатов')
     await user.type(screen.getByRole('searchbox', { name: 'Поиск по логину' }), 'char')
     await user.click(await screen.findByRole('button', { name: /Написать charlie_3/i }))
 
@@ -932,7 +957,7 @@ describe('ChatListPage', () => {
     const retry = within(listAlert.closest('[role="alert"]') as HTMLElement).getByRole('button', {
       name: 'Повторить',
     })
-    expect(screen.getByText(/пока нет чатов/i)).toBeInTheDocument()
+    expect(screen.getByText('У вас нет чатов')).toBeInTheDocument()
 
     failListAfterCreate = false
     await user.click(retry)

@@ -9,6 +9,7 @@ export interface LaterRemindersContextValue extends LaterRemindersSnapshot {
   replaceEntry: (entry: LaterEntry, serverTime?: string) => void
   /** «Позже»: скрыть toast в этой сессии, не завершая запись. */
   dismissReminder: (entryId: string) => void
+  setChatReminderAnchor: (element: HTMLDivElement | null) => void
 }
 
 export const LaterRemindersContext = createContext<LaterRemindersContextValue | null>(null)
