@@ -538,8 +538,7 @@ describe('ChatListPage', () => {
     const auth = await authValue()
     renderChats(auth)
 
-    expect(await screen.findByText('Начните переписку')).toBeInTheDocument()
-    expect(screen.getByText(/пока нет чатов/i)).toBeInTheDocument()
+    expect(await screen.findByText('У вас нет чатов')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Найти человека' }).length).toBeGreaterThan(0)
   })
 
@@ -730,7 +729,7 @@ describe('ChatListPage', () => {
     const user = userEvent.setup()
     renderChats(auth)
 
-    await screen.findByText('Начните переписку')
+    await screen.findByText('У вас нет чатов')
     await user.type(screen.getByRole('searchbox', { name: 'Поиск по логину' }), 'char')
     await user.click(await screen.findByRole('button', { name: /Написать charlie_3/i }))
 
@@ -741,7 +740,7 @@ describe('ChatListPage', () => {
     const retry = within(listAlert.closest('[role="alert"]') as HTMLElement).getByRole('button', {
       name: 'Повторить',
     })
-    expect(screen.getByText(/пока нет чатов/i)).toBeInTheDocument()
+    expect(screen.getByText('У вас нет чатов')).toBeInTheDocument()
 
     failListAfterCreate = false
     await user.click(retry)

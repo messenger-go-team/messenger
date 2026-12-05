@@ -340,7 +340,7 @@ describe('LaterRemindersProvider reminders', () => {
     expect(screen.queryByRole('region', { name: 'Напоминание' })).not.toBeInTheDocument()
   })
 
-  it('«Открыть» navigates to the chat with focusMessageId', async () => {
+  it('«Открыть» opens the target chat in Later', async () => {
     listLaterMock.mockResolvedValue(list([dueEntry('a')]))
     render(tree(auth(ALICE)))
     await flush()
@@ -348,7 +348,7 @@ describe('LaterRemindersProvider reminders', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Открыть' }))
 
     expect(screen.getByTestId('location')).toHaveTextContent(
-      `/chats/${CHAT_ID}|{"focusMessageId":"m-a"}`,
+      `/later|{"laterChat":{"chatId":"${CHAT_ID}","messageId":"m-a","ownerId":"${ALICE.id}"}}`,
     )
     expect(screen.queryByRole('region', { name: 'Напоминание' })).not.toBeInTheDocument()
   })
