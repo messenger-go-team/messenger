@@ -5,11 +5,15 @@ import type {
   MessageNewEvent,
   MessageSendEvent,
   MessageSendPayload,
+  PresenceEvent,
   ReceiptCommandEvent,
   ReceiptCommandPayload,
   ReceiptEvent,
   ReceiptType,
   ProtocolIssue,
+  TypingCommand,
+  TypingCommandPayload,
+  TypingEvent,
   UnknownServerEvent,
 } from './types'
 
@@ -74,6 +78,23 @@ function isReceiptPayload(value: Record<string, unknown>): boolean {
   return isUuid(value.chat_id) && isUuid(value.user_id) && isReceiptSequence(value.seq)
 }
 
+function isPresencePayload(value: Record<string, unknown>): boolean {
+  if (!isUuid(value.user_id)) return false
+  if (value.status === 'online') return value.last_seen_at === null
+  return (
+    value.status === 'offline' && (value.last_seen_at === null || isTimestamp(value.last_seen_at))
+  )
+}
+
+function isTypingPayload(value: Record<string, unknown>): boolean {
+  return (
+    isUuid(value.chat_id) &&
+    isUuid(value.user_id) &&
+    typeof value.is_typing === 'boolean' &&
+    isTimestamp(value.expires_at)
+  )
+}
+
 function isErrorPayload(value: Record<string, unknown>): boolean {
   return (
     typeof value.code === 'string' &&
@@ -126,6 +147,16 @@ export function parseServerMessage(data: unknown): ParseResult {
         return issue('invalid_payload', `${value.type} has an invalid payload`)
       }
       return { kind: 'known', event: value as unknown as ReceiptEvent }
+    case 'presence':
+      if (!isPresencePayload(payload)) {
+        return issue('invalid_payload', 'presence has an invalid payload')
+      }
+      return { kind: 'known', event: value as unknown as PresenceEvent }
+    case 'typing':
+      if (!isTypingPayload(payload)) {
+        return issue('invalid_payload', 'typing has an invalid payload')
+      }
+      return { kind: 'known', event: value as unknown as TypingEvent }
     case 'error':
       if (!isErrorPayload(payload)) {
         return issue('invalid_payload', 'error has an invalid payload')
@@ -144,8 +175,18 @@ export function createMessageSendEvent(
   return { type: 'message.send', id, ts: timestamp, payload }
 }
 
-export function serializeClientEvent(event: MessageSendEvent | ReceiptCommandEvent): string {
+export function serializeClientEvent(
+  event: MessageSendEvent | ReceiptCommandEvent | TypingCommand,
+): string {
   return JSON.stringify(event)
+}
+
+export function createTypingCommand(
+  payload: TypingCommandPayload,
+  id: string,
+  timestamp: string,
+): TypingCommand {
+  return { type: 'typing', id, ts: timestamp, payload }
 }
 
 export function createReceiptCommand(

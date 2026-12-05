@@ -1,6 +1,7 @@
 import {
   createReceiptCommand,
   createMessageSendEvent,
+  createTypingCommand,
   isValidOutgoingMessage,
   isValidUuid,
   parseServerMessage,
@@ -19,12 +20,16 @@ import {
   type MessageAckEvent,
   type MessageNewEvent,
   type PendingMessage,
+  type PresenceEvent,
+  type PresencePayload,
   type ProtocolIssue,
   type PublicReceipts,
   type ReceiptEvent,
   type ReceiptType,
   type StoredMessage,
   type TransportState,
+  type TypingEvent,
+  type TypingPayload,
   type UnknownServerEvent,
   type WebSocketClientSnapshot,
   type WebSocketFactory,
@@ -36,7 +41,18 @@ const ACK_TIMEOUT_CLOSE_CODE = 4000
 const HISTORY_SYNC_INTERVAL_MS = 30_000
 const RECEIPT_ACK_TIMEOUT_MS = 10_000
 const MAX_TIMEOUT_DELAY_MS = 2_147_483_647
+const TYPING_MIN_INTERVAL_MS = 2_000
+const TYPING_IDLE_MS = 3_000
+const TYPING_MAX_DISPLAY_MS = 5_000
 const NON_RETRYABLE_PROTOCOL_CLOSES = new Set([1000, 1002, 1003, 1007, 1009])
+
+/** UTC timestamps sort in order without the Z suffix, including submillisecond precision. */
+function serverTimeKey(timestamp: string): string {
+  return timestamp
+    .slice(0, -1)
+    .replace(/(\.\d*?)0+$/, '$1')
+    .replace(/\.$/, '')
+}
 
 function accessTokenExpiresAt(token: string): number | null {
   try {
@@ -117,6 +133,13 @@ interface MutableReceiptCommand {
   backoff: ExponentialBackoff
 }
 
+interface TypingState {
+  serverTime: string
+  payload: TypingPayload
+  deadline: number
+  timer?: ReturnType<typeof setTimeout>
+}
+
 function defaultFactory(url: string, protocols: string[]): WebSocketLike {
   return new WebSocket(url, protocols) as unknown as WebSocketLike
 }
@@ -168,6 +191,11 @@ export class MessengerWebSocketClient {
   private readonly messagesById = new Map<string, StoredMessage>()
   private readonly messageIdBySequence = new Map<string, string>()
   private readonly receipts = new Map<string, PublicReceipts>()
+  private readonly presence = new Map<string, { serverTime: string; payload: PresencePayload }>()
+  private readonly typing = new Map<string, TypingState>()
+  private lastTypingSentAt = -Infinity
+  private typingChatId: string | null = null
+  private typingIdleTimer?: ReturnType<typeof setTimeout>
   private readonly receiptCommands = new Map<string, MutableReceiptCommand>()
   private liveMessageVersion = 0
   private recoveryVersion = 0
@@ -195,6 +223,7 @@ export class MessengerWebSocketClient {
   private readonly handleVisibilityChange = (): void => {
     if (this.stopped || !this.history) return
     if (!this.isPageVisible()) {
+      if (this.typingChatId) this.setTyping(this.typingChatId, false)
       this.clearHistoryPeriodicTimer()
       return
     }
@@ -247,6 +276,7 @@ export class MessengerWebSocketClient {
     this.clearStableTimer()
     this.clearPendingTimers()
     this.clearReceiptCommands()
+    this.clearChatActivity()
     this.bufferingMessages = false
     this.bufferedMessages = []
     this.detachVisibilityListener()
@@ -270,6 +300,7 @@ export class MessengerWebSocketClient {
   }
 
   getSnapshot(): WebSocketClientSnapshot {
+    const now = performance.now()
     return {
       transport: this.transport,
       history: this.historyState,
@@ -281,6 +312,10 @@ export class MessengerWebSocketClient {
         (left, right) => left.chat_id.localeCompare(right.chat_id) || left.seq - right.seq,
       ),
       receipts: Array.from(this.receipts.values()),
+      presence: Array.from(this.presence.values(), (entry) => entry.payload),
+      typing: Array.from(this.typing.values())
+        .filter((entry) => entry.deadline > now)
+        .map((entry) => entry.payload),
     }
   }
 
@@ -343,6 +378,49 @@ export class MessengerWebSocketClient {
     this.flushReceiptCommands()
   }
 
+  /** Typing belongs to the current socket. Only an edit can start it. */
+  setTyping(chatId: string, isTyping: boolean): void {
+    if (!isValidUuid(chatId)) return
+    chatId = chatId.toLowerCase()
+    const socket = this.socket
+    if (!isTyping) {
+      if (this.typingChatId !== chatId) return
+      this.clearTypingIdleTimer()
+    }
+    if (this.transport !== 'connected' || socket?.readyState !== OPEN) return
+
+    const now = performance.now()
+    if (!isTyping || now - this.lastTypingSentAt >= TYPING_MIN_INTERVAL_MS) {
+      const event = createTypingCommand(
+        { chat_id: chatId, is_typing: isTyping },
+        this.createId(),
+        this.now().toISOString(),
+      )
+      try {
+        socket.send(serializeClientEvent(event))
+      } catch {
+        return
+      }
+      if (isTyping && this.socket === socket) {
+        this.lastTypingSentAt = now
+        this.typingChatId = chatId
+      }
+    }
+    if (isTyping && this.typingChatId === chatId) {
+      clearTimeout(this.typingIdleTimer)
+      this.typingIdleTimer = setTimeout(() => this.setTyping(chatId, false), TYPING_IDLE_MS)
+    }
+  }
+
+  forgetPeerActivity(chatId: string, userId: string): void {
+    const key = `${chatId.toLowerCase()}:${userId.toLowerCase()}`
+    const typing = this.typing.get(key)
+    clearTimeout(typing?.timer)
+    this.typing.delete(key)
+    const presenceRemoved = this.presence.delete(userId.toLowerCase())
+    if (presenceRemoved || typing) this.emit()
+  }
+
   sendMessage(chatId: string, body: string, clientMsgId = this.createId()): PendingMessage {
     if (this.stopped) throw new Error('WebSocket client is stopped')
     chatId = chatId.toLowerCase()
@@ -358,6 +436,7 @@ export class MessengerWebSocketClient {
 
     const payload = { chat_id: chatId, client_msg_id: clientMsgId, body }
     if (!isValidOutgoingMessage(payload)) throw new Error('Invalid message.send payload')
+    this.setTyping(chatId, false)
 
     const pending: MutablePending = {
       chatId,
@@ -459,6 +538,7 @@ export class MessengerWebSocketClient {
   private handleDisconnect(code: number, timedOut?: MutablePending): void {
     const socket = this.socket
     this.socket = null
+    this.clearChatActivity()
     if (timedOut) socket?.close(code, 'message acknowledgement timed out')
     this.clearStableTimer()
     const shouldRefresh =
@@ -580,10 +660,71 @@ export class MessengerWebSocketClient {
       case 'message.read':
         this.handleReceipt(parsed.event)
         break
+      case 'presence':
+        this.handlePresence(parsed.event)
+        break
+      case 'typing':
+        this.handleTyping(parsed.event)
+        break
       case 'error':
         this.handleError(parsed.event)
         break
     }
+  }
+
+  private handlePresence(event: PresenceEvent): void {
+    const userId = event.payload.user_id.toLowerCase()
+    const serverTime = serverTimeKey(event.ts)
+    const previous = this.presence.get(userId)
+    if (previous && serverTime <= previous.serverTime) return
+    this.presence.set(userId, { serverTime, payload: { ...event.payload, user_id: userId } })
+    this.emit()
+  }
+
+  private handleTyping(event: TypingEvent): void {
+    const userId = event.payload.user_id.toLowerCase()
+    if (userId === this.currentUserId) return
+    const chatId = event.payload.chat_id.toLowerCase()
+    const key = `${chatId}:${userId}`
+    const serverTime = serverTimeKey(event.ts)
+    const previous = this.typing.get(key)
+    if (previous && serverTime <= previous.serverTime) return
+
+    clearTimeout(previous?.timer)
+    const remaining = Math.min(
+      TYPING_MAX_DISPLAY_MS,
+      Date.parse(event.payload.expires_at) - this.now().getTime(),
+    )
+    const active = event.payload.is_typing && remaining > 0
+    this.typing.set(key, {
+      serverTime,
+      payload: { ...event.payload, chat_id: chatId, user_id: userId },
+      deadline: active ? performance.now() + remaining : -Infinity,
+      timer: active ? setTimeout(() => this.expireTyping(key), remaining) : undefined,
+    })
+    this.emit()
+  }
+
+  private expireTyping(key: string): void {
+    const typing = this.typing.get(key)
+    if (!typing) return
+    typing.deadline = -Infinity
+    typing.timer = undefined
+    this.emit()
+  }
+
+  private clearTypingIdleTimer(): void {
+    clearTimeout(this.typingIdleTimer)
+    this.typingIdleTimer = undefined
+    this.typingChatId = null
+  }
+
+  private clearChatActivity(): void {
+    this.clearTypingIdleTimer()
+    this.lastTypingSentAt = -Infinity
+    this.presence.clear()
+    for (const entry of this.typing.values()) clearTimeout(entry.timer)
+    this.typing.clear()
   }
 
   private handleAck(event: MessageAckEvent): void {
