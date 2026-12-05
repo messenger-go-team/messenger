@@ -32,6 +32,7 @@ import { useWs } from '@/features/ws/useWs'
 import { cn } from '@/lib/utils'
 
 const SEARCH_DEBOUNCE_MS = 300
+const READ_COMMITTED = 'read-committed'
 
 type ListStatus = 'loading' | 'ready' | 'error'
 type SearchStatus = 'idle' | 'loading' | 'ready' | 'error' | 'invalid'
@@ -59,7 +60,7 @@ function peerStateFrom(state: unknown): { peerUsername: string } | null {
 
 /** Главный экран списка чатов и поиска пользователей (#43). */
 export function ChatListPage() {
-  const { user, accessToken, logout } = useAuth()
+  const { user, accessToken, coordinatorEpoch, logout } = useAuth()
   const { client, snapshot, chatList } = useWs()
   const { liveMessageVersion, recoveryVersion } = snapshot
   const { chatId } = useParams()
@@ -86,6 +87,7 @@ export function ChatListPage() {
   const listLoadRef = useRef<ListLoad | null>(null)
   const signalsRef = useRef({ client, liveMessageVersion: 0, recoveryVersion: 0 })
   const ownReadSeqsRef = useRef(new Map<string, number>())
+  const readChannelRef = useRef<{ reader: typeof chatList; channel: BroadcastChannel } | null>(null)
   const locationKeyRef = useRef(location.key)
 
   useLayoutEffect(() => {
@@ -145,6 +147,32 @@ export function ChatListPage() {
 
   const reloadChats = useCallback(() => void refreshChats(), [refreshChats])
   const reloadAfterMutation = useCallback(() => void refreshChats(false, true), [refreshChats])
+
+  const userId = user?.id
+  useEffect(() => {
+    if (!userId || typeof BroadcastChannel === 'undefined') return
+    let channel: BroadcastChannel
+    try {
+      channel = new BroadcastChannel(`messenger:chat-read:${userId}:${coordinatorEpoch ?? 0}`)
+    } catch {
+      // Foreground and periodic History reconciliation also work without BroadcastChannel.
+      return
+    }
+    readChannelRef.current = { reader: chatList, channel }
+    channel.onmessage = ({ data }) => {
+      if (data === READ_COMMITTED) reloadAfterMutation()
+    }
+    return () => {
+      readChannelRef.current = null
+      channel.close()
+    }
+  }, [chatList, coordinatorEpoch, reloadAfterMutation, userId])
+
+  const handleReadCommitted = useCallback(() => {
+    reloadAfterMutation()
+    const active = readChannelRef.current
+    if (active?.reader === chatList) active.channel.postMessage(READ_COMMITTED)
+  }, [chatList, reloadAfterMutation])
 
   useEffect(() => {
     if (!accessToken) return
@@ -334,6 +362,9 @@ export function ChatListPage() {
       ? location.state.focusMessageId
       : null
   const selectedChat = chatId ? chats.find((chat) => chat.id === chatId) : undefined
+  const selectedPeerId = selectedChat?.members
+    .find((member) => member.id !== user?.id)
+    ?.id.toLowerCase()
   const selectedPeer = chatId
     ? (selectedChat && user ? peerUsername(selectedChat.members, user.id) : null) || peerFromState
     : null
@@ -439,7 +470,8 @@ export function ChatListPage() {
             key={chatId}
             chatId={chatId}
             peerUsername={selectedPeer}
-            onReadCommitted={reloadAfterMutation}
+            peerId={selectedPeerId}
+            onReadCommitted={handleReadCommitted}
             focusMessageId={focusMessageId}
             onFocusConsumed={consumeFocusMessage}
           />

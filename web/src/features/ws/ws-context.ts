@@ -14,6 +14,8 @@ export const idleSnapshot: WebSocketClientSnapshot = {
   pending: [],
   messages: [],
   receipts: [],
+  presence: [],
+  typing: [],
   liveMessageVersion: 0,
   recoveryVersion: 0,
 }

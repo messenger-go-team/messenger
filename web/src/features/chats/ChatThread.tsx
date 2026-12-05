@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -59,6 +60,10 @@ const HIGHLIGHT_MS = 2250
 const RECEIPT_SYNC_INTERVAL_MS = 30_000
 const MESSAGE_UNAVAILABLE_NOTICE = 'Сообщение недоступно'
 const ACCESS_DENIED_MESSAGE = 'Нет доступа к сообщениям. Повторите попытку.'
+const lastSeenFormat = new Intl.DateTimeFormat('ru-RU', {
+  dateStyle: 'short',
+  timeStyle: 'short',
+})
 
 type HistoryStatus = 'loading' | 'ready' | 'error' | 'empty'
 /** apply — страницу можно применить; stale — окно сменилось; superseded — после старта был новый отказ. */
@@ -67,6 +72,7 @@ type AccessConfirmation = 'apply' | 'stale' | 'superseded'
 interface ChatThreadProps {
   chatId: string
   peerUsername: string | null
+  peerId?: string
   onReadCommitted?: () => void
   /** Серверный id сообщения, к которому нужно перейти (Later: «Открыть» / ссылка в списке). */
   focusMessageId?: string | null
@@ -78,6 +84,7 @@ interface ChatThreadProps {
 export function ChatThread({
   chatId,
   peerUsername,
+  peerId,
   onReadCommitted,
   focusMessageId,
   onFocusConsumed,
@@ -123,6 +130,13 @@ export function ChatThread({
     () => getChatAccessSnapshot(userId, sessionEpoch, chatId).blocked,
     () => false,
   )
+  useLayoutEffect(() => {
+    if (accessBlocked) return
+    return () => client?.setTyping(chatId, false)
+  }, [accessBlocked, chatId, client])
+  useLayoutEffect(() => {
+    if (accessBlocked && peerId) client?.forgetPeerActivity(chatId, peerId)
+  }, [accessBlocked, chatId, client, peerId])
   /**
    * Общая блокировка могла прийти из другого окна/запроса: при любом статусе (в т.ч. `loading`,
    * пока в полёте запрос, не способный подтвердить доступ) показываем ошибку доступа с Retry.
@@ -790,6 +804,14 @@ export function ChatThread({
   const letter = title.charAt(0).toUpperCase() || '?'
   const showFeed = !accessBlocked && messages.length > 0
   const canSend = Boolean(draft.trim() && client && !accessBlocked)
+  const peerPresence = accessBlocked
+    ? undefined
+    : snapshot.presence.find((entry) => entry.user_id === peerId)
+  const peerTyping =
+    !accessBlocked &&
+    snapshot.typing.some(
+      (entry) => entry.chat_id === chatId.toLowerCase() && entry.user_id === peerId,
+    )
 
   return (
     <section
@@ -806,12 +828,32 @@ export function ChatThread({
         </Link>
         <span
           aria-hidden
-          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--brand-button-to)_35%,white)] text-sm font-semibold"
+          className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--brand-button-to)_35%,white)] text-sm font-semibold"
         >
           {letter}
+          {peerPresence?.status === 'online' && (
+            <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-background bg-green-500" />
+          )}
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base font-semibold">{title}</h2>
+          <p className="text-sm text-muted-foreground" role="status">
+            {peerTyping ? (
+              'печатает…'
+            ) : (
+              <>
+                <span lang="en">{peerPresence?.status ?? 'unknown'}</span>
+                {peerPresence?.last_seen_at && (
+                  <>
+                    {' · '}
+                    <time dateTime={peerPresence.last_seen_at}>
+                      {lastSeenFormat.format(new Date(peerPresence.last_seen_at))}
+                    </time>
+                  </>
+                )}
+              </>
+            )}
+          </p>
           {connectionLabel ? (
             <p className="truncate text-xs text-amber-700 dark:text-amber-400" role="status">
               {connectionLabel}
@@ -992,9 +1034,12 @@ export function ChatThread({
           id={composerId}
           value={draft}
           onChange={(event) => {
-            setDraft(event.target.value)
+            const value = event.target.value
+            setDraft(value)
             setSendError(null)
+            if (!accessBlocked) client?.setTyping(chatId, Boolean(value.trim()))
           }}
+          onBlur={() => client?.setTyping(chatId, false)}
           placeholder="Сообщение"
           maxLength={MAX_BODY_LENGTH}
           autoComplete="off"
