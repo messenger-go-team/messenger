@@ -40,7 +40,7 @@ export function AppNav({ active, onLogout, laterDueCount = 0, className }: AppNa
         'md:h-auto md:w-[68px] md:flex-col md:justify-between md:border-t-0 md:border-r md:px-0 md:py-6',
         // Desktop side rail 48px
         'lg:w-12 lg:py-3',
-        (active === 'profile' || active === 'later') && 'lg:bg-card lg:py-4',
+        (active === 'profile' || active === 'later') && 'lg:bg-card',
         className,
       )}
     >
