@@ -1,0 +1,750 @@
+{
+  "scope": "Local PR-200 layout and visual regression only",
+  "artifactId": 15901170331,
+  "archiveSha256": "eaea4aea5cafd6e0c59dae72707463356a0908e3624f81e1cd65d5c57d24fe07",
+  "environment": "Isolated localhost Docker Compose from GitHub Actions QA bundle",
+  "origin": "https://127.0.0.1:19585",
+  "browser": "159.0.8154.6",
+  "frontendSha": "6c54619bd73c065b734a62ea49eaa258d1638dad",
+  "backendSha": "6c54619bd73c065b734a62ea49eaa258d1638dad",
+  "verifiedImageTags": {
+    "auth": "messenger-qa-auth:6c54619bd73c065b734a62ea49eaa258d1638dad",
+    "chat": "messenger-qa-chat:6c54619bd73c065b734a62ea49eaa258d1638dad",
+    "history": "messenger-qa-history:6c54619bd73c065b734a62ea49eaa258d1638dad",
+    "gateway": "messenger-qa-web:6c54619bd73c065b734a62ea49eaa258d1638dad",
+    "faults": "messenger-qa-tools:6c54619bd73c065b734a62ea49eaa258d1638dad"
+  },
+  "figmaFrameIds": {
+    "contact360": "496-84307",
+    "contact768": "537-109396",
+    "contact1440": "410-7223",
+    "laterMenu": "426-22874",
+    "laterMove": "426-22666"
+  },
+  "runs": [
+    {
+      "scope": "CONTACT-15 all widths and LATER-21 360/1440 CSS px",
+      "start": "2026-12-05T09:04:57.684Z",
+      "finish": "2026-12-05T09:06:00.942Z",
+      "revisionBefore": "6c54619bd73c065b734a62ea49eaa258d1638dad",
+      "revisionAfter": "6c54619bd73c065b734a62ea49eaa258d1638dad"
+    },
+    {
+      "scope": "LATER-21 768 CSS px with placement on either side of anchor",
+      "start": "2026-12-05T09:06:18.392Z",
+      "finish": "2026-12-05T09:06:33.969Z",
+      "revisionBefore": "6c54619bd73c065b734a62ea49eaa258d1638dad",
+      "revisionAfter": "6c54619bd73c065b734a62ea49eaa258d1638dad"
+    }
+  ],
+  "contacts": [
+    {
+      "width": 360,
+      "empty": {
+        "width": 360,
+        "height": 840,
+        "clientWidth": 360,
+        "documentWidth": 360
+      },
+      "keyboardFocus": {
+        "x": 16,
+        "y": 72,
+        "width": 328,
+        "height": 40,
+        "insideViewport": true,
+        "text": "",
+        "background": "rgb(255, 255, 255)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgb(226, 232, 240)",
+        "radius": "12px",
+        "focusVisible": true,
+        "ariaLabel": "Поиск контактов и людей",
+        "svg": null,
+        "image": null
+      },
+      "groups": [
+        "Мои контакты",
+        "Найдено"
+      ],
+      "remove": {
+        "x": 201.921875,
+        "y": 174,
+        "width": 32,
+        "height": 32,
+        "insideViewport": true,
+        "text": "",
+        "background": "rgba(0, 0, 0, 0)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgba(0, 0, 0, 0)",
+        "radius": "12px",
+        "focusVisible": false,
+        "ariaLabel": "Удалить qa17c5547_Anna_1",
+        "svg": null,
+        "image": "svg%3e"
+      },
+      "add": {
+        "x": 201.921875,
+        "y": 275,
+        "width": 32,
+        "height": 32,
+        "insideViewport": true,
+        "text": "",
+        "background": "rgb(56, 189, 248)",
+        "border": "solid",
+        "borderWidth": "0px",
+        "borderColor": "rgba(0, 0, 0, 0)",
+        "radius": "3.35544e+07px",
+        "focusVisible": false,
+        "ariaLabel": "Добавить qa17c5547_LongContactName_2",
+        "svg": "lucide lucide-plus size-4",
+        "image": null
+      },
+      "write": {
+        "x": 245.921875,
+        "y": 269,
+        "width": 98.078125,
+        "height": 44,
+        "insideViewport": true,
+        "text": "Написать",
+        "background": "rgb(255, 255, 255)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgb(56, 189, 248)",
+        "radius": "8px",
+        "focusVisible": false,
+        "ariaLabel": "Написать qa17c5547_LongContactName_2",
+        "svg": null,
+        "image": null
+      },
+      "usernameOnly": true,
+      "matchesCount": {
+        "contact": 1,
+        "found": 1
+      },
+      "layout": {
+        "width": 360,
+        "height": 840,
+        "clientWidth": 360,
+        "documentWidth": 360
+      },
+      "search": {
+        "x": 16,
+        "y": 72,
+        "width": 328,
+        "height": 40,
+        "insideViewport": true,
+        "text": "",
+        "background": "rgb(255, 255, 255)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgb(148, 163, 184)",
+        "radius": "12px",
+        "focusVisible": false,
+        "ariaLabel": "Поиск контактов и людей",
+        "svg": null,
+        "image": null
+      },
+      "searchIcon": true,
+      "panelWidth": 360,
+      "fig": "496-84307",
+      "screen": "contact-360.png",
+      "design": {
+        "groups": true,
+        "iconOnlyTrash": true,
+        "roundPlus": true,
+        "outlinedWrite": true,
+        "usernameOnly": true,
+        "searchIcon": true,
+        "desktopGeometry": true,
+        "noOverflow": true
+      },
+      "writeFocus": {
+        "x": 245.921875,
+        "y": 269,
+        "width": 98.078125,
+        "height": 44,
+        "insideViewport": true,
+        "text": "Написать",
+        "background": "rgb(255, 255, 255)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgb(56, 189, 248)",
+        "radius": "8px",
+        "focusVisible": true,
+        "ariaLabel": "Написать qa17c5547_LongContactName_2",
+        "svg": null,
+        "image": null
+      },
+      "openChatStatus": 201,
+      "mobileBack": true,
+      "removeFocusVisible": true,
+      "removeStatus": 204,
+      "addStatus": 204,
+      "findings": [],
+      "status": "Passed"
+    },
+    {
+      "width": 768,
+      "empty": {
+        "width": 768,
+        "height": 840,
+        "clientWidth": 768,
+        "documentWidth": 768
+      },
+      "keyboardFocus": {
+        "x": 84,
+        "y": 72,
+        "width": 668,
+        "height": 40,
+        "insideViewport": true,
+        "text": "",
+        "background": "rgb(255, 255, 255)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgb(226, 232, 240)",
+        "radius": "12px",
+        "focusVisible": true,
+        "ariaLabel": "Поиск контактов и людей",
+        "svg": null,
+        "image": null
+      },
+      "groups": [
+        "Мои контакты",
+        "Найдено"
+      ],
+      "remove": {
+        "x": 609.921875,
+        "y": 174,
+        "width": 32,
+        "height": 32,
+        "insideViewport": true,
+        "text": "",
+        "background": "rgba(0, 0, 0, 0)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgba(0, 0, 0, 0)",
+        "radius": "12px",
+        "focusVisible": false,
+        "ariaLabel": "Удалить qa10df471_Anna_1",
+        "svg": null,
+        "image": "svg%3e"
+      },
+      "add": {
+        "x": 609.921875,
+        "y": 275,
+        "width": 32,
+        "height": 32,
+        "insideViewport": true,
+        "text": "",
+        "background": "rgb(56, 189, 248)",
+        "border": "solid",
+        "borderWidth": "0px",
+        "borderColor": "rgba(0, 0, 0, 0)",
+        "radius": "3.35544e+07px",
+        "focusVisible": false,
+        "ariaLabel": "Добавить qa10df471_LongContactName_2",
+        "svg": "lucide lucide-plus size-4",
+        "image": null
+      },
+      "write": {
+        "x": 653.921875,
+        "y": 269,
+        "width": 98.078125,
+        "height": 44,
+        "insideViewport": true,
+        "text": "Написать",
+        "background": "rgb(255, 255, 255)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgb(56, 189, 248)",
+        "radius": "8px",
+        "focusVisible": false,
+        "ariaLabel": "Написать qa10df471_LongContactName_2",
+        "svg": null,
+        "image": null
+      },
+      "usernameOnly": true,
+      "matchesCount": {
+        "contact": 1,
+        "found": 1
+      },
+      "layout": {
+        "width": 768,
+        "height": 840,
+        "clientWidth": 768,
+        "documentWidth": 768
+      },
+      "search": {
+        "x": 84,
+        "y": 72,
+        "width": 668,
+        "height": 40,
+        "insideViewport": true,
+        "text": "",
+        "background": "rgb(255, 255, 255)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgb(148, 163, 184)",
+        "radius": "12px",
+        "focusVisible": false,
+        "ariaLabel": "Поиск контактов и людей",
+        "svg": null,
+        "image": null
+      },
+      "searchIcon": true,
+      "panelWidth": 700,
+      "fig": "537-109396",
+      "screen": "contact-768.png",
+      "design": {
+        "groups": true,
+        "iconOnlyTrash": true,
+        "roundPlus": true,
+        "outlinedWrite": true,
+        "usernameOnly": true,
+        "searchIcon": true,
+        "desktopGeometry": true,
+        "noOverflow": true
+      },
+      "writeFocus": {
+        "x": 653.921875,
+        "y": 269,
+        "width": 98.078125,
+        "height": 44,
+        "insideViewport": true,
+        "text": "Написать",
+        "background": "rgb(255, 255, 255)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgb(56, 189, 248)",
+        "radius": "8px",
+        "focusVisible": true,
+        "ariaLabel": "Написать qa10df471_LongContactName_2",
+        "svg": null,
+        "image": null
+      },
+      "openChatStatus": 201,
+      "removeFocusVisible": true,
+      "removeStatus": 204,
+      "addStatus": 204,
+      "findings": [],
+      "status": "Passed"
+    },
+    {
+      "width": 1440,
+      "empty": {
+        "width": 1440,
+        "height": 840,
+        "clientWidth": 1440,
+        "documentWidth": 1440
+      },
+      "keyboardFocus": {
+        "x": 64,
+        "y": 56,
+        "width": 312,
+        "height": 40,
+        "insideViewport": true,
+        "text": "",
+        "background": "rgb(255, 255, 255)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgb(226, 232, 240)",
+        "radius": "12px",
+        "focusVisible": true,
+        "ariaLabel": "Поиск контактов и людей",
+        "svg": null,
+        "image": null
+      },
+      "groups": [
+        "Мои контакты",
+        "Найдено"
+      ],
+      "remove": {
+        "x": 244.921875,
+        "y": 156,
+        "width": 32,
+        "height": 32,
+        "insideViewport": true,
+        "text": "",
+        "background": "rgba(0, 0, 0, 0)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgba(0, 0, 0, 0)",
+        "radius": "12px",
+        "focusVisible": false,
+        "ariaLabel": "Удалить qaca6e491_Anna_1",
+        "svg": null,
+        "image": "svg%3e"
+      },
+      "add": {
+        "x": 244.921875,
+        "y": 253,
+        "width": 32,
+        "height": 32,
+        "insideViewport": true,
+        "text": "",
+        "background": "rgb(56, 189, 248)",
+        "border": "solid",
+        "borderWidth": "0px",
+        "borderColor": "rgba(0, 0, 0, 0)",
+        "radius": "3.35544e+07px",
+        "focusVisible": false,
+        "ariaLabel": "Добавить qaca6e491_LongContactName_2",
+        "svg": "lucide lucide-plus size-4",
+        "image": null
+      },
+      "write": {
+        "x": 288.921875,
+        "y": 253,
+        "width": 86.078125,
+        "height": 32,
+        "insideViewport": true,
+        "text": "Написать",
+        "background": "rgb(255, 255, 255)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgb(56, 189, 248)",
+        "radius": "8px",
+        "focusVisible": false,
+        "ariaLabel": "Написать qaca6e491_LongContactName_2",
+        "svg": null,
+        "image": null
+      },
+      "usernameOnly": true,
+      "matchesCount": {
+        "contact": 1,
+        "found": 1
+      },
+      "layout": {
+        "width": 1440,
+        "height": 840,
+        "clientWidth": 1440,
+        "documentWidth": 1440
+      },
+      "search": {
+        "x": 64,
+        "y": 56,
+        "width": 312,
+        "height": 40,
+        "insideViewport": true,
+        "text": "",
+        "background": "rgb(255, 255, 255)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgb(148, 163, 184)",
+        "radius": "12px",
+        "focusVisible": false,
+        "ariaLabel": "Поиск контактов и людей",
+        "svg": null,
+        "image": null
+      },
+      "searchIcon": true,
+      "panelWidth": 344,
+      "fig": "410-7223",
+      "screen": "contact-1440.png",
+      "design": {
+        "groups": true,
+        "iconOnlyTrash": true,
+        "roundPlus": true,
+        "outlinedWrite": true,
+        "usernameOnly": true,
+        "searchIcon": true,
+        "desktopGeometry": true,
+        "noOverflow": true
+      },
+      "writeFocus": {
+        "x": 288.921875,
+        "y": 253,
+        "width": 86.078125,
+        "height": 32,
+        "insideViewport": true,
+        "text": "Написать",
+        "background": "rgb(255, 255, 255)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgb(56, 189, 248)",
+        "radius": "8px",
+        "focusVisible": true,
+        "ariaLabel": "Написать qaca6e491_LongContactName_2",
+        "svg": null,
+        "image": null
+      },
+      "openChatStatus": 201,
+      "removeFocusVisible": true,
+      "removeStatus": 204,
+      "addStatus": 204,
+      "findings": [],
+      "status": "Passed"
+    }
+  ],
+  "later": [
+    {
+      "width": 360,
+      "menuTitle": "426-22874",
+      "menuItems": [
+        "Просто сохранить",
+        "Через 1 час",
+        "Вечеромсегодня в 19:00",
+        "Выбрать время"
+      ],
+      "menuShot": "later-menu-360.png",
+      "menuFocusReturned": true,
+      "remindInitialFocus": true,
+      "remindDate": {
+        "value": "29.11.2027",
+        "fullTextPx": 49.306640625,
+        "availablePx": 69,
+        "fieldPx": 85,
+        "focus": false,
+        "fullYearFits": true
+      },
+      "remindShot": "later-remind-360.png",
+      "groups": [
+        "Пора вернуться1",
+        "Отложено2",
+        "Без срока1",
+        "Напоминание"
+      ],
+      "layout": {
+        "width": 360,
+        "height": 840,
+        "clientWidth": 360,
+        "documentWidth": 360
+      },
+      "trigger": {
+        "x": 216,
+        "y": 471,
+        "width": 40,
+        "height": 40,
+        "insideViewport": true,
+        "text": "",
+        "background": "rgb(255, 255, 255)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgb(226, 232, 240)",
+        "radius": "8px",
+        "focusVisible": true,
+        "ariaLabel": "Перенести",
+        "svg": "lucide lucide-clock-plus size-6 lg:size-[18px]",
+        "image": null
+      },
+      "moveAnchor": "426-22666",
+      "moveTitle": "Напомнить",
+      "moveGeometry": {
+        "left": 72,
+        "top": 331,
+        "right": 288,
+        "bottom": 509,
+        "width": 216,
+        "height": 178,
+        "centerX": 180,
+        "centerY": 420,
+        "anchored": true
+      },
+      "moveDate": {
+        "value": "29.11.2027",
+        "fullTextPx": 49.306640625,
+        "availablePx": 69,
+        "fieldPx": 85,
+        "focus": true,
+        "fullYearFits": true
+      },
+      "moveShot": "later-move-360.png",
+      "dialogPlacement": {
+        "mobileCentered": true,
+        "horizontalGap": -184,
+        "centerVerticalDelta": -71,
+        "nearTrigger": false
+      },
+      "persisted": {
+        "patchStatus": 200,
+        "listStatus": 200,
+        "matchingEntries": 1,
+        "dueAt": "2027-11-30T14:45:00Z"
+      },
+      "doneStatus": 204,
+      "findings": [],
+      "status": "Passed"
+    },
+    {
+      "width": 768,
+      "menuTitle": "426-22874",
+      "menuItems": [
+        "Просто сохранить",
+        "Через 1 час",
+        "Вечеромсегодня в 19:00",
+        "Выбрать время"
+      ],
+      "menuShot": "later-menu-768.png",
+      "menuFocusReturned": true,
+      "remindInitialFocus": true,
+      "remindDate": {
+        "value": "29.11.2027",
+        "fullTextPx": 49.306640625,
+        "availablePx": 69,
+        "fieldPx": 85,
+        "focus": false,
+        "fullYearFits": true
+      },
+      "remindShot": "later-remind-768.png",
+      "groups": [
+        "Пора вернуться1",
+        "Отложено2",
+        "Без срока1",
+        "Напоминание"
+      ],
+      "layout": {
+        "width": 768,
+        "height": 840,
+        "clientWidth": 768,
+        "documentWidth": 768
+      },
+      "trigger": {
+        "x": 656,
+        "y": 451,
+        "width": 40,
+        "height": 40,
+        "insideViewport": true,
+        "text": "",
+        "background": "rgb(255, 255, 255)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgb(226, 232, 240)",
+        "radius": "8px",
+        "focusVisible": true,
+        "ariaLabel": "Перенести",
+        "svg": "lucide lucide-clock-plus size-6 lg:size-[18px]",
+        "image": null
+      },
+      "moveAnchor": "426-22666",
+      "moveTitle": "Напомнить",
+      "moveGeometry": {
+        "left": 424,
+        "top": 382,
+        "right": 640,
+        "bottom": 560,
+        "width": 216,
+        "height": 178,
+        "centerX": 532,
+        "centerY": 471,
+        "anchored": true
+      },
+      "moveDate": {
+        "value": "29.11.2027",
+        "fullTextPx": 49.306640625,
+        "availablePx": 69,
+        "fieldPx": 85,
+        "focus": true,
+        "fullYearFits": true
+      },
+      "moveShot": "later-move-768.png",
+      "dialogPlacement": {
+        "mobileCentered": false,
+        "horizontalGap": -272,
+        "leftSideGap": 16,
+        "centerVerticalDelta": 0,
+        "nearTrigger": true
+      },
+      "persisted": {
+        "patchStatus": 200,
+        "listStatus": 200,
+        "matchingEntries": 1,
+        "dueAt": "2027-11-30T14:45:00Z"
+      },
+      "doneStatus": 204,
+      "findings": [],
+      "status": "Passed"
+    },
+    {
+      "width": 1440,
+      "menuTitle": "426-22874",
+      "menuItems": [
+        "Просто сохранить",
+        "Через 1 час",
+        "Вечеромсегодня в 19:00",
+        "Выбрать время"
+      ],
+      "menuShot": "later-menu-1440.png",
+      "menuFocusReturned": true,
+      "remindInitialFocus": true,
+      "remindDate": {
+        "value": "29.11.2027",
+        "fullTextPx": 49.306640625,
+        "availablePx": 69,
+        "fieldPx": 85,
+        "focus": false,
+        "fullYearFits": true
+      },
+      "remindShot": "later-remind-1440.png",
+      "groups": [
+        "Пора вернуться1",
+        "Отложено2",
+        "Без срока1",
+        "Напоминание"
+      ],
+      "layout": {
+        "width": 1440,
+        "height": 840,
+        "clientWidth": 1440,
+        "documentWidth": 1440
+      },
+      "trigger": {
+        "x": 299,
+        "y": 518,
+        "width": 32,
+        "height": 32,
+        "insideViewport": true,
+        "text": "",
+        "background": "rgb(255, 255, 255)",
+        "border": "solid",
+        "borderWidth": "1px",
+        "borderColor": "rgb(226, 232, 240)",
+        "radius": "8px",
+        "focusVisible": true,
+        "ariaLabel": "Перенести",
+        "svg": "lucide lucide-clock-plus size-6 lg:size-[18px]",
+        "image": null
+      },
+      "moveAnchor": "426-22666",
+      "moveTitle": "Напомнить",
+      "moveGeometry": {
+        "left": 347,
+        "top": 445,
+        "right": 563,
+        "bottom": 623,
+        "width": 216,
+        "height": 178,
+        "centerX": 455,
+        "centerY": 534,
+        "anchored": true
+      },
+      "moveDate": {
+        "value": "29.11.2027",
+        "fullTextPx": 49.306640625,
+        "availablePx": 69,
+        "fieldPx": 85,
+        "focus": true,
+        "fullYearFits": true
+      },
+      "moveShot": "later-move-1440.png",
+      "dialogPlacement": {
+        "mobileCentered": false,
+        "horizontalGap": 16,
+        "centerVerticalDelta": 0,
+        "nearTrigger": true
+      },
+      "persisted": {
+        "patchStatus": 200,
+        "listStatus": 200,
+        "matchingEntries": 1,
+        "dueAt": "2027-11-30T14:45:00Z"
+      },
+      "doneStatus": 204,
+      "findings": [
+        "desktopDialogTitle"
+      ],
+      "status": "Failed"
+    }
+  ]
+}

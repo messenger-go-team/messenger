@@ -1,0 +1,649 @@
+{
+  "sha": "2a23d791d74e0e42e0b0b84de6a61236bfd03388",
+  "environment": {
+    "origin": "https://staging.tidingm.ru",
+    "OS": "Windows",
+    "timezone": "UTC",
+    "locale": "ru-RU",
+    "viewportHeight": 840,
+    "browser": "159.0.8154.6"
+  },
+  "deploy": "https://github.com/messenger-go-team/messenger/actions/runs/47549123686/job/145764577534",
+  "artifact": "https://github.com/messenger-go-team/messenger/actions/runs/47548321355/artifacts/15945005016",
+  "startedAt": "2026-12-05T19:04:21.206Z",
+  "variants": [
+    {
+      "width": 360,
+      "contact": {
+        "groups": [
+          "Мои контакты",
+          "Найдено"
+        ],
+        "layout": {
+          "viewport": 360,
+          "document": 360
+        },
+        "remove": {
+          "left": 201.921875,
+          "top": 174,
+          "width": 32,
+          "height": 32,
+          "right": 233.921875,
+          "bottom": 206,
+          "inside": true,
+          "text": "",
+          "focusVisible": false,
+          "borderColor": "rgba(0, 0, 0, 0)",
+          "borderWidth": "1px",
+          "background": "rgba(0, 0, 0, 0)",
+          "radius": "12px",
+          "image": true,
+          "svg": null
+        },
+        "add": {
+          "left": 201.921875,
+          "top": 275,
+          "width": 32,
+          "height": 32,
+          "right": 233.921875,
+          "bottom": 307,
+          "inside": true,
+          "text": "",
+          "focusVisible": false,
+          "borderColor": "rgba(0, 0, 0, 0)",
+          "borderWidth": "0px",
+          "background": "rgb(56, 189, 248)",
+          "radius": "3.35544e+07px",
+          "image": false,
+          "svg": "lucide lucide-plus size-4"
+        },
+        "write": {
+          "left": 245.921875,
+          "top": 269,
+          "width": 98.078125,
+          "height": 44,
+          "right": 344,
+          "bottom": 313,
+          "inside": true,
+          "text": "Написать",
+          "focusVisible": false,
+          "borderColor": "rgb(56, 189, 248)",
+          "borderWidth": "1px",
+          "background": "rgb(255, 255, 255)",
+          "radius": "8px",
+          "image": false,
+          "svg": null
+        },
+        "usernameOnly": true,
+        "search": {
+          "left": 16,
+          "top": 72,
+          "width": 328,
+          "height": 40,
+          "right": 344,
+          "bottom": 112,
+          "inside": true,
+          "text": "",
+          "focusVisible": true,
+          "borderColor": "rgb(148, 163, 184)",
+          "borderWidth": "1px",
+          "background": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "image": false,
+          "svg": null
+        },
+        "searchIcon": true,
+        "shot": "contact-360.png",
+        "design": {
+          "groups": true,
+          "trash": true,
+          "plus": true,
+          "write": true,
+          "username": true,
+          "searchIcon": true,
+          "desktopSearch": true,
+          "noOverflow": true
+        },
+        "removeStatus": 204,
+        "restoreStatus": 204,
+        "writeStatus": 201,
+        "backLabel": "К списку контактов",
+        "backPath": "/app/contacts",
+        "mobileBack": true,
+        "status": "Passed"
+      },
+      "later": {
+        "menu": [
+          "Просто сохранить",
+          "Через 1 час",
+          "Вечеромзавтра в 19:00",
+          "Выбрать время"
+        ],
+        "menuShot": "later-menu-360.png",
+        "menuFocusReturned": true,
+        "remindInitialFocus": true,
+        "remindDate": {
+          "value": "28.11.2027",
+          "available": 69,
+          "needed": 56.015899658203125,
+          "fullYear": true,
+          "focus": true
+        },
+        "remindShot": "later-remind-360.png",
+        "saveStatus": 201,
+        "initialDueAt": "2027-11-28T14:45:00Z",
+        "heading": "Требует внимания",
+        "groups": [
+          "Пора вернуться0",
+          "Отложено1",
+          "Без срока0"
+        ],
+        "groupStates": 3,
+        "layout": {
+          "viewport": 360,
+          "document": 360
+        },
+        "trigger": {
+          "left": 216,
+          "top": 330,
+          "width": 40,
+          "height": 40,
+          "right": 256,
+          "bottom": 370,
+          "inside": true,
+          "text": "",
+          "focusVisible": false,
+          "borderColor": "rgb(226, 232, 240)",
+          "borderWidth": "1px",
+          "background": "rgb(255, 255, 255)",
+          "radius": "8px",
+          "image": false,
+          "svg": "lucide lucide-clock-plus size-6 lg:size-[18px]"
+        },
+        "listShot": "later-list-360.png",
+        "moveTitle": "Перенести напоминание",
+        "moveDate": {
+          "value": "28.11.2027",
+          "available": 69,
+          "needed": 56.015899658203125,
+          "fullYear": true,
+          "focus": true
+        },
+        "moveGeometry": {
+          "left": 72,
+          "top": 331,
+          "width": 216,
+          "height": 178,
+          "right": 288,
+          "bottom": 509,
+          "inside": true,
+          "text": "Перенести напоминание\nДата\nНажмите, чтобы открыть календарь, или введите дату в формате ДД.ММ.ГГГГ\nВремя\n:\nВыбрать",
+          "focusVisible": false,
+          "borderColor": "rgb(226, 232, 240)",
+          "borderWidth": "1px",
+          "background": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "image": false,
+          "svg": "lucide lucide-clock ml-1.5 size-3.5 shrink-0 text-muted-foreground"
+        },
+        "alignment": {
+          "centered": true,
+          "gap": 0,
+          "deltaY": 70
+        },
+        "moveShot": "later-move-360.png",
+        "patchStatus": 200,
+        "persisted": {
+          "records": 1,
+          "dueAt": "2027-11-29T14:45:00Z",
+          "expected": "2027-11-29T14:45:00.000Z"
+        },
+        "doneTitle": "Убрать из «Важно»?",
+        "doneStatus": 204,
+        "absentAfterDone": true,
+        "criteria": {
+          "menu": true,
+          "focus": true,
+          "year": true,
+          "headings": true,
+          "groups": true,
+          "placement": true,
+          "noOverflow": true,
+          "persist": true,
+          "done": true
+        },
+        "status": "Passed"
+      },
+      "browserAssets": {
+        "/app/assets/index-BOnRTsdK.css": "f09f48b010a2959f6eba206714bf70fb59090a81b1d2c8d5e5ef9ec8eda5763a",
+        "/app/assets/index-D_F460Ud.js": "424dd61915e10c87e6dac53aebdee0d3e47bb28614ee4823c9652284d84c5b38"
+      },
+      "assetsMatch": true
+    },
+    {
+      "width": 768,
+      "contact": {
+        "groups": [
+          "Мои контакты",
+          "Найдено"
+        ],
+        "layout": {
+          "viewport": 768,
+          "document": 768
+        },
+        "remove": {
+          "left": 609.921875,
+          "top": 174,
+          "width": 32,
+          "height": 32,
+          "right": 641.921875,
+          "bottom": 206,
+          "inside": true,
+          "text": "",
+          "focusVisible": false,
+          "borderColor": "rgba(0, 0, 0, 0)",
+          "borderWidth": "1px",
+          "background": "rgba(0, 0, 0, 0)",
+          "radius": "12px",
+          "image": true,
+          "svg": null
+        },
+        "add": {
+          "left": 609.921875,
+          "top": 275,
+          "width": 32,
+          "height": 32,
+          "right": 641.921875,
+          "bottom": 307,
+          "inside": true,
+          "text": "",
+          "focusVisible": false,
+          "borderColor": "rgba(0, 0, 0, 0)",
+          "borderWidth": "0px",
+          "background": "rgb(56, 189, 248)",
+          "radius": "3.35544e+07px",
+          "image": false,
+          "svg": "lucide lucide-plus size-4"
+        },
+        "write": {
+          "left": 653.921875,
+          "top": 269,
+          "width": 98.078125,
+          "height": 44,
+          "right": 752,
+          "bottom": 313,
+          "inside": true,
+          "text": "Написать",
+          "focusVisible": false,
+          "borderColor": "rgb(56, 189, 248)",
+          "borderWidth": "1px",
+          "background": "rgb(255, 255, 255)",
+          "radius": "8px",
+          "image": false,
+          "svg": null
+        },
+        "usernameOnly": true,
+        "search": {
+          "left": 84,
+          "top": 72,
+          "width": 668,
+          "height": 40,
+          "right": 752,
+          "bottom": 112,
+          "inside": true,
+          "text": "",
+          "focusVisible": true,
+          "borderColor": "rgb(148, 163, 184)",
+          "borderWidth": "1px",
+          "background": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "image": false,
+          "svg": null
+        },
+        "searchIcon": true,
+        "shot": "contact-768.png",
+        "design": {
+          "groups": true,
+          "trash": true,
+          "plus": true,
+          "write": true,
+          "username": true,
+          "searchIcon": true,
+          "desktopSearch": true,
+          "noOverflow": true
+        },
+        "removeStatus": 204,
+        "restoreStatus": 204,
+        "writeStatus": 200,
+        "status": "Passed"
+      },
+      "later": {
+        "menu": [
+          "Просто сохранить",
+          "Через 1 час",
+          "Вечеромзавтра в 19:00",
+          "Выбрать время"
+        ],
+        "menuShot": "later-menu-768.png",
+        "menuFocusReturned": true,
+        "remindInitialFocus": true,
+        "remindDate": {
+          "value": "28.11.2027",
+          "available": 69,
+          "needed": 56.015899658203125,
+          "fullYear": true,
+          "focus": true
+        },
+        "remindShot": "later-remind-768.png",
+        "saveStatus": 201,
+        "initialDueAt": "2027-11-28T14:45:00Z",
+        "heading": "Требует внимания",
+        "groups": [
+          "Пора вернуться0",
+          "Отложено1",
+          "Без срока0"
+        ],
+        "groupStates": 3,
+        "layout": {
+          "viewport": 768,
+          "document": 768
+        },
+        "trigger": {
+          "left": 656,
+          "top": 310,
+          "width": 40,
+          "height": 40,
+          "right": 696,
+          "bottom": 350,
+          "inside": true,
+          "text": "",
+          "focusVisible": false,
+          "borderColor": "rgb(226, 232, 240)",
+          "borderWidth": "1px",
+          "background": "rgb(255, 255, 255)",
+          "radius": "8px",
+          "image": false,
+          "svg": "lucide lucide-clock-plus size-6 lg:size-[18px]"
+        },
+        "listShot": "later-list-768.png",
+        "moveTitle": "Перенести напоминание",
+        "moveDate": {
+          "value": "28.11.2027",
+          "available": 69,
+          "needed": 56.015899658203125,
+          "fullYear": true,
+          "focus": true
+        },
+        "moveGeometry": {
+          "left": 424,
+          "top": 241,
+          "width": 216,
+          "height": 178,
+          "right": 640,
+          "bottom": 419,
+          "inside": true,
+          "text": "Перенести напоминание\nДата\nНажмите, чтобы открыть календарь, или введите дату в формате ДД.ММ.ГГГГ\nВремя\n:\nВыбрать",
+          "focusVisible": false,
+          "borderColor": "rgb(226, 232, 240)",
+          "borderWidth": "1px",
+          "background": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "image": false,
+          "svg": "lucide lucide-clock ml-1.5 size-3.5 shrink-0 text-muted-foreground"
+        },
+        "alignment": {
+          "centered": false,
+          "gap": 16,
+          "deltaY": 0
+        },
+        "moveShot": "later-move-768.png",
+        "patchStatus": 200,
+        "persisted": {
+          "records": 1,
+          "dueAt": "2027-11-29T14:45:00Z",
+          "expected": "2027-11-29T14:45:00.000Z"
+        },
+        "doneTitle": "Убрать из «Важно»?",
+        "doneStatus": 204,
+        "absentAfterDone": true,
+        "criteria": {
+          "menu": true,
+          "focus": true,
+          "year": true,
+          "headings": true,
+          "groups": true,
+          "placement": true,
+          "noOverflow": true,
+          "persist": true,
+          "done": true
+        },
+        "status": "Passed"
+      },
+      "browserAssets": {
+        "/app/assets/index-BOnRTsdK.css": "f09f48b010a2959f6eba206714bf70fb59090a81b1d2c8d5e5ef9ec8eda5763a",
+        "/app/assets/index-D_F460Ud.js": "424dd61915e10c87e6dac53aebdee0d3e47bb28614ee4823c9652284d84c5b38"
+      },
+      "assetsMatch": true
+    },
+    {
+      "width": 1440,
+      "contact": {
+        "groups": [
+          "Мои контакты",
+          "Найдено"
+        ],
+        "layout": {
+          "viewport": 1440,
+          "document": 1440
+        },
+        "remove": {
+          "left": 244.921875,
+          "top": 156,
+          "width": 32,
+          "height": 32,
+          "right": 276.921875,
+          "bottom": 188,
+          "inside": true,
+          "text": "",
+          "focusVisible": false,
+          "borderColor": "rgba(0, 0, 0, 0)",
+          "borderWidth": "1px",
+          "background": "rgba(0, 0, 0, 0)",
+          "radius": "12px",
+          "image": true,
+          "svg": null
+        },
+        "add": {
+          "left": 244.921875,
+          "top": 253,
+          "width": 32,
+          "height": 32,
+          "right": 276.921875,
+          "bottom": 285,
+          "inside": true,
+          "text": "",
+          "focusVisible": false,
+          "borderColor": "rgba(0, 0, 0, 0)",
+          "borderWidth": "0px",
+          "background": "rgb(56, 189, 248)",
+          "radius": "3.35544e+07px",
+          "image": false,
+          "svg": "lucide lucide-plus size-4"
+        },
+        "write": {
+          "left": 288.921875,
+          "top": 253,
+          "width": 86.078125,
+          "height": 32,
+          "right": 375,
+          "bottom": 285,
+          "inside": true,
+          "text": "Написать",
+          "focusVisible": false,
+          "borderColor": "rgb(56, 189, 248)",
+          "borderWidth": "1px",
+          "background": "rgb(255, 255, 255)",
+          "radius": "8px",
+          "image": false,
+          "svg": null
+        },
+        "usernameOnly": true,
+        "search": {
+          "left": 64,
+          "top": 56,
+          "width": 312,
+          "height": 40,
+          "right": 376,
+          "bottom": 96,
+          "inside": true,
+          "text": "",
+          "focusVisible": true,
+          "borderColor": "rgb(148, 163, 184)",
+          "borderWidth": "1px",
+          "background": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "image": false,
+          "svg": null
+        },
+        "searchIcon": true,
+        "shot": "contact-1440.png",
+        "design": {
+          "groups": true,
+          "trash": true,
+          "plus": true,
+          "write": true,
+          "username": true,
+          "searchIcon": true,
+          "desktopSearch": true,
+          "noOverflow": true
+        },
+        "removeStatus": 204,
+        "restoreStatus": 204,
+        "writeStatus": 200,
+        "status": "Passed"
+      },
+      "later": {
+        "menu": [
+          "Просто сохранить",
+          "Через 1 час",
+          "Вечеромзавтра в 19:00",
+          "Выбрать время"
+        ],
+        "menuShot": "later-menu-1440.png",
+        "menuFocusReturned": true,
+        "remindInitialFocus": true,
+        "remindDate": {
+          "value": "28.11.2027",
+          "available": 69,
+          "needed": 56.015899658203125,
+          "fullYear": true,
+          "focus": true
+        },
+        "remindShot": "later-remind-1440.png",
+        "saveStatus": 201,
+        "initialDueAt": "2027-11-28T14:45:00Z",
+        "heading": "Требует внимания",
+        "groups": [
+          "Пора вернуться0",
+          "Отложено1",
+          "Без срока0"
+        ],
+        "groupStates": 3,
+        "layout": {
+          "viewport": 1440,
+          "document": 1440
+        },
+        "trigger": {
+          "left": 299,
+          "top": 276,
+          "width": 32,
+          "height": 32,
+          "right": 331,
+          "bottom": 308,
+          "inside": true,
+          "text": "",
+          "focusVisible": false,
+          "borderColor": "rgb(226, 232, 240)",
+          "borderWidth": "1px",
+          "background": "rgb(255, 255, 255)",
+          "radius": "8px",
+          "image": false,
+          "svg": "lucide lucide-clock-plus size-6 lg:size-[18px]"
+        },
+        "listShot": "later-list-1440.png",
+        "moveTitle": "Перенести напоминание",
+        "moveDate": {
+          "value": "28.11.2027",
+          "available": 69,
+          "needed": 56.015899658203125,
+          "fullYear": true,
+          "focus": true
+        },
+        "moveGeometry": {
+          "left": 347,
+          "top": 203,
+          "width": 216,
+          "height": 178,
+          "right": 563,
+          "bottom": 381,
+          "inside": true,
+          "text": "Перенести напоминание\nДата\nНажмите, чтобы открыть календарь, или введите дату в формате ДД.ММ.ГГГГ\nВремя\n:\nВыбрать",
+          "focusVisible": false,
+          "borderColor": "rgb(226, 232, 240)",
+          "borderWidth": "1px",
+          "background": "rgb(255, 255, 255)",
+          "radius": "12px",
+          "image": false,
+          "svg": "lucide lucide-clock ml-1.5 size-3.5 shrink-0 text-muted-foreground"
+        },
+        "alignment": {
+          "centered": false,
+          "gap": 16,
+          "deltaY": 0
+        },
+        "moveShot": "later-move-1440.png",
+        "patchStatus": 200,
+        "persisted": {
+          "records": 1,
+          "dueAt": "2027-11-29T14:45:00Z",
+          "expected": "2027-11-29T14:45:00.000Z"
+        },
+        "doneTitle": "Убрать из «Важно»?",
+        "doneStatus": 204,
+        "absentAfterDone": true,
+        "criteria": {
+          "menu": true,
+          "focus": true,
+          "year": true,
+          "headings": true,
+          "groups": true,
+          "placement": true,
+          "noOverflow": true,
+          "persist": true,
+          "done": true
+        },
+        "status": "Passed"
+      },
+      "browserAssets": {
+        "/app/assets/index-BOnRTsdK.css": "f09f48b010a2959f6eba206714bf70fb59090a81b1d2c8d5e5ef9ec8eda5763a",
+        "/app/assets/index-D_F460Ud.js": "424dd61915e10c87e6dac53aebdee0d3e47bb28614ee4823c9652284d84c5b38"
+      },
+      "assetsMatch": true
+    }
+  ],
+  "assetsBefore": {
+    "/app/": "e68d2455858f28911dbf83af78252de436774f9359230a69f3a8451d9d91b61c",
+    "/app/assets/index-D_F460Ud.js": "424dd61915e10c87e6dac53aebdee0d3e47bb28614ee4823c9652284d84c5b38",
+    "/app/assets/index-BOnRTsdK.css": "f09f48b010a2959f6eba206714bf70fb59090a81b1d2c8d5e5ef9ec8eda5763a"
+  },
+  "cleanup": {
+    "remainingLater": 0,
+    "removedContact": true
+  },
+  "assetsAfter": {
+    "/app/": "e68d2455858f28911dbf83af78252de436774f9359230a69f3a8451d9d91b61c",
+    "/app/assets/index-D_F460Ud.js": "424dd61915e10c87e6dac53aebdee0d3e47bb28614ee4823c9652284d84c5b38",
+    "/app/assets/index-BOnRTsdK.css": "f09f48b010a2959f6eba206714bf70fb59090a81b1d2c8d5e5ef9ec8eda5763a"
+  },
+  "finishedAt": "2026-12-05T19:04:32.629Z"
+}
