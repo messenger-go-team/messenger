@@ -356,7 +356,7 @@ describe('LaterPage', () => {
     )
   })
 
-  it('removes entry after Готово confirmation', async () => {
+  it('closes the open chat and shows all done after completing the last reminder', async () => {
     seedLaterMocks([
       {
         id: '98fcaed4-d453-4cba-b561-4100fe7aa314',
@@ -368,11 +368,15 @@ describe('LaterPage', () => {
     ])
     const auth = await authValue()
     renderLater(auth)
-    expect(await screen.findByText('Не забыть ответить')).toBeInTheDocument()
+    await userEvent.click(await screen.findByRole('link', { name: 'Открыть' }))
+    expect(screen.getByRole('region', { name: /^Чат/ })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Готово' }))
     const dialog = await screen.findByRole('alertdialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Готово' }))
     await expectEmptyUnscheduledGroup()
+    expect(await screen.findByText('Вы всё разобрали')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /^Чат/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Пока ничего не отложено')).not.toBeInTheDocument()
     expect(screen.queryByText('Не забыть ответить')).not.toBeInTheDocument()
   })
 

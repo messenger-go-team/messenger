@@ -14,6 +14,7 @@ import { searchUsers } from '@/api/auth'
 import { createPersonalChat, type ChatListItem } from '@/api/history'
 import { AppNav } from '@/components/AppNav'
 import { ListSkeleton } from '@/components/ListSkeleton'
+import { WorkspacePlaceholder } from '@/components/ScreenPlaceholders'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -334,12 +335,13 @@ export function ChatListPage() {
       ? location.state.focusMessageId
       : null
   const selectedChat = chatId ? chats.find((chat) => chat.id === chatId) : undefined
+  const showListPlaceholder = !searching && (listStatus === 'loading' || listStatus === 'error')
   const selectedPeer = chatId
     ? (selectedChat && user ? peerUsername(selectedChat.members, user.id) : null) || peerFromState
     : null
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
       {/* Mobile/tablet: hide nav in thread (Figma full-bleed chat). Desktop keeps rail. */}
       <AppNav
         active="chats"
@@ -439,14 +441,26 @@ export function ChatListPage() {
             key={chatId}
             chatId={chatId}
             peerUsername={selectedPeer}
+            backTo={location.state?.openedFromContacts === true ? 'contacts' : undefined}
             onReadCommitted={reloadAfterMutation}
             focusMessageId={focusMessageId}
             onFocusConsumed={consumeFocusMessage}
           />
+        ) : showListPlaceholder ? (
+          <WorkspacePlaceholder />
         ) : (
           <ChatNotSelectedPanel />
         )}
       </main>
+
+      {!searching && listStatus === 'error' ? (
+        <RetryPanel
+          overlay
+          className={chatId ? 'max-lg:hidden lg:left-12 lg:right-auto lg:w-[344px]' : undefined}
+          message={listError ?? 'Не удалось загрузить чаты. Повторите попытку.'}
+          onRetry={reloadChats}
+        />
+      ) : null}
     </div>
   )
 }
@@ -468,15 +482,12 @@ function ChatsPanel({
   onRetry: () => void
   onFindPerson: () => void
 }) {
-  if (status === 'loading') {
-    return <ListSkeleton label="Загрузка чатов" />
-  }
-
-  if (status === 'error') {
+  if (status === 'loading' || status === 'error') {
     return (
-      <RetryPanel
-        message={error ?? 'Не удалось загрузить чаты. Повторите попытку.'}
-        onRetry={onRetry}
+      <ListSkeleton
+        label="Загрузка чатов"
+        desktopSecondRow={Boolean(selectedChatId)}
+        decorative={status === 'error'}
       />
     )
   }

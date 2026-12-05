@@ -5,27 +5,39 @@ interface ListSkeletonProps {
   rows?: number
   className?: string
   label?: string
+  desktopSecondRow?: boolean
+  decorative?: boolean
 }
 
 /** Индикатор загрузки списка: пульсирующие строки под Chat Item / Contact. */
-export function ListSkeleton({ rows = 6, className, label = 'Загрузка' }: ListSkeletonProps) {
+export function ListSkeleton({
+  rows = 1,
+  className,
+  label = 'Загрузка',
+  desktopSecondRow = false,
+  decorative = false,
+}: ListSkeletonProps) {
   return (
     <ul
-      role="status"
-      aria-label={label}
+      role={decorative ? undefined : 'status'}
+      aria-label={decorative ? undefined : label}
+      aria-hidden={decorative || undefined}
       className={cn('flex flex-col', className)}
       data-testid="list-skeleton"
     >
-      {Array.from({ length: rows }, (_, index) => (
+      {Array.from({ length: desktopSecondRow ? 2 : rows }, (_, index) => (
         <li
           key={index}
-          className="flex h-[76px] items-center gap-3 border-b border-border px-4 py-3 last:border-b-0"
+          className={cn(
+            'flex h-[76px] items-center gap-3 border-b border-border px-4 py-3 last:border-b-0',
+            desktopSecondRow && index === 1 && 'max-lg:hidden',
+          )}
           aria-hidden
         >
           <span className="size-10 shrink-0 animate-pulse rounded-full bg-muted" />
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <span className="h-3 w-1/3 max-w-28 animate-pulse rounded bg-muted" />
-            <span className="h-3 w-2/3 max-w-48 animate-pulse rounded bg-muted" />
+            <span className="h-3.5 w-full max-w-[264px] animate-pulse rounded-full bg-muted" />
+            <span className="h-3.5 w-4/5 max-w-[212px] animate-pulse rounded-full bg-muted" />
           </div>
         </li>
       ))}

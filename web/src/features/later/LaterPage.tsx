@@ -1,11 +1,12 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { Dialog } from '@base-ui/react/dialog'
-import { ChevronDown, ChevronUp, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, PartyPopper, X } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { completeLater, rescheduleLater, type LaterEntry, type LaterStatus } from '@/api/later'
 import { AppNav } from '@/components/AppNav'
 import { ListSkeleton } from '@/components/ListSkeleton'
+import { WorkspacePlaceholder } from '@/components/ScreenPlaceholders'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/features/auth/useAuth'
@@ -142,6 +143,13 @@ function LaterList({
   )
   if (visibleEntries.length > 0 && !hasHadEntries) setHasHadEntries(true)
   const showGroups = visibleEntries.length > 0 || hasHadEntries
+  const allDone = visibleStatus === 'ready' && hasHadEntries && visibleEntries.length === 0
+
+  useLayoutEffect(() => {
+    if (!allDone || !selectedChat) return
+    navigate('/later', { replace: true })
+    headingRef.current?.focus()
+  }, [allDone, navigate, selectedChat])
 
   const groups = useMemo(() => {
     const map: Record<LaterStatus, LaterEntry[]> = {
@@ -309,13 +317,8 @@ function LaterList({
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
-          {visibleStatus === 'loading' ? <ListSkeleton label="Загрузка напоминаний" /> : null}
-
-          {visibleStatus === 'error' ? (
-            <RetryPanel
-              message={visibleError ?? 'Не удалось загрузить напоминания. Повторите попытку.'}
-              onRetry={() => void refresh()}
-            />
+          {visibleStatus !== 'ready' ? (
+            <ListSkeleton label="Загрузка напоминаний" decorative={visibleStatus === 'error'} />
           ) : null}
 
           {visibleStatus === 'ready' && visibleError && visibleError !== MESSAGE_UNAVAILABLE ? (
@@ -412,16 +415,34 @@ function LaterList({
             focusMessageId={selectedChat.messageId}
             onReadCommitted={chatList.invalidate}
             onMessageUnavailable={showUnavailableMessage}
-            backToLater
+            backTo="later"
           />
+        ) : visibleStatus !== 'ready' ? (
+          <WorkspacePlaceholder />
+        ) : allDone ? (
+          <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+            Вы всё разобрали
+            <PartyPopper aria-hidden className="size-4 text-primary" />
+          </div>
         ) : (
           <p className="max-w-sm px-6 text-center text-sm text-muted-foreground">
-            {visibleStatus === 'ready' && !showGroups
+            {!showGroups
               ? 'Пока ничего не отложено. Откройте меню сообщения и выберите «Вернуться позже»'
               : 'Выберите категорию, чтобы начать'}
           </p>
         )}
       </main>
+
+      {visibleStatus === 'error' ? (
+        <RetryPanel
+          overlay
+          className={
+            selectedChat ? 'max-lg:hidden lg:left-12 lg:right-auto lg:w-[344px]' : undefined
+          }
+          message={visibleError ?? 'Не удалось загрузить напоминания. Повторите попытку.'}
+          onRetry={() => void refresh()}
+        />
+      ) : null}
 
       {actionError === MESSAGE_UNAVAILABLE ? (
         <>

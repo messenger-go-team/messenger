@@ -28,7 +28,7 @@ import {
   markChatRead,
   type Message,
 } from '@/api/history'
-import { ListSkeleton } from '@/components/ListSkeleton'
+import { ThreadPlaceholder } from '@/components/ScreenPlaceholders'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -73,7 +73,7 @@ interface ChatThreadProps {
   /** Вызывается, когда ChatThread принял focusMessageId, чтобы родитель очистил одноразовый state. */
   onFocusConsumed?: () => void
   onMessageUnavailable?: () => void
-  backToLater?: boolean
+  backTo?: 'contacts' | 'later'
 }
 
 /** Окно переписки: REST-история вверх, WS send/ack/new, mark-read, индикатор связи. */
@@ -84,7 +84,7 @@ export function ChatThread({
   focusMessageId,
   onFocusConsumed,
   onMessageUnavailable,
-  backToLater,
+  backTo,
 }: ChatThreadProps) {
   const { user, accessToken, coordinatorEpoch } = useAuth()
   const { client, snapshot } = useWs()
@@ -805,13 +805,19 @@ export function ChatThread({
     >
       <header className="flex items-center gap-3 border-b border-border px-3 py-3 md:px-5 lg:pl-10 lg:pr-6 lg:py-4">
         <Link
-          to={backToLater ? '/later' : '/'}
-          replace={backToLater}
+          to={backTo ? '/' + backTo : '/'}
+          replace={Boolean(backTo)}
           className={cn(
             'inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent',
-            !backToLater && 'lg:hidden',
+            backTo !== 'later' && 'lg:hidden',
           )}
-          aria-label={backToLater ? 'К списку напоминаний' : 'К списку чатов'}
+          aria-label={
+            backTo === 'later'
+              ? 'К списку напоминаний'
+              : backTo === 'contacts'
+                ? 'К списку контактов'
+                : 'К списку чатов'
+          }
         >
           <ArrowLeft className="size-5" />
         </Link>
@@ -842,22 +848,40 @@ export function ChatThread({
 
       <div
         ref={listRef}
-        className="relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-4 md:px-5 lg:px-6"
+        className={cn(
+          'relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-4 md:px-5 lg:px-6',
+          (backTo === 'contacts' ||
+            (!showFeed && (viewStatus === 'loading' || viewStatus === 'error'))) &&
+            'bg-muted/40',
+        )}
         onScroll={onScroll}
         data-testid="chat-thread-scroll"
       >
-        {viewStatus === 'loading' && !showFeed ? (
-          <ListSkeleton rows={8} label="Загрузка сообщений" className="px-0" />
+        {!showFeed && (viewStatus === 'loading' || viewStatus === 'error') ? (
+          <ThreadPlaceholder decorative={viewStatus === 'error'} />
         ) : null}
 
         {viewStatus === 'error' ? (
           <RetryPanel
             message={viewError ?? 'Не удалось загрузить сообщения. Повторите попытку.'}
             onRetry={() => void loadInitial()}
+            overlay={!showFeed}
           />
         ) : null}
 
-        {viewStatus === 'empty' && messages.length === 0 && !accessBlocked ? (
+        {viewStatus === 'empty' &&
+        messages.length === 0 &&
+        !accessBlocked &&
+        backTo === 'contacts' ? (
+          <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-muted-foreground">
+            Напишите первое сообщение
+          </p>
+        ) : null}
+
+        {viewStatus === 'empty' &&
+        messages.length === 0 &&
+        !accessBlocked &&
+        backTo !== 'contacts' ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <span
               aria-hidden
