@@ -1,0 +1,210 @@
+{
+  "case": "REC-03",
+  "environment": "isolated local Compose, Chromium, HTTPS/WSS",
+  "startedAt": "2026-12-05T12:46:56.586Z",
+  "runs": {
+    "timeoutAndBackoff": {
+      "timeoutMs": 10012,
+      "dbRowsAfterPersist": 1,
+      "firstDeliveryToB": {
+        "id": "7c6f0279-a61f-4bf9-8cb2-b3ad2b5a7866",
+        "seq": 1,
+        "chatId": "cc21ee04-3e49-4575-9be0-a2acba149277"
+      },
+      "targetInAHistoryBeforeTimeout": false,
+      "aConfirmationsBeforeTimeout": 0,
+      "step1": "Passed",
+      "attempts": [
+        {
+          "id": "171b4bfa-79b5-42c9-bcfc-544d22ddf4e1",
+          "socket": 2,
+          "atMs": 0,
+          "chatId": "cc21ee04-3e49-4575-9be0-a2acba149277",
+          "clientMsgId": "26005b4c-16b4-4eb8-a561-08166f6cc9f2",
+          "bodySha256": "392c29bb7e6d0dbb90f6a8f6e293e6dffbf8a3bc50b40a94c05a474377def39b"
+        },
+        {
+          "id": "803f189e-78a0-4dfc-afca-38618eb2d597",
+          "socket": 3,
+          "atMs": 10957,
+          "chatId": "cc21ee04-3e49-4575-9be0-a2acba149277",
+          "clientMsgId": "26005b4c-16b4-4eb8-a561-08166f6cc9f2",
+          "bodySha256": "392c29bb7e6d0dbb90f6a8f6e293e6dffbf8a3bc50b40a94c05a474377def39b"
+        },
+        {
+          "id": "06bbda01-fbb0-4e6c-af85-a3dd9b90482f",
+          "socket": 4,
+          "atMs": 23203,
+          "chatId": "cc21ee04-3e49-4575-9be0-a2acba149277",
+          "clientMsgId": "26005b4c-16b4-4eb8-a561-08166f6cc9f2",
+          "bodySha256": "392c29bb7e6d0dbb90f6a8f6e293e6dffbf8a3bc50b40a94c05a474377def39b"
+        }
+      ],
+      "closures": [
+        {
+          "socket": 2,
+          "atMs": 10012
+        },
+        {
+          "socket": 3,
+          "atMs": 20961
+        }
+      ],
+      "afterCloseToRetryMs": [
+        945,
+        2242
+      ],
+      "ackCount": 0,
+      "ownNewCount": 0,
+      "dbRowsAfterRetries": 1,
+      "rules": [
+        {
+          "kind": "drop-both",
+          "matches": 4
+        }
+      ],
+      "retryTimers": [
+        {
+          "delayMs": 947,
+          "scheduledAtMs": 11036.199999988079
+        },
+        {
+          "delayMs": 2235,
+          "scheduledAtMs": 21986
+        }
+      ],
+      "step2": "Passed",
+      "outcome": "Passed"
+    },
+    "ownNew": {
+      "beforeLateAck": {
+        "sentBubbles": 1,
+        "failures": 0,
+        "totalAttempts": 1,
+        "ackCount": 0
+      },
+      "attempt": {
+        "id": "a8cbd2c2-dc34-4926-9998-09736df01889",
+        "socket": 2,
+        "atMs": 0,
+        "chatId": "9b60dbce-376a-47b4-ac68-023abae9e04a",
+        "clientMsgId": "582ec252-1427-45e1-8e38-d58b9a6b4ddf",
+        "bodySha256": "f14e8ba3ef3f80c9381dc250a991a9fe1a4c7c8e97977e1a125c0e82f3722adb"
+      },
+      "ownNew": {
+        "atMs": 16,
+        "messageId": "2207db59-5fd7-417c-8140-6da35c331499",
+        "seq": 2,
+        "senderMatches": true
+      },
+      "lateAck": {
+        "atMs": 11023,
+        "attemptId": "a8cbd2c2-dc34-4926-9998-09736df01889",
+        "messageId": "2207db59-5fd7-417c-8140-6da35c331499",
+        "seq": 2,
+        "createdAt": "2026-12-05T12:47:37.936946Z"
+      },
+      "afterLateAck": {
+        "sentBubbles": 1,
+        "totalAttempts": 1,
+        "status": "Отправлено"
+      },
+      "rules": [
+        {
+          "kind": "hold-ack",
+          "matches": 1
+        }
+      ],
+      "step3": "Passed",
+      "outcome": "Passed"
+    },
+    "recovery": {
+      "timeline": {
+        "initial": {
+          "id": "24a369dd-cf8d-4ef9-8015-602d66e7cc65",
+          "socket": 2,
+          "atMs": 0,
+          "chatId": "d8d52d33-3cb4-4207-91d4-d1f527529ee6",
+          "clientMsgId": "45420aa9-0735-4b15-95d3-25bad79e189b",
+          "bodySha256": "322018cf75666e09d8bf35495c48b557ac73d4e411e5642860cbbc80baf03d1b"
+        },
+        "commitObservedByBMs": 14,
+        "closedMs": 949,
+        "pages": [
+          {
+            "requestId": "R3RQA5TZD45A6ALL72YUIZEU6L",
+            "status": 200,
+            "afterSeq": 1,
+            "messages": [
+              {
+                "id": "a46ad813-2162-44f8-bf47-0768a2a62cf1",
+                "seq": 2,
+                "created_at": "2026-12-05T12:47:57.834893Z",
+                "hasClientId": false
+              }
+            ],
+            "hasMoreAfter": false,
+            "nextAfterSeq": 2,
+            "finishedMs": 2039
+          }
+        ],
+        "retry": {
+          "id": "8f890fad-6ee9-46e8-ad75-47f918ca3147",
+          "socket": 3,
+          "atMs": 2040,
+          "chatId": "d8d52d33-3cb4-4207-91d4-d1f527529ee6",
+          "clientMsgId": "45420aa9-0735-4b15-95d3-25bad79e189b",
+          "bodySha256": "322018cf75666e09d8bf35495c48b557ac73d4e411e5642860cbbc80baf03d1b"
+        },
+        "ack": {
+          "attemptId": "8f890fad-6ee9-46e8-ad75-47f918ca3147",
+          "messageId": "a46ad813-2162-44f8-bf47-0768a2a62cf1",
+          "seq": 2,
+          "createdAt": "2026-12-05T12:47:57.834893Z",
+          "atMs": 2048
+        }
+      },
+      "baselineAfterSeq": 1,
+      "rules": [
+        {
+          "kind": "drop-both",
+          "matches": 2
+        },
+        {
+          "kind": "drop-new",
+          "matches": 0
+        }
+      ],
+      "wssHandshakeStatuses": [
+        101,
+        101
+      ],
+      "targetBeforeClose": {
+        "id": "a46ad813-2162-44f8-bf47-0768a2a62cf1",
+        "seq": 2,
+        "createdAt": "2026-12-05T12:47:57.834893Z",
+        "senderMatches": true,
+        "bodySha256": "322018cf75666e09d8bf35495c48b557ac73d4e411e5642860cbbc80baf03d1b",
+        "hasClientId": false
+      },
+      "uiStatus": "Просмотрено",
+      "databaseRows": 1,
+      "uiSentBubbles": 1,
+      "ownNewCount": 0,
+      "totalAttempts": 2,
+      "step4": "Passed",
+      "outcome": "Passed"
+    }
+  },
+  "revisionBefore": "6e35babc247014c7c66959e9ca6f7f55715732be",
+  "images": {
+    "auth": "messenger-qa-auth:6e35babc247014c7c66959e9ca6f7f55715732be",
+    "chat": "messenger-qa-chat:6e35babc247014c7c66959e9ca6f7f55715732be",
+    "history": "messenger-qa-history:6e35babc247014c7c66959e9ca6f7f55715732be",
+    "gateway": "messenger-qa-web:6e35babc247014c7c66959e9ca6f7f55715732be",
+    "faults": "messenger-qa-tools:6e35babc247014c7c66959e9ca6f7f55715732be"
+  },
+  "browser": "Chromium 159.0.8154.6",
+  "revisionAfter": "6e35babc247014c7c66959e9ca6f7f55715732be",
+  "finishedAt": "2026-12-05T12:48:01.122Z"
+}
