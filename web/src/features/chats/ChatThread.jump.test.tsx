@@ -255,7 +255,7 @@ describe('ChatThread jump to message', () => {
     fireEvent.click(screen.getByRole('button', { name: 'К последним сообщениям' }))
 
     expect(await screen.findByText(bodyOf(TOTAL))).toBeInTheDocument()
-    expect(screen.queryByText(bodyOf(20))).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText(bodyOf(20))).not.toBeInTheDocument())
     expect(screen.queryByRole('button', { name: 'К последним сообщениям' })).not.toBeInTheDocument()
   })
 

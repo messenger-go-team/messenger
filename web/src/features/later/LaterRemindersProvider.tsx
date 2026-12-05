@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { recoverAuthSession } from '@/features/auth/recoverAuthSession'
 import { useAuth } from '@/features/auth/useAuth'
 import { LaterReminderToast } from '@/features/later/LaterReminderToast'
@@ -23,6 +23,7 @@ export function LaterRemindersProvider({
   const { accessToken, isAuthenticated, user } = useAuth()
   const ownerId = isAuthenticated ? (user?.id ?? null) : null
 
+  const [chatReminderAnchor, setChatReminderAnchor] = useState<HTMLDivElement | null>(null)
   const store = useMemo(() => new LaterRemindersStore(ownerId), [ownerId])
 
   // Объявлен раньше start/tokenChanged: эффекты одного коммита идут по порядку.
@@ -46,6 +47,7 @@ export function LaterRemindersProvider({
     () => ({
       ...snapshot,
       refresh: store.refresh,
+      setChatReminderAnchor,
       removeEntry: (entryId: string) => store.removeEntry(entryId),
       replaceEntry: (...args: Parameters<LaterRemindersStore['replaceEntry']>) =>
         store.replaceEntry(...args),
@@ -57,7 +59,7 @@ export function LaterRemindersProvider({
   return (
     <LaterRemindersContext.Provider value={value}>
       {children}
-      {ownerId ? <LaterReminderToast /> : null}
+      {ownerId ? <LaterReminderToast chatAnchor={chatReminderAnchor} /> : null}
     </LaterRemindersContext.Provider>
   )
 }
