@@ -2,11 +2,28 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import type { Plugin } from 'vite'
 import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 import { assertBuildProfile, resolveAppBase } from './src/app/basename.ts'
+import { copyPwaAssets } from './src/pwa/copyPwaAssets.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
+/** Staging/prod отключают publicDir (без MSW), но копируют манифест и иконки. */
+function copyPwaAssetsPlugin(): Plugin {
+  let outDir = path.resolve(__dirname, 'dist')
+  return {
+    name: 'copy-pwa-assets',
+    apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir)
+    },
+    closeBundle() {
+      copyPwaAssets(path.resolve(__dirname, 'public'), outDir)
+    },
+  }
+}
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, __dirname)
@@ -29,6 +46,7 @@ export default defineConfig(({ command, mode }) => {
           if (staticBuild) assertBuildProfile(config.mode, config.base, config.env)
         },
       },
+      copyPwaAssetsPlugin(),
       react(),
       tailwindcss(),
     ],
