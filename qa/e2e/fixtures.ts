@@ -68,7 +68,7 @@ function atPath(url: string, origin: string, pathname: string): boolean {
   return target.origin === origin && target.pathname === pathname
 }
 
-function waitForResponse(page: Page, method: string, pathname: string): Promise<Response> {
+export function waitForResponse(page: Page, method: string, pathname: string): Promise<Response> {
   const origin = new URL(page.url()).origin
   return page.waitForResponse((response) =>
     response.request().method() === method && atPath(response.url(), origin, pathname),
@@ -77,6 +77,10 @@ function waitForResponse(page: Page, method: string, pathname: string): Promise<
 
 export async function login(page: Page, account: Account, startPath = '/app/login'): Promise<string> {
   await page.goto(startPath)
+  return loginFromForm(page, account)
+}
+
+export async function loginFromForm(page: Page, account: Account): Promise<string> {
   await expect(page).toHaveURL(/\/app\/login$/)
   await page.getByLabel('Логин', { exact: true }).fill(account.username)
   await page.getByLabel('Пароль', { exact: true }).fill(account.password)
