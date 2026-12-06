@@ -197,7 +197,6 @@ async function personalChat(request, a, b) {
 async function prepare(config, directory) {
   const accounts = await loadCredentials(path.join(directory, "credentials.json"), config);
   const runFile = path.join(directory, "run.json");
-  await fs.rm(runFile, { force: true });
   const request = client(config);
   const chatFixtures = [];
   const ids = [];
