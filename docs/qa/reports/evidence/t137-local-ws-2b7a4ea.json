@@ -1,0 +1,2313 @@
+{
+  "revision": "2b7a4eabbd2f00b539f79ad1ec5323a3d935a610",
+  "origin": "http://127.0.0.1:19137",
+  "compose_project": "t137-local-ws-2b7a4ea",
+  "chat_replicas": 1,
+  "negative_window_ms": 500,
+  "runner": "Node.js v24.16.0 / ws",
+  "start_utc": "2026-11-30T19:59:32.546Z",
+  "cases": [
+    {
+      "id": "S2-RCP-03",
+      "part": "WS/REST",
+      "start_utc": "2026-11-30T19:59:32.636Z",
+      "steps": [
+        {
+          "sender": "B1",
+          "command": {
+            "type": "message.read",
+            "id": "3611d595-2eab-4ff9-8a11-4717217ac9c1",
+            "seq": 3
+          },
+          "expected": [
+            [
+              "message.read",
+              3
+            ],
+            [
+              "message.delivered",
+              3
+            ]
+          ],
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  3,
+                  3
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  3,
+                  3
+                ]
+              },
+              "unread_count": 3,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [
+              {
+                "type": "message.delivered",
+                "id": "37fec896-7fee-49df-99a5-fa25f1977205",
+                "ts": "2026-11-30T19:59:33.582298914Z",
+                "received_at": "2026-11-30T19:59:33.583Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              },
+              {
+                "type": "message.read",
+                "id": "0ed59f3e-271d-48c2-84e6-d841de60e01b",
+                "ts": "2026-11-30T19:59:33.582467647Z",
+                "received_at": "2026-11-30T19:59:33.583Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              }
+            ],
+            "A2": [
+              {
+                "type": "message.delivered",
+                "id": "37fec896-7fee-49df-99a5-fa25f1977205",
+                "ts": "2026-11-30T19:59:33.582298914Z",
+                "received_at": "2026-11-30T19:59:33.583Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              },
+              {
+                "type": "message.read",
+                "id": "0ed59f3e-271d-48c2-84e6-d841de60e01b",
+                "ts": "2026-11-30T19:59:33.582467647Z",
+                "received_at": "2026-11-30T19:59:33.583Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              }
+            ],
+            "B1": [
+              {
+                "type": "message.delivered",
+                "id": "37fec896-7fee-49df-99a5-fa25f1977205",
+                "ts": "2026-11-30T19:59:33.582298914Z",
+                "received_at": "2026-11-30T19:59:33.583Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              },
+              {
+                "type": "message.read",
+                "id": "0ed59f3e-271d-48c2-84e6-d841de60e01b",
+                "ts": "2026-11-30T19:59:33.582467647Z",
+                "received_at": "2026-11-30T19:59:33.583Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              }
+            ],
+            "B2": [
+              {
+                "type": "message.delivered",
+                "id": "37fec896-7fee-49df-99a5-fa25f1977205",
+                "ts": "2026-11-30T19:59:33.582298914Z",
+                "received_at": "2026-11-30T19:59:33.583Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              },
+              {
+                "type": "message.read",
+                "id": "0ed59f3e-271d-48c2-84e6-d841de60e01b",
+                "ts": "2026-11-30T19:59:33.582467647Z",
+                "received_at": "2026-11-30T19:59:33.583Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              }
+            ]
+          },
+          "result": "Passed"
+        },
+        {
+          "sender": "B2",
+          "command": {
+            "type": "message.read",
+            "id": "52316efb-fb04-4975-8f48-727232535f8a",
+            "seq": 3
+          },
+          "expected": [
+            [
+              "message.read",
+              3
+            ]
+          ],
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  3,
+                  3
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  3,
+                  3
+                ]
+              },
+              "unread_count": 3,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [
+              {
+                "type": "message.read",
+                "id": "9ef649ed-9473-4114-89b8-6732d918034e",
+                "ts": "2026-11-30T19:59:34.135212124Z",
+                "received_at": "2026-11-30T19:59:34.137Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              }
+            ],
+            "A2": [
+              {
+                "type": "message.read",
+                "id": "9ef649ed-9473-4114-89b8-6732d918034e",
+                "ts": "2026-11-30T19:59:34.135212124Z",
+                "received_at": "2026-11-30T19:59:34.137Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              }
+            ],
+            "B1": [
+              {
+                "type": "message.read",
+                "id": "9ef649ed-9473-4114-89b8-6732d918034e",
+                "ts": "2026-11-30T19:59:34.135212124Z",
+                "received_at": "2026-11-30T19:59:34.137Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              }
+            ],
+            "B2": [
+              {
+                "type": "message.read",
+                "id": "9ef649ed-9473-4114-89b8-6732d918034e",
+                "ts": "2026-11-30T19:59:34.135212124Z",
+                "received_at": "2026-11-30T19:59:34.136Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              }
+            ]
+          },
+          "result": "Passed"
+        },
+        {
+          "sender": "B2",
+          "command": {
+            "type": "message.read",
+            "id": "d1cd32f0-3429-4115-b61c-b35321812911",
+            "seq": 1
+          },
+          "expected": [
+            [
+              "message.read",
+              3
+            ]
+          ],
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  3,
+                  3
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  3,
+                  3
+                ]
+              },
+              "unread_count": 3,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [
+              {
+                "type": "message.read",
+                "id": "22065429-7617-4257-b1fa-1850fe54c597",
+                "ts": "2026-11-30T19:59:34.703052206Z",
+                "received_at": "2026-11-30T19:59:34.704Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              }
+            ],
+            "A2": [
+              {
+                "type": "message.read",
+                "id": "22065429-7617-4257-b1fa-1850fe54c597",
+                "ts": "2026-11-30T19:59:34.703052206Z",
+                "received_at": "2026-11-30T19:59:34.704Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              }
+            ],
+            "B1": [
+              {
+                "type": "message.read",
+                "id": "22065429-7617-4257-b1fa-1850fe54c597",
+                "ts": "2026-11-30T19:59:34.703052206Z",
+                "received_at": "2026-11-30T19:59:34.704Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              }
+            ],
+            "B2": [
+              {
+                "type": "message.read",
+                "id": "22065429-7617-4257-b1fa-1850fe54c597",
+                "ts": "2026-11-30T19:59:34.703052206Z",
+                "received_at": "2026-11-30T19:59:34.704Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              }
+            ]
+          },
+          "result": "Passed"
+        },
+        {
+          "sender": "B2",
+          "command": {
+            "type": "message.delivered",
+            "id": "08bd3d10-962c-4835-a576-9e34e9a7b7f7",
+            "seq": 0
+          },
+          "expected": [
+            [
+              "message.delivered",
+              3
+            ]
+          ],
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  3,
+                  3
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  3,
+                  3
+                ]
+              },
+              "unread_count": 3,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [
+              {
+                "type": "message.delivered",
+                "id": "a1b8cfbc-117c-4a47-b0a2-05e2de3eb294",
+                "ts": "2026-11-30T19:59:35.242898429Z",
+                "received_at": "2026-11-30T19:59:35.246Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              }
+            ],
+            "A2": [
+              {
+                "type": "message.delivered",
+                "id": "a1b8cfbc-117c-4a47-b0a2-05e2de3eb294",
+                "ts": "2026-11-30T19:59:35.242898429Z",
+                "received_at": "2026-11-30T19:59:35.245Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              }
+            ],
+            "B1": [
+              {
+                "type": "message.delivered",
+                "id": "a1b8cfbc-117c-4a47-b0a2-05e2de3eb294",
+                "ts": "2026-11-30T19:59:35.242898429Z",
+                "received_at": "2026-11-30T19:59:35.246Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              }
+            ],
+            "B2": [
+              {
+                "type": "message.delivered",
+                "id": "a1b8cfbc-117c-4a47-b0a2-05e2de3eb294",
+                "ts": "2026-11-30T19:59:35.242898429Z",
+                "received_at": "2026-11-30T19:59:35.246Z",
+                "payload": {
+                  "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                  "user_id": "ecd3236b-2343-4cd8-96a8-c6582fc528e8",
+                  "seq": 3
+                }
+              }
+            ]
+          },
+          "result": "Passed"
+        }
+      ],
+      "fixture": {
+        "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+        "users": {
+          "A": "b85631c6-94d3-413e-836b-1f25730e3fdd",
+          "B": "ecd3236b-2343-4cd8-96a8-c6582fc528e8"
+        },
+        "subscriptions": {
+          "A1": {
+            "http": 101,
+            "protocol": "messenger.v1"
+          },
+          "A2": {
+            "http": 101,
+            "protocol": "messenger.v1"
+          },
+          "B1": {
+            "http": 101,
+            "protocol": "messenger.v1"
+          },
+          "B2": {
+            "http": 101,
+            "protocol": "messenger.v1"
+          }
+        },
+        "history": [
+          {
+            "id": "f829eaa3-d0e5-4236-81dc-7f5b9f1e523b",
+            "seq": 1,
+            "sender_id": "b85631c6-94d3-413e-836b-1f25730e3fdd"
+          },
+          {
+            "id": "08475879-cadf-4c01-af2c-ee91c39c991a",
+            "seq": 2,
+            "sender_id": "b85631c6-94d3-413e-836b-1f25730e3fdd"
+          },
+          {
+            "id": "55aa7505-aa81-4b56-a939-bab905022516",
+            "seq": 3,
+            "sender_id": "b85631c6-94d3-413e-836b-1f25730e3fdd"
+          },
+          {
+            "id": "dd5df205-d31d-4f64-9a38-30b06c2141c9",
+            "seq": 4,
+            "sender_id": "b85631c6-94d3-413e-836b-1f25730e3fdd"
+          },
+          {
+            "id": "a145d339-c0ee-49a9-be27-6a1095e59ad9",
+            "seq": 5,
+            "sender_id": "b85631c6-94d3-413e-836b-1f25730e3fdd"
+          },
+          {
+            "id": "c209555a-127a-4855-9e0c-3099196581de",
+            "seq": 6,
+            "sender_id": "b85631c6-94d3-413e-836b-1f25730e3fdd"
+          }
+        ],
+        "control": {
+          "ack": {
+            "type": "message.ack",
+            "id": "6067a754-bf15-44e1-b1f6-a04367f0e3fb",
+            "ts": "2026-11-30T19:59:33.508402719Z",
+            "received_at": "2026-11-30T19:59:33.509Z",
+            "payload": {
+              "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+              "seq": 6,
+              "message_id": "c209555a-127a-4855-9e0c-3099196581de"
+            }
+          },
+          "new_on": {
+            "A1": {
+              "type": "message.new",
+              "id": "95709da9-36a9-4c0f-b329-795c548f62db",
+              "ts": "2026-11-30T19:59:33.50851808Z",
+              "received_at": "2026-11-30T19:59:33.511Z",
+              "payload": {
+                "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                "seq": 6,
+                "message_id": "c209555a-127a-4855-9e0c-3099196581de",
+                "sender_id": "b85631c6-94d3-413e-836b-1f25730e3fdd"
+              }
+            },
+            "A2": {
+              "type": "message.new",
+              "id": "95709da9-36a9-4c0f-b329-795c548f62db",
+              "ts": "2026-11-30T19:59:33.50851808Z",
+              "received_at": "2026-11-30T19:59:33.511Z",
+              "payload": {
+                "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                "seq": 6,
+                "message_id": "c209555a-127a-4855-9e0c-3099196581de",
+                "sender_id": "b85631c6-94d3-413e-836b-1f25730e3fdd"
+              }
+            },
+            "B1": {
+              "type": "message.new",
+              "id": "95709da9-36a9-4c0f-b329-795c548f62db",
+              "ts": "2026-11-30T19:59:33.50851808Z",
+              "received_at": "2026-11-30T19:59:33.511Z",
+              "payload": {
+                "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                "seq": 6,
+                "message_id": "c209555a-127a-4855-9e0c-3099196581de",
+                "sender_id": "b85631c6-94d3-413e-836b-1f25730e3fdd"
+              }
+            },
+            "B2": {
+              "type": "message.new",
+              "id": "95709da9-36a9-4c0f-b329-795c548f62db",
+              "ts": "2026-11-30T19:59:33.50851808Z",
+              "received_at": "2026-11-30T19:59:33.511Z",
+              "payload": {
+                "chat_id": "e9e2bbeb-3beb-4536-8bcc-b7642e8383f6",
+                "seq": 6,
+                "message_id": "c209555a-127a-4855-9e0c-3099196581de",
+                "sender_id": "b85631c6-94d3-413e-836b-1f25730e3fdd"
+              }
+            }
+          }
+        }
+      },
+      "baseline": {
+        "A": {
+          "pairs": {
+            "A": [
+              0,
+              0
+            ],
+            "B": [
+              0,
+              0
+            ]
+          },
+          "unread_count": 0,
+          "last_seq": 6
+        },
+        "B": {
+          "pairs": {
+            "A": [
+              0,
+              0
+            ],
+            "B": [
+              0,
+              0
+            ]
+          },
+          "unread_count": 6,
+          "last_seq": 6
+        }
+      },
+      "status": "Passed",
+      "finish_utc": "2026-11-30T19:59:35.811Z"
+    },
+    {
+      "id": "S2-RCP-02",
+      "part": "server only",
+      "start_utc": "2026-11-30T19:59:35.813Z",
+      "steps": [
+        {
+          "sender": "B1",
+          "command": {
+            "type": "message.delivered",
+            "id": "75acf261-823c-4d5d-a211-adc83ae09d28",
+            "seq": 6
+          },
+          "expected": [
+            [
+              "message.delivered",
+              6
+            ]
+          ],
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  6,
+                  0
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  6,
+                  0
+                ]
+              },
+              "unread_count": 6,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [
+              {
+                "type": "message.delivered",
+                "id": "bf658c9b-e39b-4353-bfef-551a84c60e09",
+                "ts": "2026-11-30T19:59:36.671078007Z",
+                "received_at": "2026-11-30T19:59:36.671Z",
+                "payload": {
+                  "chat_id": "a6d140bf-0f2f-4bbf-baef-53f95c52c7ec",
+                  "user_id": "ff247501-3ff3-4380-b38c-f4d8e73c0361",
+                  "seq": 6
+                }
+              }
+            ],
+            "B1": [
+              {
+                "type": "message.delivered",
+                "id": "bf658c9b-e39b-4353-bfef-551a84c60e09",
+                "ts": "2026-11-30T19:59:36.671078007Z",
+                "received_at": "2026-11-30T19:59:36.671Z",
+                "payload": {
+                  "chat_id": "a6d140bf-0f2f-4bbf-baef-53f95c52c7ec",
+                  "user_id": "ff247501-3ff3-4380-b38c-f4d8e73c0361",
+                  "seq": 6
+                }
+              }
+            ]
+          },
+          "result": "Passed"
+        },
+        {
+          "sender": "B1",
+          "command": {
+            "type": "message.read",
+            "id": "999a3794-87fe-4955-8d62-0fde13651ed6",
+            "seq": 3
+          },
+          "expected": [
+            [
+              "message.read",
+              3
+            ]
+          ],
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  6,
+                  3
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  6,
+                  3
+                ]
+              },
+              "unread_count": 3,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [
+              {
+                "type": "message.read",
+                "id": "2aa5a404-bb8e-4455-95ad-0c3aeccca5b6",
+                "ts": "2026-11-30T19:59:37.238016121Z",
+                "received_at": "2026-11-30T19:59:37.240Z",
+                "payload": {
+                  "chat_id": "a6d140bf-0f2f-4bbf-baef-53f95c52c7ec",
+                  "user_id": "ff247501-3ff3-4380-b38c-f4d8e73c0361",
+                  "seq": 3
+                }
+              }
+            ],
+            "B1": [
+              {
+                "type": "message.read",
+                "id": "2aa5a404-bb8e-4455-95ad-0c3aeccca5b6",
+                "ts": "2026-11-30T19:59:37.238016121Z",
+                "received_at": "2026-11-30T19:59:37.240Z",
+                "payload": {
+                  "chat_id": "a6d140bf-0f2f-4bbf-baef-53f95c52c7ec",
+                  "user_id": "ff247501-3ff3-4380-b38c-f4d8e73c0361",
+                  "seq": 3
+                }
+              }
+            ]
+          },
+          "result": "Passed"
+        },
+        {
+          "sender": "B1",
+          "command": {
+            "type": "message.read",
+            "id": "d5cd40d3-bb6e-4286-bb78-f5f825f9d1f8",
+            "seq": 6
+          },
+          "expected": [
+            [
+              "message.read",
+              6
+            ]
+          ],
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  6,
+                  6
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  6,
+                  6
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [
+              {
+                "type": "message.read",
+                "id": "9aa5b319-adb2-483d-b07f-8ce29405bf2a",
+                "ts": "2026-11-30T19:59:37.786329722Z",
+                "received_at": "2026-11-30T19:59:37.787Z",
+                "payload": {
+                  "chat_id": "a6d140bf-0f2f-4bbf-baef-53f95c52c7ec",
+                  "user_id": "ff247501-3ff3-4380-b38c-f4d8e73c0361",
+                  "seq": 6
+                }
+              }
+            ],
+            "B1": [
+              {
+                "type": "message.read",
+                "id": "9aa5b319-adb2-483d-b07f-8ce29405bf2a",
+                "ts": "2026-11-30T19:59:37.786329722Z",
+                "received_at": "2026-11-30T19:59:37.787Z",
+                "payload": {
+                  "chat_id": "a6d140bf-0f2f-4bbf-baef-53f95c52c7ec",
+                  "user_id": "ff247501-3ff3-4380-b38c-f4d8e73c0361",
+                  "seq": 6
+                }
+              }
+            ]
+          },
+          "result": "Passed"
+        }
+      ],
+      "fixture": {
+        "chat_id": "a6d140bf-0f2f-4bbf-baef-53f95c52c7ec",
+        "users": {
+          "A": "e8f6bcd0-5ce3-483f-9101-32c35bbdd01f",
+          "B": "ff247501-3ff3-4380-b38c-f4d8e73c0361"
+        },
+        "subscriptions": {
+          "A1": {
+            "http": 101,
+            "protocol": "messenger.v1"
+          },
+          "B1": {
+            "http": 101,
+            "protocol": "messenger.v1"
+          }
+        },
+        "history": [
+          {
+            "id": "eed29afe-3ac8-459b-84cc-d558468a5a0f",
+            "seq": 1,
+            "sender_id": "e8f6bcd0-5ce3-483f-9101-32c35bbdd01f"
+          },
+          {
+            "id": "ffeb0dc3-3ec6-45e8-953e-e5e878613974",
+            "seq": 2,
+            "sender_id": "e8f6bcd0-5ce3-483f-9101-32c35bbdd01f"
+          },
+          {
+            "id": "aad46898-f5fd-40c7-978f-d38b7d04f5c2",
+            "seq": 3,
+            "sender_id": "e8f6bcd0-5ce3-483f-9101-32c35bbdd01f"
+          },
+          {
+            "id": "a205abaa-5316-437f-8e73-926ebc5ceed3",
+            "seq": 4,
+            "sender_id": "e8f6bcd0-5ce3-483f-9101-32c35bbdd01f"
+          },
+          {
+            "id": "f6d5b1c5-a08e-4dd0-a44d-36ba9baf4bd5",
+            "seq": 5,
+            "sender_id": "e8f6bcd0-5ce3-483f-9101-32c35bbdd01f"
+          },
+          {
+            "id": "3baafe31-e9f4-4bb8-88d8-a3ddf2b981dd",
+            "seq": 6,
+            "sender_id": "e8f6bcd0-5ce3-483f-9101-32c35bbdd01f"
+          }
+        ],
+        "control": {
+          "ack": {
+            "type": "message.ack",
+            "id": "89db88f7-1809-48be-a1b1-3e37c108fcb9",
+            "ts": "2026-11-30T19:59:36.608216553Z",
+            "received_at": "2026-11-30T19:59:36.608Z",
+            "payload": {
+              "chat_id": "a6d140bf-0f2f-4bbf-baef-53f95c52c7ec",
+              "seq": 6,
+              "message_id": "3baafe31-e9f4-4bb8-88d8-a3ddf2b981dd"
+            }
+          },
+          "new_on": {
+            "A1": {
+              "type": "message.new",
+              "id": "e6dbf476-d523-4989-821f-6862e1d3c1a7",
+              "ts": "2026-11-30T19:59:36.608247082Z",
+              "received_at": "2026-11-30T19:59:36.610Z",
+              "payload": {
+                "chat_id": "a6d140bf-0f2f-4bbf-baef-53f95c52c7ec",
+                "seq": 6,
+                "message_id": "3baafe31-e9f4-4bb8-88d8-a3ddf2b981dd",
+                "sender_id": "e8f6bcd0-5ce3-483f-9101-32c35bbdd01f"
+              }
+            },
+            "B1": {
+              "type": "message.new",
+              "id": "e6dbf476-d523-4989-821f-6862e1d3c1a7",
+              "ts": "2026-11-30T19:59:36.608247082Z",
+              "received_at": "2026-11-30T19:59:36.610Z",
+              "payload": {
+                "chat_id": "a6d140bf-0f2f-4bbf-baef-53f95c52c7ec",
+                "seq": 6,
+                "message_id": "3baafe31-e9f4-4bb8-88d8-a3ddf2b981dd",
+                "sender_id": "e8f6bcd0-5ce3-483f-9101-32c35bbdd01f"
+              }
+            }
+          }
+        }
+      },
+      "baseline": {
+        "A": {
+          "pairs": {
+            "A": [
+              0,
+              0
+            ],
+            "B": [
+              0,
+              0
+            ]
+          },
+          "unread_count": 0,
+          "last_seq": 6
+        },
+        "B": {
+          "pairs": {
+            "A": [
+              0,
+              0
+            ],
+            "B": [
+              0,
+              0
+            ]
+          },
+          "unread_count": 6,
+          "last_seq": 6
+        }
+      },
+      "scope": "server: B received full REST history; read commands sent explicitly; no UI",
+      "status": "Passed",
+      "finish_utc": "2026-11-30T19:59:38.334Z"
+    },
+    {
+      "id": "S2-RCP-09",
+      "part": "WS/REST",
+      "start_utc": "2026-11-30T19:59:38.335Z",
+      "steps": [
+        {
+          "sender": "C1",
+          "command_id": "e52718ff-6be5-43f1-abd9-a09913e10cc6",
+          "request_type": "message.delivered",
+          "label": "seq=3",
+          "expected_code": "forbidden",
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 6,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [],
+            "B1": [],
+            "C1": [
+              {
+                "type": "error",
+                "id": "e52718ff-6be5-43f1-abd9-a09913e10cc6",
+                "ts": "2026-11-30T19:59:39.450907528Z",
+                "received_at": "2026-11-30T19:59:39.451Z",
+                "payload": {
+                  "code": "forbidden",
+                  "message": "Нет доступа к чату.",
+                  "retryable": false,
+                  "request_type": "message.delivered",
+                  "client_msg_id": null,
+                  "fields": [
+                    "client_msg_id",
+                    "code",
+                    "message",
+                    "request_type",
+                    "retryable"
+                  ]
+                }
+              }
+            ]
+          },
+          "result": "Passed"
+        },
+        {
+          "sender": "C1",
+          "command_id": "2fdff848-9fc5-49a1-9789-b8e8e49af791",
+          "request_type": "message.delivered",
+          "label": "seq=7",
+          "expected_code": "forbidden",
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 6,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [],
+            "B1": [],
+            "C1": [
+              {
+                "type": "error",
+                "id": "2fdff848-9fc5-49a1-9789-b8e8e49af791",
+                "ts": "2026-11-30T19:59:40.003355673Z",
+                "received_at": "2026-11-30T19:59:40.004Z",
+                "payload": {
+                  "code": "forbidden",
+                  "message": "Нет доступа к чату.",
+                  "retryable": false,
+                  "request_type": "message.delivered",
+                  "client_msg_id": null,
+                  "fields": [
+                    "client_msg_id",
+                    "code",
+                    "message",
+                    "request_type",
+                    "retryable"
+                  ]
+                }
+              }
+            ]
+          },
+          "result": "Passed"
+        },
+        {
+          "sender": "C1",
+          "command_id": "28ae0e84-0f7d-4c6a-ac76-725091fef602",
+          "request_type": "message.read",
+          "label": "seq=3",
+          "expected_code": "forbidden",
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 6,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [],
+            "B1": [],
+            "C1": [
+              {
+                "type": "error",
+                "id": "28ae0e84-0f7d-4c6a-ac76-725091fef602",
+                "ts": "2026-11-30T19:59:40.560281586Z",
+                "received_at": "2026-11-30T19:59:40.560Z",
+                "payload": {
+                  "code": "forbidden",
+                  "message": "Нет доступа к чату.",
+                  "retryable": false,
+                  "request_type": "message.read",
+                  "client_msg_id": null,
+                  "fields": [
+                    "client_msg_id",
+                    "code",
+                    "message",
+                    "request_type",
+                    "retryable"
+                  ]
+                }
+              }
+            ]
+          },
+          "result": "Passed"
+        },
+        {
+          "sender": "C1",
+          "command_id": "b24e00b5-0d6d-48f2-9a17-6fec4a8c30e5",
+          "request_type": "message.read",
+          "label": "seq=7",
+          "expected_code": "forbidden",
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 6,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [],
+            "B1": [],
+            "C1": [
+              {
+                "type": "error",
+                "id": "b24e00b5-0d6d-48f2-9a17-6fec4a8c30e5",
+                "ts": "2026-11-30T19:59:41.100018546Z",
+                "received_at": "2026-11-30T19:59:41.101Z",
+                "payload": {
+                  "code": "forbidden",
+                  "message": "Нет доступа к чату.",
+                  "retryable": false,
+                  "request_type": "message.read",
+                  "client_msg_id": null,
+                  "fields": [
+                    "client_msg_id",
+                    "code",
+                    "message",
+                    "request_type",
+                    "retryable"
+                  ]
+                }
+              }
+            ]
+          },
+          "result": "Passed"
+        },
+        {
+          "sender": "B1",
+          "command_id": "0e227233-10bb-4594-9f78-edfee93f157b",
+          "request_type": "message.read",
+          "label": "negative",
+          "expected_code": "invalid_seq",
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 6,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [],
+            "B1": [
+              {
+                "type": "error",
+                "id": "0e227233-10bb-4594-9f78-edfee93f157b",
+                "ts": "2026-11-30T19:59:41.645758387Z",
+                "received_at": "2026-11-30T19:59:41.647Z",
+                "payload": {
+                  "code": "invalid_seq",
+                  "message": "Курсор вне допустимого диапазона.",
+                  "retryable": false,
+                  "request_type": "message.read",
+                  "client_msg_id": null,
+                  "fields": [
+                    "client_msg_id",
+                    "code",
+                    "message",
+                    "request_type",
+                    "retryable"
+                  ]
+                }
+              }
+            ],
+            "C1": []
+          },
+          "result": "Passed"
+        },
+        {
+          "sender": "B1",
+          "command_id": "d936ba87-b159-4335-ad8e-0a6cff43f5d5",
+          "request_type": "message.read",
+          "label": "above last_seq",
+          "expected_code": "invalid_seq",
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 6,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [],
+            "B1": [
+              {
+                "type": "error",
+                "id": "d936ba87-b159-4335-ad8e-0a6cff43f5d5",
+                "ts": "2026-11-30T19:59:42.225303956Z",
+                "received_at": "2026-11-30T19:59:42.225Z",
+                "payload": {
+                  "code": "invalid_seq",
+                  "message": "Курсор вне допустимого диапазона.",
+                  "retryable": false,
+                  "request_type": "message.read",
+                  "client_msg_id": null,
+                  "fields": [
+                    "client_msg_id",
+                    "code",
+                    "message",
+                    "request_type",
+                    "retryable"
+                  ]
+                }
+              }
+            ],
+            "C1": []
+          },
+          "result": "Passed"
+        },
+        {
+          "sender": "B1",
+          "command_id": "c0f58ac5-13d7-4524-89c3-52865ed1d37f",
+          "request_type": "message.read",
+          "label": "above safe JSON range",
+          "expected_code": "invalid_seq",
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 6,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [],
+            "B1": [
+              {
+                "type": "error",
+                "id": "c0f58ac5-13d7-4524-89c3-52865ed1d37f",
+                "ts": "2026-11-30T19:59:42.811946707Z",
+                "received_at": "2026-11-30T19:59:42.824Z",
+                "payload": {
+                  "code": "invalid_seq",
+                  "message": "Курсор вне допустимого диапазона.",
+                  "retryable": false,
+                  "request_type": "message.read",
+                  "client_msg_id": null,
+                  "fields": [
+                    "client_msg_id",
+                    "code",
+                    "message",
+                    "request_type",
+                    "retryable"
+                  ]
+                }
+              }
+            ],
+            "C1": []
+          },
+          "result": "Passed"
+        },
+        {
+          "sender": "B1",
+          "command_id": "de8cacac-3b16-4ac8-83b4-e010d21d72ae",
+          "request_type": "message.read",
+          "label": "fraction",
+          "expected_code": "invalid_payload",
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 6,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [],
+            "B1": [
+              {
+                "type": "error",
+                "id": "de8cacac-3b16-4ac8-83b4-e010d21d72ae",
+                "ts": "2026-11-30T19:59:43.392620085Z",
+                "received_at": "2026-11-30T19:59:43.393Z",
+                "payload": {
+                  "code": "invalid_payload",
+                  "message": "Некорректные поля команды.",
+                  "retryable": false,
+                  "request_type": "message.read",
+                  "client_msg_id": null,
+                  "fields": [
+                    "client_msg_id",
+                    "code",
+                    "message",
+                    "request_type",
+                    "retryable"
+                  ]
+                }
+              }
+            ],
+            "C1": []
+          },
+          "result": "Passed"
+        },
+        {
+          "sender": "B1",
+          "command_id": "42e347d1-11c4-42ac-95bd-0b53660868ab",
+          "request_type": "message.read",
+          "label": "exponent",
+          "expected_code": "invalid_payload",
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 6,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [],
+            "B1": [
+              {
+                "type": "error",
+                "id": "42e347d1-11c4-42ac-95bd-0b53660868ab",
+                "ts": "2026-11-30T19:59:43.938470335Z",
+                "received_at": "2026-11-30T19:59:43.939Z",
+                "payload": {
+                  "code": "invalid_payload",
+                  "message": "Некорректные поля команды.",
+                  "retryable": false,
+                  "request_type": "message.read",
+                  "client_msg_id": null,
+                  "fields": [
+                    "client_msg_id",
+                    "code",
+                    "message",
+                    "request_type",
+                    "retryable"
+                  ]
+                }
+              }
+            ],
+            "C1": []
+          },
+          "result": "Passed"
+        },
+        {
+          "sender": "B1",
+          "command_id": "a6ab287b-f82b-40b7-b6c7-08237654202a",
+          "request_type": "message.read",
+          "label": "string",
+          "expected_code": "invalid_payload",
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 6,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [],
+            "B1": [
+              {
+                "type": "error",
+                "id": "a6ab287b-f82b-40b7-b6c7-08237654202a",
+                "ts": "2026-11-30T19:59:44.530373191Z",
+                "received_at": "2026-11-30T19:59:44.530Z",
+                "payload": {
+                  "code": "invalid_payload",
+                  "message": "Некорректные поля команды.",
+                  "retryable": false,
+                  "request_type": "message.read",
+                  "client_msg_id": null,
+                  "fields": [
+                    "client_msg_id",
+                    "code",
+                    "message",
+                    "request_type",
+                    "retryable"
+                  ]
+                }
+              }
+            ],
+            "C1": []
+          },
+          "result": "Passed"
+        },
+        {
+          "sender": "B1",
+          "command_id": "afe44a86-103b-45bb-bd6a-bc5e4e0a2f08",
+          "request_type": "message.read",
+          "label": "absent seq",
+          "expected_code": "invalid_payload",
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 6,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [],
+            "B1": [
+              {
+                "type": "error",
+                "id": "afe44a86-103b-45bb-bd6a-bc5e4e0a2f08",
+                "ts": "2026-11-30T19:59:45.089350144Z",
+                "received_at": "2026-11-30T19:59:45.090Z",
+                "payload": {
+                  "code": "invalid_payload",
+                  "message": "Некорректные поля команды.",
+                  "retryable": false,
+                  "request_type": "message.read",
+                  "client_msg_id": null,
+                  "fields": [
+                    "client_msg_id",
+                    "code",
+                    "message",
+                    "request_type",
+                    "retryable"
+                  ]
+                }
+              }
+            ],
+            "C1": []
+          },
+          "result": "Passed"
+        },
+        {
+          "sender": "B1",
+          "command_id": "a3a06741-8aae-4909-9bf4-a295b9175f10",
+          "request_type": "message.read",
+          "label": "unexpected user_id",
+          "expected_code": "invalid_payload",
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 6,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [],
+            "B1": [
+              {
+                "type": "error",
+                "id": "a3a06741-8aae-4909-9bf4-a295b9175f10",
+                "ts": "2026-11-30T19:59:45.637201557Z",
+                "received_at": "2026-11-30T19:59:45.638Z",
+                "payload": {
+                  "code": "invalid_payload",
+                  "message": "Некорректные поля команды.",
+                  "retryable": false,
+                  "request_type": "message.read",
+                  "client_msg_id": null,
+                  "fields": [
+                    "client_msg_id",
+                    "code",
+                    "message",
+                    "request_type",
+                    "retryable"
+                  ]
+                }
+              }
+            ],
+            "C1": []
+          },
+          "result": "Passed"
+        }
+      ],
+      "fixture": {
+        "chat_id": "81e53618-6dfd-4111-847e-2d62efc680fc",
+        "users": {
+          "A": "516ee6da-e941-4266-944f-26e28bc698d6",
+          "B": "4917f57f-f219-4bb3-9748-7f640a2c8a19",
+          "C": "801c0a86-a31c-42e3-9c79-fdf5c0e77cd0"
+        },
+        "subscriptions": {
+          "A1": {
+            "http": 101,
+            "protocol": "messenger.v1"
+          },
+          "B1": {
+            "http": 101,
+            "protocol": "messenger.v1"
+          },
+          "C1": {
+            "http": 101,
+            "protocol": "messenger.v1"
+          }
+        },
+        "history": [
+          {
+            "id": "a7d16c57-3bac-4af0-8ef3-bf6d676d8880",
+            "seq": 1,
+            "sender_id": "516ee6da-e941-4266-944f-26e28bc698d6"
+          },
+          {
+            "id": "1d68f7b1-b4d4-4b79-a095-9e512d8b075b",
+            "seq": 2,
+            "sender_id": "516ee6da-e941-4266-944f-26e28bc698d6"
+          },
+          {
+            "id": "5853e422-50f8-409a-9faf-f45442e387bf",
+            "seq": 3,
+            "sender_id": "516ee6da-e941-4266-944f-26e28bc698d6"
+          },
+          {
+            "id": "edd66012-57b6-49d4-9ee0-ab0674acb3f4",
+            "seq": 4,
+            "sender_id": "516ee6da-e941-4266-944f-26e28bc698d6"
+          },
+          {
+            "id": "9994acec-d4fe-42e4-a845-ba769db5eae9",
+            "seq": 5,
+            "sender_id": "516ee6da-e941-4266-944f-26e28bc698d6"
+          },
+          {
+            "id": "5e3bc38e-2474-4254-b9fe-6f74c3aa483d",
+            "seq": 6,
+            "sender_id": "516ee6da-e941-4266-944f-26e28bc698d6"
+          }
+        ],
+        "control": {
+          "ack": {
+            "type": "message.ack",
+            "id": "2ba6d892-57d7-4199-9e10-93c6e47284f4",
+            "ts": "2026-11-30T19:59:39.383346046Z",
+            "received_at": "2026-11-30T19:59:39.384Z",
+            "payload": {
+              "chat_id": "81e53618-6dfd-4111-847e-2d62efc680fc",
+              "seq": 6,
+              "message_id": "5e3bc38e-2474-4254-b9fe-6f74c3aa483d"
+            }
+          },
+          "new_on": {
+            "A1": {
+              "type": "message.new",
+              "id": "30a972ec-49ad-4a64-abe6-464b78f07767",
+              "ts": "2026-11-30T19:59:39.383383007Z",
+              "received_at": "2026-11-30T19:59:39.385Z",
+              "payload": {
+                "chat_id": "81e53618-6dfd-4111-847e-2d62efc680fc",
+                "seq": 6,
+                "message_id": "5e3bc38e-2474-4254-b9fe-6f74c3aa483d",
+                "sender_id": "516ee6da-e941-4266-944f-26e28bc698d6"
+              }
+            },
+            "B1": {
+              "type": "message.new",
+              "id": "30a972ec-49ad-4a64-abe6-464b78f07767",
+              "ts": "2026-11-30T19:59:39.383383007Z",
+              "received_at": "2026-11-30T19:59:39.386Z",
+              "payload": {
+                "chat_id": "81e53618-6dfd-4111-847e-2d62efc680fc",
+                "seq": 6,
+                "message_id": "5e3bc38e-2474-4254-b9fe-6f74c3aa483d",
+                "sender_id": "516ee6da-e941-4266-944f-26e28bc698d6"
+              }
+            }
+          }
+        }
+      },
+      "baseline": {
+        "A": {
+          "pairs": {
+            "A": [
+              0,
+              0
+            ],
+            "B": [
+              0,
+              0
+            ]
+          },
+          "unread_count": 0,
+          "last_seq": 6
+        },
+        "B": {
+          "pairs": {
+            "A": [
+              0,
+              0
+            ],
+            "B": [
+              0,
+              0
+            ]
+          },
+          "unread_count": 6,
+          "last_seq": 6
+        }
+      },
+      "rest": [
+        {
+          "label": "non-member C",
+          "status": 403,
+          "code": "chat_membership_required"
+        },
+        {
+          "label": "absent chat A",
+          "status": 404,
+          "code": "not_found"
+        }
+      ],
+      "final_history": [
+        {
+          "id": "a7d16c57-3bac-4af0-8ef3-bf6d676d8880",
+          "seq": 1,
+          "sender_id": "516ee6da-e941-4266-944f-26e28bc698d6"
+        },
+        {
+          "id": "1d68f7b1-b4d4-4b79-a095-9e512d8b075b",
+          "seq": 2,
+          "sender_id": "516ee6da-e941-4266-944f-26e28bc698d6"
+        },
+        {
+          "id": "5853e422-50f8-409a-9faf-f45442e387bf",
+          "seq": 3,
+          "sender_id": "516ee6da-e941-4266-944f-26e28bc698d6"
+        },
+        {
+          "id": "edd66012-57b6-49d4-9ee0-ab0674acb3f4",
+          "seq": 4,
+          "sender_id": "516ee6da-e941-4266-944f-26e28bc698d6"
+        },
+        {
+          "id": "9994acec-d4fe-42e4-a845-ba769db5eae9",
+          "seq": 5,
+          "sender_id": "516ee6da-e941-4266-944f-26e28bc698d6"
+        },
+        {
+          "id": "5e3bc38e-2474-4254-b9fe-6f74c3aa483d",
+          "seq": 6,
+          "sender_id": "516ee6da-e941-4266-944f-26e28bc698d6"
+        }
+      ],
+      "status": "Passed",
+      "finish_utc": "2026-11-30T19:59:46.224Z"
+    },
+    {
+      "id": "S2-LATER-02",
+      "part": "WS/REST",
+      "start_utc": "2026-11-30T19:59:46.225Z",
+      "steps": [
+        {
+          "action": "Save",
+          "wanted_http": 201,
+          "response": {
+            "status": 201,
+            "bytes": 476,
+            "entry": {
+              "id": "ca4ba99a-a98a-4599-970e-2508ef2fca74",
+              "due_at": "2026-11-30T20:59:47Z",
+              "message_id": "40c89dca-51db-4e3d-b865-f13f2afaec62",
+              "chat_id": "a5c46f2b-3113-4ec4-a458-4b27a7e4013f"
+            }
+          },
+          "later": {
+            "A": [],
+            "B": [
+              {
+                "id": "ca4ba99a-a98a-4599-970e-2508ef2fca74",
+                "chat_id": "a5c46f2b-3113-4ec4-a458-4b27a7e4013f",
+                "message_id": "40c89dca-51db-4e3d-b865-f13f2afaec62",
+                "due_at": "2026-11-30T20:59:47Z",
+                "status": "scheduled"
+              }
+            ]
+          },
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 3,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [],
+            "A2": [],
+            "B1": [],
+            "B2": []
+          },
+          "result": "Passed"
+        },
+        {
+          "action": "PATCH",
+          "wanted_http": 200,
+          "response": {
+            "status": 200,
+            "bytes": 476,
+            "entry": {
+              "id": "ca4ba99a-a98a-4599-970e-2508ef2fca74",
+              "due_at": "2026-11-30T21:59:47Z",
+              "message_id": "40c89dca-51db-4e3d-b865-f13f2afaec62",
+              "chat_id": "a5c46f2b-3113-4ec4-a458-4b27a7e4013f"
+            }
+          },
+          "later": {
+            "A": [],
+            "B": [
+              {
+                "id": "ca4ba99a-a98a-4599-970e-2508ef2fca74",
+                "chat_id": "a5c46f2b-3113-4ec4-a458-4b27a7e4013f",
+                "message_id": "40c89dca-51db-4e3d-b865-f13f2afaec62",
+                "due_at": "2026-11-30T21:59:47Z",
+                "status": "scheduled"
+              }
+            ]
+          },
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 3,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [],
+            "A2": [],
+            "B1": [],
+            "B2": []
+          },
+          "result": "Passed"
+        },
+        {
+          "action": "Done",
+          "wanted_http": 204,
+          "response": {
+            "status": 204,
+            "bytes": 0
+          },
+          "later": {
+            "A": [],
+            "B": []
+          },
+          "state": {
+            "A": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 0,
+              "last_seq": 6
+            },
+            "B": {
+              "pairs": {
+                "A": [
+                  0,
+                  0
+                ],
+                "B": [
+                  0,
+                  0
+                ]
+              },
+              "unread_count": 3,
+              "last_seq": 6
+            }
+          },
+          "events": {
+            "A1": [],
+            "A2": [],
+            "B1": [],
+            "B2": []
+          },
+          "result": "Passed"
+        }
+      ],
+      "fixture": {
+        "chat_id": "a5c46f2b-3113-4ec4-a458-4b27a7e4013f",
+        "users": {
+          "A": "76ec134e-57ab-4728-a20d-a188af4afaa3",
+          "B": "e325d324-5e8a-40c3-866c-6a93f8c7097c"
+        },
+        "subscriptions": {
+          "A1": {
+            "http": 101,
+            "protocol": "messenger.v1"
+          },
+          "A2": {
+            "http": 101,
+            "protocol": "messenger.v1"
+          },
+          "B1": {
+            "http": 101,
+            "protocol": "messenger.v1"
+          },
+          "B2": {
+            "http": 101,
+            "protocol": "messenger.v1"
+          }
+        },
+        "history": [
+          {
+            "id": "b429b8da-ddfb-4959-a920-7cdb3f087409",
+            "seq": 1,
+            "sender_id": "76ec134e-57ab-4728-a20d-a188af4afaa3"
+          },
+          {
+            "id": "9a214d3b-9d4c-4b9e-aed8-1d7b978f03ed",
+            "seq": 2,
+            "sender_id": "76ec134e-57ab-4728-a20d-a188af4afaa3"
+          },
+          {
+            "id": "8d458c4c-f505-4375-acba-7e4d61c1c1b5",
+            "seq": 3,
+            "sender_id": "76ec134e-57ab-4728-a20d-a188af4afaa3"
+          },
+          {
+            "id": "03e2dac0-179e-4454-a1f8-5aaab6c21c0d",
+            "seq": 4,
+            "sender_id": "76ec134e-57ab-4728-a20d-a188af4afaa3"
+          },
+          {
+            "id": "8387de6e-1508-47dd-b631-f05f9043e1f8",
+            "seq": 5,
+            "sender_id": "76ec134e-57ab-4728-a20d-a188af4afaa3"
+          },
+          {
+            "id": "40c89dca-51db-4e3d-b865-f13f2afaec62",
+            "seq": 6,
+            "sender_id": "76ec134e-57ab-4728-a20d-a188af4afaa3"
+          }
+        ],
+        "control": {
+          "ack": {
+            "type": "message.ack",
+            "id": "5fa6166a-8e1e-4ae9-956f-6dafdc39fe6d",
+            "ts": "2026-11-30T19:59:47.013487555Z",
+            "received_at": "2026-11-30T19:59:47.014Z",
+            "payload": {
+              "chat_id": "a5c46f2b-3113-4ec4-a458-4b27a7e4013f",
+              "seq": 6,
+              "message_id": "40c89dca-51db-4e3d-b865-f13f2afaec62"
+            }
+          },
+          "new_on": {
+            "A1": {
+              "type": "message.new",
+              "id": "5f7d0058-707a-4d10-a7df-19f1c99d33b6",
+              "ts": "2026-11-30T19:59:47.01357388Z",
+              "received_at": "2026-11-30T19:59:47.016Z",
+              "payload": {
+                "chat_id": "a5c46f2b-3113-4ec4-a458-4b27a7e4013f",
+                "seq": 6,
+                "message_id": "40c89dca-51db-4e3d-b865-f13f2afaec62",
+                "sender_id": "76ec134e-57ab-4728-a20d-a188af4afaa3"
+              }
+            },
+            "A2": {
+              "type": "message.new",
+              "id": "5f7d0058-707a-4d10-a7df-19f1c99d33b6",
+              "ts": "2026-11-30T19:59:47.01357388Z",
+              "received_at": "2026-11-30T19:59:47.016Z",
+              "payload": {
+                "chat_id": "a5c46f2b-3113-4ec4-a458-4b27a7e4013f",
+                "seq": 6,
+                "message_id": "40c89dca-51db-4e3d-b865-f13f2afaec62",
+                "sender_id": "76ec134e-57ab-4728-a20d-a188af4afaa3"
+              }
+            },
+            "B1": {
+              "type": "message.new",
+              "id": "5f7d0058-707a-4d10-a7df-19f1c99d33b6",
+              "ts": "2026-11-30T19:59:47.01357388Z",
+              "received_at": "2026-11-30T19:59:47.016Z",
+              "payload": {
+                "chat_id": "a5c46f2b-3113-4ec4-a458-4b27a7e4013f",
+                "seq": 6,
+                "message_id": "40c89dca-51db-4e3d-b865-f13f2afaec62",
+                "sender_id": "76ec134e-57ab-4728-a20d-a188af4afaa3"
+              }
+            },
+            "B2": {
+              "type": "message.new",
+              "id": "5f7d0058-707a-4d10-a7df-19f1c99d33b6",
+              "ts": "2026-11-30T19:59:47.01357388Z",
+              "received_at": "2026-11-30T19:59:47.016Z",
+              "payload": {
+                "chat_id": "a5c46f2b-3113-4ec4-a458-4b27a7e4013f",
+                "seq": 6,
+                "message_id": "40c89dca-51db-4e3d-b865-f13f2afaec62",
+                "sender_id": "76ec134e-57ab-4728-a20d-a188af4afaa3"
+              }
+            }
+          }
+        }
+      },
+      "baseline": {
+        "A": {
+          "pairs": {
+            "A": [
+              0,
+              0
+            ],
+            "B": [
+              0,
+              0
+            ]
+          },
+          "unread_count": 0,
+          "last_seq": 6
+        },
+        "B": {
+          "pairs": {
+            "A": [
+              0,
+              0
+            ],
+            "B": [
+              0,
+              0
+            ]
+          },
+          "unread_count": 6,
+          "last_seq": 6
+        }
+      },
+      "later_baseline": {
+        "private_read": {
+          "seq": 3,
+          "status": 204,
+          "bytes": 0
+        },
+        "state": {
+          "A": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                0,
+                0
+              ]
+            },
+            "unread_count": 0,
+            "last_seq": 6
+          },
+          "B": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                0,
+                0
+              ]
+            },
+            "unread_count": 3,
+            "last_seq": 6
+          }
+        },
+        "later": {
+          "A": [],
+          "B": []
+        }
+      },
+      "final_history": [
+        {
+          "id": "b429b8da-ddfb-4959-a920-7cdb3f087409",
+          "seq": 1,
+          "sender_id": "76ec134e-57ab-4728-a20d-a188af4afaa3"
+        },
+        {
+          "id": "9a214d3b-9d4c-4b9e-aed8-1d7b978f03ed",
+          "seq": 2,
+          "sender_id": "76ec134e-57ab-4728-a20d-a188af4afaa3"
+        },
+        {
+          "id": "8d458c4c-f505-4375-acba-7e4d61c1c1b5",
+          "seq": 3,
+          "sender_id": "76ec134e-57ab-4728-a20d-a188af4afaa3"
+        },
+        {
+          "id": "03e2dac0-179e-4454-a1f8-5aaab6c21c0d",
+          "seq": 4,
+          "sender_id": "76ec134e-57ab-4728-a20d-a188af4afaa3"
+        },
+        {
+          "id": "8387de6e-1508-47dd-b631-f05f9043e1f8",
+          "seq": 5,
+          "sender_id": "76ec134e-57ab-4728-a20d-a188af4afaa3"
+        },
+        {
+          "id": "40c89dca-51db-4e3d-b865-f13f2afaec62",
+          "seq": 6,
+          "sender_id": "76ec134e-57ab-4728-a20d-a188af4afaa3"
+        }
+      ],
+      "status": "Passed",
+      "finish_utc": "2026-11-30T19:59:49.327Z"
+    }
+  ],
+  "finish_utc": "2026-11-30T19:59:49.328Z"
+}
