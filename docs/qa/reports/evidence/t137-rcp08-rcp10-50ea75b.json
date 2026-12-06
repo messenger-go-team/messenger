@@ -1,0 +1,1833 @@
+{
+  "revision": "50ea75b67c2d0dbca8d809c398d624c116ec98df",
+  "environment": {
+    "compose_project": "t137-receipt-faults-0f8b0782",
+    "origin": "http://127.0.0.1:9962",
+    "image_revisions": {
+      "auth": "50ea75b67c2d0dbca8d809c398d624c116ec98df",
+      "chat": "50ea75b67c2d0dbca8d809c398d624c116ec98df",
+      "history": "50ea75b67c2d0dbca8d809c398d624c116ec98df",
+      "web": "50ea75b67c2d0dbca8d809c398d624c116ec98df",
+      "tools": "50ea75b67c2d0dbca8d809c398d624c116ec98df",
+      "postgres": "50ea75b67c2d0dbca8d809c398d624c116ec98df"
+    },
+    "web_revision": "50ea75b67c2d0dbca8d809c398d624c116ec98df",
+    "chat_replicas": 1,
+    "history": "real History and PostgreSQL 18",
+    "interposition": "loopback-controlled test proxy between Chat and History; direct REST observation",
+    "browser": "159.0.8154.6"
+  },
+  "started_utc": "2026-12-06T21:10:09.265Z",
+  "timing": {
+    "ack_timeout_ms": 10000,
+    "first_backoff_ms": 1000,
+    "jitter_ratio": 0.2
+  },
+  "cases": [
+    {
+      "id": "S2-RCP-10",
+      "variant": "before_commit",
+      "started_utc": "2026-12-06T21:10:09.475Z",
+      "fixture": {
+        "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+        "people": {
+          "A": "682b8042-2c22-495b-80f5-beff46ab7600",
+          "B": "4fcb0f04-68c0-432d-bcb8-8b5d307c380e"
+        },
+        "handshakes": {
+          "A1": {
+            "http_status": 101,
+            "protocol": "messenger.v1"
+          },
+          "B1": {
+            "http_status": 101,
+            "protocol": "messenger.v1"
+          }
+        },
+        "control_messages": [
+          {
+            "ack": {
+              "type": "message.ack",
+              "id": "bd7f04aa-86e4-48e6-8e2f-7884f0fa84ae",
+              "ts": "2026-12-06T21:10:10.968794594Z",
+              "received_utc": "2026-12-06T21:10:10.969Z",
+              "payload": {
+                "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+                "message_id": "87d109fb-3d71-4685-95b5-f6324e62c3e0",
+                "client_msg_id": "15f06771-cfba-4d50-9012-36520f6f31eb",
+                "seq": 6
+              }
+            },
+            "broadcasts": {
+              "A1": {
+                "type": "message.new",
+                "id": "76ea38da-68d0-428f-a7c1-6d92bded2ae6",
+                "ts": "2026-12-06T21:10:10.96884769Z",
+                "received_utc": "2026-12-06T21:10:10.972Z",
+                "payload": {
+                  "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+                  "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+                  "message_id": "87d109fb-3d71-4685-95b5-f6324e62c3e0",
+                  "client_msg_id": "15f06771-cfba-4d50-9012-36520f6f31eb",
+                  "seq": 6
+                }
+              },
+              "B1": {
+                "type": "message.new",
+                "id": "76ea38da-68d0-428f-a7c1-6d92bded2ae6",
+                "ts": "2026-12-06T21:10:10.96884769Z",
+                "received_utc": "2026-12-06T21:10:10.973Z",
+                "payload": {
+                  "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+                  "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+                  "message_id": "87d109fb-3d71-4685-95b5-f6324e62c3e0",
+                  "client_msg_id": "15f06771-cfba-4d50-9012-36520f6f31eb",
+                  "seq": 6
+                }
+              }
+            }
+          }
+        ],
+        "history": [
+          {
+            "id": "3be98396-4c9e-41ac-8323-869c59b22dad",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 1,
+            "body": "T137 S2-RCP-10 fixture message 1"
+          },
+          {
+            "id": "d9871829-76f3-40bf-b1c0-b004c3af14ba",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 2,
+            "body": "T137 S2-RCP-10 fixture message 2"
+          },
+          {
+            "id": "2c7bcb38-7134-468d-8a16-ada7a2224bb1",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 3,
+            "body": "T137 S2-RCP-10 fixture message 3"
+          },
+          {
+            "id": "76f86567-11b9-4dd5-a6b5-01e4d776bbcd",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 4,
+            "body": "T137 S2-RCP-10 fixture message 4"
+          },
+          {
+            "id": "15e25f07-3bc4-4f75-94e0-9f6a4a7a18d7",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 5,
+            "body": "T137 S2-RCP-10 fixture message 5"
+          },
+          {
+            "id": "87d109fb-3d71-4685-95b5-f6324e62c3e0",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 6,
+            "body": "T137 S2-RCP-10 fixture message 6"
+          }
+        ],
+        "baseline": {
+          "A": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                0,
+                0
+              ]
+            },
+            "unread_count": 0,
+            "last_seq": 6
+          },
+          "B": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                0,
+                0
+              ]
+            },
+            "unread_count": 6,
+            "last_seq": 6
+          }
+        },
+        "verified_acks": 6
+      },
+      "failed_command": {
+        "id": "955d80ab-98fc-49ee-88ea-aa69707c0613",
+        "type": "message.read",
+        "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+        "seq": 3
+      },
+      "before_retry": {
+        "state": {
+          "A": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                0,
+                0
+              ]
+            },
+            "unread_count": 0,
+            "last_seq": 6
+          },
+          "B": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                0,
+                0
+              ]
+            },
+            "unread_count": 6,
+            "last_seq": 6
+          }
+        },
+        "history": [
+          {
+            "id": "3be98396-4c9e-41ac-8323-869c59b22dad",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 1,
+            "body": "T137 S2-RCP-10 fixture message 1"
+          },
+          {
+            "id": "d9871829-76f3-40bf-b1c0-b004c3af14ba",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 2,
+            "body": "T137 S2-RCP-10 fixture message 2"
+          },
+          {
+            "id": "2c7bcb38-7134-468d-8a16-ada7a2224bb1",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 3,
+            "body": "T137 S2-RCP-10 fixture message 3"
+          },
+          {
+            "id": "76f86567-11b9-4dd5-a6b5-01e4d776bbcd",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 4,
+            "body": "T137 S2-RCP-10 fixture message 4"
+          },
+          {
+            "id": "15e25f07-3bc4-4f75-94e0-9f6a4a7a18d7",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 5,
+            "body": "T137 S2-RCP-10 fixture message 5"
+          },
+          {
+            "id": "87d109fb-3d71-4685-95b5-f6324e62c3e0",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 6,
+            "body": "T137 S2-RCP-10 fixture message 6"
+          }
+        ],
+        "rpcs": [
+          {
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "actor_id": "4fcb0f04-68c0-432d-bcb8-8b5d307c380e",
+            "seq": 3,
+            "mode": "before_commit",
+            "kind": "RECEIPT_KIND_READ",
+            "rpc_started_utc": "2026-12-06T21:10:11.035491263Z",
+            "rpc_finished_utc": "2026-12-06T21:10:11.035494378Z",
+            "forwarded_to_history": false,
+            "returned_to_chat": "Unavailable"
+          }
+        ],
+        "ws": {
+          "A1": [],
+          "B1": [
+            {
+              "type": "error",
+              "id": "955d80ab-98fc-49ee-88ea-aa69707c0613",
+              "ts": "2026-12-06T21:10:11.035999417Z",
+              "received_utc": "2026-12-06T21:10:11.036Z",
+              "payload": {
+                "client_msg_id": null,
+                "code": "temporarily_unavailable",
+                "request_type": "message.read",
+                "retryable": true
+              }
+            }
+          ]
+        }
+      },
+      "retry_command": {
+        "id": "396afe37-ffb5-4807-b527-169b13005274",
+        "type": "message.read",
+        "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+        "seq": 3
+      },
+      "after_retry": {
+        "state": {
+          "A": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                3,
+                3
+              ]
+            },
+            "unread_count": 0,
+            "last_seq": 6
+          },
+          "B": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                3,
+                3
+              ]
+            },
+            "unread_count": 3,
+            "last_seq": 6
+          }
+        },
+        "history": [
+          {
+            "id": "3be98396-4c9e-41ac-8323-869c59b22dad",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 1,
+            "body": "T137 S2-RCP-10 fixture message 1"
+          },
+          {
+            "id": "d9871829-76f3-40bf-b1c0-b004c3af14ba",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 2,
+            "body": "T137 S2-RCP-10 fixture message 2"
+          },
+          {
+            "id": "2c7bcb38-7134-468d-8a16-ada7a2224bb1",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 3,
+            "body": "T137 S2-RCP-10 fixture message 3"
+          },
+          {
+            "id": "76f86567-11b9-4dd5-a6b5-01e4d776bbcd",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 4,
+            "body": "T137 S2-RCP-10 fixture message 4"
+          },
+          {
+            "id": "15e25f07-3bc4-4f75-94e0-9f6a4a7a18d7",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 5,
+            "body": "T137 S2-RCP-10 fixture message 5"
+          },
+          {
+            "id": "87d109fb-3d71-4685-95b5-f6324e62c3e0",
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "sender_id": "682b8042-2c22-495b-80f5-beff46ab7600",
+            "seq": 6,
+            "body": "T137 S2-RCP-10 fixture message 6"
+          }
+        ],
+        "rpcs": [
+          {
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "actor_id": "4fcb0f04-68c0-432d-bcb8-8b5d307c380e",
+            "seq": 3,
+            "mode": "before_commit",
+            "kind": "RECEIPT_KIND_READ",
+            "rpc_started_utc": "2026-12-06T21:10:11.035491263Z",
+            "rpc_finished_utc": "2026-12-06T21:10:11.035494378Z",
+            "forwarded_to_history": false,
+            "returned_to_chat": "Unavailable"
+          },
+          {
+            "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+            "actor_id": "4fcb0f04-68c0-432d-bcb8-8b5d307c380e",
+            "seq": 3,
+            "mode": "forward",
+            "kind": "RECEIPT_KIND_READ",
+            "rpc_started_utc": "2026-12-06T21:10:11.611535193Z",
+            "rpc_finished_utc": "2026-12-06T21:10:11.629884674Z",
+            "forwarded_to_history": true,
+            "history_ok_after_commit": {
+              "delivered": 3,
+              "read": 3,
+              "delivered_advanced": true
+            },
+            "returned_to_chat": "OK"
+          }
+        ],
+        "ws": {
+          "A1": [
+            {
+              "type": "message.delivered",
+              "id": "562cd362-efba-41ef-a7e6-29877d069f5c",
+              "ts": "2026-12-06T21:10:11.635809601Z",
+              "received_utc": "2026-12-06T21:10:11.637Z",
+              "payload": {
+                "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+                "user_id": "4fcb0f04-68c0-432d-bcb8-8b5d307c380e",
+                "seq": 3
+              }
+            },
+            {
+              "type": "message.read",
+              "id": "0ed9e8f9-5d32-4530-a187-56dabfd21f22",
+              "ts": "2026-12-06T21:10:11.635914241Z",
+              "received_utc": "2026-12-06T21:10:11.637Z",
+              "payload": {
+                "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+                "user_id": "4fcb0f04-68c0-432d-bcb8-8b5d307c380e",
+                "seq": 3
+              }
+            }
+          ],
+          "B1": [
+            {
+              "type": "message.delivered",
+              "id": "562cd362-efba-41ef-a7e6-29877d069f5c",
+              "ts": "2026-12-06T21:10:11.635809601Z",
+              "received_utc": "2026-12-06T21:10:11.637Z",
+              "payload": {
+                "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+                "user_id": "4fcb0f04-68c0-432d-bcb8-8b5d307c380e",
+                "seq": 3
+              }
+            },
+            {
+              "type": "message.read",
+              "id": "0ed9e8f9-5d32-4530-a187-56dabfd21f22",
+              "ts": "2026-12-06T21:10:11.635914241Z",
+              "received_utc": "2026-12-06T21:10:11.637Z",
+              "payload": {
+                "chat_id": "207851e3-2aed-4c9f-b2f9-dacb406e5116",
+                "user_id": "4fcb0f04-68c0-432d-bcb8-8b5d307c380e",
+                "seq": 3
+              }
+            }
+          ]
+        }
+      },
+      "status": "Passed",
+      "finished_utc": "2026-12-06T21:10:12.241Z",
+      "duration_ms": 2766
+    },
+    {
+      "id": "S2-RCP-10",
+      "variant": "lost_after_commit",
+      "started_utc": "2026-12-06T21:10:12.241Z",
+      "fixture": {
+        "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+        "people": {
+          "A": "366617b5-745d-4ce3-b192-678f7954d175",
+          "B": "396c9f25-cee5-4b94-b856-b1a13e029824"
+        },
+        "handshakes": {
+          "A1": {
+            "http_status": 101,
+            "protocol": "messenger.v1"
+          },
+          "B1": {
+            "http_status": 101,
+            "protocol": "messenger.v1"
+          }
+        },
+        "control_messages": [
+          {
+            "ack": {
+              "type": "message.ack",
+              "id": "0da77bb4-0d45-49cf-97d4-a8aa47aeaab9",
+              "ts": "2026-12-06T21:10:13.548664741Z",
+              "received_utc": "2026-12-06T21:10:13.550Z",
+              "payload": {
+                "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+                "message_id": "c98c6525-9d67-4aad-b024-c767ebb54cdc",
+                "client_msg_id": "0592d915-4ee1-46f6-84d9-5972bc0f76ba",
+                "seq": 6
+              }
+            },
+            "broadcasts": {
+              "A1": {
+                "type": "message.new",
+                "id": "f201368f-9152-4a8f-ad48-fc3db6a7f444",
+                "ts": "2026-12-06T21:10:13.548774069Z",
+                "received_utc": "2026-12-06T21:10:13.553Z",
+                "payload": {
+                  "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+                  "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+                  "message_id": "c98c6525-9d67-4aad-b024-c767ebb54cdc",
+                  "client_msg_id": "0592d915-4ee1-46f6-84d9-5972bc0f76ba",
+                  "seq": 6
+                }
+              },
+              "B1": {
+                "type": "message.new",
+                "id": "f201368f-9152-4a8f-ad48-fc3db6a7f444",
+                "ts": "2026-12-06T21:10:13.548774069Z",
+                "received_utc": "2026-12-06T21:10:13.553Z",
+                "payload": {
+                  "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+                  "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+                  "message_id": "c98c6525-9d67-4aad-b024-c767ebb54cdc",
+                  "client_msg_id": "0592d915-4ee1-46f6-84d9-5972bc0f76ba",
+                  "seq": 6
+                }
+              }
+            }
+          }
+        ],
+        "history": [
+          {
+            "id": "ee103949-b77c-434c-bc04-27603b19b080",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 1,
+            "body": "T137 S2-RCP-10 fixture message 1"
+          },
+          {
+            "id": "7d68c174-468f-49b1-bf8f-9769c2384fda",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 2,
+            "body": "T137 S2-RCP-10 fixture message 2"
+          },
+          {
+            "id": "63a9e641-c9ee-4720-bea1-6ffc72803dce",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 3,
+            "body": "T137 S2-RCP-10 fixture message 3"
+          },
+          {
+            "id": "df976b49-d75e-4841-9679-df7e6a1610ef",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 4,
+            "body": "T137 S2-RCP-10 fixture message 4"
+          },
+          {
+            "id": "ae170d12-6479-4e3f-ad6d-e030a45d4ebf",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 5,
+            "body": "T137 S2-RCP-10 fixture message 5"
+          },
+          {
+            "id": "c98c6525-9d67-4aad-b024-c767ebb54cdc",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 6,
+            "body": "T137 S2-RCP-10 fixture message 6"
+          }
+        ],
+        "baseline": {
+          "A": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                0,
+                0
+              ]
+            },
+            "unread_count": 0,
+            "last_seq": 6
+          },
+          "B": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                0,
+                0
+              ]
+            },
+            "unread_count": 6,
+            "last_seq": 6
+          }
+        },
+        "verified_acks": 6
+      },
+      "failed_command": {
+        "id": "422fccf7-fc8d-42dd-bfc0-aeaa8e64c559",
+        "type": "message.read",
+        "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+        "seq": 3
+      },
+      "before_retry": {
+        "state": {
+          "A": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                3,
+                3
+              ]
+            },
+            "unread_count": 0,
+            "last_seq": 6
+          },
+          "B": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                3,
+                3
+              ]
+            },
+            "unread_count": 3,
+            "last_seq": 6
+          }
+        },
+        "history": [
+          {
+            "id": "ee103949-b77c-434c-bc04-27603b19b080",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 1,
+            "body": "T137 S2-RCP-10 fixture message 1"
+          },
+          {
+            "id": "7d68c174-468f-49b1-bf8f-9769c2384fda",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 2,
+            "body": "T137 S2-RCP-10 fixture message 2"
+          },
+          {
+            "id": "63a9e641-c9ee-4720-bea1-6ffc72803dce",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 3,
+            "body": "T137 S2-RCP-10 fixture message 3"
+          },
+          {
+            "id": "df976b49-d75e-4841-9679-df7e6a1610ef",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 4,
+            "body": "T137 S2-RCP-10 fixture message 4"
+          },
+          {
+            "id": "ae170d12-6479-4e3f-ad6d-e030a45d4ebf",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 5,
+            "body": "T137 S2-RCP-10 fixture message 5"
+          },
+          {
+            "id": "c98c6525-9d67-4aad-b024-c767ebb54cdc",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 6,
+            "body": "T137 S2-RCP-10 fixture message 6"
+          }
+        ],
+        "rpcs": [
+          {
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "actor_id": "396c9f25-cee5-4b94-b856-b1a13e029824",
+            "seq": 3,
+            "mode": "lost_after_commit",
+            "kind": "RECEIPT_KIND_READ",
+            "rpc_started_utc": "2026-12-06T21:10:13.593403728Z",
+            "rpc_finished_utc": "2026-12-06T21:10:13.603505973Z",
+            "forwarded_to_history": true,
+            "history_ok_after_commit": {
+              "delivered": 3,
+              "read": 3,
+              "delivered_advanced": true
+            },
+            "returned_to_chat": "Unavailable"
+          }
+        ],
+        "ws": {
+          "A1": [],
+          "B1": [
+            {
+              "type": "error",
+              "id": "422fccf7-fc8d-42dd-bfc0-aeaa8e64c559",
+              "ts": "2026-12-06T21:10:13.603952Z",
+              "received_utc": "2026-12-06T21:10:13.605Z",
+              "payload": {
+                "client_msg_id": null,
+                "code": "temporarily_unavailable",
+                "request_type": "message.read",
+                "retryable": true
+              }
+            }
+          ]
+        }
+      },
+      "retry_command": {
+        "id": "18780263-d244-4d27-8922-a4493bff02ba",
+        "type": "message.read",
+        "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+        "seq": 3
+      },
+      "after_retry": {
+        "state": {
+          "A": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                3,
+                3
+              ]
+            },
+            "unread_count": 0,
+            "last_seq": 6
+          },
+          "B": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                3,
+                3
+              ]
+            },
+            "unread_count": 3,
+            "last_seq": 6
+          }
+        },
+        "history": [
+          {
+            "id": "ee103949-b77c-434c-bc04-27603b19b080",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 1,
+            "body": "T137 S2-RCP-10 fixture message 1"
+          },
+          {
+            "id": "7d68c174-468f-49b1-bf8f-9769c2384fda",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 2,
+            "body": "T137 S2-RCP-10 fixture message 2"
+          },
+          {
+            "id": "63a9e641-c9ee-4720-bea1-6ffc72803dce",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 3,
+            "body": "T137 S2-RCP-10 fixture message 3"
+          },
+          {
+            "id": "df976b49-d75e-4841-9679-df7e6a1610ef",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 4,
+            "body": "T137 S2-RCP-10 fixture message 4"
+          },
+          {
+            "id": "ae170d12-6479-4e3f-ad6d-e030a45d4ebf",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 5,
+            "body": "T137 S2-RCP-10 fixture message 5"
+          },
+          {
+            "id": "c98c6525-9d67-4aad-b024-c767ebb54cdc",
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "sender_id": "366617b5-745d-4ce3-b192-678f7954d175",
+            "seq": 6,
+            "body": "T137 S2-RCP-10 fixture message 6"
+          }
+        ],
+        "rpcs": [
+          {
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "actor_id": "396c9f25-cee5-4b94-b856-b1a13e029824",
+            "seq": 3,
+            "mode": "lost_after_commit",
+            "kind": "RECEIPT_KIND_READ",
+            "rpc_started_utc": "2026-12-06T21:10:13.593403728Z",
+            "rpc_finished_utc": "2026-12-06T21:10:13.603505973Z",
+            "forwarded_to_history": true,
+            "history_ok_after_commit": {
+              "delivered": 3,
+              "read": 3,
+              "delivered_advanced": true
+            },
+            "returned_to_chat": "Unavailable"
+          },
+          {
+            "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+            "actor_id": "396c9f25-cee5-4b94-b856-b1a13e029824",
+            "seq": 3,
+            "mode": "forward",
+            "kind": "RECEIPT_KIND_READ",
+            "rpc_started_utc": "2026-12-06T21:10:14.142958996Z",
+            "rpc_finished_utc": "2026-12-06T21:10:14.151562393Z",
+            "forwarded_to_history": true,
+            "history_ok_after_commit": {
+              "delivered": 3,
+              "read": 3,
+              "delivered_advanced": false
+            },
+            "returned_to_chat": "OK"
+          }
+        ],
+        "ws": {
+          "A1": [
+            {
+              "type": "message.read",
+              "id": "54267900-5f40-43a6-877e-736edf036d2b",
+              "ts": "2026-12-06T21:10:14.155447611Z",
+              "received_utc": "2026-12-06T21:10:14.157Z",
+              "payload": {
+                "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+                "user_id": "396c9f25-cee5-4b94-b856-b1a13e029824",
+                "seq": 3
+              }
+            }
+          ],
+          "B1": [
+            {
+              "type": "message.read",
+              "id": "54267900-5f40-43a6-877e-736edf036d2b",
+              "ts": "2026-12-06T21:10:14.155447611Z",
+              "received_utc": "2026-12-06T21:10:14.157Z",
+              "payload": {
+                "chat_id": "4892ceed-1165-4488-8f97-19d0dc572781",
+                "user_id": "396c9f25-cee5-4b94-b856-b1a13e029824",
+                "seq": 3
+              }
+            }
+          ]
+        }
+      },
+      "status": "Passed",
+      "finished_utc": "2026-12-06T21:10:14.699Z",
+      "duration_ms": 2458
+    },
+    {
+      "id": "S2-RCP-08",
+      "variant": "before_commit",
+      "started_utc": "2026-12-06T21:10:14.699Z",
+      "fixture": {
+        "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+        "people": {
+          "A": "44e66da8-11fa-488f-ac24-9c68ac3edb2a",
+          "B": "fc71740a-c482-4bdb-aefa-87b0607fc97e"
+        },
+        "handshakes": {
+          "A1": {
+            "http_status": 101,
+            "protocol": "messenger.v1"
+          }
+        },
+        "control_messages": [
+          {
+            "ack": {
+              "type": "message.ack",
+              "id": "e6681688-db28-49f2-b2f1-a1003fc26f09",
+              "ts": "2026-12-06T21:10:15.957522581Z",
+              "received_utc": "2026-12-06T21:10:15.959Z",
+              "payload": {
+                "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+                "message_id": "ccbdd38a-dae7-49a8-a181-4547f0ebc58b",
+                "client_msg_id": "48a81e9d-3ef2-4bb7-b6b9-b36485017d0b",
+                "seq": 3
+              }
+            },
+            "broadcasts": {
+              "A1": {
+                "type": "message.new",
+                "id": "e84214e6-af88-4d4a-aeed-c48308c5e05c",
+                "ts": "2026-12-06T21:10:15.95757187Z",
+                "received_utc": "2026-12-06T21:10:15.962Z",
+                "payload": {
+                  "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+                  "sender_id": "44e66da8-11fa-488f-ac24-9c68ac3edb2a",
+                  "message_id": "ccbdd38a-dae7-49a8-a181-4547f0ebc58b",
+                  "client_msg_id": "48a81e9d-3ef2-4bb7-b6b9-b36485017d0b",
+                  "seq": 3
+                }
+              }
+            }
+          }
+        ],
+        "history": [
+          {
+            "id": "5b1a9fb0-3388-470d-bbbf-158a06b5b991",
+            "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+            "sender_id": "44e66da8-11fa-488f-ac24-9c68ac3edb2a",
+            "seq": 1,
+            "body": "T137 S2-RCP-08 fixture message 1"
+          },
+          {
+            "id": "89ceb9de-8df9-4349-9f35-7facf5aa556d",
+            "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+            "sender_id": "44e66da8-11fa-488f-ac24-9c68ac3edb2a",
+            "seq": 2,
+            "body": "T137 S2-RCP-08 fixture message 2"
+          },
+          {
+            "id": "ccbdd38a-dae7-49a8-a181-4547f0ebc58b",
+            "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+            "sender_id": "44e66da8-11fa-488f-ac24-9c68ac3edb2a",
+            "seq": 3,
+            "body": "T137 S2-RCP-08 fixture message 3"
+          }
+        ],
+        "baseline": {
+          "A": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                0,
+                0
+              ]
+            },
+            "unread_count": 0,
+            "last_seq": 3
+          },
+          "B": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                0,
+                0
+              ]
+            },
+            "unread_count": 3,
+            "last_seq": 3
+          }
+        },
+        "verified_acks": 3
+      },
+      "browser": {
+        "sent": [
+          {
+            "type": "message.read",
+            "id": "2cdde409-9a28-4e7b-83b5-6602707a1b28",
+            "payload": {
+              "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+              "seq": 3
+            },
+            "observed_utc": "2026-12-06T21:10:17.186Z",
+            "socket": 1
+          },
+          {
+            "type": "message.read",
+            "id": "9ceccc26-86a3-43e9-b724-56730a318766",
+            "payload": {
+              "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+              "seq": 3
+            },
+            "observed_utc": "2026-12-06T21:10:18.352Z",
+            "socket": 1
+          }
+        ],
+        "received": [
+          {
+            "type": "message.delivered",
+            "id": "330b2d74-96d3-43cd-a791-de4e0b192782",
+            "payload": {
+              "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+              "user_id": "fc71740a-c482-4bdb-aefa-87b0607fc97e",
+              "seq": 3
+            },
+            "observed_utc": "2026-12-06T21:10:17.090Z",
+            "socket": 1
+          },
+          {
+            "type": "error",
+            "id": "2cdde409-9a28-4e7b-83b5-6602707a1b28",
+            "payload": {
+              "client_msg_id": null,
+              "request_type": "message.read",
+              "code": "temporarily_unavailable",
+              "retryable": true
+            },
+            "observed_utc": "2026-12-06T21:10:17.195Z",
+            "socket": 1,
+            "forwarded_utc": "2026-12-06T21:10:17.227Z"
+          },
+          {
+            "type": "message.read",
+            "id": "52601a9a-055d-40f8-bb55-8ae685219b68",
+            "payload": {
+              "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+              "user_id": "fc71740a-c482-4bdb-aefa-87b0607fc97e",
+              "seq": 3
+            },
+            "observed_utc": "2026-12-06T21:10:18.376Z",
+            "socket": 1
+          }
+        ],
+        "withheld": [],
+        "snapshots": [],
+        "sockets": 1,
+        "held_private_reads": [
+          {
+            "seq": 3,
+            "held_utc": "2026-12-06T21:10:17.190Z",
+            "released_utc": "2026-12-06T21:10:31.163Z",
+            "http_status": 204,
+            "response_utc": "2026-12-06T21:10:31.220Z"
+          }
+        ]
+      },
+      "shown_seq": [
+        1,
+        2,
+        3
+      ],
+      "before_retry": {
+        "state": {
+          "A": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                3,
+                0
+              ]
+            },
+            "unread_count": 0,
+            "last_seq": 3
+          },
+          "B": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                3,
+                0
+              ]
+            },
+            "unread_count": 3,
+            "last_seq": 3
+          }
+        },
+        "rpcs": [
+          {
+            "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+            "actor_id": "fc71740a-c482-4bdb-aefa-87b0607fc97e",
+            "seq": 3,
+            "mode": "before_commit",
+            "kind": "RECEIPT_KIND_READ",
+            "rpc_started_utc": "2026-12-06T21:10:17.191034107Z",
+            "rpc_finished_utc": "2026-12-06T21:10:17.191037453Z",
+            "forwarded_to_history": false,
+            "returned_to_chat": "Unavailable"
+          }
+        ],
+        "a_read_events": []
+      },
+      "error_to_retry_ms": 1125,
+      "after_retry": {
+        "A": {
+          "pairs": {
+            "A": [
+              0,
+              0
+            ],
+            "B": [
+              3,
+              3
+            ]
+          },
+          "unread_count": 0,
+          "last_seq": 3
+        },
+        "B": {
+          "pairs": {
+            "A": [
+              0,
+              0
+            ],
+            "B": [
+              3,
+              3
+            ]
+          },
+          "unread_count": 0,
+          "last_seq": 3
+        }
+      },
+      "watch_for_extra_ms": 12700,
+      "a_ws": [
+        {
+          "type": "message.delivered",
+          "id": "330b2d74-96d3-43cd-a791-de4e0b192782",
+          "ts": "2026-12-06T21:10:17.087562304Z",
+          "received_utc": "2026-12-06T21:10:17.089Z",
+          "payload": {
+            "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+            "user_id": "fc71740a-c482-4bdb-aefa-87b0607fc97e",
+            "seq": 3
+          }
+        },
+        {
+          "type": "message.read",
+          "id": "52601a9a-055d-40f8-bb55-8ae685219b68",
+          "ts": "2026-12-06T21:10:18.371536925Z",
+          "received_utc": "2026-12-06T21:10:18.374Z",
+          "payload": {
+            "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+            "user_id": "fc71740a-c482-4bdb-aefa-87b0607fc97e",
+            "seq": 3
+          }
+        }
+      ],
+      "rpcs": [
+        {
+          "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+          "actor_id": "fc71740a-c482-4bdb-aefa-87b0607fc97e",
+          "seq": 3,
+          "mode": "before_commit",
+          "kind": "RECEIPT_KIND_READ",
+          "rpc_started_utc": "2026-12-06T21:10:17.191034107Z",
+          "rpc_finished_utc": "2026-12-06T21:10:17.191037453Z",
+          "forwarded_to_history": false,
+          "returned_to_chat": "Unavailable"
+        },
+        {
+          "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+          "actor_id": "fc71740a-c482-4bdb-aefa-87b0607fc97e",
+          "seq": 3,
+          "mode": "forward",
+          "kind": "RECEIPT_KIND_READ",
+          "rpc_started_utc": "2026-12-06T21:10:18.357010708Z",
+          "rpc_finished_utc": "2026-12-06T21:10:18.367415388Z",
+          "forwarded_to_history": true,
+          "history_ok_after_commit": {
+            "delivered": 3,
+            "read": 3,
+            "delivered_advanced": false
+          },
+          "returned_to_chat": "OK"
+        }
+      ],
+      "final_history": [
+        {
+          "id": "5b1a9fb0-3388-470d-bbbf-158a06b5b991",
+          "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+          "sender_id": "44e66da8-11fa-488f-ac24-9c68ac3edb2a",
+          "seq": 1,
+          "body": "T137 S2-RCP-08 fixture message 1"
+        },
+        {
+          "id": "89ceb9de-8df9-4349-9f35-7facf5aa556d",
+          "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+          "sender_id": "44e66da8-11fa-488f-ac24-9c68ac3edb2a",
+          "seq": 2,
+          "body": "T137 S2-RCP-08 fixture message 2"
+        },
+        {
+          "id": "ccbdd38a-dae7-49a8-a181-4547f0ebc58b",
+          "chat_id": "8b17a510-2511-43b1-8bb2-b397b75b8e23",
+          "sender_id": "44e66da8-11fa-488f-ac24-9c68ac3edb2a",
+          "seq": 3,
+          "body": "T137 S2-RCP-08 fixture message 3"
+        }
+      ],
+      "status": "Passed",
+      "finished_utc": "2026-12-06T21:10:31.251Z",
+      "duration_ms": 16552
+    },
+    {
+      "id": "S2-RCP-08",
+      "variant": "lost_confirmations",
+      "started_utc": "2026-12-06T21:10:31.251Z",
+      "fixture": {
+        "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+        "people": {
+          "A": "ca0c3809-ca54-4527-aab0-31b9ae595100",
+          "B": "4ff95810-bd72-465b-b87a-35a7d6021bf5"
+        },
+        "handshakes": {
+          "A1": {
+            "http_status": 101,
+            "protocol": "messenger.v1"
+          }
+        },
+        "control_messages": [
+          {
+            "ack": {
+              "type": "message.ack",
+              "id": "ed1a1a33-b715-4487-9097-551691465aff",
+              "ts": "2026-12-06T21:10:32.949804365Z",
+              "received_utc": "2026-12-06T21:10:32.953Z",
+              "payload": {
+                "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+                "message_id": "d42ee908-d4a0-4090-9f42-5666fb1ced00",
+                "client_msg_id": "8d2051d3-4515-4296-8ef5-fcdbcb8a9666",
+                "seq": 3
+              }
+            },
+            "broadcasts": {
+              "A1": {
+                "type": "message.new",
+                "id": "e4c7a6df-6ebc-4e26-ba65-67cb468d81a1",
+                "ts": "2026-12-06T21:10:32.949861629Z",
+                "received_utc": "2026-12-06T21:10:32.956Z",
+                "payload": {
+                  "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+                  "sender_id": "ca0c3809-ca54-4527-aab0-31b9ae595100",
+                  "message_id": "d42ee908-d4a0-4090-9f42-5666fb1ced00",
+                  "client_msg_id": "8d2051d3-4515-4296-8ef5-fcdbcb8a9666",
+                  "seq": 3
+                }
+              }
+            }
+          }
+        ],
+        "history": [
+          {
+            "id": "b9be1f27-14be-41a3-8606-4569f6054337",
+            "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+            "sender_id": "ca0c3809-ca54-4527-aab0-31b9ae595100",
+            "seq": 1,
+            "body": "T137 S2-RCP-08 fixture message 1"
+          },
+          {
+            "id": "353154c2-7a05-44d8-8396-36a5830fc4ad",
+            "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+            "sender_id": "ca0c3809-ca54-4527-aab0-31b9ae595100",
+            "seq": 2,
+            "body": "T137 S2-RCP-08 fixture message 2"
+          },
+          {
+            "id": "d42ee908-d4a0-4090-9f42-5666fb1ced00",
+            "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+            "sender_id": "ca0c3809-ca54-4527-aab0-31b9ae595100",
+            "seq": 3,
+            "body": "T137 S2-RCP-08 fixture message 3"
+          }
+        ],
+        "baseline": {
+          "A": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                0,
+                0
+              ]
+            },
+            "unread_count": 0,
+            "last_seq": 3
+          },
+          "B": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                0,
+                0
+              ]
+            },
+            "unread_count": 3,
+            "last_seq": 3
+          }
+        },
+        "verified_acks": 3
+      },
+      "browser": {
+        "sent": [
+          {
+            "type": "message.read",
+            "id": "6812fd79-796d-45f9-ab3c-8d61854507df",
+            "payload": {
+              "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+              "seq": 3
+            },
+            "observed_utc": "2026-12-06T21:10:34.012Z",
+            "socket": 1
+          },
+          {
+            "type": "message.read",
+            "id": "38cddbc7-49ac-46fa-9cc7-ae1273b08f52",
+            "payload": {
+              "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+              "seq": 3
+            },
+            "observed_utc": "2026-12-06T21:10:45.001Z",
+            "socket": 1
+          }
+        ],
+        "received": [],
+        "withheld": [
+          {
+            "type": "message.delivered",
+            "id": "69f77f4f-02b2-41cb-bb8a-745496af7b8e",
+            "payload": {
+              "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+              "user_id": "4ff95810-bd72-465b-b87a-35a7d6021bf5",
+              "seq": 3
+            },
+            "observed_utc": "2026-12-06T21:10:33.915Z",
+            "socket": 1
+          },
+          {
+            "type": "message.read",
+            "id": "85a4c5e0-a688-4082-a06e-d0c0b753ccd6",
+            "payload": {
+              "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+              "user_id": "4ff95810-bd72-465b-b87a-35a7d6021bf5",
+              "seq": 3
+            },
+            "observed_utc": "2026-12-06T21:10:34.043Z",
+            "socket": 1
+          },
+          {
+            "type": "message.read",
+            "id": "85920aeb-4cac-4a92-8efd-4f3a18a66769",
+            "payload": {
+              "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+              "user_id": "4ff95810-bd72-465b-b87a-35a7d6021bf5",
+              "seq": 3
+            },
+            "observed_utc": "2026-12-06T21:10:45.043Z",
+            "socket": 1
+          }
+        ],
+        "snapshots": [
+          {
+            "received_utc": "2026-12-06T21:10:33.976Z",
+            "status": 200,
+            "own": [
+              3,
+              0
+            ],
+            "held": false,
+            "delivered_utc": "2026-12-06T21:10:33.985Z"
+          },
+          {
+            "received_utc": "2026-12-06T21:10:34.106Z",
+            "status": 200,
+            "own": [
+              3,
+              3
+            ],
+            "held": true,
+            "delivered_utc": "2026-12-06T21:10:45.064Z"
+          }
+        ],
+        "sockets": 1,
+        "held_private_reads": [
+          {
+            "seq": 3,
+            "held_utc": "2026-12-06T21:10:34.017Z",
+            "released_utc": "2026-12-06T21:10:57.842Z",
+            "http_status": 204,
+            "response_utc": "2026-12-06T21:10:57.861Z"
+          }
+        ]
+      },
+      "shown_seq": [
+        1,
+        2,
+        3
+      ],
+      "before_retry": {
+        "state": {
+          "A": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                3,
+                3
+              ]
+            },
+            "unread_count": 0,
+            "last_seq": 3
+          },
+          "B": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                3,
+                3
+              ]
+            },
+            "unread_count": 0,
+            "last_seq": 3
+          }
+        },
+        "rpcs": [
+          {
+            "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+            "actor_id": "4ff95810-bd72-465b-b87a-35a7d6021bf5",
+            "seq": 3,
+            "mode": "forward",
+            "kind": "RECEIPT_KIND_READ",
+            "rpc_started_utc": "2026-12-06T21:10:34.017388157Z",
+            "rpc_finished_utc": "2026-12-06T21:10:34.030799557Z",
+            "forwarded_to_history": true,
+            "history_ok_after_commit": {
+              "delivered": 3,
+              "read": 3,
+              "delivered_advanced": false
+            },
+            "returned_to_chat": "OK"
+          }
+        ],
+        "a_ws": [
+          {
+            "type": "message.delivered",
+            "id": "69f77f4f-02b2-41cb-bb8a-745496af7b8e",
+            "ts": "2026-12-06T21:10:33.910415663Z",
+            "received_utc": "2026-12-06T21:10:33.914Z",
+            "payload": {
+              "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+              "user_id": "4ff95810-bd72-465b-b87a-35a7d6021bf5",
+              "seq": 3
+            }
+          },
+          {
+            "type": "message.read",
+            "id": "85a4c5e0-a688-4082-a06e-d0c0b753ccd6",
+            "ts": "2026-12-06T21:10:34.037401835Z",
+            "received_utc": "2026-12-06T21:10:34.041Z",
+            "payload": {
+              "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+              "user_id": "4ff95810-bd72-465b-b87a-35a7d6021bf5",
+              "seq": 3
+            }
+          }
+        ]
+      },
+      "first_send_to_retry_ms": 10989,
+      "watch_for_extra_ms": 12700,
+      "after_retry": {
+        "A": {
+          "pairs": {
+            "A": [
+              0,
+              0
+            ],
+            "B": [
+              3,
+              3
+            ]
+          },
+          "unread_count": 0,
+          "last_seq": 3
+        },
+        "B": {
+          "pairs": {
+            "A": [
+              0,
+              0
+            ],
+            "B": [
+              3,
+              3
+            ]
+          },
+          "unread_count": 0,
+          "last_seq": 3
+        }
+      },
+      "a_ws": [
+        {
+          "type": "message.delivered",
+          "id": "69f77f4f-02b2-41cb-bb8a-745496af7b8e",
+          "ts": "2026-12-06T21:10:33.910415663Z",
+          "received_utc": "2026-12-06T21:10:33.914Z",
+          "payload": {
+            "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+            "user_id": "4ff95810-bd72-465b-b87a-35a7d6021bf5",
+            "seq": 3
+          }
+        },
+        {
+          "type": "message.read",
+          "id": "85a4c5e0-a688-4082-a06e-d0c0b753ccd6",
+          "ts": "2026-12-06T21:10:34.037401835Z",
+          "received_utc": "2026-12-06T21:10:34.041Z",
+          "payload": {
+            "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+            "user_id": "4ff95810-bd72-465b-b87a-35a7d6021bf5",
+            "seq": 3
+          }
+        },
+        {
+          "type": "message.read",
+          "id": "85920aeb-4cac-4a92-8efd-4f3a18a66769",
+          "ts": "2026-12-06T21:10:45.035360986Z",
+          "received_utc": "2026-12-06T21:10:45.041Z",
+          "payload": {
+            "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+            "user_id": "4ff95810-bd72-465b-b87a-35a7d6021bf5",
+            "seq": 3
+          }
+        }
+      ],
+      "rpcs": [
+        {
+          "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+          "actor_id": "4ff95810-bd72-465b-b87a-35a7d6021bf5",
+          "seq": 3,
+          "mode": "forward",
+          "kind": "RECEIPT_KIND_READ",
+          "rpc_started_utc": "2026-12-06T21:10:34.017388157Z",
+          "rpc_finished_utc": "2026-12-06T21:10:34.030799557Z",
+          "forwarded_to_history": true,
+          "history_ok_after_commit": {
+            "delivered": 3,
+            "read": 3,
+            "delivered_advanced": false
+          },
+          "returned_to_chat": "OK"
+        },
+        {
+          "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+          "actor_id": "4ff95810-bd72-465b-b87a-35a7d6021bf5",
+          "seq": 3,
+          "mode": "forward",
+          "kind": "RECEIPT_KIND_READ",
+          "rpc_started_utc": "2026-12-06T21:10:45.003929501Z",
+          "rpc_finished_utc": "2026-12-06T21:10:45.03019297Z",
+          "forwarded_to_history": true,
+          "history_ok_after_commit": {
+            "delivered": 3,
+            "read": 3,
+            "delivered_advanced": false
+          },
+          "returned_to_chat": "OK"
+        }
+      ],
+      "final_history": [
+        {
+          "id": "b9be1f27-14be-41a3-8606-4569f6054337",
+          "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+          "sender_id": "ca0c3809-ca54-4527-aab0-31b9ae595100",
+          "seq": 1,
+          "body": "T137 S2-RCP-08 fixture message 1"
+        },
+        {
+          "id": "353154c2-7a05-44d8-8396-36a5830fc4ad",
+          "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+          "sender_id": "ca0c3809-ca54-4527-aab0-31b9ae595100",
+          "seq": 2,
+          "body": "T137 S2-RCP-08 fixture message 2"
+        },
+        {
+          "id": "d42ee908-d4a0-4090-9f42-5666fb1ced00",
+          "chat_id": "219dfb7a-2c77-44dd-a8e6-74de6f861a66",
+          "sender_id": "ca0c3809-ca54-4527-aab0-31b9ae595100",
+          "seq": 3,
+          "body": "T137 S2-RCP-08 fixture message 3"
+        }
+      ],
+      "status": "Passed",
+      "finished_utc": "2026-12-06T21:10:57.872Z",
+      "duration_ms": 26621
+    },
+    {
+      "id": "S2-RCP-08",
+      "variant": "non_retryable",
+      "started_utc": "2026-12-06T21:10:57.874Z",
+      "fixture": {
+        "chat_id": "f3a62373-c618-4757-ab1b-89a676651bf2",
+        "people": {
+          "A": "573432cc-6f79-4097-b123-7c2a255bc0f2",
+          "B": "86e46c85-136f-40b6-b175-0cfd45c1b63b"
+        },
+        "handshakes": {
+          "A1": {
+            "http_status": 101,
+            "protocol": "messenger.v1"
+          }
+        },
+        "control_messages": [
+          {
+            "ack": {
+              "type": "message.ack",
+              "id": "b252018a-0081-4588-8bc8-b2d803b8e8a9",
+              "ts": "2026-12-06T21:10:59.636530371Z",
+              "received_utc": "2026-12-06T21:10:59.642Z",
+              "payload": {
+                "chat_id": "f3a62373-c618-4757-ab1b-89a676651bf2",
+                "message_id": "50224e6c-2d55-4e51-b9d6-5905ca8c2c2f",
+                "client_msg_id": "4848ff40-efef-443c-8203-3aa14e401e12",
+                "seq": 3
+              }
+            },
+            "broadcasts": {
+              "A1": {
+                "type": "message.new",
+                "id": "edc2d2dd-4688-4858-bb57-4b2a2e596113",
+                "ts": "2026-12-06T21:10:59.636570724Z",
+                "received_utc": "2026-12-06T21:10:59.646Z",
+                "payload": {
+                  "chat_id": "f3a62373-c618-4757-ab1b-89a676651bf2",
+                  "sender_id": "573432cc-6f79-4097-b123-7c2a255bc0f2",
+                  "message_id": "50224e6c-2d55-4e51-b9d6-5905ca8c2c2f",
+                  "client_msg_id": "4848ff40-efef-443c-8203-3aa14e401e12",
+                  "seq": 3
+                }
+              }
+            }
+          }
+        ],
+        "history": [
+          {
+            "id": "40ce5a93-24a2-49df-b62b-c420904c41f9",
+            "chat_id": "f3a62373-c618-4757-ab1b-89a676651bf2",
+            "sender_id": "573432cc-6f79-4097-b123-7c2a255bc0f2",
+            "seq": 1,
+            "body": "T137 S2-RCP-08 fixture message 1"
+          },
+          {
+            "id": "c31109d6-8102-49e7-a9bc-6c7e40ae73fe",
+            "chat_id": "f3a62373-c618-4757-ab1b-89a676651bf2",
+            "sender_id": "573432cc-6f79-4097-b123-7c2a255bc0f2",
+            "seq": 2,
+            "body": "T137 S2-RCP-08 fixture message 2"
+          },
+          {
+            "id": "50224e6c-2d55-4e51-b9d6-5905ca8c2c2f",
+            "chat_id": "f3a62373-c618-4757-ab1b-89a676651bf2",
+            "sender_id": "573432cc-6f79-4097-b123-7c2a255bc0f2",
+            "seq": 3,
+            "body": "T137 S2-RCP-08 fixture message 3"
+          }
+        ],
+        "baseline": {
+          "A": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                0,
+                0
+              ]
+            },
+            "unread_count": 0,
+            "last_seq": 3
+          },
+          "B": {
+            "pairs": {
+              "A": [
+                0,
+                0
+              ],
+              "B": [
+                0,
+                0
+              ]
+            },
+            "unread_count": 3,
+            "last_seq": 3
+          }
+        },
+        "verified_acks": 3
+      },
+      "browser": {
+        "sent": [
+          {
+            "type": "message.read",
+            "id": "624e59a9-b66c-409c-9085-9e2faa66c6d2",
+            "payload": {
+              "chat_id": "f3a62373-c618-4757-ab1b-89a676651bf2",
+              "seq": 3
+            },
+            "observed_utc": "2026-12-06T21:11:00.986Z",
+            "socket": 1
+          }
+        ],
+        "received": [
+          {
+            "type": "message.delivered",
+            "id": "00d2d127-b49d-4abf-8de3-99e1250dbd48",
+            "payload": {
+              "chat_id": "f3a62373-c618-4757-ab1b-89a676651bf2",
+              "user_id": "86e46c85-136f-40b6-b175-0cfd45c1b63b",
+              "seq": 3
+            },
+            "observed_utc": "2026-12-06T21:11:00.823Z",
+            "socket": 1
+          },
+          {
+            "type": "error",
+            "id": "624e59a9-b66c-409c-9085-9e2faa66c6d2",
+            "payload": {
+              "client_msg_id": null,
+              "request_type": "message.read",
+              "code": "invalid_payload",
+              "retryable": false
+            },
+            "observed_utc": "2026-12-06T21:11:00.995Z",
+            "socket": 1
+          }
+        ],
+        "withheld": [],
+        "snapshots": [],
+        "sockets": 1,
+        "held_private_reads": [
+          {
+            "seq": 3,
+            "held_utc": "2026-12-06T21:11:00.989Z",
+            "released_utc": "2026-12-06T21:11:12.663Z",
+            "http_status": 204,
+            "response_utc": "2026-12-06T21:11:12.680Z"
+          }
+        ]
+      },
+      "shown_seq": [
+        1,
+        2,
+        3
+      ],
+      "watch_for_extra_ms": 11600,
+      "after_error": {
+        "A": {
+          "pairs": {
+            "A": [
+              0,
+              0
+            ],
+            "B": [
+              3,
+              0
+            ]
+          },
+          "unread_count": 0,
+          "last_seq": 3
+        },
+        "B": {
+          "pairs": {
+            "A": [
+              0,
+              0
+            ],
+            "B": [
+              3,
+              0
+            ]
+          },
+          "unread_count": 3,
+          "last_seq": 3
+        }
+      },
+      "a_ws": [
+        {
+          "type": "message.delivered",
+          "id": "00d2d127-b49d-4abf-8de3-99e1250dbd48",
+          "ts": "2026-12-06T21:11:00.815614712Z",
+          "received_utc": "2026-12-06T21:11:00.821Z",
+          "payload": {
+            "chat_id": "f3a62373-c618-4757-ab1b-89a676651bf2",
+            "user_id": "86e46c85-136f-40b6-b175-0cfd45c1b63b",
+            "seq": 3
+          }
+        }
+      ],
+      "rpcs": [
+        {
+          "chat_id": "f3a62373-c618-4757-ab1b-89a676651bf2",
+          "actor_id": "86e46c85-136f-40b6-b175-0cfd45c1b63b",
+          "seq": 3,
+          "mode": "non_retryable",
+          "kind": "RECEIPT_KIND_READ",
+          "rpc_started_utc": "2026-12-06T21:11:00.987106908Z",
+          "rpc_finished_utc": "2026-12-06T21:11:00.987110825Z",
+          "forwarded_to_history": false,
+          "returned_to_chat": "InvalidArgument"
+        }
+      ],
+      "final_history": [
+        {
+          "id": "40ce5a93-24a2-49df-b62b-c420904c41f9",
+          "chat_id": "f3a62373-c618-4757-ab1b-89a676651bf2",
+          "sender_id": "573432cc-6f79-4097-b123-7c2a255bc0f2",
+          "seq": 1,
+          "body": "T137 S2-RCP-08 fixture message 1"
+        },
+        {
+          "id": "c31109d6-8102-49e7-a9bc-6c7e40ae73fe",
+          "chat_id": "f3a62373-c618-4757-ab1b-89a676651bf2",
+          "sender_id": "573432cc-6f79-4097-b123-7c2a255bc0f2",
+          "seq": 2,
+          "body": "T137 S2-RCP-08 fixture message 2"
+        },
+        {
+          "id": "50224e6c-2d55-4e51-b9d6-5905ca8c2c2f",
+          "chat_id": "f3a62373-c618-4757-ab1b-89a676651bf2",
+          "sender_id": "573432cc-6f79-4097-b123-7c2a255bc0f2",
+          "seq": 3,
+          "body": "T137 S2-RCP-08 fixture message 3"
+        }
+      ],
+      "status": "Passed",
+      "finished_utc": "2026-12-06T21:11:12.690Z",
+      "duration_ms": 14816
+    }
+  ],
+  "finished_utc": "2026-12-06T21:11:12.833Z",
+  "duration_ms": 63568
+}
