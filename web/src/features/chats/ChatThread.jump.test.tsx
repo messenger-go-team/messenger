@@ -18,7 +18,11 @@ import { WsProvider } from '@/features/ws/WsProvider'
 import { useWs } from '@/features/ws/useWs'
 import { MockWebSocketServer } from '@/ws/mock/server'
 import { server } from '../../../mocks/server'
-import { INITIAL_CHAT_ID, addMockHistoryMessage } from '../../../mocks/data/history'
+import {
+  INITIAL_CHAT_ID,
+  addMockHistoryMessage,
+  getHistoryMessagePage,
+} from '../../../mocks/data/history'
 import { seedLaterMocks } from '../../../mocks/handlers/later'
 
 const ALICE: User = {
@@ -1464,9 +1468,22 @@ describe('ChatThread jump to message', () => {
   })
 
   it('keeps Later context bounds and blocks public read after WS reconnect', async () => {
-    // seq чётный → входящее от BOB; показываем только цель Later, более ранние входящие вне viewport.
-    const TARGET = 20
-    const EARLIER_INCOMING = 18
+    // UNREAD-11: S=42 ниже окна Later вокруг M=200; после reconnect первый after_seq=S, не max окна.
+    const SAVED_CURSOR = 42
+    const TARGET = 200
+    const HISTORY_END = 250
+    const EARLIER_INCOMING = 198
+    for (let seq = TOTAL + 1; seq <= HISTORY_END; seq += 1) {
+      addMockHistoryMessage({
+        id: messageId(seq),
+        chat_id: INITIAL_CHAT_ID,
+        seq,
+        sender_id: seq % 2 === 0 ? BOB_ID : ALICE.id,
+        body: bodyOf(seq),
+        created_at: '2026-11-02T10:00:00Z',
+      })
+    }
+
     const seen = new Set<number>()
     const visibleSeq = TARGET
     vi.stubGlobal(
@@ -1511,36 +1528,71 @@ describe('ChatThread jump to message', () => {
       },
     )
 
+    let allowCatchUp = false
     const recoveryAfterSeqs: string[] = []
-    let captureRecovery = false
-    server.events.on('request:start', ({ request }) => {
-      if (!captureRecovery) return
-      const url = new URL(request.url)
-      if (
-        url.pathname === `/chats/${INITIAL_CHAT_ID}/messages` &&
-        url.searchParams.has('after_seq')
-      ) {
-        recoveryAfterSeqs.push(url.searchParams.get('after_seq')!)
-      }
-    })
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, ({ request }) => {
+        const url = new URL(request.url)
+        const afterRaw = url.searchParams.get('after_seq')
+        const beforeRaw = url.searchParams.get('before_seq')
+        const limitRaw = url.searchParams.get('limit')
+        const limit = limitRaw === null ? 50 : Number(limitRaw)
+        if (afterRaw !== null) {
+          const after = Number(afterRaw)
+          if (allowCatchUp) {
+            recoveryAfterSeqs.push(afterRaw)
+            return HttpResponse.json(
+              getHistoryMessagePage(INITIAL_CHAT_ID, { afterSeq: after, limit }),
+            )
+          }
+          if (after >= SAVED_CURSOR) {
+            return HttpResponse.json({
+              messages: [],
+              next_before_seq: null,
+              next_after_seq: null,
+              has_more_before: false,
+              has_more_after: false,
+            })
+          }
+          const page = getHistoryMessagePage(INITIAL_CHAT_ID, {
+            afterSeq: after,
+            limit: Math.min(limit, SAVED_CURSOR - after),
+          })
+          const messages = page.messages.filter((message) => message.seq <= SAVED_CURSOR)
+          return HttpResponse.json({
+            messages,
+            next_before_seq: messages[0]?.seq ?? null,
+            next_after_seq: SAVED_CURSOR,
+            has_more_before: Boolean(messages[0]),
+            has_more_after: false,
+          })
+        }
+        return HttpResponse.json(
+          getHistoryMessagePage(INITIAL_CHAT_ID, {
+            beforeSeq: beforeRaw === null ? undefined : Number(beforeRaw),
+            limit,
+          }),
+        )
+      }),
+    )
 
     const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, HISTORY_END)
     renderThread(await authValue(), { focusMessageId: messageId(TARGET) }, mockWs)
 
     expect(await screen.findByText(bodyOf(TARGET))).toBeInTheDocument()
-    expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
+    expect(screen.queryByText(bodyOf(HISTORY_END))).not.toBeInTheDocument()
     await waitFor(() => {
       expect(seen.has(TARGET)).toBe(true)
       expect(seen.has(EARLIER_INCOMING)).toBe(false)
       expect(screen.getByTestId('history-sync-cursor').textContent).toBe(
-        `ready:${TOTAL}:connected:0`,
+        `ready:${SAVED_CURSOR}:connected:0`,
       )
     })
-    const savedCursor = TOTAL
     const reads = () => mockWs.receivedReceipts.filter((event) => event.type === 'message.read')
     expect(reads()).toEqual([])
 
-    captureRecovery = true
+    allowCatchUp = true
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       await act(async () => {
@@ -1551,15 +1603,16 @@ describe('ChatThread jump to message', () => {
       vi.useRealTimers()
     }
 
-    // Без disconnectAll recoveryVersion остаётся 0 и after_seq recovery не появляется.
+    // Без disconnectAll recoveryVersion остаётся 0; баг max(S, contextTop) дал бы after_seq≠42.
     await waitFor(() => {
+      expect(recoveryAfterSeqs[0]).toBe(String(SAVED_CURSOR))
       expect(screen.getByTestId('history-sync-cursor').textContent).toBe(
-        `ready:${TOTAL}:connected:1`,
+        `ready:${HISTORY_END}:connected:1`,
       )
-      expect(recoveryAfterSeqs[0]).toBe(String(savedCursor))
     })
+    expect(recoveryAfterSeqs).not.toContain(String(TARGET))
     expect(await screen.findByText(bodyOf(TARGET))).toBeInTheDocument()
-    expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
+    expect(screen.queryByText(bodyOf(HISTORY_END))).not.toBeInTheDocument()
     expect(seen.has(EARLIER_INCOMING)).toBe(false)
     expect(reads()).toEqual([])
     expect(screen.getByRole('button', { name: 'К последним сообщениям' })).toBeInTheDocument()
