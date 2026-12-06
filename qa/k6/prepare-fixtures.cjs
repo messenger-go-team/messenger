@@ -47,11 +47,31 @@ function configuration() {
   if (!/^\d+$/.test(values["pace-ms"]) || paceMs > 60000) {
     throw new Error("--pace-ms must be an integer between 0 and 60000");
   }
-  return { baseUrl, namespace, pairs, paceMs };
+  const minimumTtlText = process.env.K6_MIN_TOKEN_TTL_SECONDS ?? "60";
+  const minimumTtl = Number(minimumTtlText);
+  if (!Number.isSafeInteger(minimumTtl) || minimumTtl < 0 || minimumTtlText.trim() === "") {
+    throw new Error("K6_MIN_TOKEN_TTL_SECONDS must be a nonnegative integer");
+  }
+  return { baseUrl, namespace, pairs, paceMs, minimumTtl };
 }
 
 function username(namespace, index, side) {
   return `k6_${namespace}_${String(index + 1).padStart(4, "0")}_${side}`;
+}
+
+async function writePrivateJson(file, value, beforePublish) {
+  const prefix = path.basename(file, ".json");
+  const tempFile = path.join(path.dirname(file), `${prefix}-${randomBytes(8).toString("hex")}.tmp`);
+  try {
+    await fs.writeFile(tempFile, JSON.stringify(value, null, 2) + "\n", {
+      flag: "wx",
+      mode: 0o600,
+    });
+    beforePublish?.();
+    await fs.rename(tempFile, file);
+  } finally {
+    await fs.rm(tempFile, { force: true });
+  }
 }
 
 async function loadCredentials(file, config) {
@@ -73,10 +93,7 @@ async function loadCredentials(file, config) {
         })),
       ),
     };
-    await fs.writeFile(file, JSON.stringify(saved, null, 2) + "\n", {
-      flag: "wx",
-      mode: 0o600,
-    });
+    await writePrivateJson(file, saved);
   }
   if (saved?.version !== SCHEMA_VERSION || saved.baseUrl !== config.baseUrl ||
       saved.namespace !== config.namespace || saved.pairs?.length !== config.pairs ||
@@ -135,12 +152,23 @@ async function register(request, account) {
   return data.id;
 }
 
+function jwtExpiryMilliseconds(token) {
+  const parts = /^[A-Za-z0-9_-]+\.([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+$/.exec(token);
+  if (!parts) return NaN;
+  try {
+    const { exp } = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    return Number.isSafeInteger(exp) && exp > 0 ? exp * 1000 : NaN;
+  } catch {
+    return NaN;
+  }
+}
+
 async function login(request, account, registeredId) {
-  const startedAt = Date.now();
   const { data } = await request("/auth/login", { body: account, statuses: [200] });
   const { access_token: token, expires_in: ttl } = data ?? {};
-  if (data?.token_type !== "Bearer" || typeof token !== "string" || token.length === 0 ||
-      !Number.isSafeInteger(ttl) || ttl < 1) {
+  const expiresAt = typeof token === "string" ? jwtExpiryMilliseconds(token) : NaN;
+  if (data?.token_type !== "Bearer" || !Number.isSafeInteger(ttl) || ttl < 1 ||
+      !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) {
     throw new Error(`Invalid access-token response for ${account.username}`);
   }
   const { data: profile } = await request("/me", { token, statuses: [200] });
@@ -148,7 +176,7 @@ async function login(request, account, registeredId) {
       (registeredId !== null && registeredId !== profile.id)) {
     throw new Error(`Wrong account identity for ${account.username}`);
   }
-  return { id: profile.id, username: profile.username, accessToken: token, expiresAt: startedAt + ttl * 1000 };
+  return { id: profile.id, username: profile.username, accessToken: token, expiresAt };
 }
 
 async function personalChat(request, a, b) {
@@ -169,16 +197,13 @@ async function personalChat(request, a, b) {
 async function prepare(config, directory) {
   const accounts = await loadCredentials(path.join(directory, "credentials.json"), config);
   const runFile = path.join(directory, "run.json");
-  const tempFile = path.join(directory, `run-${randomBytes(8).toString("hex")}.tmp`);
   await fs.rm(runFile, { force: true });
   const request = client(config);
-  const pairs = [];
+  const chatFixtures = [];
   const ids = [];
   let accountsCreated = 0;
   let chatsCreated = 0;
-  let expiresAt = Infinity;
-
-  // Register everyone before issuing access tokens to keep more of their TTL.
+  // Registration and chat creation finish before issuing the tokens used by k6.
   for (const pair of accounts) {
     const registration = [];
     for (const account of pair) {
@@ -195,12 +220,20 @@ async function prepare(config, directory) {
     const b = await login(request, accountB, idB);
     const { created, chatId, lastSeq } = await personalChat(request, a, b);
     if (created) chatsCreated++;
+    chatFixtures.push({ chatId, lastSeq, idA: a.id, idB: b.id });
+  }
+
+  const pairs = [];
+  let expiresAt = Infinity;
+  for (let index = 0; index < accounts.length; index++) {
+    const [accountA, accountB] = accounts[index];
+    const { chatId, lastSeq, idA, idB } = chatFixtures[index];
+    const a = await login(request, accountA, idA);
+    const b = await login(request, accountB, idB);
     pairs.push({ chatId, lastSeq, a, b });
     expiresAt = Math.min(expiresAt, a.expiresAt, b.expiresAt);
   }
-  if (expiresAt <= Date.now()) {
-    throw new Error("At least one access token expired during preparation");
-  }
+
   const run = {
     version: SCHEMA_VERSION,
     baseUrl: config.baseUrl,
@@ -209,15 +242,11 @@ async function prepare(config, directory) {
     expiresAt,
     pairs,
   };
-  try {
-    await fs.writeFile(tempFile, JSON.stringify(run, null, 2) + "\n", {
-      flag: "wx",
-      mode: 0o600,
-    });
-    await fs.rename(tempFile, runFile);
-  } finally {
-    await fs.rm(tempFile, { force: true });
-  }
+  await writePrivateJson(runFile, run, () => {
+    if ((expiresAt - Date.now()) / 1000 <= config.minimumTtl) {
+      throw new Error(`Fixture access tokens must have more than ${config.minimumTtl} seconds remaining to publish run.json`);
+    }
+  });
 
   console.log(`Accounts: ${accountsCreated} created, ${config.pairs * 2 - accountsCreated} reused`);
   console.log(`Chats: ${chatsCreated} created, ${config.pairs - chatsCreated} reused`);
