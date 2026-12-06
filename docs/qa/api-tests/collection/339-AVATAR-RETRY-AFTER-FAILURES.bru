@@ -1,0 +1,29 @@
+meta {
+  name: AVATAR-RETRY-AFTER-FAILURES
+  type: http
+  seq: 339
+}
+
+put {
+  url: {{baseUrl}}/me/avatar
+  body: file
+  auth: none
+}
+
+settings {
+  followRedirects: false
+}
+
+body:file {
+  file: @file(/reports/avatar-first.png) @contentType(image/png)
+}
+
+script:pre-request {
+  const { prepare } = require("./support.cjs");
+  await prepare("AVATAR-RETRY-AFTER-FAILURES", bru, req);
+}
+
+tests {
+  const { verify } = require("./support.cjs");
+  verify("AVATAR-RETRY-AFTER-FAILURES", bru, req, res, test, expect);
+}
