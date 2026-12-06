@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -73,12 +74,18 @@ func applyAuthTestSchema(t *testing.T, db *sql.DB) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	migration, err := os.ReadFile("migrations/000001_initial_schema.up.sql")
-	if err != nil {
-		t.Fatal(err)
+	migrations, err := filepath.Glob("migrations/*.up.sql")
+	if err != nil || len(migrations) == 0 {
+		t.Fatalf("find Auth migrations: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, string(migration)); err != nil {
-		t.Fatal("apply Auth schema:", err)
+	for _, path := range migrations {
+		migration, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(ctx, string(migration)); err != nil {
+			t.Fatalf("apply Auth migration %s: %v", path, err)
+		}
 	}
 }
 
