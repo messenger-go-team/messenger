@@ -1,0 +1,1620 @@
+{
+  "case": "S2-RCP-02",
+  "revision": "5d4d9987034f9a7da4b141479f0c9cb1d010bad4",
+  "image_revisions": {
+    "history": "5d4d9987034f9a7da4b141479f0c9cb1d010bad4",
+    "chat": "5d4d9987034f9a7da4b141479f0c9cb1d010bad4",
+    "gateway": "5d4d9987034f9a7da4b141479f0c9cb1d010bad4",
+    "auth": "5d4d9987034f9a7da4b141479f0c9cb1d010bad4"
+  },
+  "compose_removed": true,
+  "runs": [
+    {
+      "case": "S2-RCP-02",
+      "revision": "5d4d9987034f9a7da4b141479f0c9cb1d010bad4",
+      "environment": {
+        "origin": "http://127.0.0.1:3911",
+        "compose": "t137-rcp02-0893d087",
+        "browser": "159.0.8154.6",
+        "os": "win32"
+      },
+      "start_utc": "2026-12-05T22:45:22.402Z",
+      "result": "Passed",
+      "events": [
+        {
+          "at": "2026-12-05T22:45:26.059Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.ack",
+          "id": "0de84098-d021-4baf-8bf6-d483846e6ce7",
+          "seq": 1,
+          "message_id": "2363084b-8843-4016-9f68-ce4f1cea320e"
+        },
+        {
+          "at": "2026-12-05T22:45:26.062Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.new",
+          "id": "200bbf5b-dd46-4abc-9fe6-265873dd4fdb",
+          "seq": 1,
+          "sender_id": "167e85d8-c6d7-43ef-b72d-71075ad4349d",
+          "message_id": "2363084b-8843-4016-9f68-ce4f1cea320e"
+        },
+        {
+          "at": "2026-12-05T22:45:26.062Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.delivered",
+          "id": "02e7bd3f-dd30-4ef5-ae3a-69b81bd3ab0a",
+          "seq": 1
+        },
+        {
+          "at": "2026-12-05T22:45:26.064Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.new",
+          "id": "200bbf5b-dd46-4abc-9fe6-265873dd4fdb",
+          "seq": 1,
+          "sender_id": "167e85d8-c6d7-43ef-b72d-71075ad4349d",
+          "message_id": "2363084b-8843-4016-9f68-ce4f1cea320e"
+        },
+        {
+          "at": "2026-12-05T22:45:26.079Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "3bc07850-40bd-45b3-ad9d-506c35434a27",
+          "seq": 1,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        },
+        {
+          "at": "2026-12-05T22:45:26.079Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "3bc07850-40bd-45b3-ad9d-506c35434a27",
+          "seq": 1,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        },
+        {
+          "at": "2026-12-05T22:45:26.264Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.new",
+          "id": "4414ea8e-78be-4bb3-8f14-991e13886bd5",
+          "seq": 2,
+          "sender_id": "167e85d8-c6d7-43ef-b72d-71075ad4349d",
+          "message_id": "dcba2c41-a641-45df-9fb3-395189755135"
+        },
+        {
+          "at": "2026-12-05T22:45:26.264Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.delivered",
+          "id": "69bfa37b-261f-4def-b3cf-c41ef1c84718",
+          "seq": 2
+        },
+        {
+          "at": "2026-12-05T22:45:26.265Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.ack",
+          "id": "073800f4-c18c-46f0-9ad8-d56f027883b1",
+          "seq": 2,
+          "message_id": "dcba2c41-a641-45df-9fb3-395189755135"
+        },
+        {
+          "at": "2026-12-05T22:45:26.277Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.new",
+          "id": "4414ea8e-78be-4bb3-8f14-991e13886bd5",
+          "seq": 2,
+          "sender_id": "167e85d8-c6d7-43ef-b72d-71075ad4349d",
+          "message_id": "dcba2c41-a641-45df-9fb3-395189755135"
+        },
+        {
+          "at": "2026-12-05T22:45:26.279Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "7ccc9ef0-4977-441a-bd91-7915fcd8949f",
+          "seq": 2,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        },
+        {
+          "at": "2026-12-05T22:45:26.281Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "7ccc9ef0-4977-441a-bd91-7915fcd8949f",
+          "seq": 2,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        },
+        {
+          "at": "2026-12-05T22:45:26.424Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.ack",
+          "id": "12824fdc-6f86-4ec7-abf5-c52da55a2dfc",
+          "seq": 3,
+          "message_id": "801e3c66-2b8e-4e9f-a33e-1dcf2f0ffd8c"
+        },
+        {
+          "at": "2026-12-05T22:45:26.425Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.new",
+          "id": "50434900-b421-428a-b6c1-52c58a0dbf0e",
+          "seq": 3,
+          "sender_id": "167e85d8-c6d7-43ef-b72d-71075ad4349d",
+          "message_id": "801e3c66-2b8e-4e9f-a33e-1dcf2f0ffd8c"
+        },
+        {
+          "at": "2026-12-05T22:45:26.425Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.delivered",
+          "id": "b29c1f9e-eb16-4a5e-b5f3-cae06c1c4d8b",
+          "seq": 3
+        },
+        {
+          "at": "2026-12-05T22:45:26.435Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.new",
+          "id": "50434900-b421-428a-b6c1-52c58a0dbf0e",
+          "seq": 3,
+          "sender_id": "167e85d8-c6d7-43ef-b72d-71075ad4349d",
+          "message_id": "801e3c66-2b8e-4e9f-a33e-1dcf2f0ffd8c"
+        },
+        {
+          "at": "2026-12-05T22:45:26.439Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "7d194b52-d5fa-4a15-9cfc-4aa62bef385a",
+          "seq": 3,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        },
+        {
+          "at": "2026-12-05T22:45:26.448Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "7d194b52-d5fa-4a15-9cfc-4aa62bef385a",
+          "seq": 3,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        },
+        {
+          "at": "2026-12-05T22:45:26.557Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.new",
+          "id": "c400c7df-ce75-41df-8d75-b17b3e6d387b",
+          "seq": 4,
+          "sender_id": "167e85d8-c6d7-43ef-b72d-71075ad4349d",
+          "message_id": "cd456658-67b8-4b52-9d77-b5e3448436c8"
+        },
+        {
+          "at": "2026-12-05T22:45:26.557Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.delivered",
+          "id": "9fdedde2-e0a9-485d-8d7b-7fb71b288f48",
+          "seq": 4
+        },
+        {
+          "at": "2026-12-05T22:45:26.561Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.ack",
+          "id": "cbde1e41-5066-49ab-bdfd-a95d3ce672a2",
+          "seq": 4,
+          "message_id": "cd456658-67b8-4b52-9d77-b5e3448436c8"
+        },
+        {
+          "at": "2026-12-05T22:45:26.568Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "6d1623ca-843a-42db-9da7-5236a939bc60",
+          "seq": 4,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        },
+        {
+          "at": "2026-12-05T22:45:26.574Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.new",
+          "id": "c400c7df-ce75-41df-8d75-b17b3e6d387b",
+          "seq": 4,
+          "sender_id": "167e85d8-c6d7-43ef-b72d-71075ad4349d",
+          "message_id": "cd456658-67b8-4b52-9d77-b5e3448436c8"
+        },
+        {
+          "at": "2026-12-05T22:45:26.579Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "6d1623ca-843a-42db-9da7-5236a939bc60",
+          "seq": 4,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        },
+        {
+          "at": "2026-12-05T22:45:26.735Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.ack",
+          "id": "8125e252-149c-4d65-b6e6-2ff70e1a7edc",
+          "seq": 5,
+          "message_id": "34318906-7df1-4dc1-91d7-eb7898ede471"
+        },
+        {
+          "at": "2026-12-05T22:45:26.738Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.new",
+          "id": "a173337a-abfb-47a0-b064-08a2f2882b4b",
+          "seq": 5,
+          "sender_id": "167e85d8-c6d7-43ef-b72d-71075ad4349d",
+          "message_id": "34318906-7df1-4dc1-91d7-eb7898ede471"
+        },
+        {
+          "at": "2026-12-05T22:45:26.738Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.delivered",
+          "id": "fcdb734b-fc9b-470b-8feb-b6d76cf30880",
+          "seq": 5
+        },
+        {
+          "at": "2026-12-05T22:45:26.750Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.new",
+          "id": "a173337a-abfb-47a0-b064-08a2f2882b4b",
+          "seq": 5,
+          "sender_id": "167e85d8-c6d7-43ef-b72d-71075ad4349d",
+          "message_id": "34318906-7df1-4dc1-91d7-eb7898ede471"
+        },
+        {
+          "at": "2026-12-05T22:45:26.751Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "55b5ae91-ac6d-401b-9cce-0aed19c01089",
+          "seq": 5,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        },
+        {
+          "at": "2026-12-05T22:45:26.753Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "55b5ae91-ac6d-401b-9cce-0aed19c01089",
+          "seq": 5,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        },
+        {
+          "at": "2026-12-05T22:45:26.907Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.new",
+          "id": "05cd8904-1068-4c36-a27d-3df85d9ea675",
+          "seq": 6,
+          "sender_id": "167e85d8-c6d7-43ef-b72d-71075ad4349d",
+          "message_id": "2601a49c-e4be-4723-a208-142e5a14bdfd"
+        },
+        {
+          "at": "2026-12-05T22:45:26.908Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.delivered",
+          "id": "0b2cbd70-c7d3-4abf-855a-0da72ed6dab6",
+          "seq": 6
+        },
+        {
+          "at": "2026-12-05T22:45:26.912Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.ack",
+          "id": "fb28b3e2-2321-4759-a7ec-52ac8dbf00ae",
+          "seq": 6,
+          "message_id": "2601a49c-e4be-4723-a208-142e5a14bdfd"
+        },
+        {
+          "at": "2026-12-05T22:45:26.920Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "5d8e099f-c513-4c06-9c11-2cc386eddb1f",
+          "seq": 6,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        },
+        {
+          "at": "2026-12-05T22:45:26.926Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.new",
+          "id": "05cd8904-1068-4c36-a27d-3df85d9ea675",
+          "seq": 6,
+          "sender_id": "167e85d8-c6d7-43ef-b72d-71075ad4349d",
+          "message_id": "2601a49c-e4be-4723-a208-142e5a14bdfd"
+        },
+        {
+          "at": "2026-12-05T22:45:26.933Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "5d8e099f-c513-4c06-9c11-2cc386eddb1f",
+          "seq": 6,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        },
+        {
+          "at": "2026-12-05T22:45:27.435Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.delivered",
+          "id": "e8f41dc7-b80f-44fb-a45d-f4a6f75483e1",
+          "seq": 6
+        },
+        {
+          "at": "2026-12-05T22:45:27.451Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "90cbc56c-ba8a-4217-9a60-2b6119449f36",
+          "seq": 6,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        },
+        {
+          "at": "2026-12-05T22:45:27.451Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "90cbc56c-ba8a-4217-9a60-2b6119449f36",
+          "seq": 6,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        },
+        {
+          "at": "2026-12-05T22:45:27.586Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.read",
+          "id": "4ee41095-795a-4102-8729-a3bf0b490597",
+          "seq": 3
+        },
+        {
+          "at": "2026-12-05T22:45:27.602Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.read",
+          "id": "bd2bfb56-4027-4b64-8686-cc5a3ec5fe63",
+          "seq": 3,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        },
+        {
+          "at": "2026-12-05T22:45:27.602Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.read",
+          "id": "bd2bfb56-4027-4b64-8686-cc5a3ec5fe63",
+          "seq": 3,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        },
+        {
+          "at": "2026-12-05T22:45:28.269Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.read",
+          "id": "7b4452ff-2855-4432-a895-4d38ca17f1a2",
+          "seq": 6
+        },
+        {
+          "at": "2026-12-05T22:45:28.280Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.read",
+          "id": "d37d9069-5a50-4b2a-83bb-babe58772b66",
+          "seq": 6,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        },
+        {
+          "at": "2026-12-05T22:45:28.280Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.read",
+          "id": "d37d9069-5a50-4b2a-83bb-babe58772b66",
+          "seq": 6,
+          "user_id": "1e1313dc-d3ab-438d-935d-af01349f1f17"
+        }
+      ],
+      "fixture": {
+        "chatId": "fa334fe3-5a0e-48f5-bcd4-a5ac0cf4d33a",
+        "userA": "167e85d8-c6d7-43ef-b72d-71075ad4349d",
+        "userB": "1e1313dc-d3ab-438d-935d-af01349f1f17",
+        "messages": 6
+      },
+      "initial": {
+        "A": {
+          "pairs": {
+            "167e85d8-c6d7-43ef-b72d-71075ad4349d": {
+              "delivered": 0,
+              "read": 0
+            },
+            "1e1313dc-d3ab-438d-935d-af01349f1f17": {
+              "delivered": 0,
+              "read": 0
+            }
+          },
+          "unread": 0,
+          "lastSeq": 0
+        },
+        "B": {
+          "pairs": {
+            "167e85d8-c6d7-43ef-b72d-71075ad4349d": {
+              "delivered": 0,
+              "read": 0
+            },
+            "1e1313dc-d3ab-438d-935d-af01349f1f17": {
+              "delivered": 0,
+              "read": 0
+            }
+          },
+          "unread": 0,
+          "lastSeq": 0
+        }
+      },
+      "history": {
+        "status": 200,
+        "seq": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "message_ids": [
+          "2363084b-8843-4016-9f68-ce4f1cea320e",
+          "dcba2c41-a641-45df-9fb3-395189755135",
+          "801e3c66-2b8e-4e9f-a33e-1dcf2f0ffd8c",
+          "cd456658-67b8-4b52-9d77-b5e3448436c8",
+          "34318906-7df1-4dc1-91d7-eb7898ede471",
+          "2601a49c-e4be-4723-a208-142e5a14bdfd"
+        ]
+      },
+      "delivered": {
+        "snapshot": {
+          "A": {
+            "pairs": {
+              "167e85d8-c6d7-43ef-b72d-71075ad4349d": {
+                "delivered": 0,
+                "read": 0
+              },
+              "1e1313dc-d3ab-438d-935d-af01349f1f17": {
+                "delivered": 6,
+                "read": 0
+              }
+            },
+            "unread": 0,
+            "lastSeq": 6
+          },
+          "B": {
+            "pairs": {
+              "167e85d8-c6d7-43ef-b72d-71075ad4349d": {
+                "delivered": 0,
+                "read": 0
+              },
+              "1e1313dc-d3ab-438d-935d-af01349f1f17": {
+                "delivered": 6,
+                "read": 0
+              }
+            },
+            "unread": 6,
+            "lastSeq": 6
+          }
+        },
+        "senderTitles": [
+          {
+            "seq": 1,
+            "id": "2363084b-8843-4016-9f68-ce4f1cea320e",
+            "title": "Доставлено"
+          },
+          {
+            "seq": 2,
+            "id": "dcba2c41-a641-45df-9fb3-395189755135",
+            "title": "Доставлено"
+          },
+          {
+            "seq": 3,
+            "id": "801e3c66-2b8e-4e9f-a33e-1dcf2f0ffd8c",
+            "title": "Доставлено"
+          },
+          {
+            "seq": 4,
+            "id": "cd456658-67b8-4b52-9d77-b5e3448436c8",
+            "title": "Доставлено"
+          },
+          {
+            "seq": 5,
+            "id": "34318906-7df1-4dc1-91d7-eb7898ede471",
+            "title": "Доставлено"
+          },
+          {
+            "seq": 6,
+            "id": "2601a49c-e4be-4723-a208-142e5a14bdfd",
+            "title": "Доставлено"
+          }
+        ],
+        "peerPath": "/app/contacts"
+      },
+      "context": {
+        "http": 200,
+        "targetSeq": 1,
+        "contextSeq": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      },
+      "partial": {
+        "snapshot": {
+          "A": {
+            "pairs": {
+              "167e85d8-c6d7-43ef-b72d-71075ad4349d": {
+                "delivered": 0,
+                "read": 0
+              },
+              "1e1313dc-d3ab-438d-935d-af01349f1f17": {
+                "delivered": 6,
+                "read": 3
+              }
+            },
+            "unread": 0,
+            "lastSeq": 6
+          },
+          "B": {
+            "pairs": {
+              "167e85d8-c6d7-43ef-b72d-71075ad4349d": {
+                "delivered": 0,
+                "read": 0
+              },
+              "1e1313dc-d3ab-438d-935d-af01349f1f17": {
+                "delivered": 6,
+                "read": 3
+              }
+            },
+            "unread": 3,
+            "lastSeq": 6
+          }
+        },
+        "senderTitles": [
+          {
+            "seq": 1,
+            "id": "2363084b-8843-4016-9f68-ce4f1cea320e",
+            "title": "Просмотрено"
+          },
+          {
+            "seq": 2,
+            "id": "dcba2c41-a641-45df-9fb3-395189755135",
+            "title": "Просмотрено"
+          },
+          {
+            "seq": 3,
+            "id": "801e3c66-2b8e-4e9f-a33e-1dcf2f0ffd8c",
+            "title": "Просмотрено"
+          },
+          {
+            "seq": 4,
+            "id": "cd456658-67b8-4b52-9d77-b5e3448436c8",
+            "title": "Доставлено"
+          },
+          {
+            "seq": 5,
+            "id": "34318906-7df1-4dc1-91d7-eb7898ede471",
+            "title": "Доставлено"
+          },
+          {
+            "seq": 6,
+            "id": "2601a49c-e4be-4723-a208-142e5a14bdfd",
+            "title": "Доставлено"
+          }
+        ],
+        "peerGeometry": {
+          "viewport": {
+            "width": 1200,
+            "height": 420
+          },
+          "scrollTop": 0,
+          "clientHeight": 270,
+          "area": {
+            "top": 77,
+            "bottom": 347
+          },
+          "rows": [
+            {
+              "seq": 1,
+              "top": 93,
+              "bottom": 155,
+              "visible": true
+            },
+            {
+              "seq": 2,
+              "top": 163,
+              "bottom": 224,
+              "visible": true
+            },
+            {
+              "seq": 3,
+              "top": 232,
+              "bottom": 434,
+              "visible": true
+            },
+            {
+              "seq": 4,
+              "top": 442,
+              "bottom": 504,
+              "visible": false
+            },
+            {
+              "seq": 5,
+              "top": 512,
+              "bottom": 574,
+              "visible": false
+            },
+            {
+              "seq": 6,
+              "top": 582,
+              "bottom": 643,
+              "visible": false
+            }
+          ],
+          "visible": [
+            1,
+            2,
+            3
+          ]
+        },
+        "screenshots": [
+          "b-partial.png",
+          "a-partial.png"
+        ]
+      },
+      "full": {
+        "snapshot": {
+          "A": {
+            "pairs": {
+              "167e85d8-c6d7-43ef-b72d-71075ad4349d": {
+                "delivered": 0,
+                "read": 0
+              },
+              "1e1313dc-d3ab-438d-935d-af01349f1f17": {
+                "delivered": 6,
+                "read": 6
+              }
+            },
+            "unread": 0,
+            "lastSeq": 6
+          },
+          "B": {
+            "pairs": {
+              "167e85d8-c6d7-43ef-b72d-71075ad4349d": {
+                "delivered": 0,
+                "read": 0
+              },
+              "1e1313dc-d3ab-438d-935d-af01349f1f17": {
+                "delivered": 6,
+                "read": 6
+              }
+            },
+            "unread": 0,
+            "lastSeq": 6
+          }
+        },
+        "senderTitles": [
+          {
+            "seq": 1,
+            "id": "2363084b-8843-4016-9f68-ce4f1cea320e",
+            "title": "Просмотрено"
+          },
+          {
+            "seq": 2,
+            "id": "dcba2c41-a641-45df-9fb3-395189755135",
+            "title": "Просмотрено"
+          },
+          {
+            "seq": 3,
+            "id": "801e3c66-2b8e-4e9f-a33e-1dcf2f0ffd8c",
+            "title": "Просмотрено"
+          },
+          {
+            "seq": 4,
+            "id": "cd456658-67b8-4b52-9d77-b5e3448436c8",
+            "title": "Просмотрено"
+          },
+          {
+            "seq": 5,
+            "id": "34318906-7df1-4dc1-91d7-eb7898ede471",
+            "title": "Просмотрено"
+          },
+          {
+            "seq": 6,
+            "id": "2601a49c-e4be-4723-a208-142e5a14bdfd",
+            "title": "Просмотрено"
+          }
+        ],
+        "peerGeometry": {
+          "viewport": {
+            "width": 1200,
+            "height": 420
+          },
+          "scrollTop": 352,
+          "clientHeight": 270,
+          "area": {
+            "top": 77,
+            "bottom": 347
+          },
+          "rows": [
+            {
+              "seq": 1,
+              "top": -259,
+              "bottom": -197,
+              "visible": false
+            },
+            {
+              "seq": 2,
+              "top": -189,
+              "bottom": -128,
+              "visible": false
+            },
+            {
+              "seq": 3,
+              "top": -120,
+              "bottom": 82,
+              "visible": true
+            },
+            {
+              "seq": 4,
+              "top": 90,
+              "bottom": 152,
+              "visible": true
+            },
+            {
+              "seq": 5,
+              "top": 160,
+              "bottom": 222,
+              "visible": true
+            },
+            {
+              "seq": 6,
+              "top": 230,
+              "bottom": 291,
+              "visible": true
+            }
+          ],
+          "visible": [
+            3,
+            4,
+            5,
+            6
+          ]
+        },
+        "screenshots": [
+          "a-complete.png"
+        ]
+      },
+      "laterFixture": {
+        "saveHttp": 201,
+        "completeHttp": 204
+      },
+      "finish_utc": "2026-12-05T22:45:28.651Z",
+      "run": 1,
+      "duration_seconds": 6.249
+    },
+    {
+      "case": "S2-RCP-02",
+      "revision": "5d4d9987034f9a7da4b141479f0c9cb1d010bad4",
+      "environment": {
+        "origin": "http://127.0.0.1:3911",
+        "compose": "t137-rcp02-0893d087",
+        "browser": "159.0.8154.6",
+        "os": "win32"
+      },
+      "start_utc": "2026-12-05T22:45:50.391Z",
+      "result": "Passed",
+      "events": [
+        {
+          "at": "2026-12-05T22:45:53.740Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.ack",
+          "id": "03dbcaaf-a742-4731-90b7-973988662a76",
+          "seq": 1,
+          "message_id": "8773087d-073c-4a3a-ba3a-a333716e8f2f"
+        },
+        {
+          "at": "2026-12-05T22:45:53.743Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.new",
+          "id": "f1ad50c8-dda2-43a9-8a1e-69d452552e8e",
+          "seq": 1,
+          "sender_id": "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3",
+          "message_id": "8773087d-073c-4a3a-ba3a-a333716e8f2f"
+        },
+        {
+          "at": "2026-12-05T22:45:53.743Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.delivered",
+          "id": "bf8311c2-d90a-40a2-8832-eaa77543a6e6",
+          "seq": 1
+        },
+        {
+          "at": "2026-12-05T22:45:53.751Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.new",
+          "id": "f1ad50c8-dda2-43a9-8a1e-69d452552e8e",
+          "seq": 1,
+          "sender_id": "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3",
+          "message_id": "8773087d-073c-4a3a-ba3a-a333716e8f2f"
+        },
+        {
+          "at": "2026-12-05T22:45:53.754Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "52d0e228-6716-42f5-9761-cadfdc6908be",
+          "seq": 1,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        },
+        {
+          "at": "2026-12-05T22:45:53.762Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "52d0e228-6716-42f5-9761-cadfdc6908be",
+          "seq": 1,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        },
+        {
+          "at": "2026-12-05T22:45:53.878Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.ack",
+          "id": "a80a3c16-b241-4f38-b95a-84005d050fdd",
+          "seq": 2,
+          "message_id": "5254c92c-beb8-4997-9d22-e3ef1394dc74"
+        },
+        {
+          "at": "2026-12-05T22:45:53.878Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.new",
+          "id": "22b54584-672e-45d0-bfac-44994145d809",
+          "seq": 2,
+          "sender_id": "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3",
+          "message_id": "5254c92c-beb8-4997-9d22-e3ef1394dc74"
+        },
+        {
+          "at": "2026-12-05T22:45:53.878Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.delivered",
+          "id": "38f73bdc-f711-463c-bdf8-3b2d3f353e52",
+          "seq": 2
+        },
+        {
+          "at": "2026-12-05T22:45:53.890Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.new",
+          "id": "22b54584-672e-45d0-bfac-44994145d809",
+          "seq": 2,
+          "sender_id": "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3",
+          "message_id": "5254c92c-beb8-4997-9d22-e3ef1394dc74"
+        },
+        {
+          "at": "2026-12-05T22:45:53.892Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "c1c707bb-bf9a-41f8-9a40-f1eef3c0a2ad",
+          "seq": 2,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        },
+        {
+          "at": "2026-12-05T22:45:53.894Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "c1c707bb-bf9a-41f8-9a40-f1eef3c0a2ad",
+          "seq": 2,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        },
+        {
+          "at": "2026-12-05T22:45:54.031Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.ack",
+          "id": "51e4781a-11c4-4e73-9ec4-f83bb40d96c8",
+          "seq": 3,
+          "message_id": "d106bce8-55d3-4230-8c12-6cbe461bb8ee"
+        },
+        {
+          "at": "2026-12-05T22:45:54.032Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.new",
+          "id": "fd4c0b3e-df36-4b99-abd5-27b21f76b7fb",
+          "seq": 3,
+          "sender_id": "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3",
+          "message_id": "d106bce8-55d3-4230-8c12-6cbe461bb8ee"
+        },
+        {
+          "at": "2026-12-05T22:45:54.032Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.delivered",
+          "id": "962ab01e-abfb-4114-b163-256c01041ad4",
+          "seq": 3
+        },
+        {
+          "at": "2026-12-05T22:45:54.037Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.new",
+          "id": "fd4c0b3e-df36-4b99-abd5-27b21f76b7fb",
+          "seq": 3,
+          "sender_id": "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3",
+          "message_id": "d106bce8-55d3-4230-8c12-6cbe461bb8ee"
+        },
+        {
+          "at": "2026-12-05T22:45:54.044Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "a952028e-c1d1-48ae-8fee-711640ba3709",
+          "seq": 3,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        },
+        {
+          "at": "2026-12-05T22:45:54.054Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "a952028e-c1d1-48ae-8fee-711640ba3709",
+          "seq": 3,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        },
+        {
+          "at": "2026-12-05T22:45:54.172Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.new",
+          "id": "1c35b670-4989-4e68-88f8-03da623b18c0",
+          "seq": 4,
+          "sender_id": "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3",
+          "message_id": "de539cbf-e998-486b-85bc-029565bee450"
+        },
+        {
+          "at": "2026-12-05T22:45:54.173Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.delivered",
+          "id": "f23e4612-3a7b-4065-b467-552d3dfa3193",
+          "seq": 4
+        },
+        {
+          "at": "2026-12-05T22:45:54.173Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.ack",
+          "id": "b2d5d908-9085-4ae5-9da4-91b5fd0eb11b",
+          "seq": 4,
+          "message_id": "de539cbf-e998-486b-85bc-029565bee450"
+        },
+        {
+          "at": "2026-12-05T22:45:54.183Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.new",
+          "id": "1c35b670-4989-4e68-88f8-03da623b18c0",
+          "seq": 4,
+          "sender_id": "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3",
+          "message_id": "de539cbf-e998-486b-85bc-029565bee450"
+        },
+        {
+          "at": "2026-12-05T22:45:54.185Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "caee4346-4b82-498d-bd4e-b8d13157e713",
+          "seq": 4,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        },
+        {
+          "at": "2026-12-05T22:45:54.188Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "caee4346-4b82-498d-bd4e-b8d13157e713",
+          "seq": 4,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        },
+        {
+          "at": "2026-12-05T22:45:54.325Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.new",
+          "id": "d09e5eac-30c2-4413-9f01-0a54aec99514",
+          "seq": 5,
+          "sender_id": "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3",
+          "message_id": "8c3a808f-b127-4ecb-9208-655582fbf624"
+        },
+        {
+          "at": "2026-12-05T22:45:54.325Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.delivered",
+          "id": "784a70d0-e405-4663-99c4-a436e61d306a",
+          "seq": 5
+        },
+        {
+          "at": "2026-12-05T22:45:54.330Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.ack",
+          "id": "6ea39f98-4297-4df2-ab5d-a646713dfd39",
+          "seq": 5,
+          "message_id": "8c3a808f-b127-4ecb-9208-655582fbf624"
+        },
+        {
+          "at": "2026-12-05T22:45:54.336Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "a8726089-df99-46e4-9c86-5712f2d11be3",
+          "seq": 5,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        },
+        {
+          "at": "2026-12-05T22:45:54.338Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.new",
+          "id": "d09e5eac-30c2-4413-9f01-0a54aec99514",
+          "seq": 5,
+          "sender_id": "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3",
+          "message_id": "8c3a808f-b127-4ecb-9208-655582fbf624"
+        },
+        {
+          "at": "2026-12-05T22:45:54.345Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "a8726089-df99-46e4-9c86-5712f2d11be3",
+          "seq": 5,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        },
+        {
+          "at": "2026-12-05T22:45:54.533Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.new",
+          "id": "7fd19469-e5c3-4987-8d3f-e0bdb045cfd8",
+          "seq": 6,
+          "sender_id": "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3",
+          "message_id": "cee9e9cc-9a30-456e-aafe-74eda6a7f76b"
+        },
+        {
+          "at": "2026-12-05T22:45:54.533Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.delivered",
+          "id": "4b5fc919-c946-43c9-9d64-b64b3cd69a15",
+          "seq": 6
+        },
+        {
+          "at": "2026-12-05T22:45:54.539Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.ack",
+          "id": "5db3b4b7-af67-4e25-a648-9f0ba5bcc5f5",
+          "seq": 6,
+          "message_id": "cee9e9cc-9a30-456e-aafe-74eda6a7f76b"
+        },
+        {
+          "at": "2026-12-05T22:45:54.549Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.new",
+          "id": "7fd19469-e5c3-4987-8d3f-e0bdb045cfd8",
+          "seq": 6,
+          "sender_id": "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3",
+          "message_id": "cee9e9cc-9a30-456e-aafe-74eda6a7f76b"
+        },
+        {
+          "at": "2026-12-05T22:45:54.550Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "159bd5e3-31e4-426f-8b15-ff7c1d5887c0",
+          "seq": 6,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        },
+        {
+          "at": "2026-12-05T22:45:54.556Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "159bd5e3-31e4-426f-8b15-ff7c1d5887c0",
+          "seq": 6,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        },
+        {
+          "at": "2026-12-05T22:45:55.048Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.delivered",
+          "id": "2fad4c21-5b60-4eb6-b7b7-6f0ad859d57f",
+          "seq": 6
+        },
+        {
+          "at": "2026-12-05T22:45:55.056Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "c8e03df8-178f-4c08-91b8-5c160ea32bc6",
+          "seq": 6,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        },
+        {
+          "at": "2026-12-05T22:45:55.067Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.delivered",
+          "id": "c8e03df8-178f-4c08-91b8-5c160ea32bc6",
+          "seq": 6,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        },
+        {
+          "at": "2026-12-05T22:45:55.234Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.read",
+          "id": "5572f3af-9bdc-4f31-b25f-685e2c1e3e8b",
+          "seq": 3
+        },
+        {
+          "at": "2026-12-05T22:45:55.250Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.read",
+          "id": "7216365f-db98-4f89-b899-8815da6e815b",
+          "seq": 3,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        },
+        {
+          "at": "2026-12-05T22:45:55.250Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.read",
+          "id": "7216365f-db98-4f89-b899-8815da6e815b",
+          "seq": 3,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        },
+        {
+          "at": "2026-12-05T22:45:55.895Z",
+          "actor": "B",
+          "direction": "sent",
+          "type": "message.read",
+          "id": "f4dac2f8-6764-45ab-bbfd-992ff3255dce",
+          "seq": 6
+        },
+        {
+          "at": "2026-12-05T22:45:55.910Z",
+          "actor": "B",
+          "direction": "received",
+          "type": "message.read",
+          "id": "2a9aa6f0-5a08-4af0-8190-85fcbfe21b4a",
+          "seq": 6,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        },
+        {
+          "at": "2026-12-05T22:45:55.910Z",
+          "actor": "A",
+          "direction": "received",
+          "type": "message.read",
+          "id": "2a9aa6f0-5a08-4af0-8190-85fcbfe21b4a",
+          "seq": 6,
+          "user_id": "c5ebd92c-35c0-412d-9ec4-89009bf36653"
+        }
+      ],
+      "fixture": {
+        "chatId": "84457382-c0a7-4fd5-971b-c1b6c4f8eb87",
+        "userA": "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3",
+        "userB": "c5ebd92c-35c0-412d-9ec4-89009bf36653",
+        "messages": 6
+      },
+      "initial": {
+        "A": {
+          "pairs": {
+            "c5ebd92c-35c0-412d-9ec4-89009bf36653": {
+              "delivered": 0,
+              "read": 0
+            },
+            "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3": {
+              "delivered": 0,
+              "read": 0
+            }
+          },
+          "unread": 0,
+          "lastSeq": 0
+        },
+        "B": {
+          "pairs": {
+            "c5ebd92c-35c0-412d-9ec4-89009bf36653": {
+              "delivered": 0,
+              "read": 0
+            },
+            "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3": {
+              "delivered": 0,
+              "read": 0
+            }
+          },
+          "unread": 0,
+          "lastSeq": 0
+        }
+      },
+      "history": {
+        "status": 200,
+        "seq": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "message_ids": [
+          "8773087d-073c-4a3a-ba3a-a333716e8f2f",
+          "5254c92c-beb8-4997-9d22-e3ef1394dc74",
+          "d106bce8-55d3-4230-8c12-6cbe461bb8ee",
+          "de539cbf-e998-486b-85bc-029565bee450",
+          "8c3a808f-b127-4ecb-9208-655582fbf624",
+          "cee9e9cc-9a30-456e-aafe-74eda6a7f76b"
+        ]
+      },
+      "delivered": {
+        "snapshot": {
+          "A": {
+            "pairs": {
+              "c5ebd92c-35c0-412d-9ec4-89009bf36653": {
+                "delivered": 6,
+                "read": 0
+              },
+              "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3": {
+                "delivered": 0,
+                "read": 0
+              }
+            },
+            "unread": 0,
+            "lastSeq": 6
+          },
+          "B": {
+            "pairs": {
+              "c5ebd92c-35c0-412d-9ec4-89009bf36653": {
+                "delivered": 6,
+                "read": 0
+              },
+              "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3": {
+                "delivered": 0,
+                "read": 0
+              }
+            },
+            "unread": 6,
+            "lastSeq": 6
+          }
+        },
+        "senderTitles": [
+          {
+            "seq": 1,
+            "id": "8773087d-073c-4a3a-ba3a-a333716e8f2f",
+            "title": "Доставлено"
+          },
+          {
+            "seq": 2,
+            "id": "5254c92c-beb8-4997-9d22-e3ef1394dc74",
+            "title": "Доставлено"
+          },
+          {
+            "seq": 3,
+            "id": "d106bce8-55d3-4230-8c12-6cbe461bb8ee",
+            "title": "Доставлено"
+          },
+          {
+            "seq": 4,
+            "id": "de539cbf-e998-486b-85bc-029565bee450",
+            "title": "Доставлено"
+          },
+          {
+            "seq": 5,
+            "id": "8c3a808f-b127-4ecb-9208-655582fbf624",
+            "title": "Доставлено"
+          },
+          {
+            "seq": 6,
+            "id": "cee9e9cc-9a30-456e-aafe-74eda6a7f76b",
+            "title": "Доставлено"
+          }
+        ],
+        "peerPath": "/app/contacts"
+      },
+      "context": {
+        "http": 200,
+        "targetSeq": 1,
+        "contextSeq": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      },
+      "partial": {
+        "snapshot": {
+          "A": {
+            "pairs": {
+              "c5ebd92c-35c0-412d-9ec4-89009bf36653": {
+                "delivered": 6,
+                "read": 3
+              },
+              "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3": {
+                "delivered": 0,
+                "read": 0
+              }
+            },
+            "unread": 0,
+            "lastSeq": 6
+          },
+          "B": {
+            "pairs": {
+              "c5ebd92c-35c0-412d-9ec4-89009bf36653": {
+                "delivered": 6,
+                "read": 3
+              },
+              "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3": {
+                "delivered": 0,
+                "read": 0
+              }
+            },
+            "unread": 3,
+            "lastSeq": 6
+          }
+        },
+        "senderTitles": [
+          {
+            "seq": 1,
+            "id": "8773087d-073c-4a3a-ba3a-a333716e8f2f",
+            "title": "Просмотрено"
+          },
+          {
+            "seq": 2,
+            "id": "5254c92c-beb8-4997-9d22-e3ef1394dc74",
+            "title": "Просмотрено"
+          },
+          {
+            "seq": 3,
+            "id": "d106bce8-55d3-4230-8c12-6cbe461bb8ee",
+            "title": "Просмотрено"
+          },
+          {
+            "seq": 4,
+            "id": "de539cbf-e998-486b-85bc-029565bee450",
+            "title": "Доставлено"
+          },
+          {
+            "seq": 5,
+            "id": "8c3a808f-b127-4ecb-9208-655582fbf624",
+            "title": "Доставлено"
+          },
+          {
+            "seq": 6,
+            "id": "cee9e9cc-9a30-456e-aafe-74eda6a7f76b",
+            "title": "Доставлено"
+          }
+        ],
+        "peerGeometry": {
+          "viewport": {
+            "width": 1200,
+            "height": 420
+          },
+          "scrollTop": 0,
+          "clientHeight": 270,
+          "area": {
+            "top": 77,
+            "bottom": 347
+          },
+          "rows": [
+            {
+              "seq": 1,
+              "top": 93,
+              "bottom": 155,
+              "visible": true
+            },
+            {
+              "seq": 2,
+              "top": 163,
+              "bottom": 224,
+              "visible": true
+            },
+            {
+              "seq": 3,
+              "top": 232,
+              "bottom": 434,
+              "visible": true
+            },
+            {
+              "seq": 4,
+              "top": 442,
+              "bottom": 504,
+              "visible": false
+            },
+            {
+              "seq": 5,
+              "top": 512,
+              "bottom": 574,
+              "visible": false
+            },
+            {
+              "seq": 6,
+              "top": 582,
+              "bottom": 643,
+              "visible": false
+            }
+          ],
+          "visible": [
+            1,
+            2,
+            3
+          ]
+        }
+      },
+      "full": {
+        "snapshot": {
+          "A": {
+            "pairs": {
+              "c5ebd92c-35c0-412d-9ec4-89009bf36653": {
+                "delivered": 6,
+                "read": 6
+              },
+              "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3": {
+                "delivered": 0,
+                "read": 0
+              }
+            },
+            "unread": 0,
+            "lastSeq": 6
+          },
+          "B": {
+            "pairs": {
+              "c5ebd92c-35c0-412d-9ec4-89009bf36653": {
+                "delivered": 6,
+                "read": 6
+              },
+              "ce8d0eaa-7022-4b21-bdb4-3a4f34cf3ce3": {
+                "delivered": 0,
+                "read": 0
+              }
+            },
+            "unread": 0,
+            "lastSeq": 6
+          }
+        },
+        "senderTitles": [
+          {
+            "seq": 1,
+            "id": "8773087d-073c-4a3a-ba3a-a333716e8f2f",
+            "title": "Просмотрено"
+          },
+          {
+            "seq": 2,
+            "id": "5254c92c-beb8-4997-9d22-e3ef1394dc74",
+            "title": "Просмотрено"
+          },
+          {
+            "seq": 3,
+            "id": "d106bce8-55d3-4230-8c12-6cbe461bb8ee",
+            "title": "Просмотрено"
+          },
+          {
+            "seq": 4,
+            "id": "de539cbf-e998-486b-85bc-029565bee450",
+            "title": "Просмотрено"
+          },
+          {
+            "seq": 5,
+            "id": "8c3a808f-b127-4ecb-9208-655582fbf624",
+            "title": "Просмотрено"
+          },
+          {
+            "seq": 6,
+            "id": "cee9e9cc-9a30-456e-aafe-74eda6a7f76b",
+            "title": "Просмотрено"
+          }
+        ],
+        "peerGeometry": {
+          "viewport": {
+            "width": 1200,
+            "height": 420
+          },
+          "scrollTop": 352,
+          "clientHeight": 270,
+          "area": {
+            "top": 77,
+            "bottom": 347
+          },
+          "rows": [
+            {
+              "seq": 1,
+              "top": -259,
+              "bottom": -197,
+              "visible": false
+            },
+            {
+              "seq": 2,
+              "top": -189,
+              "bottom": -128,
+              "visible": false
+            },
+            {
+              "seq": 3,
+              "top": -120,
+              "bottom": 82,
+              "visible": true
+            },
+            {
+              "seq": 4,
+              "top": 90,
+              "bottom": 152,
+              "visible": true
+            },
+            {
+              "seq": 5,
+              "top": 160,
+              "bottom": 222,
+              "visible": true
+            },
+            {
+              "seq": 6,
+              "top": 230,
+              "bottom": 291,
+              "visible": true
+            }
+          ],
+          "visible": [
+            3,
+            4,
+            5,
+            6
+          ]
+        }
+      },
+      "laterFixture": {
+        "saveHttp": 201,
+        "completeHttp": 204
+      },
+      "finish_utc": "2026-12-05T22:45:56.287Z",
+      "run": 2,
+      "duration_seconds": 5.896
+    }
+  ]
+}
