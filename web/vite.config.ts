@@ -7,6 +7,7 @@ import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 import { assertBuildProfile, resolveAppBase } from './src/app/basename.ts'
 import { copyPwaAssets } from './src/pwa/copyPwaAssets.ts'
+import { pwaHeadTagsPlugin } from './src/pwa/headTags.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -47,6 +48,7 @@ export default defineConfig(({ command, mode }) => {
         },
       },
       copyPwaAssetsPlugin(),
+      pwaHeadTagsPlugin(),
       react(),
       tailwindcss(),
     ],

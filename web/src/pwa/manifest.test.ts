@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { PWA_PUBLIC_ASSETS } from './assets.ts'
 import { copyPwaAssets } from './copyPwaAssets.ts'
+import { pwaHeadTags, pwaHeadTagsPlugin } from './headTags.ts'
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const publicDir = path.join(webRoot, 'public')
@@ -50,11 +51,44 @@ describe('PWA manifest (#151)', () => {
     )
   })
 
-  it('links manifest and theme-color from index.html for Vite base rewriting', () => {
+  it('keeps theme-color in index.html and leaves PWA links to the plugin', () => {
     const html = readFileSync(path.join(webRoot, 'index.html'), 'utf8')
-    expect(html).toMatch(/rel=["']manifest["']/)
-    expect(html).toMatch(/%BASE_URL%manifest\.webmanifest/)
     expect(html).toMatch(/name=["']theme-color["'][^>]*content=["']#38bdf8["']/)
+    expect(html).not.toMatch(/rel=["'](manifest|apple-touch-icon)["']/)
+    expect(html).not.toContain('%BASE_URL%')
+  })
+
+  it.each([
+    ['/', '/manifest.webmanifest', '/icons/icon-192.png'],
+    ['/app/', '/app/manifest.webmanifest', '/app/icons/icon-192.png'],
+  ])('resolves PWA links against base %s', (base, manifestHref, iconHref) => {
+    expect(pwaHeadTags(base).map((tag) => tag.attrs)).toEqual([
+      { rel: 'manifest', href: manifestHref },
+      { rel: 'apple-touch-icon', href: iconHref },
+    ])
+  })
+
+  it('applies base /app/ once in the dev server HTML, including deep routes', async () => {
+    const { createServer } = await import('vite')
+    const server = await createServer({
+      configFile: false,
+      root: webRoot,
+      base: '/app/',
+      logLevel: 'silent',
+      plugins: [pwaHeadTagsPlugin()],
+      server: { middlewareMode: true, hmr: false, ws: false },
+    })
+    try {
+      const source = readFileSync(path.join(webRoot, 'index.html'), 'utf8')
+      for (const url of ['/app/', '/app/chats/1']) {
+        const html = await server.transformIndexHtml(url, source)
+        expect(html).toContain('<link rel="manifest" href="/app/manifest.webmanifest">')
+        expect(html).toContain('<link rel="apple-touch-icon" href="/app/icons/icon-192.png">')
+        expect(html).not.toContain('/app/app/')
+      }
+    } finally {
+      await server.close()
+    }
   })
 
   it('copies PWA assets into outDir without the MSW worker', async () => {
