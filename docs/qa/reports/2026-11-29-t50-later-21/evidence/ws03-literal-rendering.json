@@ -1,0 +1,101 @@
+{
+  "case": "WS-03",
+  "scope": "inert markup and exact literal rendering",
+  "result": "Passed",
+  "fullCaseStatus": "Not run",
+  "executableVariant": "Not run",
+  "startedAt": "2026-12-01T00:24:09.910+03:00",
+  "finishedAt": "2026-12-01T00:24:14.715+03:00",
+  "os": "Windows",
+  "browser": "Chromium 159.0.8154.6",
+  "runner": "Playwright",
+  "environment": "Isolated Docker Compose on loopback",
+  "transport": "HTTP and WS",
+  "frontendRevision": "96cba39a8095636fffddd1cab0ebd0f993a35ada",
+  "backendRevision": "96cba39a8095636fffddd1cab0ebd0f993a35ada",
+  "revisionEndpointChecked": [
+    "start",
+    "finish"
+  ],
+  "dockerImagesRevisionLabelsVerified": true,
+  "fixture": "two synthetic users in a new personal chat",
+  "senderWebSocketStatus": 101,
+  "recipientAuthStatus": 200,
+  "baselineHistoryStatus": 200,
+  "baselineHistoryMessages": 0,
+  "historyAfterReloadStatus": 200,
+  "messages": [
+    {
+      "body": "WS03-1 <em data-qa-ws03=\"literal\">контроль</em> \"кавычки\" 'цитата'",
+      "messageId": "963c63dc-91e3-43b6-b07f-1b4b343911c0",
+      "seq": 1,
+      "ack": true,
+      "recipientNew": true,
+      "live": {
+        "exactBody": "WS03-1 <em data-qa-ws03=\"literal\">контроль</em> \"кавычки\" 'цитата'",
+        "textNodes": 1,
+        "elementChildren": 0,
+        "canaryElements": 0,
+        "visible": true,
+        "copies": 1
+      },
+      "historyBodyExact": true,
+      "reload": {
+        "exactBody": "WS03-1 <em data-qa-ws03=\"literal\">контроль</em> \"кавычки\" 'цитата'",
+        "textNodes": 1,
+        "elementChildren": 0,
+        "canaryElements": 0,
+        "visible": true,
+        "copies": 1
+      }
+    },
+    {
+      "body": "WS03-2 <script type=\"text/plain\" data-qa-ws03=\"disabled\">контрольный текст</script>",
+      "messageId": "0c8781ed-eab7-4571-a826-bbf05866e5c5",
+      "seq": 2,
+      "ack": true,
+      "recipientNew": true,
+      "live": {
+        "exactBody": "WS03-2 <script type=\"text/plain\" data-qa-ws03=\"disabled\">контрольный текст</script>",
+        "textNodes": 1,
+        "elementChildren": 0,
+        "canaryElements": 0,
+        "visible": true,
+        "copies": 1
+      },
+      "historyBodyExact": true,
+      "reload": {
+        "exactBody": "WS03-2 <script type=\"text/plain\" data-qa-ws03=\"disabled\">контрольный текст</script>",
+        "textNodes": 1,
+        "elementChildren": 0,
+        "canaryElements": 0,
+        "visible": true,
+        "copies": 1
+      }
+    },
+    {
+      "body": "WS03-3 &lt;b&gt; &amp; &#x3C; &quot; — текст",
+      "messageId": "a2431c46-6acf-40e3-bd84-163211e9e625",
+      "seq": 3,
+      "ack": true,
+      "recipientNew": true,
+      "live": {
+        "exactBody": "WS03-3 &lt;b&gt; &amp; &#x3C; &quot; — текст",
+        "textNodes": 1,
+        "elementChildren": 0,
+        "canaryElements": 0,
+        "visible": true,
+        "copies": 1
+      },
+      "historyBodyExact": true,
+      "reload": {
+        "exactBody": "WS03-3 &lt;b&gt; &amp; &#x3C; &quot; — текст",
+        "textNodes": 1,
+        "elementChildren": 0,
+        "canaryElements": 0,
+        "visible": true,
+        "copies": 1
+      }
+    }
+  ]
+}
