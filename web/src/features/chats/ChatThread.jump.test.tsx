@@ -1472,6 +1472,7 @@ describe('ChatThread jump to message', () => {
     const SAVED_CURSOR = 42
     const TARGET = 200
     const HISTORY_END = 250
+    const CATCH_UP_LIMIT = 100
     const EARLIER_INCOMING = 198
     for (let seq = TOTAL + 1; seq <= HISTORY_END; seq += 1) {
       addMockHistoryMessage({
@@ -1530,8 +1531,12 @@ describe('ChatThread jump to message', () => {
 
     let allowCatchUp = false
     const recoveryAfterSeqs: string[] = []
+    let releaseCatchUp = () => {}
+    const catchUpGate = new Promise<void>((resolve) => {
+      releaseCatchUp = resolve
+    })
     server.use(
-      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, ({ request }) => {
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async ({ request }) => {
         const url = new URL(request.url)
         const afterRaw = url.searchParams.get('after_seq')
         const beforeRaw = url.searchParams.get('before_seq')
@@ -1541,6 +1546,7 @@ describe('ChatThread jump to message', () => {
           const after = Number(afterRaw)
           if (allowCatchUp) {
             recoveryAfterSeqs.push(afterRaw)
+            if (recoveryAfterSeqs.length > 1) await catchUpGate
             return HttpResponse.json(
               getHistoryMessagePage(INITIAL_CHAT_ID, { afterSeq: after, limit }),
             )
@@ -1603,14 +1609,31 @@ describe('ChatThread jump to message', () => {
       vi.useRealTimers()
     }
 
-    // Без disconnectAll recoveryVersion остаётся 0; баг max(S, contextTop) дал бы after_seq≠42.
+    // Без disconnectAll recovery не стартует; max(S, contextTop) дал бы первый after_seq=200/225.
+    // Вторая страница удержана: курсор стоит на S, пока догрузка 43..250 не завершена.
     await waitFor(() => {
-      expect(recoveryAfterSeqs[0]).toBe(String(SAVED_CURSOR))
+      expect(recoveryAfterSeqs).toEqual([
+        String(SAVED_CURSOR),
+        String(SAVED_CURSOR + CATCH_UP_LIMIT),
+      ])
+      expect(screen.getByTestId('history-sync-cursor').textContent).toBe(
+        `syncing:${SAVED_CURSOR}:connected:0`,
+      )
+    })
+    expect(reads()).toEqual([])
+
+    releaseCatchUp()
+    await waitFor(() => {
       expect(screen.getByTestId('history-sync-cursor').textContent).toBe(
         `ready:${HISTORY_END}:connected:1`,
       )
     })
-    expect(recoveryAfterSeqs).not.toContain(String(TARGET))
+    // Только сплошные страницы от S: прыжок через окно контекста (…→200/225) недопустим.
+    expect(recoveryAfterSeqs).toEqual([
+      String(SAVED_CURSOR),
+      String(SAVED_CURSOR + CATCH_UP_LIMIT),
+      String(SAVED_CURSOR + 2 * CATCH_UP_LIMIT),
+    ])
     expect(await screen.findByText(bodyOf(TARGET))).toBeInTheDocument()
     expect(screen.queryByText(bodyOf(HISTORY_END))).not.toBeInTheDocument()
     expect(seen.has(EARLIER_INCOMING)).toBe(false)
