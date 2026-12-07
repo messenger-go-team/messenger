@@ -48,6 +48,18 @@ func readingRoutes(register func(string, http.Handler), service *reading.Service
 		writeChatJSON(w, http.StatusOK, page)
 		return nil
 	})
+	handle("GET /chats/{chat_id}/messages/search", func(w http.ResponseWriter, r *http.Request, user string) error {
+		q, err := readSearchQuery(r.URL.RawQuery)
+		if err != nil {
+			return err
+		}
+		page, err := service.Search(r.Context(), r.PathValue("chat_id"), user, q)
+		if err != nil {
+			return err
+		}
+		writeChatJSON(w, http.StatusOK, page)
+		return nil
+	})
 	handle("GET /chats/{chat_id}/messages/{message_id}/context", func(w http.ResponseWriter, r *http.Request, user string) error {
 		limit, err := readContextLimit(r.URL.RawQuery)
 		if err != nil {
@@ -112,6 +124,38 @@ func readPageQuery(raw string) (reading.Query, error) {
 		}
 	}
 	return q, q.Validate()
+}
+
+func readSearchQuery(raw string) (reading.SearchQuery, error) {
+	q := reading.SearchQuery{Limit: 50}
+	values, err := url.ParseQuery(raw)
+	if err != nil {
+		return q, chats.ErrInvalid
+	}
+	for name, entries := range values {
+		switch name {
+		case "q":
+			if len(entries) != 1 {
+				return q, chats.ErrInvalid
+			}
+			q.Text = entries[0]
+		case "after_seq":
+			n, err := readQueryInteger(entries)
+			if err != nil {
+				return q, chats.ErrInvalid
+			}
+			q.After = &n
+		case "limit":
+			n, err := readQueryInteger(entries)
+			if err != nil || n < 1 || n > 100 {
+				return q, chats.ErrInvalid
+			}
+			q.Limit = int(n)
+		default:
+			return q, chats.ErrInvalid
+		}
+	}
+	return q, nil
 }
 
 func readContextLimit(raw string) (int, error) {
