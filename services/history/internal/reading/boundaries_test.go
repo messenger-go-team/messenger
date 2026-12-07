@@ -228,6 +228,9 @@ func TestListEnrichmentPreservesUnreadAndNeverReturnsPartialList(t *testing.T) {
 	}
 }
 
+func (repositoryFuncs) Search(context.Context, string, string, SearchQuery) (SearchPage, error) {
+	panic("search must not be called")
+}
 func (repositoryFuncs) Receipts(context.Context, string, string) ([]MemberReceipt, error) {
 	panic("unexpected Receipts call")
 }

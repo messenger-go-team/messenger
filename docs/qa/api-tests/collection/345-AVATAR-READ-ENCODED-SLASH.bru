@@ -1,0 +1,25 @@
+meta {
+  name: AVATAR-READ-ENCODED-SLASH
+  type: http
+  seq: 345
+}
+
+get {
+  url: {{baseUrl}}/users/x%2Fy/avatar
+  body: none
+  auth: none
+}
+
+settings {
+  followRedirects: false
+}
+
+script:pre-request {
+  const { prepare } = require("./support.cjs");
+  await prepare("AVATAR-READ-ENCODED-SLASH", bru, req);
+}
+
+tests {
+  const { verify } = require("./support.cjs");
+  verify("AVATAR-READ-ENCODED-SLASH", bru, req, res, test, expect);
+}

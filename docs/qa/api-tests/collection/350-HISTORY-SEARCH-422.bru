@@ -1,0 +1,25 @@
+meta {
+  name: HISTORY-SEARCH-422
+  type: http
+  seq: 350
+}
+
+get {
+  url: {{baseUrl}}/chats/{{chatAB}}/messages/search?q=
+  body: none
+  auth: none
+}
+
+settings {
+  followRedirects: false
+}
+
+script:pre-request {
+  const { prepare } = require("./support.cjs");
+  await prepare("HISTORY-SEARCH-422", bru, req);
+}
+
+tests {
+  const { verify } = require("./support.cjs");
+  verify("HISTORY-SEARCH-422", bru, req, res, test, expect);
+}
