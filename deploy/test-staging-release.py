@@ -437,7 +437,26 @@ http {{
             )
             legacy_marker = hashlib.sha256(legacy_lines.encode()).hexdigest()
             (legacy / "marker").write_text(legacy_marker + "\n")
-            assert "public WSS returned HTTP 404" in deploy(D, d, 1)
+            # Fail the first smoke after restoring the previous routes.
+            # The candidate still hits the real public WSS 404.
+            retry_probe = work / "retry-recovery-probe"
+            retry_probe.write_text(f"""#!/usr/bin/env python3
+from pathlib import Path
+import os
+import sys
+snippet = Path({str(snippets / "public-locations.conf")!r})
+retry = Path({str(work / "recovery-probe-retried")!r})
+if "location = /ws {{ return 404; }}" not in snippet.read_text() and not retry.exists():
+    retry.touch()
+    sys.exit("test: transient WSS handshake failure after restoring the previous route")
+probe = {str(work / "staging-wss-probe")!r}
+os.execv(probe, [probe, *sys.argv[1:]])
+""")
+            retry_probe.chmod(0o700)
+            failed_release = deploy(D, d, 1, probe=retry_probe)
+            assert "public WSS returned HTTP 404" in failed_release
+            assert "rollback smoke failed; retrying after ingress reload" in failed_release
+            assert "staging WSS: HTTP 101 and messenger.v1" in failed_release
             assert (state / "current").read_text() == legacy_pointer
             assert not (state / "pending").exists()
             loaded = out("docker", "exec", edge, "wget", "-qO-", "http://127.0.0.1:8081/")

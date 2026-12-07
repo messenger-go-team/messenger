@@ -10,8 +10,9 @@ import (
 var ErrInvalidIdentity = errors.New("user identity no longer exists")
 
 type UserSummary struct {
-	ID       string `json:"id"`
-	Username string `json:"username"`
+	ID            string  `json:"id"`
+	Username      string  `json:"username"`
+	AvatarVersion *string `json:"avatar_version"`
 }
 
 // DirectoryRepository accesses public profiles and directed contacts only.
@@ -106,5 +107,5 @@ func (d *Directory) Lookup(ctx context.Context, raw string) (UserSummary, error)
 	if err != nil {
 		return UserSummary{}, err
 	}
-	return UserSummary{ID: user.ID, Username: user.Username}, nil
+	return UserSummary{ID: user.ID, Username: user.Username, AvatarVersion: user.AvatarVersion}, nil
 }

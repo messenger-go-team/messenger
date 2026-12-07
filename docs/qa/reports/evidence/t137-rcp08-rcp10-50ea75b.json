@@ -274,6 +274,11 @@
               }
             }
           ]
+        },
+        "observation_window": {
+          "configured_ms": 500,
+          "error_received_utc": "2026-12-06T21:10:11.036Z",
+          "retry_rpc_started_utc": "2026-12-06T21:10:11.611535193Z"
         }
       },
       "retry_command": {
@@ -696,6 +701,11 @@
               }
             }
           ]
+        },
+        "observation_window": {
+          "configured_ms": 500,
+          "error_received_utc": "2026-12-06T21:10:13.605Z",
+          "retry_rpc_started_utc": "2026-12-06T21:10:14.142958996Z"
         }
       },
       "retry_command": {

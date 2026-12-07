@@ -1491,7 +1491,7 @@
           "type": "message.read",
           "label": "exponent",
           "input": {
-            "seq": 0
+            "seq": 1
           },
           "raw_seq": "1e0",
           "expected_code": "invalid_payload",

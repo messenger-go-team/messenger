@@ -8,7 +8,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -112,8 +114,12 @@ func (f *readingFixture) request(t *testing.T, method, path, user, body string, 
 }
 func (f *readingFixture) seed(t *testing.T, chat, sender string, seq int64, at string) string {
 	t.Helper()
+	return f.seedBody(t, chat, sender, seq, "  private text 🙂 ", at)
+}
+func (f *readingFixture) seedBody(t *testing.T, chat, sender string, seq int64, body, at string) string {
+	t.Helper()
 	var id string
-	err := f.db.QueryRowContext(t.Context(), `INSERT INTO history.messages(chat_id,sender_id,client_msg_id,seq,body,created_at) VALUES($1,$2,gen_random_uuid(),$3,$4,$5) RETURNING id`, chat, sender, seq, "  private text 🙂 ", at).Scan(&id)
+	err := f.db.QueryRowContext(t.Context(), `INSERT INTO history.messages(chat_id,sender_id,client_msg_id,seq,body,created_at) VALUES($1,$2,gen_random_uuid(),$3,$4,$5) RETURNING id`, chat, sender, seq, body, at).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,6 +146,118 @@ func cursorState(t *testing.T, db *sql.DB, chat, user string) (int64, int64) {
 	}
 	return read, delivered
 }
+func TestSearchChatMessagesIntegration(t *testing.T) {
+	f := newReadingFixture(t)
+	chat := messageChat(t, f.db, 65, userA, userB)
+	bodies := []struct {
+		seq  int64
+		body string
+	}{
+		{1, "Привет, как дела?"},
+		{2, "привет! это ПРИВЕТствие"},
+		{3, "До встречи, привет"},
+		{10, "100% скидка, discount_50 и discountx42, путь\\файл"},
+		{12, "ПРИВЕТствие всем"},
+		{65, strings.Repeat("ё", reading.MaxSearchQuery)},
+	}
+	ids := make(map[int64]string, len(bodies))
+	for _, m := range bodies {
+		ids[m.seq] = f.seedBody(t, chat, userB, m.seq, m.body, "2026-11-15T12:00:00Z")
+	}
+	for seq := int64(13); seq < 65; seq++ {
+		f.seed(t, chat, userB, seq, "2026-11-15T12:00:00Z")
+	}
+	other := messageChat(t, f.db, 1, userB, userC)
+	f.seedBody(t, other, userB, 1, "Привет из другого чата", "2026-11-15T12:00:00Z")
+	group := messageChat(t, f.db, 1, userA, userB)
+	if _, err := f.db.ExecContext(t.Context(), `UPDATE history.chats SET type='group' WHERE id=$1`, group); err != nil {
+		t.Fatal(err)
+	}
+	f.seedBody(t, group, userB, 1, "Привет из группы", "2026-11-15T12:00:00Z")
+
+	latest := f.page(t, chat, "", userA)
+	if len(latest.Messages) != 50 || latest.Messages[0].Seq <= 1 {
+		t.Fatal("oldest message must be outside the default history page")
+	}
+	if _, err := f.db.ExecContext(t.Context(), `UPDATE history.chat_members SET last_read_seq=2, last_delivered_seq=3 WHERE chat_id=$1 AND user_id=$2`, chat, userA); err != nil {
+		t.Fatal(err)
+	}
+
+	path := "/chats/" + strings.ToUpper(chat) + "/messages/search"
+	search := func(t *testing.T, query string, wantSeqs []int64, wantMore bool) reading.SearchPage {
+		t.Helper()
+		data := f.request(t, "GET", path+query, userA, "", 200)
+		var page reading.SearchPage
+		if err := json.Unmarshal(data, &page); err != nil {
+			t.Fatal(err)
+		}
+		seqs := make([]int64, 0, len(page.Messages))
+		for _, m := range page.Messages {
+			seqs = append(seqs, m.Seq)
+			if m.ChatID != chat || m.ID != ids[m.Seq] {
+				t.Fatalf("wrong source message: %+v", m)
+			}
+		}
+		if page.Messages == nil || !slices.Equal(seqs, wantSeqs) || page.HasMore != wantMore {
+			t.Fatalf("search %s got seqs %v and has_more=%t, want %v and %t", query, seqs, page.HasMore, wantSeqs, wantMore)
+		}
+		if len(wantSeqs) == 0 {
+			if page.NextAfterSeq != nil {
+				t.Fatal("empty page has a cursor", page)
+			}
+		} else if page.NextAfterSeq == nil || *page.NextAfterSeq != wantSeqs[len(wantSeqs)-1] {
+			t.Fatal("cursor must point to the last match", page)
+		}
+		return page
+	}
+	query := func(text string) string { return "?q=" + url.QueryEscape(text) }
+
+	t.Run("full history and stable pagination", func(t *testing.T) {
+		q := query("пРиВеТ")
+		search(t, q, []int64{1, 2, 3, 12}, false)
+		first := search(t, q+"&limit=2", []int64{1, 2}, true)
+		second := search(t, q+"&limit=2&after_seq="+strconv.FormatInt(*first.NextAfterSeq, 10), []int64{3, 12}, false)
+		search(t, q+"&after_seq="+strconv.FormatInt(*second.NextAfterSeq, 10), nil, false)
+	})
+
+	t.Run("literal text and query boundaries", func(t *testing.T) {
+		for _, text := range []string{"100%", "discount_50", "путь\\файл"} {
+			search(t, query(text), []int64{10}, false)
+		}
+		for _, text := range []string{"%скидка", "discount_42", "нет совпадений"} {
+			search(t, query(text), nil, false)
+		}
+		search(t, query(strings.Repeat("Ё", reading.MaxSearchQuery)), []int64{65}, false)
+
+		for _, q := range []string{
+			"", "?q=", "?q=%20%09", "?q=%00", "?q=%FF",
+			query(strings.Repeat("ё", reading.MaxSearchQuery+1)),
+			query("привет") + "&limit=0",
+			query("привет") + "&limit=101",
+			query("привет") + "&after_seq=-1",
+			query("привет") + "&after_seq=9007199254740992",
+			query("привет") + "&q=" + url.QueryEscape("ещё"),
+			query("привет") + "&before_seq=1",
+			query("привет") + "&limit=1&limit=2",
+		} {
+			f.request(t, "GET", path+q, userA, "", 422)
+		}
+	})
+
+	t.Run("membership and chat type", func(t *testing.T) {
+		q := query("привет")
+		f.request(t, "GET", path+q, "", "", 401)
+		f.request(t, "GET", "/chats/"+other+"/messages/search"+q, userA, "", 403)
+		f.request(t, "GET", "/chats/"+group+"/messages/search"+q, userA, "", 404)
+		f.request(t, "GET", "/chats/"+missing+"/messages/search"+q, userA, "", 404)
+		f.request(t, "GET", "/chats/bad/messages/search"+q, userA, "", 422)
+	})
+
+	if read, delivered := cursorState(t, f.db, chat, userA); read != 2 || delivered != 3 {
+		t.Fatalf("search changed cursors to read=%d delivered=%d", read, delivered)
+	}
+}
+
 func TestHistoryRESTIntegration(t *testing.T) {
 	f := newReadingFixture(t)
 	chat := messageChat(t, f.db, 12, userA, userB)

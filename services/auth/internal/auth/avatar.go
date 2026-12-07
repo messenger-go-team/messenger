@@ -68,6 +68,8 @@ func invalidAvatar(reason string) error {
 
 var errAvatarEncodingLimit = errors.New("encoded avatar exceeds size limit")
 
+var ErrAvatarNotFound = errors.New("user avatar not found")
+
 type avatarBuffer struct{ buffer bytes.Buffer }
 
 func (b *avatarBuffer) Write(content []byte) (int, error) {

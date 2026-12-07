@@ -1,0 +1,25 @@
+meta {
+  name: AVATAR-READ-UNAUTHORIZED
+  type: http
+  seq: 342
+}
+
+get {
+  url: {{baseUrl}}/users/{{aID}}/avatar
+  body: none
+  auth: none
+}
+
+settings {
+  followRedirects: false
+}
+
+script:pre-request {
+  const { prepare } = require("./support.cjs");
+  await prepare("AVATAR-READ-UNAUTHORIZED", bru, req);
+}
+
+tests {
+  const { verify } = require("./support.cjs");
+  verify("AVATAR-READ-UNAUTHORIZED", bru, req, res, test, expect);
+}
