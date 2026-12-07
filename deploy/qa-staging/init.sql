@@ -10,6 +10,7 @@ ALTER ROLE qa_history PASSWORD :'history_password';
 GRANT USAGE ON SCHEMA auth TO qa_auth;
 GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA auth TO qa_auth;
 GRANT UPDATE ON auth.refresh_tokens TO qa_auth;
+GRANT UPDATE (version, content_type, content) ON auth.user_avatars TO qa_auth;
 GRANT DELETE ON auth.contacts TO qa_auth;
 
 GRANT USAGE ON SCHEMA history TO qa_history;

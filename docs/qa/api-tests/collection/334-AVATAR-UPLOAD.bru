@@ -1,0 +1,29 @@
+meta {
+  name: AVATAR-UPLOAD
+  type: http
+  seq: 334
+}
+
+put {
+  url: {{baseUrl}}/me/avatar
+  body: file
+  auth: none
+}
+
+settings {
+  followRedirects: false
+}
+
+body:file {
+  file: @file(/reports/avatar-first.png) @contentType(image/png)
+}
+
+script:pre-request {
+  const { prepare } = require("./support.cjs");
+  await prepare("AVATAR-UPLOAD", bru, req);
+}
+
+tests {
+  const { verify } = require("./support.cjs");
+  verify("AVATAR-UPLOAD", bru, req, res, test, expect);
+}
