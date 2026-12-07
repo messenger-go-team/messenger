@@ -958,6 +958,7 @@ export function ChatThread({
                     'flex max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-1 pl-4 text-sm',
                     getBubbleCornerClasses(messages, index),
                     'transition-[box-shadow] duration-1000 ease-out',
+                    'group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-2 group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-primary',
                     message.mine
                       ? // bubbles out: thin cyan stroke, pale fill, alignment-specific corners
                         'border border-[#A5E8F0] bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4] text-foreground shadow-[0_4px_12px_rgba(56,189,248,0.15)]'

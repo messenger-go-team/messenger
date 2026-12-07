@@ -14,13 +14,8 @@ describe('formatChatListTime', () => {
 })
 
 describe('formatReminderDueLabel', () => {
-  it('formats same-day due as «Сегодня в HH:mm»', () => {
-    const now = new Date('2026-11-24T12:00:00')
-    expect(formatReminderDueLabel('2026-11-24T14:00:00', now)).toBe('Сегодня в 14:00')
-  })
-
-  it('formats other days as «dd.mm в HH:mm»', () => {
-    const now = new Date('2026-11-24T12:00:00')
-    expect(formatReminderDueLabel('2026-11-07T09:30:00', now)).toBe('07.11 в 09:30')
+  it('includes the year in reminder dates', () => {
+    expect(formatReminderDueLabel('2026-11-24T14:00:00')).toBe('24.11.26 в 14:00')
+    expect(formatReminderDueLabel('2028-01-03T23:42:00')).toBe('03.01.28 в 23:42')
   })
 })

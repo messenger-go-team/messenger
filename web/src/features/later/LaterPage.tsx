@@ -299,7 +299,6 @@ function LaterList({
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
       <AppNav
         active="later"
-        laterDueCount={groups[0]?.items.length ?? 0}
         className={cn('order-last md:order-first', selectedChat && 'max-lg:hidden')}
       />
 

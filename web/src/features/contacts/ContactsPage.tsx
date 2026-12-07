@@ -279,7 +279,7 @@ export function ContactsPage() {
           <h1 className="text-xl font-semibold tracking-tight">Контакты</h1>
         </header>
 
-        <div className="px-4 pb-3">
+        <div className="border-b border-border px-4 pb-3">
           <label htmlFor={searchId} className="sr-only">
             Поиск контактов и людей
           </label>
@@ -296,9 +296,9 @@ export function ContactsPage() {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               className={cn(
-                'h-10 min-h-9 w-full gap-2 rounded-[12px] border bg-card py-2.5 pr-4 pl-10',
-                'focus:border-[#94A3B8] focus:ring-0 focus-visible:border-[#94A3B8] focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring',
-                query.trim() ? 'border-[#94A3B8]' : 'border-border',
+                'h-10 min-h-9 w-full gap-2 rounded-[12px] border border-border bg-card py-2.5 pr-4 pl-10 transition-none',
+                'focus:border-[#94A3B8] focus:ring-0 focus-visible:border-[#94A3B8] focus-visible:ring-0 focus-visible:ring-offset-0',
+                'focus:not-placeholder-shown:border-[#38BDF8] focus:not-placeholder-shown:inset-shadow-[0_0_0_0.5px_#38BDF8]',
               )}
               autoComplete="off"
             />

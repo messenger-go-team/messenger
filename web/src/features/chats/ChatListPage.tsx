@@ -371,11 +371,11 @@ export function ChatListPage() {
           </Button>
         </header>
 
-        <div className="flex w-full flex-col gap-1 self-stretch px-4 pb-3">
+        <div className="flex w-full flex-col gap-1 self-stretch border-b border-border px-4 pb-3">
           <label htmlFor={searchId} className="sr-only">
             Поиск по логину
           </label>
-          {/* Figma Input: 312×40 stretch; filled/focus — white, border #94A3B8, radius 12 */}
+          {/* Figma Input: 312×40 stretch; radius 12 */}
           <div className="relative h-10 w-full self-stretch lg:w-[312px]">
             <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -389,10 +389,9 @@ export function ChatListPage() {
                 setOpenError(null)
               }}
               className={cn(
-                'h-10 min-h-9 w-full gap-2 rounded-[12px] border bg-card py-2.5 pr-4 pl-10',
-                // Focus: только border 1px solid #94A3B8, без ring/glow
+                'h-10 min-h-9 w-full gap-2 rounded-[12px] border border-border bg-card py-2.5 pr-4 pl-10 transition-none',
                 'focus:border-[#94A3B8] focus:ring-0 focus-visible:border-[#94A3B8] focus-visible:ring-0 focus-visible:ring-offset-0',
-                query.trim() ? 'border-[#94A3B8]' : 'border-border',
+                'focus:not-placeholder-shown:border-[#38BDF8] focus:not-placeholder-shown:inset-shadow-[0_0_0_0.5px_#38BDF8]',
               )}
               autoComplete="off"
             />
