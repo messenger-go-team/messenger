@@ -157,6 +157,7 @@ http {{
         routes = [
             ("POST", "/auth/login", "auth"), ("GET", "/me", "auth"),
             ("GET", "/users/search?prefix=alice", "auth"), ("GET", "/contacts", "auth"),
+            ("GET", "/users/id/avatar", "auth"),
             ("PUT", "/contacts/x%2F..%2Fid", "auth"),
             ("DELETE", "/contacts/x%252F..%252Fid", "auth"),
             ("POST", "/chats/personal", "history"), ("GET", "/chats", "history"),
@@ -193,6 +194,7 @@ http {{
                 "/internal", "/internal/users/id", "/internal%2Fusers%2Fid",
                 "/later/%2e%2e/internal/users/id", "/auth/%2e%2e/internal/users/id",
                 "/chats/id/messages/target/context/extra", "/chats/id/context", "/chats/id/receipts/extra",
+                "/users/id/avatar/extra", "/users/id/settings",
                 "/readyz", "/healthz", "/metrics", "/api/history", "/later-other",
             ):
                 with self.subTest(edge=edge, uri=uri):

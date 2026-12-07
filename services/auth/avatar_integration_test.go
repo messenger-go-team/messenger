@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -58,7 +59,7 @@ func TestAvatarUploadIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	routes := http.NewServeMux()
-	routes.Handle("PUT /me/avatar", verifier.Middleware(newAvatarHandler(repo)))
+	registerAvatarRoutes(routes, verifier, repo)
 	routes.Handle("/", newDirectoryHandler(auth.NewDirectory(repo), verifier))
 	var ready atomic.Bool
 	ready.Store(true)
@@ -131,10 +132,49 @@ func TestAvatarUploadIntegration(t *testing.T) {
 		return content
 	}
 
+	readAvatar := func(owner, jwt, expectedVersion, expectedType string, expected []byte) {
+		t.Helper()
+		status, headers, body := request(http.MethodGet, "/users/"+owner+"/avatar", jwt, "", nil, false)
+		if status != http.StatusOK {
+			t.Fatalf("read avatar: status=%d, want 200", status)
+		}
+		if headers.Get("Avatar-Version") != expectedVersion ||
+			headers.Get("Content-Type") != expectedType ||
+			headers.Get("Cache-Control") != "private, no-store" ||
+			headers.Get("X-Content-Type-Options") != "nosniff" ||
+			headers.Get("Content-Length") != strconv.Itoa(len(expected)) {
+			t.Fatalf("unexpected avatar headers: %v", headers)
+		}
+		if !bytes.Equal(body, expected) {
+			t.Fatal("received bytes differ from the stored avatar")
+		}
+	}
+
 	// Older accounts still have an ordinary /me and no avatar row.
 	status, _, oldProfile := request(http.MethodGet, "/me", aliceToken, "", nil, false)
 	if status != http.StatusOK || bytes.Contains(oldProfile, []byte("avatar")) {
 		t.Fatalf("unexpected existing /me: status=%d body=%s", status, oldProfile)
+	}
+	const missingUser = "10000000-0000-4000-8000-000000000001"
+	for _, owner := range []string{alice.ID, missingUser} {
+		status, headers, body := request(http.MethodGet, "/users/"+owner+"/avatar", bobToken, "", nil, false)
+		if status != http.StatusNotFound || headers.Get("Cache-Control") != "no-store" {
+			t.Fatalf("read missing avatar: status=%d, headers=%v", status, headers)
+		}
+		requireAvatarError(t, headers, body, "avatar_not_found")
+	}
+	status, headers, body := request(http.MethodGet, "/users/x%2Fy/avatar", bobToken, "", nil, false)
+	if status != http.StatusUnprocessableEntity {
+		t.Fatalf("read malformed owner: status=%d, want 422", status)
+	}
+	var malformed struct {
+		Code    string            `json:"code"`
+		Details []auth.FieldError `json:"details"`
+	}
+	if err := json.Unmarshal(body, &malformed); err != nil ||
+		headers.Get("Content-Type") != "application/json" || malformed.Code != "validation_error" ||
+		len(malformed.Details) != 1 || malformed.Details[0].Field != "user_id" {
+		t.Fatalf("unexpected malformed avatar response: %s (%v)", body, err)
 	}
 	jpegBytes := avatarRaster(t, auth.AvatarJPEG, 10, 10)
 	pngBytes := avatarRaster(t, auth.AvatarPNG, 10, 10)
@@ -149,8 +189,23 @@ func TestAvatarUploadIntegration(t *testing.T) {
 	limitBody := make([]byte, auth.MaxAvatarBytes)
 	copy(limitBody, pngBytes)
 	first := version(upload(aliceToken, auth.AvatarPNG, limitBody, true, http.StatusOK))
-	if content := read(alice.ID, first, auth.AvatarPNG); len(content) >= len(limitBody) {
+	firstContent := read(alice.ID, first, auth.AvatarPNG)
+	if len(firstContent) >= len(limitBody) {
 		t.Fatal("body was not normalized before storage")
+	}
+	readAvatar(alice.ID, aliceToken, first, auth.AvatarPNG, firstContent)
+	readAvatar(alice.ID, bobToken, first, auth.AvatarPNG, firstContent)
+	for _, unauthorized := range []string{"", token(missingUser)} {
+		status, headers, body := request(http.MethodGet, "/users/"+alice.ID+"/avatar", unauthorized, "", nil, false)
+		if status != http.StatusUnauthorized || headers.Get("Avatar-Version") != "" || headers.Get("Cache-Control") != "no-store" {
+			t.Fatalf("unauthorized avatar read: status=%d, headers=%v", status, headers)
+		}
+		var failure struct {
+			Code string `json:"code"`
+		}
+		if err := json.Unmarshal(body, &failure); err != nil || failure.Code != "unauthorized" {
+			t.Fatalf("unexpected unauthorized avatar response: %s (%v)", body, err)
+		}
 	}
 	if retry := version(upload(aliceToken, auth.AvatarPNG, pngBytes, false, http.StatusOK)); retry != first {
 		t.Fatal("retry changed version for identical normalized image")
@@ -163,6 +218,7 @@ func TestAvatarUploadIntegration(t *testing.T) {
 		t.Fatal("replacement did not change version")
 	}
 	previous := read(alice.ID, second, auth.AvatarJPEG)
+	readAvatar(alice.ID, bobToken, second, auth.AvatarJPEG, previous)
 	for _, test := range []struct {
 		name      string
 		mediaType string
@@ -196,8 +252,19 @@ func TestAvatarUploadIntegration(t *testing.T) {
 	if content := read(alice.ID, second, auth.AvatarJPEG); !bytes.Equal(content, previous) {
 		t.Fatal("database failure changed stored image")
 	}
-	read(bob.ID, bobVersion, auth.AvatarPNG)
+	readAvatar(alice.ID, bobToken, second, auth.AvatarJPEG, previous)
+	readAvatar(bob.ID, aliceToken, bobVersion, auth.AvatarPNG, read(bob.ID, bobVersion, auth.AvatarPNG))
 	if err := db.QueryRow("SELECT count(*) FROM auth.user_avatars").Scan(&count); err != nil || count != 2 {
 		t.Fatalf("expected one row per owner, got %d (%v)", count, err)
 	}
+	// Force a read-side database failure after validating all stored rows.
+	if _, err := db.Exec("ALTER TABLE auth.user_avatars RENAME TO unavailable_avatars"); err != nil {
+		t.Fatal(err)
+	}
+	status, headers, body = request(http.MethodGet, "/users/"+alice.ID+"/avatar", bobToken, "", nil, false)
+	if status != http.StatusInternalServerError || headers.Get("Cache-Control") != "no-store" {
+		t.Fatalf("read error: status=%d, headers=%v", status, headers)
+	}
+	requireAvatarError(t, headers, body, "internal_error")
+
 }

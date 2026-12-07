@@ -1,0 +1,25 @@
+meta {
+  name: AVATAR-READ-MISSING
+  type: http
+  seq: 343
+}
+
+get {
+  url: {{baseUrl}}/users/{{bID}}/avatar
+  body: none
+  auth: none
+}
+
+settings {
+  followRedirects: false
+}
+
+script:pre-request {
+  const { prepare } = require("./support.cjs");
+  await prepare("AVATAR-READ-MISSING", bru, req);
+}
+
+tests {
+  const { verify } = require("./support.cjs");
+  verify("AVATAR-READ-MISSING", bru, req, res, test, expect);
+}

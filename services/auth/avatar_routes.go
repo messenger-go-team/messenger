@@ -6,7 +6,10 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"strconv"
+	"time"
 
+	"github.com/messenger-go-team/messenger/pkg/jwtauth"
 	"github.com/messenger-go-team/messenger/services/auth/internal/auth"
 )
 
@@ -17,6 +20,14 @@ type avatarRepository interface {
 type avatarAPI struct {
 	repo  avatarRepository
 	slots chan struct{}
+}
+
+func registerAvatarRoutes(mux *http.ServeMux, verifier *jwtauth.Verifier, repo interface {
+	avatarRepository
+	avatarReader
+}) {
+	mux.Handle("PUT /me/avatar", verifier.Middleware(newAvatarHandler(repo)))
+	mux.Handle("GET /users/{user_id}/avatar", verifier.Middleware(newAvatarReadHandler(repo)))
 }
 
 func newAvatarHandler(repo avatarRepository) http.Handler {
@@ -80,4 +91,74 @@ func writeAvatarError(w http.ResponseWriter, r *http.Request, status int, code, 
 	writeJSON(w, r, status, map[string]string{
 		"code": code, "message": message, "request_id": w.Header().Get("X-Request-ID"),
 	})
+}
+
+type avatarReader interface {
+	ReadAvatar(ctx context.Context, viewer, owner string) (auth.Avatar, string, error)
+}
+
+func newAvatarReadHandler(repo avatarReader) http.Handler {
+	// Bound both active transfers and the waiting queue. A screen can burst
+	// several requests without exhausting Auth's shared pool.
+	admitted := make(chan struct{}, 32)
+	slots := make(chan struct{}, 8)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		owner, err := auth.NormalizeUserID(r.PathValue("user_id"))
+		if err != nil {
+			writeAuthError(w, r, &auth.ValidationError{
+				Details: []auth.FieldError{{Field: "user_id", Reason: "Ожидается UUID пользователя."}},
+			})
+			return
+		}
+
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if ctx.Err() != nil {
+			return
+		}
+		select {
+		case admitted <- struct{}{}:
+			defer func() { <-admitted }()
+		default:
+			writeAvatarReadBusy(w, r)
+			return
+		}
+
+		wait := time.NewTimer(250 * time.Millisecond)
+		defer wait.Stop()
+		select {
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
+		case <-ctx.Done():
+			return
+		case <-wait.C:
+			writeAvatarReadBusy(w, r)
+			return
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		avatar, version, err := repo.ReadAvatar(ctx, identityID(r), owner)
+		if errors.Is(err, auth.ErrAvatarNotFound) {
+			writeAvatarError(w, r, http.StatusNotFound, "avatar_not_found", "Фото пользователя не найдено.")
+			return
+		}
+		if err != nil {
+			writeAuthError(w, r, err)
+			return
+		}
+
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("Content-Type", avatar.ContentType)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Length", strconv.Itoa(len(avatar.Content)))
+		w.Header().Set("Avatar-Version", version)
+		if _, err := w.Write(avatar.Content); err != nil {
+			loggerFromContext(r.Context()).DebugContext(r.Context(), "write avatar response failed", "error", err)
+		}
+	})
+}
+
+func writeAvatarReadBusy(w http.ResponseWriter, r *http.Request) {
+	writeAvatarError(w, r, http.StatusServiceUnavailable, "avatar_read_busy", "Сервис выдачи фото занят. Повторите попытку.")
 }

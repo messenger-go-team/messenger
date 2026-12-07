@@ -15,7 +15,7 @@ tags:
   - name: Profile
     description: Профиль текущего пользователя.
   - name: Users
-    description: Поиск пользователей.
+    description: Поиск пользователей и получение фото профиля.
   - name: Contacts
     description: Контакты текущего пользователя.
   - name: Internal
@@ -266,6 +266,85 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '422':
           $ref: '#/components/responses/ValidationError'
+
+  /users/{user_id}/avatar:
+    get:
+      tags: [Users]
+      operationId: getUserAvatar
+      summary: Получить текущее фото пользователя
+      description: >-
+        Любой действующий пользователь с access JWT может получить своё фото
+        или фото другого пользователя по UUID из профиля, списка чатов или
+        контактов. Членство в чате и наличие контакта не требуются.
+        Веб-клиент делает авторизованный fetch, показывает бинарный ответ
+        как изображение и запрашивает его заново при обновлении экрана.
+        При отсутствии фото или ошибке клиент показывает инициалы.
+        При смене сессии клиент освобождает созданные URL изображений.
+        Для списка ограничивайте число одновременных запросов; после временного
+        503 запрос можно повторить с задержкой.
+        Версия в Avatar-Version совпадает с avatar_version, возвращённой при загрузке,
+        и меняется при замене фото. Клиент и прокси не сохраняют ответ в HTTP-кэше.
+      security:
+        - accessToken: []
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: ID пользователя, чьё фото нужно получить.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Текущее нормализованное изображение.
+          headers:
+            Avatar-Version:
+              description: UUID версии изображения.
+              schema:
+                type: string
+                format: uuid
+                example: 8f4f2c3a-9ad8-4c6a-8f90-3d24b54a21a0
+            Cache-Control:
+              description: Запрещает сохранять ответ в HTTP-кэше.
+              schema:
+                type: string
+                const: 'private, no-store'
+            X-Content-Type-Options:
+              description: Запрещает браузеру переопределять тип содержимого.
+              schema:
+                type: string
+                const: nosniff
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Пользователь не существует или у него нет фото; код avatar_not_found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          description: Очередь выдачи заполнена или ожидание слота истекло; код avatar_read_busy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          description: Внутренняя ошибка Auth.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
 
   /contacts:
     get:

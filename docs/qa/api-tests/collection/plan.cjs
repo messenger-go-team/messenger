@@ -1081,8 +1081,33 @@ a("AVATAR-RETRY-AFTER-FAILURES", avatar, "put", avatar, 200, {
 });
 a("AVATAR-REPLACE", avatar, "put", avatar, 200, {
   file: secondAvatar,
-  check: ({ b, e, v }) =>
-    e(b.avatar_version).not.equal(v.getVar("firstAvatarVersion")),
+  check: ({ b, e, v }) => {
+    e(b.avatar_version).not.equal(v.getVar("firstAvatarVersion"));
+    v.setVar("secondAvatarVersion", b.avatar_version);
+  },
+});
+
+const avatarRead = "/users/{user_id}/avatar";
+const avatarA = "/users/{{aID}}/avatar";
+a("AVATAR-READ", avatarRead, "get", avatarA, 200, {
+  auth: "b",
+  check: ({ e, v, res }) => {
+    e(res.headers["avatar-version"]).equal(v.getVar("secondAvatarVersion"));
+    e(res.headers["content-type"]).equal("image/png");
+    e(res.headers["cache-control"]).equal("private, no-store");
+  },
+});
+a("AVATAR-READ-UNAUTHORIZED", avatarRead, "get", avatarA, 401, {
+  auth: "none",
+});
+a("AVATAR-READ-MISSING", avatarRead, "get", "/users/{{bID}}/avatar", 404, {
+  check: ({ b, e, res }) => {
+    e(b.code).equal("avatar_not_found");
+    e(res.headers["cache-control"]).equal("no-store");
+  },
+});
+a("AVATAR-READ-INVALID-ID", avatarRead, "get", "/users/not-a-uuid/avatar", 422, {
+  check: ({ b, e }) => e(b.details[0].field).equal("user_id"),
 });
 
 module.exports = { cases };
