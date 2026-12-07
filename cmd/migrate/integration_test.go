@@ -104,7 +104,7 @@ func migrationTestVersion(service string) int {
 	if service == "history" {
 		return 4
 	}
-	return 1
+	return 2
 }
 
 func TestMigrationsIntegration(t *testing.T) {
@@ -118,7 +118,7 @@ func TestMigrationsIntegration(t *testing.T) {
 		apply := func(service, direction string) {
 			t.Helper()
 			steps := 1
-			if service == "history" && direction == directionDown {
+			if direction == directionDown {
 				steps = migrationTestVersion(service)
 			}
 			if err := migrateService(service, direction, steps, config); err != nil {
@@ -129,7 +129,7 @@ func TestMigrationsIntegration(t *testing.T) {
 		apply("auth", directionUp)
 		assertMigrationTestInt(t, db, "SELECT count(*) FROM pg_class WHERE relname = 'history_schema_migrations'", 0)
 		apply("history", directionUp)
-		assertMigrationTestInt(t, db, "SELECT count(*) FROM information_schema.tables WHERE table_schema IN ('auth', 'history')", 9)
+		assertMigrationTestInt(t, db, "SELECT count(*) FROM information_schema.tables WHERE table_schema IN ('auth', 'history')", 10)
 		for _, service := range services {
 			assertMigrationTestInt(t, db, fmt.Sprintf("SELECT count(*) FROM %s_schema_migrations WHERE version = %d AND NOT dirty", service, migrationTestVersion(service)), 1)
 		}
@@ -304,7 +304,7 @@ WHERE c.user_id = '00000000-0000-4000-8000-000000000001'`).Scan(&usernames); err
 			t.Fatal("all must reject dirty history in preflight")
 		}
 		assertMigrationTestInt(t, db, "SELECT count(*) FROM auth.users", 1)
-		assertMigrationTestInt(t, db, "SELECT count(*) FROM public.auth_schema_migrations WHERE version=1 AND NOT dirty", 1)
+		assertMigrationTestInt(t, db, "SELECT count(*) FROM public.auth_schema_migrations WHERE version=2 AND NOT dirty", 1)
 	})
 
 	t.Run("concurrent rollback serializes validation and execution", func(t *testing.T) {
@@ -315,7 +315,10 @@ WHERE c.user_id = '00000000-0000-4000-8000-000000000001'`).Scan(&usernames); err
 		start := make(chan struct{})
 		results := make(chan error, 2)
 		for range 2 {
-			go func() { <-start; results <- migrateService("auth", directionDown, 1, config) }()
+			go func() {
+				<-start
+				results <- migrateService("auth", directionDown, migrationTestVersion("auth"), config)
+			}()
 		}
 		close(start)
 		first, second := <-results, <-results

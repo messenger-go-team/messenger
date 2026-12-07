@@ -140,6 +140,81 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+
+  /me/avatar:
+    put:
+      tags: [Profile]
+      operationId: putMyAvatar
+      summary: Загрузить или заменить собственное фото профиля
+      description: >-
+        Владелец определяется по access JWT. Тело - один JPEG или PNG, максимум
+        2097152 байт, не более 2048 пикселей по каждой стороне и 1048576 пикселей
+        суммарно. Объявленный Content-Type должен совпадать с форматом файла.
+        Сервер пересохраняет растр без метаданных или добавленных к файлу данных.
+        Клиент должен применить EXIF-ориентацию до загрузки, если она нужна.
+        Если нормализованный файл больше 2097152 байт, запрос отклоняется.
+        Неуспешная валидация не меняет сохранённое фото. Повтор того же
+        нормализованного изображения сохраняет текущую версию.
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: Фото сохранено; версия подходит для определения замены.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [avatar_version]
+                properties:
+                  avatar_version:
+                    type: string
+                    format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          description: >-
+            Тело больше 2097152 байт. Если отклонил Auth, возвращает JSON с кодом
+            payload_too_large. Публичный Nginx может вернуть 413 сам.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+            text/html:
+              schema:
+                type: string
+        '415':
+          description: Неподдерживаемый Content-Type; код unsupported_media_type.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          description: Заняты слоты загрузки в Auth; код avatar_upload_busy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          description: Внутренняя ошибка Auth.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+
   /users/search:
     get:
       tags: [Users]
