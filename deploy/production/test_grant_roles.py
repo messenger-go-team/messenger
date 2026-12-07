@@ -1,0 +1,42 @@
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+
+
+SPEC = importlib.util.spec_from_file_location("grant_roles", Path(__file__).with_name("grant-roles.py"))
+GRANTS = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(GRANTS)
+
+
+class RuntimeRolePasswordsTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.path = Path(self.temporary.name) / "secrets.env"
+
+    def write(self, text, mode=0o600):
+        self.path.write_text(text)
+        self.path.chmod(mode)
+
+    def test_reads_distinct_private_passwords(self):
+        self.write(f"AUTH_DB_PASSWORD={'a' * 64}\nHISTORY_DB_PASSWORD={'b' * 64}\n")
+        self.assertEqual(len(GRANTS.load_passwords(self.path)), 2)
+
+    def test_rejects_reused_or_malformed_passwords(self):
+        for value in ("a" * 64, "not-a-hex-password"):
+            self.write(f"AUTH_DB_PASSWORD={'a' * 64}\nHISTORY_DB_PASSWORD={value}\n")
+            with self.assertRaises(ValueError):
+                GRANTS.load_passwords(self.path)
+
+    def test_rejects_nonprivate_or_duplicate_secrets(self):
+        self.write(f"AUTH_DB_PASSWORD={'a' * 64}\nHISTORY_DB_PASSWORD={'b' * 64}\n", 0o644)
+        with self.assertRaises(ValueError):
+            GRANTS.load_passwords(self.path)
+        self.write(f"AUTH_DB_PASSWORD={'a' * 64}\nAUTH_DB_PASSWORD={'b' * 64}\nHISTORY_DB_PASSWORD={'c' * 64}\n")
+        with self.assertRaises(ValueError):
+            GRANTS.load_passwords(self.path)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Create production runtime roles after the verified initial migrations."""
+
+import os
+from pathlib import Path
+import pwd
+import re
+import stat
+import subprocess
+import sys
+
+
+def load_passwords(path):
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600:
+        raise ValueError("secrets file must be owned by this user with mode 0600")
+    values = {}
+    for line in path.read_text().splitlines():
+        name, separator, value = line.partition("=")
+        if separator and name in ("AUTH_DB_PASSWORD", "HISTORY_DB_PASSWORD"):
+            if name in values or not re.fullmatch(r"[0-9a-f]{64}", value):
+                raise ValueError("invalid or duplicate runtime password")
+            values[name] = value
+    if len(values) != 2 or values["AUTH_DB_PASSWORD"] == values["HISTORY_DB_PASSWORD"]:
+        raise ValueError("two distinct runtime passwords are required")
+    return values
+
+
+def grants(passwords):
+    return f"""\\set ON_ERROR_STOP on
+\\set auth_password '{passwords['AUTH_DB_PASSWORD']}'
+\\set history_password '{passwords['HISTORY_DB_PASSWORD']}'
+BEGIN;
+DO $$ BEGIN
+  IF current_database() <> 'messenger_production' OR
+     NOT EXISTS (SELECT FROM public.auth_schema_migrations WHERE version = 2 AND NOT dirty) OR
+     NOT EXISTS (SELECT FROM public.history_schema_migrations WHERE version = 4 AND NOT dirty) THEN
+    RAISE EXCEPTION 'unexpected database or migration version';
+  END IF;
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname IN ('production_auth', 'production_history')
+             AND (rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls OR NOT rolcanlogin)) OR
+     EXISTS (SELECT FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member
+             WHERE r.rolname IN ('production_auth', 'production_history')) THEN
+    RAISE EXCEPTION 'unexpected runtime role privileges';
+  END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'production_auth') THEN
+    CREATE ROLE production_auth LOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'production_history') THEN
+    CREATE ROLE production_history LOGIN;
+  END IF;
+END $$;
+ALTER ROLE production_auth PASSWORD :'auth_password';
+ALTER ROLE production_history PASSWORD :'history_password';
+GRANT USAGE ON SCHEMA auth TO production_auth;
+GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA auth TO production_auth;
+GRANT UPDATE ON auth.refresh_tokens TO production_auth;
+GRANT UPDATE (version, content_type, content) ON auth.user_avatars TO production_auth;
+GRANT DELETE ON auth.contacts TO production_auth;
+GRANT USAGE ON SCHEMA history TO production_history;
+GRANT SELECT, INSERT ON history.chats, history.chat_members, history.personal_chat_pairs,
+    history.messages, history.later_entries, history.presence_deliveries TO production_history;
+GRANT DELETE ON history.presence_deliveries TO production_history;
+GRANT UPDATE (last_seq) ON history.chats TO production_history;
+GRANT UPDATE (last_read_seq, last_delivered_seq, public_last_read_seq, public_last_delivered_seq)
+    ON history.chat_members TO production_history;
+GRANT UPDATE (id) ON history.messages TO production_history;
+GRANT UPDATE (due_at, state, updated_at) ON history.later_entries TO production_history;
+COMMIT;
+"""
+
+
+def main():
+    if pwd.getpwuid(os.getuid()).pw_name != "messenger-production":
+        raise ValueError("run as messenger-production")
+    passwords = load_passwords(Path.home() / "messenger-production/secrets.env")
+    socket = f"unix:///run/user/{os.getuid()}/docker.sock"
+    docker = ["/opt/messenger-production-rootless/bin/docker", "--host", socket]
+    environment = os.environ.copy()
+    for key in ("DOCKER_CONTEXT", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"):
+        environment.pop(key, None)
+    result = subprocess.run(docker + ["ps", "--filter", "label=com.docker.compose.project=messenger-production",
+        "--filter", "label=com.docker.compose.service=postgres", "--format", "{{.ID}}"],
+        env=environment, text=True, capture_output=True, check=True)
+    containers = result.stdout.splitlines()
+    if len(containers) != 1:
+        raise ValueError("expected one running production PostgreSQL container")
+    subprocess.run(docker + ["exec", "-i", containers[0], "psql", "-q", "-U", "postgres",
+        "-d", "messenger_production"], input=grants(passwords), env=environment, text=True,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+    print("production runtime roles configured")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        print("production role setup failed", file=sys.stderr)
+        sys.exit(1)
