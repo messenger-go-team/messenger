@@ -1,0 +1,1561 @@
+{
+  "revision": "5d4d9987034f9a7da4b141479f0c9cb1d010bad4",
+  "environment": {
+    "compose": "t137-pres-type-e5c2776f",
+    "origin": "http://127.0.0.1:7898",
+    "browser": "159.0.8154.6",
+    "os": "win32",
+    "topology": "real Auth, History, Chat (one replica), PostgreSQL 18, Nginx",
+    "heartbeat": {
+      "pingIntervalSeconds": 25,
+      "pongTimeoutSeconds": 10
+    },
+    "presenceDbGrants": "SELECT, INSERT, DELETE on history.presence_deliveries, matching staging-release.sh",
+    "playwright": "1.65.1",
+    "viewport": {
+      "width": 1200,
+      "height": 860
+    },
+    "imageRevisions": {
+      "gateway": "5d4d9987034f9a7da4b141479f0c9cb1d010bad4",
+      "chat": "5d4d9987034f9a7da4b141479f0c9cb1d010bad4",
+      "history": "5d4d9987034f9a7da4b141479f0c9cb1d010bad4",
+      "auth": "5d4d9987034f9a7da4b141479f0c9cb1d010bad4"
+    }
+  },
+  "sanitization": "Only selected WS fields, synthetic REST checkpoints and local transport timings. No request headers, auth responses, tokens, passwords or cookies.",
+  "runs": [
+    {
+      "case": "S2-PRES-02",
+      "result": "Passed",
+      "startUtc": "2026-12-06T17:22:17.421Z",
+      "screenshots": [
+        "pres-01-one-tab-online.png",
+        "pres-02-last-tab-offline.png",
+        "pres-03-heartbeat-offline.png",
+        "pres-04-restored-online.png"
+      ],
+      "ws": [
+        {
+          "ms": 1796577738221,
+          "at": "2026-12-06T17:22:18.221Z",
+          "actor": "A",
+          "connection": 1,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577738241,
+          "at": "2026-12-06T17:22:18.241Z",
+          "actor": "A",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:22:18.238434015Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "status": "offline",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577738544,
+          "at": "2026-12-06T17:22:18.544Z",
+          "actor": "B1",
+          "connection": 1,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577738572,
+          "at": "2026-12-06T17:22:18.572Z",
+          "actor": "A",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:22:18.571135504Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "status": "online",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577738595,
+          "at": "2026-12-06T17:22:18.595Z",
+          "actor": "B1",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:22:18.593137593Z",
+          "user_id": "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+          "status": "online",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577738872,
+          "at": "2026-12-06T17:22:18.872Z",
+          "actor": "B2-relay",
+          "type": "handshake",
+          "status": 101
+        },
+        {
+          "ms": 1796577738873,
+          "at": "2026-12-06T17:22:18.873Z",
+          "actor": "B2",
+          "connection": 1,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577738894,
+          "at": "2026-12-06T17:22:18.894Z",
+          "actor": "B2",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:22:18.892175346Z",
+          "user_id": "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+          "status": "online",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577741556,
+          "at": "2026-12-06T17:22:21.556Z",
+          "actor": "A",
+          "connection": 1,
+          "direction": "sent",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:22:21.552Z",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "active": true
+        },
+        {
+          "ms": 1796577741558,
+          "at": "2026-12-06T17:22:21.558Z",
+          "actor": "B1",
+          "connection": 1,
+          "direction": "received",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:22:21.556434936Z",
+          "user_id": "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "active": true,
+          "expires_at": "2026-12-06T17:22:26.553953311Z"
+        },
+        {
+          "ms": 1796577741558,
+          "at": "2026-12-06T17:22:21.558Z",
+          "actor": "B2",
+          "connection": 1,
+          "direction": "received",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:22:21.556434936Z",
+          "user_id": "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "active": true,
+          "expires_at": "2026-12-06T17:22:26.553953311Z"
+        },
+        {
+          "ms": 1796577741586,
+          "at": "2026-12-06T17:22:21.586Z",
+          "actor": "B1",
+          "connection": 1,
+          "direction": "received",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:22:21.584409655Z",
+          "user_id": "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "active": false,
+          "expires_at": "2026-12-06T17:22:21.584409655Z"
+        },
+        {
+          "ms": 1796577741586,
+          "at": "2026-12-06T17:22:21.586Z",
+          "actor": "B2",
+          "connection": 1,
+          "direction": "received",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:22:21.584409655Z",
+          "user_id": "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "active": false,
+          "expires_at": "2026-12-06T17:22:21.584409655Z"
+        },
+        {
+          "ms": 1796577741591,
+          "at": "2026-12-06T17:22:21.591Z",
+          "actor": "A",
+          "connection": 1,
+          "direction": "sent",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:22:21.583Z",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "active": false
+        },
+        {
+          "ms": 1796577741592,
+          "at": "2026-12-06T17:22:21.592Z",
+          "actor": "A",
+          "connection": 1,
+          "direction": "sent",
+          "type": "message.send",
+          "serverOrClientTs": "2026-12-06T17:22:21.584Z",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610"
+        },
+        {
+          "ms": 1796577741596,
+          "at": "2026-12-06T17:22:21.596Z",
+          "actor": "B1",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.new",
+          "serverOrClientTs": "2026-12-06T17:22:21.592000339Z",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "message_id": "22f4ce3a-bf64-4868-9919-3c81976ff020",
+          "sender_id": "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741596,
+          "at": "2026-12-06T17:22:21.596Z",
+          "actor": "B1",
+          "connection": 1,
+          "direction": "sent",
+          "type": "message.delivered",
+          "serverOrClientTs": "2026-12-06T17:22:21.595Z",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741599,
+          "at": "2026-12-06T17:22:21.599Z",
+          "actor": "B2",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.new",
+          "serverOrClientTs": "2026-12-06T17:22:21.592000339Z",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "message_id": "22f4ce3a-bf64-4868-9919-3c81976ff020",
+          "sender_id": "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741599,
+          "at": "2026-12-06T17:22:21.599Z",
+          "actor": "B2",
+          "connection": 1,
+          "direction": "sent",
+          "type": "message.delivered",
+          "serverOrClientTs": "2026-12-06T17:22:21.596Z",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741602,
+          "at": "2026-12-06T17:22:21.602Z",
+          "actor": "A",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.ack",
+          "serverOrClientTs": "2026-12-06T17:22:21.59193031Z",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "message_id": "22f4ce3a-bf64-4868-9919-3c81976ff020",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741608,
+          "at": "2026-12-06T17:22:21.608Z",
+          "actor": "B2",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.delivered",
+          "serverOrClientTs": "2026-12-06T17:22:21.604303336Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741611,
+          "at": "2026-12-06T17:22:21.611Z",
+          "actor": "A",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.new",
+          "serverOrClientTs": "2026-12-06T17:22:21.592000339Z",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "message_id": "22f4ce3a-bf64-4868-9919-3c81976ff020",
+          "sender_id": "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741614,
+          "at": "2026-12-06T17:22:21.614Z",
+          "actor": "B2",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.delivered",
+          "serverOrClientTs": "2026-12-06T17:22:21.605831043Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741616,
+          "at": "2026-12-06T17:22:21.616Z",
+          "actor": "B1",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.delivered",
+          "serverOrClientTs": "2026-12-06T17:22:21.604303336Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741617,
+          "at": "2026-12-06T17:22:21.617Z",
+          "actor": "A",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.delivered",
+          "serverOrClientTs": "2026-12-06T17:22:21.604303336Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741617,
+          "at": "2026-12-06T17:22:21.617Z",
+          "actor": "A",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.delivered",
+          "serverOrClientTs": "2026-12-06T17:22:21.605831043Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741623,
+          "at": "2026-12-06T17:22:21.623Z",
+          "actor": "B1",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.delivered",
+          "serverOrClientTs": "2026-12-06T17:22:21.605831043Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741634,
+          "at": "2026-12-06T17:22:21.634Z",
+          "actor": "B2",
+          "connection": 1,
+          "direction": "sent",
+          "type": "message.read",
+          "serverOrClientTs": "2026-12-06T17:22:21.632Z",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741636,
+          "at": "2026-12-06T17:22:21.636Z",
+          "actor": "B1",
+          "connection": 1,
+          "direction": "sent",
+          "type": "message.read",
+          "serverOrClientTs": "2026-12-06T17:22:21.633Z",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741648,
+          "at": "2026-12-06T17:22:21.648Z",
+          "actor": "A",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.read",
+          "serverOrClientTs": "2026-12-06T17:22:21.64523134Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741648,
+          "at": "2026-12-06T17:22:21.648Z",
+          "actor": "B2",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.read",
+          "serverOrClientTs": "2026-12-06T17:22:21.64523134Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741648,
+          "at": "2026-12-06T17:22:21.648Z",
+          "actor": "B1",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.read",
+          "serverOrClientTs": "2026-12-06T17:22:21.64523134Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741651,
+          "at": "2026-12-06T17:22:21.651Z",
+          "actor": "B2",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.read",
+          "serverOrClientTs": "2026-12-06T17:22:21.647614764Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741651,
+          "at": "2026-12-06T17:22:21.651Z",
+          "actor": "A",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.read",
+          "serverOrClientTs": "2026-12-06T17:22:21.647614764Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741652,
+          "at": "2026-12-06T17:22:21.652Z",
+          "actor": "B1",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.read",
+          "serverOrClientTs": "2026-12-06T17:22:21.647614764Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577741690,
+          "at": "2026-12-06T17:22:21.690Z",
+          "actor": "B1",
+          "type": "context-closed"
+        },
+        {
+          "ms": 1796577742844,
+          "at": "2026-12-06T17:22:22.844Z",
+          "actor": "B2-relay",
+          "type": "server-control-frame",
+          "opcode": 8,
+          "closeCode": 1001,
+          "blocked": false
+        },
+        {
+          "ms": 1796577742845,
+          "at": "2026-12-06T17:22:22.845Z",
+          "actor": "B2-relay",
+          "type": "upstream-close",
+          "isolated": false
+        },
+        {
+          "ms": 1796577742863,
+          "at": "2026-12-06T17:22:22.863Z",
+          "actor": "A",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:22:22.862065112Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "status": "offline",
+          "last_seen_at": "2026-12-06T17:22:21.635299841Z"
+        },
+        {
+          "ms": 1796577743329,
+          "at": "2026-12-06T17:22:23.329Z",
+          "actor": "B2-relay",
+          "type": "handshake",
+          "status": 101
+        },
+        {
+          "ms": 1796577743330,
+          "at": "2026-12-06T17:22:23.330Z",
+          "actor": "B2",
+          "connection": 1,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577743349,
+          "at": "2026-12-06T17:22:23.349Z",
+          "actor": "A",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:22:23.347489606Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "status": "online",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577743353,
+          "at": "2026-12-06T17:22:23.353Z",
+          "actor": "B2",
+          "connection": 1,
+          "direction": "sent",
+          "type": "message.delivered",
+          "serverOrClientTs": "2026-12-06T17:22:23.352Z",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577743358,
+          "at": "2026-12-06T17:22:23.358Z",
+          "actor": "A",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.delivered",
+          "serverOrClientTs": "2026-12-06T17:22:23.357354403Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577743359,
+          "at": "2026-12-06T17:22:23.359Z",
+          "actor": "B2",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.delivered",
+          "serverOrClientTs": "2026-12-06T17:22:23.357354403Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577743382,
+          "at": "2026-12-06T17:22:23.382Z",
+          "actor": "B2",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:22:23.379201305Z",
+          "user_id": "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+          "status": "online",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577743385,
+          "at": "2026-12-06T17:22:23.385Z",
+          "actor": "B2-relay",
+          "type": "link-cut",
+          "chatSocketLeftOpen": true,
+          "closeForwarded": false
+        },
+        {
+          "ms": 1796577743388,
+          "at": "2026-12-06T17:22:23.388Z",
+          "actor": "B2",
+          "connection": 1,
+          "type": "browser-socket-close"
+        },
+        {
+          "ms": 1796577744382,
+          "at": "2026-12-06T17:22:24.382Z",
+          "actor": "B2-relay",
+          "type": "blocked-reconnect"
+        },
+        {
+          "ms": 1796577744383,
+          "at": "2026-12-06T17:22:24.383Z",
+          "actor": "B2",
+          "connection": 2,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577744385,
+          "at": "2026-12-06T17:22:24.385Z",
+          "actor": "B2",
+          "connection": 2,
+          "type": "browser-socket-close"
+        },
+        {
+          "ms": 1796577746456,
+          "at": "2026-12-06T17:22:26.456Z",
+          "actor": "B2-relay",
+          "type": "blocked-reconnect"
+        },
+        {
+          "ms": 1796577746456,
+          "at": "2026-12-06T17:22:26.456Z",
+          "actor": "B2",
+          "connection": 3,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577746458,
+          "at": "2026-12-06T17:22:26.458Z",
+          "actor": "B2",
+          "connection": 3,
+          "type": "browser-socket-close"
+        },
+        {
+          "ms": 1796577750649,
+          "at": "2026-12-06T17:22:30.649Z",
+          "actor": "B2-relay",
+          "type": "blocked-reconnect"
+        },
+        {
+          "ms": 1796577750650,
+          "at": "2026-12-06T17:22:30.650Z",
+          "actor": "B2",
+          "connection": 4,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577750652,
+          "at": "2026-12-06T17:22:30.652Z",
+          "actor": "B2",
+          "connection": 4,
+          "type": "browser-socket-close"
+        },
+        {
+          "ms": 1796577758492,
+          "at": "2026-12-06T17:22:38.492Z",
+          "actor": "B2-relay",
+          "type": "blocked-reconnect"
+        },
+        {
+          "ms": 1796577758493,
+          "at": "2026-12-06T17:22:38.493Z",
+          "actor": "B2",
+          "connection": 5,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577758494,
+          "at": "2026-12-06T17:22:38.494Z",
+          "actor": "B2",
+          "connection": 5,
+          "type": "browser-socket-close"
+        },
+        {
+          "ms": 1796577768332,
+          "at": "2026-12-06T17:22:48.332Z",
+          "actor": "B2-relay",
+          "type": "server-control-frame",
+          "opcode": 9,
+          "blocked": true
+        },
+        {
+          "ms": 1796577772353,
+          "at": "2026-12-06T17:22:52.353Z",
+          "actor": "B2-relay",
+          "type": "blocked-reconnect"
+        },
+        {
+          "ms": 1796577772354,
+          "at": "2026-12-06T17:22:52.354Z",
+          "actor": "B2",
+          "connection": 6,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577772356,
+          "at": "2026-12-06T17:22:52.356Z",
+          "actor": "B2",
+          "connection": 6,
+          "type": "browser-socket-close"
+        },
+        {
+          "ms": 1796577778334,
+          "at": "2026-12-06T17:22:58.334Z",
+          "actor": "B2-relay",
+          "type": "upstream-close",
+          "isolated": true
+        },
+        {
+          "ms": 1796577778355,
+          "at": "2026-12-06T17:22:58.355Z",
+          "actor": "A",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:22:58.350053447Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "status": "offline",
+          "last_seen_at": "2026-12-06T17:22:23.353535785Z"
+        },
+        {
+          "ms": 1796577778444,
+          "at": "2026-12-06T17:22:58.444Z",
+          "actor": "B2-relay",
+          "type": "link-resumed"
+        },
+        {
+          "ms": 1796577778524,
+          "at": "2026-12-06T17:22:58.524Z",
+          "actor": "B2",
+          "connection": 7,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577778525,
+          "at": "2026-12-06T17:22:58.525Z",
+          "actor": "B2-relay",
+          "type": "handshake",
+          "status": 101
+        },
+        {
+          "ms": 1796577778535,
+          "at": "2026-12-06T17:22:58.535Z",
+          "actor": "B2",
+          "connection": 7,
+          "direction": "sent",
+          "type": "message.delivered",
+          "serverOrClientTs": "2026-12-06T17:22:58.534Z",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577778541,
+          "at": "2026-12-06T17:22:58.541Z",
+          "actor": "A",
+          "connection": 1,
+          "direction": "received",
+          "type": "message.delivered",
+          "serverOrClientTs": "2026-12-06T17:22:58.53722889Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577778542,
+          "at": "2026-12-06T17:22:58.542Z",
+          "actor": "B2",
+          "connection": 7,
+          "direction": "received",
+          "type": "message.delivered",
+          "serverOrClientTs": "2026-12-06T17:22:58.53722889Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "chat_id": "eef59e3f-189e-48fa-90c7-e28de3687610",
+          "seq": 1
+        },
+        {
+          "ms": 1796577778556,
+          "at": "2026-12-06T17:22:58.556Z",
+          "actor": "A",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:22:58.551946198Z",
+          "user_id": "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+          "status": "online",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577778567,
+          "at": "2026-12-06T17:22:58.567Z",
+          "actor": "B2",
+          "connection": 7,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:22:58.562639186Z",
+          "user_id": "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+          "status": "online",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577778721,
+          "at": "2026-12-06T17:22:58.721Z",
+          "actor": "B2-relay",
+          "type": "upstream-close",
+          "isolated": false
+        },
+        {
+          "ms": 1796577778721,
+          "at": "2026-12-06T17:22:58.721Z",
+          "actor": "B2",
+          "connection": 7,
+          "type": "browser-socket-close"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-12-06T17:22:21.537Z",
+          "step": "initial-ui",
+          "state": "online"
+        },
+        {
+          "at": "2026-12-06T17:22:21.684Z",
+          "step": "baseline",
+          "rest": {
+            "A": {
+              "unread": 0,
+              "receipts": [
+                [
+                  "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+                  0,
+                  0
+                ],
+                [
+                  "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+                  1,
+                  1
+                ]
+              ],
+              "messages": [
+                [
+                  "22f4ce3a-bf64-4868-9919-3c81976ff020",
+                  1,
+                  "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+                  "S2-PRES-02 контроль истории"
+                ]
+              ]
+            },
+            "B": {
+              "unread": 0,
+              "receipts": [
+                [
+                  "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+                  0,
+                  0
+                ],
+                [
+                  "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+                  1,
+                  1
+                ]
+              ],
+              "messages": [
+                [
+                  "22f4ce3a-bf64-4868-9919-3c81976ff020",
+                  1,
+                  "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+                  "S2-PRES-02 контроль истории"
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "at": "2026-12-06T17:22:22.799Z",
+          "step": "one-tab-closed",
+          "ui": "online",
+          "observedMs": 1100
+        },
+        {
+          "at": "2026-12-06T17:22:22.895Z",
+          "step": "last-tab-closed",
+          "ui": "offline · 06.12.2026, 20:22",
+          "elapsedMs": 24,
+          "lastSeen": "2026-12-06T17:22:21.635299841Z"
+        },
+        {
+          "at": "2026-12-06T17:22:58.394Z",
+          "step": "no-close-heartbeat",
+          "cutAt": "2026-12-06T17:22:23.385Z",
+          "pingAt": "2026-12-06T17:22:48.332Z",
+          "offlineAt": "2026-12-06T17:22:58.355Z",
+          "cutToOfflineMs": 34970,
+          "pingToOfflineMs": 10023,
+          "lastSeen": "2026-12-06T17:22:23.353535785Z"
+        },
+        {
+          "at": "2026-12-06T17:22:58.686Z",
+          "step": "restored-online",
+          "rest": {
+            "A": {
+              "unread": 0,
+              "receipts": [
+                [
+                  "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+                  0,
+                  0
+                ],
+                [
+                  "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+                  1,
+                  1
+                ]
+              ],
+              "messages": [
+                [
+                  "22f4ce3a-bf64-4868-9919-3c81976ff020",
+                  1,
+                  "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+                  "S2-PRES-02 контроль истории"
+                ]
+              ]
+            },
+            "B": {
+              "unread": 0,
+              "receipts": [
+                [
+                  "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+                  0,
+                  0
+                ],
+                [
+                  "7ecee262-e284-4c39-a1a4-610bb3fde8e7",
+                  1,
+                  1
+                ]
+              ],
+              "messages": [
+                [
+                  "22f4ce3a-bf64-4868-9919-3c81976ff020",
+                  1,
+                  "184c2cf3-ce37-4a60-8539-471f78e7d4ee",
+                  "S2-PRES-02 контроль истории"
+                ]
+              ]
+            }
+          },
+          "historyAndCursorsUnchanged": true,
+          "lastSeen": null
+        }
+      ],
+      "finishUtc": "2026-12-06T17:22:58.719Z",
+      "elapsedMs": 41298
+    },
+    {
+      "case": "S2-TYPE-02",
+      "result": "Passed",
+      "startUtc": "2026-12-06T17:21:46.760Z",
+      "screenshots": [
+        "typing-01-one-stopped.png",
+        "typing-02-both-stopped.png",
+        "typing-03-first-ttl.png",
+        "typing-04-final-ttl.png"
+      ],
+      "ws": [
+        {
+          "ms": 1796577707481,
+          "at": "2026-12-06T17:21:47.481Z",
+          "actor": "A1-stop",
+          "connection": 1,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577707500,
+          "at": "2026-12-06T17:21:47.500Z",
+          "actor": "A1-stop",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:21:47.49567848Z",
+          "user_id": "4816ca00-a70a-43c2-b990-5191b08719cc",
+          "status": "offline",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577707827,
+          "at": "2026-12-06T17:21:47.827Z",
+          "actor": "A2-stop",
+          "connection": 1,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577707842,
+          "at": "2026-12-06T17:21:47.842Z",
+          "actor": "A2-stop",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:21:47.834900583Z",
+          "user_id": "4816ca00-a70a-43c2-b990-5191b08719cc",
+          "status": "offline",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577708174,
+          "at": "2026-12-06T17:21:48.174Z",
+          "actor": "B-stop",
+          "connection": 1,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577708186,
+          "at": "2026-12-06T17:21:48.186Z",
+          "actor": "A2-stop",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:21:48.181961471Z",
+          "user_id": "4816ca00-a70a-43c2-b990-5191b08719cc",
+          "status": "online",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577708191,
+          "at": "2026-12-06T17:21:48.191Z",
+          "actor": "A1-stop",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:21:48.181961594Z",
+          "user_id": "4816ca00-a70a-43c2-b990-5191b08719cc",
+          "status": "online",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577708218,
+          "at": "2026-12-06T17:21:48.218Z",
+          "actor": "B-stop",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:21:48.213296058Z",
+          "user_id": "19e07a6b-362f-4b3c-9cc5-2943fb2c33e9",
+          "status": "online",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577710360,
+          "at": "2026-12-06T17:21:50.360Z",
+          "actor": "A1-stop",
+          "connection": 1,
+          "direction": "sent",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:21:50.352Z",
+          "chat_id": "09db3cdf-2408-4d65-96e1-b6631e4d104c",
+          "active": true
+        },
+        {
+          "ms": 1796577710361,
+          "at": "2026-12-06T17:21:50.361Z",
+          "actor": "B-stop",
+          "connection": 1,
+          "direction": "received",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:21:50.357331885Z",
+          "user_id": "19e07a6b-362f-4b3c-9cc5-2943fb2c33e9",
+          "chat_id": "09db3cdf-2408-4d65-96e1-b6631e4d104c",
+          "active": true,
+          "expires_at": "2026-12-06T17:21:55.354622794Z"
+        },
+        {
+          "ms": 1796577711082,
+          "at": "2026-12-06T17:21:51.082Z",
+          "actor": "A2-stop",
+          "connection": 1,
+          "direction": "sent",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:21:51.076Z",
+          "chat_id": "09db3cdf-2408-4d65-96e1-b6631e4d104c",
+          "active": true
+        },
+        {
+          "ms": 1796577711083,
+          "at": "2026-12-06T17:21:51.083Z",
+          "actor": "B-stop",
+          "connection": 1,
+          "direction": "received",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:21:51.079597656Z",
+          "user_id": "19e07a6b-362f-4b3c-9cc5-2943fb2c33e9",
+          "chat_id": "09db3cdf-2408-4d65-96e1-b6631e4d104c",
+          "active": true,
+          "expires_at": "2026-12-06T17:21:56.077650476Z"
+        },
+        {
+          "ms": 1796577711148,
+          "at": "2026-12-06T17:21:51.148Z",
+          "actor": "A1-stop",
+          "connection": 1,
+          "direction": "sent",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:21:51.143Z",
+          "chat_id": "09db3cdf-2408-4d65-96e1-b6631e4d104c",
+          "active": false
+        },
+        {
+          "ms": 1796577711514,
+          "at": "2026-12-06T17:21:51.514Z",
+          "actor": "A2-stop",
+          "connection": 1,
+          "direction": "sent",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:21:51.510Z",
+          "chat_id": "09db3cdf-2408-4d65-96e1-b6631e4d104c",
+          "active": false
+        },
+        {
+          "ms": 1796577711515,
+          "at": "2026-12-06T17:21:51.515Z",
+          "actor": "B-stop",
+          "connection": 1,
+          "direction": "received",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:21:51.51108429Z",
+          "user_id": "19e07a6b-362f-4b3c-9cc5-2943fb2c33e9",
+          "chat_id": "09db3cdf-2408-4d65-96e1-b6631e4d104c",
+          "active": false,
+          "expires_at": "2026-12-06T17:21:51.51108429Z"
+        },
+        {
+          "ms": 1796577712281,
+          "at": "2026-12-06T17:21:52.281Z",
+          "actor": "A1-close",
+          "connection": 1,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577712299,
+          "at": "2026-12-06T17:21:52.299Z",
+          "actor": "A1-close",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:21:52.290905716Z",
+          "user_id": "3c64146b-808e-418f-8d5a-fdf21f9934b7",
+          "status": "offline",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577712607,
+          "at": "2026-12-06T17:21:52.607Z",
+          "actor": "A2-close",
+          "connection": 1,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577712626,
+          "at": "2026-12-06T17:21:52.626Z",
+          "actor": "A2-close",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:21:52.621068661Z",
+          "user_id": "3c64146b-808e-418f-8d5a-fdf21f9934b7",
+          "status": "offline",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577712936,
+          "at": "2026-12-06T17:21:52.936Z",
+          "actor": "B-close",
+          "connection": 1,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577712959,
+          "at": "2026-12-06T17:21:52.959Z",
+          "actor": "A2-close",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:21:52.954767148Z",
+          "user_id": "3c64146b-808e-418f-8d5a-fdf21f9934b7",
+          "status": "online",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577712959,
+          "at": "2026-12-06T17:21:52.959Z",
+          "actor": "A1-close",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:21:52.954796024Z",
+          "user_id": "3c64146b-808e-418f-8d5a-fdf21f9934b7",
+          "status": "online",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577712969,
+          "at": "2026-12-06T17:21:52.969Z",
+          "actor": "B-close",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:21:52.964771476Z",
+          "user_id": "c6545f56-4ea7-41ad-ad62-da5bab1303e4",
+          "status": "online",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577715603,
+          "at": "2026-12-06T17:21:55.603Z",
+          "actor": "A1-close",
+          "connection": 1,
+          "direction": "sent",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:21:55.595Z",
+          "chat_id": "7d7da9d0-391a-4bf2-bd96-6028d0a0d902",
+          "active": true
+        },
+        {
+          "ms": 1796577715604,
+          "at": "2026-12-06T17:21:55.604Z",
+          "actor": "B-close",
+          "connection": 1,
+          "direction": "received",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:21:55.59946822Z",
+          "user_id": "c6545f56-4ea7-41ad-ad62-da5bab1303e4",
+          "chat_id": "7d7da9d0-391a-4bf2-bd96-6028d0a0d902",
+          "active": true,
+          "expires_at": "2026-12-06T17:22:00.597073676Z"
+        },
+        {
+          "ms": 1796577716328,
+          "at": "2026-12-06T17:21:56.328Z",
+          "actor": "A2-close",
+          "connection": 1,
+          "direction": "sent",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:21:56.321Z",
+          "chat_id": "7d7da9d0-391a-4bf2-bd96-6028d0a0d902",
+          "active": true
+        },
+        {
+          "ms": 1796577716329,
+          "at": "2026-12-06T17:21:56.329Z",
+          "actor": "B-close",
+          "connection": 1,
+          "direction": "received",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:21:56.3249602Z",
+          "user_id": "c6545f56-4ea7-41ad-ad62-da5bab1303e4",
+          "chat_id": "7d7da9d0-391a-4bf2-bd96-6028d0a0d902",
+          "active": true,
+          "expires_at": "2026-12-06T17:22:01.322576329Z"
+        },
+        {
+          "ms": 1796577716365,
+          "at": "2026-12-06T17:21:56.365Z",
+          "actor": "A1-close",
+          "type": "context-closed"
+        },
+        {
+          "ms": 1796577716671,
+          "at": "2026-12-06T17:21:56.671Z",
+          "actor": "B-close",
+          "connection": 1,
+          "direction": "received",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:21:56.66589054Z",
+          "user_id": "c6545f56-4ea7-41ad-ad62-da5bab1303e4",
+          "chat_id": "7d7da9d0-391a-4bf2-bd96-6028d0a0d902",
+          "active": false,
+          "expires_at": "2026-12-06T17:21:56.66589054Z"
+        },
+        {
+          "ms": 1796577716689,
+          "at": "2026-12-06T17:21:56.689Z",
+          "actor": "B-close",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:21:56.68511073Z",
+          "user_id": "c6545f56-4ea7-41ad-ad62-da5bab1303e4",
+          "status": "offline",
+          "last_seen_at": "2026-12-06T17:21:56.322576329Z"
+        },
+        {
+          "ms": 1796577717428,
+          "at": "2026-12-06T17:21:57.428Z",
+          "actor": "A1-ttl",
+          "connection": 1,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577717449,
+          "at": "2026-12-06T17:21:57.449Z",
+          "actor": "A1-ttl",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:21:57.442398709Z",
+          "user_id": "b67bde70-d370-4239-a585-90935a73eded",
+          "status": "offline",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577717739,
+          "at": "2026-12-06T17:21:57.739Z",
+          "actor": "A2-ttl",
+          "connection": 1,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577717760,
+          "at": "2026-12-06T17:21:57.760Z",
+          "actor": "A2-ttl",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:21:57.75480965Z",
+          "user_id": "b67bde70-d370-4239-a585-90935a73eded",
+          "status": "offline",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577718048,
+          "at": "2026-12-06T17:21:58.048Z",
+          "actor": "B-ttl",
+          "connection": 1,
+          "type": "browser-socket"
+        },
+        {
+          "ms": 1796577718071,
+          "at": "2026-12-06T17:21:58.071Z",
+          "actor": "A1-ttl",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:21:58.066749083Z",
+          "user_id": "b67bde70-d370-4239-a585-90935a73eded",
+          "status": "online",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577718071,
+          "at": "2026-12-06T17:21:58.071Z",
+          "actor": "A2-ttl",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:21:58.066698434Z",
+          "user_id": "b67bde70-d370-4239-a585-90935a73eded",
+          "status": "online",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577718092,
+          "at": "2026-12-06T17:21:58.092Z",
+          "actor": "B-ttl",
+          "connection": 1,
+          "direction": "received",
+          "type": "presence",
+          "serverOrClientTs": "2026-12-06T17:21:58.087455049Z",
+          "user_id": "44e3bab0-bbe2-472d-a4ae-d73a6bcbb10a",
+          "status": "online",
+          "last_seen_at": null
+        },
+        {
+          "ms": 1796577720687,
+          "at": "2026-12-06T17:22:00.687Z",
+          "actor": "A1-ttl",
+          "connection": 1,
+          "direction": "sent",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:22:00.679Z",
+          "chat_id": "fdfa03c7-2f86-4841-9dfd-1b1c42d03607",
+          "active": true
+        },
+        {
+          "ms": 1796577720691,
+          "at": "2026-12-06T17:22:00.691Z",
+          "actor": "B-ttl",
+          "connection": 1,
+          "direction": "received",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:22:00.686493347Z",
+          "user_id": "44e3bab0-bbe2-472d-a4ae-d73a6bcbb10a",
+          "chat_id": "fdfa03c7-2f86-4841-9dfd-1b1c42d03607",
+          "active": true,
+          "expires_at": "2026-12-06T17:22:05.684415732Z"
+        },
+        {
+          "ms": 1796577721403,
+          "at": "2026-12-06T17:22:01.403Z",
+          "actor": "A2-ttl",
+          "connection": 1,
+          "direction": "sent",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:22:01.396Z",
+          "chat_id": "fdfa03c7-2f86-4841-9dfd-1b1c42d03607",
+          "active": true
+        },
+        {
+          "ms": 1796577721407,
+          "at": "2026-12-06T17:22:01.407Z",
+          "actor": "B-ttl",
+          "connection": 1,
+          "direction": "received",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:22:01.402411939Z",
+          "user_id": "44e3bab0-bbe2-472d-a4ae-d73a6bcbb10a",
+          "chat_id": "fdfa03c7-2f86-4841-9dfd-1b1c42d03607",
+          "active": true,
+          "expires_at": "2026-12-06T17:22:06.400832026Z"
+        },
+        {
+          "ms": 1796577723696,
+          "at": "2026-12-06T17:22:03.696Z",
+          "actor": "A1-ttl",
+          "type": "fault-drop-typing-false",
+          "chat_id": "fdfa03c7-2f86-4841-9dfd-1b1c42d03607"
+        },
+        {
+          "ms": 1796577724399,
+          "at": "2026-12-06T17:22:04.399Z",
+          "actor": "A2-ttl",
+          "type": "fault-drop-typing-false",
+          "chat_id": "fdfa03c7-2f86-4841-9dfd-1b1c42d03607"
+        },
+        {
+          "ms": 1796577726403,
+          "at": "2026-12-06T17:22:06.403Z",
+          "actor": "B-ttl",
+          "connection": 1,
+          "direction": "received",
+          "type": "typing",
+          "serverOrClientTs": "2026-12-06T17:22:06.401190473Z",
+          "user_id": "44e3bab0-bbe2-472d-a4ae-d73a6bcbb10a",
+          "chat_id": "fdfa03c7-2f86-4841-9dfd-1b1c42d03607",
+          "active": false,
+          "expires_at": "2026-12-06T17:22:06.401190473Z"
+        }
+      ],
+      "steps": [
+        {
+          "at": "2026-12-06T17:21:50.342Z",
+          "step": "stop-initial-ui",
+          "state": "online"
+        },
+        {
+          "at": "2026-12-06T17:21:51.118Z",
+          "step": "stop-two-signals",
+          "firstExpiry": "2026-12-06T17:21:55.354622794Z",
+          "secondExpiry": "2026-12-06T17:21:56.077650476Z"
+        },
+        {
+          "at": "2026-12-06T17:21:51.449Z",
+          "step": "stop-one-still-typing",
+          "ui": "печатает…",
+          "survivingExpiry": "2026-12-06T17:21:56.077650476Z"
+        },
+        {
+          "at": "2026-12-06T17:21:51.539Z",
+          "step": "stop-all-cleared",
+          "finalEventAt": "2026-12-06T17:21:51.515Z",
+          "ui": "online",
+          "rest": {
+            "A": {
+              "unread": 0,
+              "receipts": [
+                [
+                  "19e07a6b-362f-4b3c-9cc5-2943fb2c33e9",
+                  0,
+                  0
+                ],
+                [
+                  "4816ca00-a70a-43c2-b990-5191b08719cc",
+                  0,
+                  0
+                ]
+              ],
+              "messages": []
+            },
+            "B": {
+              "unread": 0,
+              "receipts": [
+                [
+                  "19e07a6b-362f-4b3c-9cc5-2943fb2c33e9",
+                  0,
+                  0
+                ],
+                [
+                  "4816ca00-a70a-43c2-b990-5191b08719cc",
+                  0,
+                  0
+                ]
+              ],
+              "messages": []
+            }
+          }
+        },
+        {
+          "at": "2026-12-06T17:21:55.591Z",
+          "step": "close-initial-ui",
+          "state": "online"
+        },
+        {
+          "at": "2026-12-06T17:21:56.361Z",
+          "step": "close-two-signals",
+          "firstExpiry": "2026-12-06T17:22:00.597073676Z",
+          "secondExpiry": "2026-12-06T17:22:01.322576329Z"
+        },
+        {
+          "at": "2026-12-06T17:21:56.663Z",
+          "step": "close-one-still-typing",
+          "ui": "печатает…",
+          "survivingExpiry": "2026-12-06T17:22:01.322576329Z"
+        },
+        {
+          "at": "2026-12-06T17:21:56.708Z",
+          "step": "close-both-all-cleared",
+          "finalEventAt": "2026-12-06T17:21:56.671Z",
+          "ui": "offline · 06.12.2026, 20:21"
+        },
+        {
+          "at": "2026-12-06T17:22:00.674Z",
+          "step": "ttl-initial-ui",
+          "state": "online"
+        },
+        {
+          "at": "2026-12-06T17:22:01.445Z",
+          "step": "ttl-two-signals",
+          "firstExpiry": "2026-12-06T17:22:05.684415732Z",
+          "secondExpiry": "2026-12-06T17:22:06.400832026Z"
+        },
+        {
+          "at": "2026-12-06T17:22:05.739Z",
+          "step": "first-ttl-elapsed-still-typing",
+          "ui": "печатает…",
+          "survivingExpiry": "2026-12-06T17:22:06.400832026Z"
+        },
+        {
+          "at": "2026-12-06T17:22:06.536Z",
+          "step": "ttl-all-cleared",
+          "finalEventAt": "2026-12-06T17:22:06.403Z",
+          "ui": "online",
+          "rest": {
+            "A": {
+              "unread": 0,
+              "receipts": [
+                [
+                  "44e3bab0-bbe2-472d-a4ae-d73a6bcbb10a",
+                  0,
+                  0
+                ],
+                [
+                  "b67bde70-d370-4239-a585-90935a73eded",
+                  0,
+                  0
+                ]
+              ],
+              "messages": []
+            },
+            "B": {
+              "unread": 0,
+              "receipts": [
+                [
+                  "44e3bab0-bbe2-472d-a4ae-d73a6bcbb10a",
+                  0,
+                  0
+                ],
+                [
+                  "b67bde70-d370-4239-a585-90935a73eded",
+                  0,
+                  0
+                ]
+              ],
+              "messages": []
+            }
+          }
+        },
+        {
+          "at": "2026-12-06T17:22:06.536Z",
+          "step": "ttl-cleared-after-final-expiry",
+          "arrivalDeltaMs": 3,
+          "droppedFalse": 2
+        }
+      ],
+      "finishUtc": "2026-12-06T17:22:06.580Z",
+      "elapsedMs": 19820
+    }
+  ]
+}
