@@ -745,6 +745,10 @@ components:
           format: uuid
         username:
           type: string
+        avatar_version:
+          type: [string, 'null']
+          format: uuid
+          description: Текущая версия фото. Null означает отсутствие фото.
     Message:
       type: object
       additionalProperties: false

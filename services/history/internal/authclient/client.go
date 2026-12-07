@@ -57,6 +57,7 @@ func (c *Client) Lookup(ctx context.Context, id string) (chats.User, error) {
 		return chats.User{}, chats.ErrUnavailable
 	}
 	req.Header.Set("Authorization", "Bearer "+c.secret)
+	req.Header.Set("X-Include-Avatar-Version", "true")
 	res, err := c.http.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -91,6 +92,9 @@ func (c *Client) Lookup(ctx context.Context, id string) (chats.User, error) {
 	}
 	var user chats.User
 	if !decodeJSON(data, &user) || user.ID != id || !username.MatchString(user.Username) {
+		return chats.User{}, chats.ErrUnavailable
+	}
+	if user.AvatarVersion != nil && !chats.ValidRPCID(*user.AvatarVersion) {
 		return chats.User{}, chats.ErrUnavailable
 	}
 	return user, nil

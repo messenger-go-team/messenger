@@ -21,9 +21,10 @@ var (
 
 // User contains only the public profile returned by registration.
 type User struct {
-	ID        string    `json:"id"`
-	Username  string    `json:"username"`
-	CreatedAt time.Time `json:"created_at"`
+	ID            string    `json:"id"`
+	Username      string    `json:"username"`
+	AvatarVersion *string   `json:"avatar_version"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 // Account is repository data; PasswordHash must never reach an API response.

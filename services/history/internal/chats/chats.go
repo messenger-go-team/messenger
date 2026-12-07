@@ -29,8 +29,9 @@ func ValidRPCID(s string) bool {
 }
 
 type User struct {
-	ID       string `json:"id"`
-	Username string `json:"username"`
+	ID            string  `json:"id"`
+	Username      string  `json:"username"`
+	AvatarVersion *string `json:"avatar_version"`
 }
 type Chat struct {
 	ID        string    `json:"id"`
