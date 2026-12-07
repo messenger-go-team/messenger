@@ -52,7 +52,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	directoryService := auth.NewDirectory(repository)
 	directory := newDirectoryHandler(directoryService, verifier)
 	routes := http.NewServeMux()
-	routes.Handle("PUT /me/avatar", verifier.Middleware(newAvatarHandler(repository)))
+	registerAvatarRoutes(routes, verifier, repository)
 	routes.Handle("/internal/", newInternalHandler(directoryService, cfg.InternalToken))
 	routes.Handle("/", directory)
 	handler := newServiceHandlerWithReadiness(&ready, logger, authRoutes(application, routes),

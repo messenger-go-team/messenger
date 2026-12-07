@@ -1,0 +1,25 @@
+meta {
+  name: HISTORY-SEARCH-401
+  type: http
+  seq: 347
+}
+
+get {
+  url: {{baseUrl}}/chats/{{chatAB}}/messages/search?q=t49%20message%20001&limit=1
+  body: none
+  auth: none
+}
+
+settings {
+  followRedirects: false
+}
+
+script:pre-request {
+  const { prepare } = require("./support.cjs");
+  await prepare("HISTORY-SEARCH-401", bru, req);
+}
+
+tests {
+  const { verify } = require("./support.cjs");
+  verify("HISTORY-SEARCH-401", bru, req, res, test, expect);
+}

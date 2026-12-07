@@ -1,0 +1,25 @@
+meta {
+  name: HISTORY-SEARCH-404
+  type: http
+  seq: 349
+}
+
+get {
+  url: {{baseUrl}}/chats/{{missingID}}/messages/search?q=test
+  body: none
+  auth: none
+}
+
+settings {
+  followRedirects: false
+}
+
+script:pre-request {
+  const { prepare } = require("./support.cjs");
+  await prepare("HISTORY-SEARCH-404", bru, req);
+}
+
+tests {
+  const { verify } = require("./support.cjs");
+  verify("HISTORY-SEARCH-404", bru, req, res, test, expect);
+}

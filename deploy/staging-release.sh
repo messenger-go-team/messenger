@@ -337,10 +337,22 @@ verify_runtime() {
         web_ref=$(<"$revision/web.release") || return 1
         [[ $(readlink "$web_root/current") == "$web_ref" ]] && probe_web "$web_ref" || return 1
     fi
-    local authenticated_later=200
+    local authenticated_later=200 probe_attempts=1
     if [[ $later_status == 404 ]]; then authenticated_later=404; fi
-    STAGING_EXPECT_LATER_STATUS=$authenticated_later "$wss_probe" "$url" "$wss_credentials" &&
-        runtime_matches "$revision"
+    # After restoring the previous containers, allow Nginx's cached Chat
+    # upstream and workers from the failed release to settle before retrying.
+    if [[ ${2:-deploy} == recover ]]; then probe_attempts=3; fi
+    for ((attempt=1; attempt<=probe_attempts; attempt++)); do
+        if STAGING_EXPECT_LATER_STATUS=$authenticated_later "$wss_probe" "$url" "$wss_credentials"; then
+            runtime_matches "$revision"
+            return
+        fi
+        if (( attempt < probe_attempts )); then
+            log 'rollback smoke failed; retrying after ingress reload'
+            sleep 2
+        fi
+    done
+    return 1
 }
 
 activate() {
@@ -387,7 +399,7 @@ activate() {
         chmod 0644 "$marker" && mv -fT "$marker" "$marker_snippet" || return 1
     reload_ingress || return 1
     activate_web "$revision" || return 1
-    verify_runtime "$revision"
+    verify_runtime "$revision" "$mode"
 }
 
 migrate() {
