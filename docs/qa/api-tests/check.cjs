@@ -58,7 +58,21 @@ for (const [api, spec] of Object.entries(specs))
 for (const [api, spec] of Object.entries(specs))
   for (const [route, ops] of Object.entries(spec.paths))
     for (const [method, op] of Object.entries(ops))
-      for (const status of Object.keys(op.responses || {}))
+      for (const status of Object.keys(op.responses || {})) {
+        // These failures are forced and verified at their source by Go CI.
+        const goAvatarFailure =
+          api === "auth" &&
+          route === "/me/avatar" &&
+          method === "put" &&
+          {
+            500: "TestAvatarUploadIntegration",
+            503: "TestAvatarUploadSlots",
+          }[status];
+        if (goAvatarFailure) {
+          const { validate } = responseSchema(api, route, method, status);
+          assert.ok(validate, "missing response schema for " + goAvatarFailure);
+          continue;
+        }
         assert.ok(
           cases.some(
             (c) =>
@@ -70,6 +84,7 @@ for (const [api, spec] of Object.entries(specs))
           ),
           "uncovered response " + method + " " + route + " " + status,
         );
+      }
 for (const c of cases)
   if (!c.transport) responseSchema(c.api, c.route, c.method, c.status);
 const user = {
