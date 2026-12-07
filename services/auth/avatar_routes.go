@@ -113,7 +113,7 @@ func newAvatarReadHandler(repo avatarReader) http.Handler {
 
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-		if ctx.Err() != nil {
+		if avatarReadStopped(ctx, w, r) {
 			return
 		}
 		select {
@@ -130,15 +130,19 @@ func newAvatarReadHandler(repo avatarReader) http.Handler {
 		case slots <- struct{}{}:
 			defer func() { <-slots }()
 		case <-ctx.Done():
+			avatarReadStopped(ctx, w, r)
 			return
 		case <-wait.C:
 			writeAvatarReadBusy(w, r)
 			return
 		}
-		if ctx.Err() != nil {
+		if avatarReadStopped(ctx, w, r) {
 			return
 		}
 		avatar, version, err := repo.ReadAvatar(ctx, identityID(r), owner)
+		if avatarReadStopped(ctx, w, r) {
+			return
+		}
 		if errors.Is(err, auth.ErrAvatarNotFound) {
 			writeAvatarError(w, r, http.StatusNotFound, "avatar_not_found", "Фото пользователя не найдено.")
 			return
@@ -159,6 +163,20 @@ func newAvatarReadHandler(repo avatarReader) http.Handler {
 	})
 }
 
+func avatarReadStopped(ctx context.Context, w http.ResponseWriter, r *http.Request) bool {
+	switch ctx.Err() {
+	case context.DeadlineExceeded:
+		if r.Context().Err() != context.Canceled {
+			writeAvatarReadBusy(w, r)
+		}
+	case context.Canceled:
+	default:
+		return false
+	}
+	return true
+}
+
 func writeAvatarReadBusy(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Retry-After", "1")
 	writeAvatarError(w, r, http.StatusServiceUnavailable, "avatar_read_busy", "Сервис выдачи фото занят. Повторите попытку.")
 }

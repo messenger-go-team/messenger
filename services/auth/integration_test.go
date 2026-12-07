@@ -154,7 +154,7 @@ func TestAuthIntegration(t *testing.T) {
 	}
 	var public map[string]any
 	_ = json.Unmarshal(data, &public)
-	if user.ID == "" || user.Username != "Alice_1" || user.CreatedAt.IsZero() || len(public) != 3 || response.Header.Get("Set-Cookie") != "" {
+	if user.ID == "" || user.Username != "Alice_1" || user.CreatedAt.IsZero() || len(public) != 4 || response.Header.Get("Set-Cookie") != "" {
 		t.Fatal("registration response violates contract")
 	}
 	var hash string

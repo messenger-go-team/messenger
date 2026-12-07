@@ -152,7 +152,9 @@ func TestAvatarUploadIntegration(t *testing.T) {
 
 	// Older accounts still have an ordinary /me and no avatar row.
 	status, _, oldProfile := request(http.MethodGet, "/me", aliceToken, "", nil, false)
-	if status != http.StatusOK || bytes.Contains(oldProfile, []byte("avatar")) {
+	var profile map[string]json.RawMessage
+	if err := json.Unmarshal(oldProfile, &profile); status != http.StatusOK || err != nil ||
+		string(profile["avatar_version"]) != "null" {
 		t.Fatalf("unexpected existing /me: status=%d body=%s", status, oldProfile)
 	}
 	const missingUser = "10000000-0000-4000-8000-000000000001"

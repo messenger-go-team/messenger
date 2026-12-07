@@ -1110,4 +1110,8 @@ a("AVATAR-READ-INVALID-ID", avatarRead, "get", "/users/not-a-uuid/avatar", 422, 
   check: ({ b, e }) => e(b.details[0].field).equal("user_id"),
 });
 
+a("AVATAR-READ-ENCODED-SLASH", avatarRead, "get", "/users/x%2Fy/avatar", 422, {
+  check: ({ b, e }) => e(b.details[0].field).equal("user_id"),
+});
+
 module.exports = { cases };

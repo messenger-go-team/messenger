@@ -137,6 +137,9 @@ func TestAvatarReadSlots(t *testing.T) {
 		t.Fatalf("read returned %d after %s, want 503 after waiting for a slot", busy.Code, time.Since(waitStarted))
 	}
 	requireAvatarError(t, busy.Header(), busy.Body.Bytes(), "avatar_read_busy")
+	if got := busy.Header().Get("Retry-After"); got != "1" {
+		t.Fatalf("Retry-After = %q, want 1", got)
+	}
 
 	live := httptest.NewRecorder()
 	handler.ServeHTTP(live, httptest.NewRequest(http.MethodGet, "/readyz", nil))
@@ -154,6 +157,46 @@ func TestAvatarReadSlots(t *testing.T) {
 	if status := read().Code; status != http.StatusOK {
 		t.Fatalf("status after all slots returned = %d, want 200", status)
 	}
+}
+
+func TestAvatarReadExpiredDeadline(t *testing.T) {
+	const owner = "10000000-0000-4000-8000-000000000001"
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/users/"+owner+"/avatar", nil)
+	req.SetPathValue("user_id", owner)
+	response := httptest.NewRecorder()
+	var ready atomic.Bool
+	ready.Store(true)
+	handler := newServiceHandler(&ready, newLogger(io.Discard, "auth", slog.LevelInfo), newAvatarReadHandler(nil))
+	handler.ServeHTTP(response, req)
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status after expired deadline = %d, want 503", response.Code)
+	}
+	requireAvatarError(t, response.Header(), response.Body.Bytes(), "avatar_read_busy")
+	if got := response.Header().Get("Retry-After"); got != "1" {
+		t.Fatalf("Retry-After = %q, want 1", got)
+	}
+}
+
+func TestAvatarReadDeadlineDuringRepositoryCall(t *testing.T) {
+	const owner = "10000000-0000-4000-8000-000000000001"
+	started := make(chan struct{}, 1)
+	handler := newAvatarReadHandler(blockedAvatarReads{started: started})
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/users/"+owner+"/avatar", nil)
+	req.SetPathValue("user_id", owner)
+	response := httptest.NewRecorder()
+	response.Header().Set("X-Request-ID", "fixture")
+	handler.ServeHTTP(response, req)
+	select {
+	case <-started:
+	default:
+		t.Fatal("request did not reach avatar repository")
+	}
+	if response.Code != http.StatusServiceUnavailable || response.Header().Get("Retry-After") != "1" {
+		t.Fatalf("status=%d Retry-After=%q, want 503 and 1", response.Code, response.Header().Get("Retry-After"))
+	}
+	requireAvatarError(t, response.Header(), response.Body.Bytes(), "avatar_read_busy")
 }
 
 func requireAvatarError(t *testing.T, headers http.Header, response []byte, code string) {
