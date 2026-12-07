@@ -1,0 +1,271 @@
+{
+  "case": "S2-LATER-01",
+  "environment": "isolated local Compose",
+  "project": "t137-close-f47e82b5",
+  "revision": "50ea75b67c2d0dbca8d809c398d624c116ec98df",
+  "startedAt": "2026-12-06T21:21:10.732Z",
+  "variants": [
+    {
+      "name": "reopen",
+      "status": "Passed",
+      "startedAt": "2026-12-06T21:21:10.983Z",
+      "events": [
+        {
+          "at": "2026-12-06T21:21:14.198Z",
+          "event": "private-list-A",
+          "stage": "baseline",
+          "count": 0
+        },
+        {
+          "at": "2026-12-06T21:21:14.646Z",
+          "event": "saved",
+          "httpStatus": 201,
+          "entryId": "9824e483-d9d8-42be-a204-72a68ac2fd74",
+          "dueAt": "2026-12-06T21:22:00Z"
+        },
+        {
+          "at": "2026-12-06T21:21:14.656Z",
+          "event": "private-list-A",
+          "stage": "immediately after Save",
+          "count": 0,
+          "excludedId": "9824e483-d9d8-42be-a204-72a68ac2fd74"
+        },
+        {
+          "at": "2026-12-06T21:21:14.671Z",
+          "event": "B-closed-before-deadline",
+          "openPages": 0
+        },
+        {
+          "at": "2026-12-06T21:22:01.560Z",
+          "event": "reopened-with-target-outside-initial-page",
+          "range": [
+            10,
+            59
+          ],
+          "count": 50,
+          "targetDomCount": 0,
+          "dueListHttp": 200
+        },
+        {
+          "at": "2026-12-06T21:22:01.583Z",
+          "event": "reminder-visible",
+          "entryId": "9824e483-d9d8-42be-a204-72a68ac2fd74",
+          "lagAfterDueMs": 1583
+        },
+        {
+          "at": "2026-12-06T21:22:02.075Z",
+          "event": "context-opened",
+          "targetId": "79bc3b3b-61eb-4ee2-b699-23372fe484bf",
+          "range": [
+            1,
+            26
+          ],
+          "matchingDomRows": 1,
+          "inViewport": true,
+          "heldOrdinaryCatchup": 1
+        },
+        {
+          "at": "2026-12-06T21:22:02.893Z",
+          "event": "done-and-reload",
+          "doneStatus": 204,
+          "bodyBytes": 0,
+          "afterReloadStatus": 200,
+          "activeEntries": 0
+        },
+        {
+          "at": "2026-12-06T21:22:02.949Z",
+          "event": "private-list-A",
+          "stage": "after Done",
+          "count": 0,
+          "excludedId": "9824e483-d9d8-42be-a204-72a68ac2fd74"
+        }
+      ],
+      "listsB": [
+        {
+          "at": "2026-12-06T21:21:14.028Z",
+          "status": 200,
+          "entries": [],
+          "serverTime": "2026-12-06T21:21:13.995162Z"
+        },
+        {
+          "at": "2026-12-06T21:22:01.181Z",
+          "status": 200,
+          "entries": [
+            {
+              "id": "9824e483-d9d8-42be-a204-72a68ac2fd74",
+              "messageId": "79bc3b3b-61eb-4ee2-b699-23372fe484bf",
+              "status": "due",
+              "dueAt": "2026-12-06T21:22:00Z"
+            }
+          ],
+          "serverTime": "2026-12-06T21:22:01.13711Z"
+        },
+        {
+          "at": "2026-12-06T21:22:02.804Z",
+          "status": 200,
+          "entries": [],
+          "serverTime": "2026-12-06T21:22:02.759525Z"
+        }
+      ],
+      "target": {
+        "chatId": "75508874-6944-4ba1-ac65-8f6ac46f71e0",
+        "messageId": "79bc3b3b-61eb-4ee2-b699-23372fe484bf",
+        "seq": 1
+      },
+      "wsA": {
+        "connections": 1,
+        "closedBeforeEnd": 0,
+        "received": {
+          "presence": 5,
+          "message.ack": 2,
+          "message.new": 59,
+          "message.delivered": 2,
+          "message.read": 2
+        },
+        "privateFrames": 0
+      },
+      "finishedAt": "2026-12-06T21:22:02.951Z"
+    },
+    {
+      "name": "active503",
+      "status": "Passed",
+      "startedAt": "2026-12-06T21:22:02.991Z",
+      "events": [
+        {
+          "at": "2026-12-06T21:22:07.472Z",
+          "event": "private-list-A",
+          "stage": "baseline",
+          "count": 0
+        },
+        {
+          "at": "2026-12-06T21:22:08.041Z",
+          "event": "saved",
+          "httpStatus": 201,
+          "entryId": "c3d1b843-98d9-4d7a-960f-f6bd349ec416",
+          "dueAt": "2026-12-06T21:23:00Z"
+        },
+        {
+          "at": "2026-12-06T21:22:08.050Z",
+          "event": "private-list-A",
+          "stage": "immediately after Save",
+          "count": 0,
+          "excludedId": "c3d1b843-98d9-4d7a-960f-f6bd349ec416"
+        },
+        {
+          "at": "2026-12-06T21:22:59.530Z",
+          "event": "one-503-armed",
+          "audience": "B",
+          "operation": "GET /later",
+          "count": 1
+        },
+        {
+          "at": "2026-12-06T21:23:05.344Z",
+          "event": "automatic-retry-after-503",
+          "errorAt": "2026-12-06T21:23:00.029Z",
+          "fresh200At": "2026-12-06T21:23:05.043Z",
+          "intervalMs": 5014,
+          "visible": true
+        },
+        {
+          "at": "2026-12-06T21:23:05.352Z",
+          "event": "reminder-visible",
+          "entryId": "c3d1b843-98d9-4d7a-960f-f6bd349ec416",
+          "lagAfterDueMs": 5352
+        },
+        {
+          "at": "2026-12-06T21:23:05.497Z",
+          "event": "context-opened",
+          "targetId": "2f7c4ec6-5d1b-4c24-a47a-72e891d9f5a7",
+          "range": [
+            1,
+            1
+          ],
+          "matchingDomRows": 1,
+          "inViewport": true,
+          "heldOrdinaryCatchup": 0
+        },
+        {
+          "at": "2026-12-06T21:23:05.976Z",
+          "event": "done-and-reload",
+          "doneStatus": 204,
+          "bodyBytes": 0,
+          "afterReloadStatus": 200,
+          "activeEntries": 0
+        },
+        {
+          "at": "2026-12-06T21:23:05.991Z",
+          "event": "private-list-A",
+          "stage": "after Done",
+          "count": 0,
+          "excludedId": "c3d1b843-98d9-4d7a-960f-f6bd349ec416"
+        }
+      ],
+      "listsB": [
+        {
+          "at": "2026-12-06T21:22:07.297Z",
+          "status": 200,
+          "entries": [],
+          "serverTime": "2026-12-06T21:22:06.989144Z"
+        },
+        {
+          "at": "2026-12-06T21:22:36.806Z",
+          "status": 200,
+          "entries": [
+            {
+              "id": "c3d1b843-98d9-4d7a-960f-f6bd349ec416",
+              "messageId": "2f7c4ec6-5d1b-4c24-a47a-72e891d9f5a7",
+              "status": "scheduled",
+              "dueAt": "2026-12-06T21:23:00Z"
+            }
+          ],
+          "serverTime": "2026-12-06T21:22:36.798938Z"
+        },
+        {
+          "at": "2026-12-06T21:23:00.029Z",
+          "status": 503,
+          "code": "service_unavailable"
+        },
+        {
+          "at": "2026-12-06T21:23:05.043Z",
+          "status": 200,
+          "entries": [
+            {
+              "id": "c3d1b843-98d9-4d7a-960f-f6bd349ec416",
+              "messageId": "2f7c4ec6-5d1b-4c24-a47a-72e891d9f5a7",
+              "status": "due",
+              "dueAt": "2026-12-06T21:23:00Z"
+            }
+          ],
+          "serverTime": "2026-12-06T21:23:05.033086Z"
+        },
+        {
+          "at": "2026-12-06T21:23:05.902Z",
+          "status": 200,
+          "entries": [],
+          "serverTime": "2026-12-06T21:23:05.889514Z"
+        }
+      ],
+      "target": {
+        "chatId": "786ce59d-14ac-4532-952a-e86ad57cc5de",
+        "messageId": "2f7c4ec6-5d1b-4c24-a47a-72e891d9f5a7",
+        "seq": 1
+      },
+      "wsA": {
+        "connections": 1,
+        "closedBeforeEnd": 0,
+        "received": {
+          "presence": 4,
+          "message.ack": 1,
+          "message.new": 1,
+          "message.delivered": 2,
+          "message.read": 1
+        },
+        "privateFrames": 0
+      },
+      "finishedAt": "2026-12-06T21:23:05.992Z"
+    }
+  ],
+  "browser": "159.0.8154.6",
+  "playwright": "1.65.1",
+  "finishedAt": "2026-12-06T21:23:06.128Z"
+}
