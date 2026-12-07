@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:staging": "npm run typecheck && node scripts/build-staging.mjs",
+    "check:staging-pwa": "node scripts/check-staging-pwa.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
