@@ -1,0 +1,82 @@
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const distDir = path.join(webRoot, 'dist')
+const base = '/app/'
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+const icons = [
+  ['icons/icon-192.png', 192],
+  ['icons/icon-512.png', 512],
+  ['icons/icon-512-maskable.png', 512],
+]
+
+const errors = []
+
+function readNonEmpty(rel) {
+  const file = path.join(distDir, rel)
+  if (!existsSync(file)) {
+    errors.push(`нет файла dist/${rel}`)
+    return null
+  }
+  if (statSync(file).size === 0) {
+    errors.push(`пустой файл dist/${rel}`)
+    return null
+  }
+  return readFileSync(file)
+}
+
+const manifest = readNonEmpty('manifest.webmanifest')
+if (manifest) {
+  try {
+    JSON.parse(manifest.toString('utf8'))
+  } catch {
+    errors.push('dist/manifest.webmanifest не является JSON')
+  }
+}
+
+for (const [rel, size] of icons) {
+  const png = readNonEmpty(rel)
+  if (!png) continue
+  if (png.length < 24 || !png.subarray(0, 8).equals(PNG_SIGNATURE)) {
+    errors.push(`dist/${rel} не PNG`)
+    continue
+  }
+  const width = png.readUInt32BE(16)
+  const height = png.readUInt32BE(20)
+  if (width !== size || height !== size) {
+    errors.push(`dist/${rel}: ${width}×${height}, ожидается ${size}×${size}`)
+  }
+}
+
+if (existsSync(path.join(distDir, 'mockServiceWorker.js'))) {
+  errors.push('dist/mockServiceWorker.js не должен попадать в staging-сборку')
+}
+
+const html = readNonEmpty('index.html')?.toString('utf8')
+if (html) {
+  if (html.includes(`${base}${base.slice(1)}`)) {
+    errors.push(`dist/index.html содержит двойной ${base}`)
+  }
+  for (const [rel, href] of [
+    ['manifest', `${base}manifest.webmanifest`],
+    ['apple-touch-icon', `${base}icons/icon-192.png`],
+  ]) {
+    const count = html.split(`<link rel="${rel}" href="${href}">`).length - 1
+    if (count !== 1) {
+      errors.push(
+        `dist/index.html: ожидается одна ссылка rel="${rel}" на ${href}, найдено ${count}`,
+      )
+    }
+  }
+}
+
+if (errors.length > 0) {
+  console.error('Проверка PWA в staging-сборке не прошла:')
+  for (const error of errors) console.error(`- ${error}`)
+  process.exit(1)
+}
+
+console.log('PWA в dist: манифест, иконки и ссылки под /app/ на месте, MSW отсутствует.')

@@ -1,0 +1,29 @@
+meta {
+  name: AVATAR-REPLACE
+  type: http
+  seq: 340
+}
+
+put {
+  url: {{baseUrl}}/me/avatar
+  body: file
+  auth: none
+}
+
+settings {
+  followRedirects: false
+}
+
+body:file {
+  file: @file(/reports/avatar-second.png) @contentType(image/png)
+}
+
+script:pre-request {
+  const { prepare } = require("./support.cjs");
+  await prepare("AVATAR-REPLACE", bru, req);
+}
+
+tests {
+  const { verify } = require("./support.cjs");
+  verify("AVATAR-REPLACE", bru, req, res, test, expect);
+}

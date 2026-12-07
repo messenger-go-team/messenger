@@ -69,6 +69,17 @@ async function main() {
   if (negative && negative !== "AUTH-LOGIN")
     throw new Error("unknown negative control");
   const name = negative ? "negative" : "positive";
+  const avatarFixtures = {
+    "avatar-first.png": Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNg+M8AAAICAQB7CYF4AAAAAElFTkSuQmCC",
+      "base64",
+    ),
+    "avatar-second.png": Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC",
+      "base64",
+    ),
+    "avatar-oversize.bin": Buffer.alloc(2 * 1024 * 1024 + 1),
+  };
   const reports = path.join(process.env.API_REPORT_DIR, "public");
   fs.mkdirSync(reports, { recursive: true });
   // Clear artifacts for THIS run before starting; a load failure cannot reuse a green report.
@@ -83,6 +94,8 @@ async function main() {
   ];
   try {
     await ready();
+    for (const [file, body] of Object.entries(avatarFixtures))
+      fs.writeFileSync(path.join(process.env.API_REPORT_DIR, file), body);
     command(process.env.FIXTURE_BIN, ["reset"]);
     command(process.env.FIXTURE_BIN, ["bootstrap"]);
     const fixture = JSON.parse(
@@ -169,6 +182,8 @@ async function main() {
       `${name}: all ${data[0].summary.totalRequests} requests and their exact results verified`,
     );
   } finally {
+    for (const file of Object.keys(avatarFixtures))
+      fs.rmSync(path.join(process.env.API_REPORT_DIR, file), { force: true });
     fs.rmSync(path.join(process.env.API_REPORT_DIR, "fixture.json"), {
       force: true,
     });

@@ -1044,4 +1044,45 @@ for (const auth of ["a", "b"])
     auth,
     check: receiptsCheck(advancedReceipts, 206),
   });
+const avatar = "/me/avatar";
+const avatarFile = (name, type = "image/png") => ({
+  path: "/reports/" + name,
+  type,
+});
+const firstAvatar = avatarFile("avatar-first.png");
+const secondAvatar = avatarFile("avatar-second.png");
+
+a("AVATAR-UPLOAD", avatar, "put", avatar, 200, {
+  file: firstAvatar,
+  check: ({ b, v }) => v.setVar("firstAvatarVersion", b.avatar_version),
+});
+a("AVATAR-UNAUTHORIZED", avatar, "put", avatar, 401, {
+  auth: "none",
+  file: firstAvatar,
+});
+a("AVATAR-UNSUPPORTED", avatar, "put", avatar, 415, {
+  file: avatarFile("avatar-first.png", "application/octet-stream"),
+  check: ({ b, e }) => e(b.code).equal("unsupported_media_type"),
+});
+a("AVATAR-MISMATCH", avatar, "put", avatar, 422, {
+  file: avatarFile("avatar-first.png", "image/jpeg"),
+  check: ({ b, e }) => e(b.code).equal("validation_error"),
+});
+a("AVATAR-TOO-LARGE", avatar, "put", avatar, 413, {
+  // Assert Auth's JSON response independently of Nginx's HTML 413 response.
+  internal: true,
+  file: avatarFile("avatar-oversize.bin"),
+  check: ({ b, e }) => e(b.code).equal("payload_too_large"),
+});
+a("AVATAR-RETRY-AFTER-FAILURES", avatar, "put", avatar, 200, {
+  file: firstAvatar,
+  check: ({ b, e, v }) =>
+    e(b.avatar_version).equal(v.getVar("firstAvatarVersion")),
+});
+a("AVATAR-REPLACE", avatar, "put", avatar, 200, {
+  file: secondAvatar,
+  check: ({ b, e, v }) =>
+    e(b.avatar_version).not.equal(v.getVar("firstAvatarVersion")),
+});
+
 module.exports = { cases };
