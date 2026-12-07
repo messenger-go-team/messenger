@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -28,4 +29,26 @@ func (r *Repository) ReplaceAvatar(ctx context.Context, owner string, avatar aut
 		return "", auth.ErrInvalidIdentity
 	}
 	return "", errors.New("replace user avatar failed")
+}
+
+func (r *Repository) ReadAvatar(ctx context.Context, viewer, owner string) (auth.Avatar, string, error) {
+	var avatar auth.Avatar
+	var version, contentType sql.NullString
+	// A missing viewer yields no row. A missing owner or avatar yields
+	// NULL columns for an existing viewer. Both checks use one snapshot.
+	err := r.db.QueryRowContext(ctx, `SELECT avatar.version, avatar.content_type, avatar.content
+ FROM auth.users AS viewer
+ LEFT JOIN auth.user_avatars AS avatar ON avatar.user_id = $2
+ WHERE viewer.id = $1`, viewer, owner).Scan(&version, &contentType, &avatar.Content)
+	if errors.Is(err, sql.ErrNoRows) {
+		return auth.Avatar{}, "", auth.ErrInvalidIdentity
+	}
+	if err != nil {
+		return auth.Avatar{}, "", errors.New("read user avatar failed")
+	}
+	if !version.Valid {
+		return auth.Avatar{}, "", auth.ErrAvatarNotFound
+	}
+	avatar.ContentType = contentType.String
+	return avatar, version.String, nil
 }

@@ -62,12 +62,11 @@ for (const [api, spec] of Object.entries(specs))
         // These failures are forced and verified at their source by Go CI.
         const goAvatarFailure =
           api === "auth" &&
-          route === "/me/avatar" &&
-          method === "put" &&
-          {
-            500: "TestAvatarUploadIntegration",
-            503: "TestAvatarUploadSlots",
-          }[status];
+          (method === "put" && route === "/me/avatar"
+            ? { 500: "TestAvatarUploadIntegration", 503: "TestAvatarUploadSlots" }[status]
+            : method === "get" && route === "/users/{user_id}/avatar"
+              ? { 500: "TestAvatarUploadIntegration", 503: "TestAvatarReadSlots" }[status]
+              : undefined);
         if (goAvatarFailure) {
           const { validate } = responseSchema(api, route, method, status);
           assert.ok(validate, "missing response schema for " + goAvatarFailure);
@@ -87,6 +86,17 @@ for (const [api, spec] of Object.entries(specs))
       }
 for (const c of cases)
   if (!c.transport) responseSchema(c.api, c.route, c.method, c.status);
+const avatarRead = "/users/{user_id}/avatar";
+validateResponse("auth", avatarRead, "get", 200, null, {
+  "content-type": "image/png",
+  "content-length": "64",
+});
+for (const headers of [
+  { "content-type": "image/svg+xml", "content-length": "64" },
+  { "content-type": "image/jpeg", "content-length": "0" },
+]) {
+  assert.throws(() => validateResponse("auth", avatarRead, "get", 200, null, headers));
+}
 const user = {
   id: "8f4f2c3a-9ad8-4c6a-8f90-3d24b54a21a0",
   username: "Test",

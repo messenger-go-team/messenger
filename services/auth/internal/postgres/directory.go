@@ -14,7 +14,8 @@ var _ auth.DirectoryRepository = (*Repository)(nil)
 
 func (r *Repository) GetUser(ctx context.Context, id string) (auth.User, error) {
 	var user auth.User
-	err := r.db.QueryRowContext(ctx, `SELECT id, username, created_at FROM auth.users WHERE id=$1`, id).Scan(&user.ID, &user.Username, &user.CreatedAt)
+	err := r.db.QueryRowContext(ctx, `SELECT u.id, u.username, u.created_at, a.version FROM auth.users u
+ LEFT JOIN auth.user_avatars a ON a.user_id=u.id WHERE u.id=$1`, id).Scan(&user.ID, &user.Username, &user.CreatedAt, &user.AvatarVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return auth.User{}, auth.ErrUserNotFound
 	}
@@ -27,17 +28,19 @@ func (r *Repository) GetUser(ctx context.Context, id string) (auth.User, error) 
 func (r *Repository) SearchUsers(ctx context.Context, prefix string) ([]auth.UserSummary, error) {
 	// '_' is valid in a username and must be literal, not a LIKE wildcard.
 	pattern := strings.ReplaceAll(prefix, "_", "!_") + "%"
-	rows, err := r.db.QueryContext(ctx, `SELECT id,username FROM auth.users
- WHERE username_normalized LIKE $1 ESCAPE '!'
- ORDER BY username_normalized COLLATE "C" LIMIT 20`, pattern)
+	rows, err := r.db.QueryContext(ctx, `SELECT u.id,u.username,a.version FROM auth.users u
+ LEFT JOIN auth.user_avatars a ON a.user_id=u.id
+ WHERE u.username_normalized LIKE $1 ESCAPE '!'
+ ORDER BY u.username_normalized COLLATE "C" LIMIT 20`, pattern)
 	if err != nil {
 		return nil, errors.New("search users failed")
 	}
 	return readSummaries(rows)
 }
 func (r *Repository) ListContacts(ctx context.Context, owner string) ([]auth.UserSummary, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT u.id,u.username FROM auth.contacts c
- JOIN auth.users u ON u.id=c.contact_id WHERE c.user_id=$1
+	rows, err := r.db.QueryContext(ctx, `SELECT u.id,u.username,a.version FROM auth.contacts c
+ JOIN auth.users u ON u.id=c.contact_id
+ LEFT JOIN auth.user_avatars a ON a.user_id=u.id WHERE c.user_id=$1
  ORDER BY u.username_normalized COLLATE "C"`, owner)
 	if err != nil {
 		return nil, errors.New("list contacts failed")
@@ -49,7 +52,7 @@ func readSummaries(rows *sql.Rows) ([]auth.UserSummary, error) {
 	users := make([]auth.UserSummary, 0)
 	for rows.Next() {
 		var user auth.UserSummary
-		if err := rows.Scan(&user.ID, &user.Username); err != nil {
+		if err := rows.Scan(&user.ID, &user.Username, &user.AvatarVersion); err != nil {
 			return nil, errors.New("read public users failed")
 		}
 		users = append(users, user)

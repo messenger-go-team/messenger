@@ -119,7 +119,7 @@ func TestDirectoryIntegration(t *testing.T) {
 		var fields []map[string]any
 		_ = json.Unmarshal(decoded[key], &fields)
 		for _, entry := range fields {
-			if len(entry) != 2 {
+			if _, exists := entry["avatar_version"]; len(entry) != 3 || !exists {
 				t.Fatal("unexpected summary fields")
 			}
 		}
@@ -150,10 +150,31 @@ func TestDirectoryIntegration(t *testing.T) {
 		var fields map[string]any
 		_ = json.Unmarshal(data, &user)
 		_ = json.Unmarshal(data, &fields)
-		if user.ID != alice.ID || user.Username != alice.Username || user.CreatedAt.IsZero() || len(fields) != 3 {
+		if value, exists := fields["avatar_version"]; user.ID != alice.ID || user.Username != alice.Username ||
+			user.CreatedAt.IsZero() || len(fields) != 4 || !exists || value != nil {
 			t.Fatal("incorrect profile", string(data))
 		}
 		status("POST", "/auth/register", "", `{"username":"Public_1","password":"public-password"}`, 201)
+	})
+	t.Run("avatar version is visible in profile, search and contacts", func(t *testing.T) {
+		status("PUT", "/contacts/"+bob.ID, aliceJWT, "", 204)
+		defer status("DELETE", "/contacts/"+bob.ID, aliceJWT, "", 204)
+		content := avatarRaster(t, auth.AvatarPNG, 1, 1)
+		version, err := repo.ReplaceAvatar(t.Context(), bob.ID, auth.Avatar{ContentType: auth.AvatarPNG, Content: content})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var user auth.User
+		data := status("GET", "/me", bobJWT, "", 200)
+		if err := json.Unmarshal(data, &user); err != nil || user.AvatarVersion == nil || *user.AvatarVersion != version {
+			t.Fatalf("profile avatar version mismatch: %s (%v)", data, err)
+		}
+		for _, route := range []struct{ path, key string }{{"/users/search?prefix=BOB", "users"}, {"/contacts", "contacts"}} {
+			items := summaries(status("GET", route.path, aliceJWT, "", 200), route.key)
+			if len(items) != 1 || items[0].ID != bob.ID || items[0].AvatarVersion == nil || *items[0].AvatarVersion != version {
+				t.Fatalf("avatar version mismatch in %s: %+v", route.path, items)
+			}
+		}
 	})
 	t.Run("prefix search literal underscore and limit", func(t *testing.T) {
 		got := summaries(status("GET", "/users/search?prefix=BOB", aliceJWT, "", 200), "users")

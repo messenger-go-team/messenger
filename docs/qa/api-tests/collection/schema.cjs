@@ -54,12 +54,21 @@ function responseSchema(api, route, method, status) {
   return result;
 }
 function validateResponse(api, route, method, status, body, headers = {}) {
-  const { validate } = responseSchema(api, route, method, status);
+  const { response, validate } = responseSchema(api, route, method, status);
   if (status === 204) {
     assert.equal(body, "", "204 must have no JSON body");
     return;
   }
-  assert.ok(validate, "JSON response schema is missing");
+  if (!validate) {
+    const contentType = String(headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
+    const schema = response.content?.[contentType]?.schema;
+    assert.equal(schema?.type, "string", "response media type is missing from OpenAPI");
+    assert.equal(schema.format, "binary", "binary response schema is missing");
+    // Bruno can decode binary responses as text. Validate the public wire
+    // headers here; Go integration compares the exact raster bytes.
+    assert.match(String(headers["content-length"] || ""), /^[1-9][0-9]*$/);
+    return;
+  }
   assert.match(
     String(headers["content-type"] || ""),
     /^application\/json(?:;|$)/i,
