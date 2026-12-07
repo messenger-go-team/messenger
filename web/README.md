@@ -211,8 +211,9 @@ npm run preview -- --mode staging
 Для выкладки скачайте артефакт `web-dist-<SHA>-attempt-<номер>` из успешного
 запуска **Frontend CI**. SHA в имени соответствует коммиту, который собрал
 workflow: в запуске pull request это merge-коммит GitHub, в запуске из
-`main` это коммит `main`. Извлеките `index.html` и `assets/` и публикуйте
-их под `/app/`. Проверьте SHA сборки и SHA бэкенда в отчёте о выкате.
+`main` это коммит `main`. Извлеките `index.html`, `assets/`, `manifest.webmanifest`
+и `icons/` и публикуйте их под `/app/`. Проверьте SHA сборки и SHA бэкенда в
+отчёте о выкате.
 Автоматический выкат и откат описаны в [#166](https://github.com/messenger-go-team/messenger/issues/166).
 
 Обычный `npm run build` использует `.env.production` и допускает другой

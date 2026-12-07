@@ -1,0 +1,29 @@
+meta {
+  name: AVATAR-UNSUPPORTED
+  type: http
+  seq: 336
+}
+
+put {
+  url: {{baseUrl}}/me/avatar
+  body: file
+  auth: none
+}
+
+settings {
+  followRedirects: false
+}
+
+body:file {
+  file: @file(/reports/avatar-first.png) @contentType(application/octet-stream)
+}
+
+script:pre-request {
+  const { prepare } = require("./support.cjs");
+  await prepare("AVATAR-UNSUPPORTED", bru, req);
+}
+
+tests {
+  const { verify } = require("./support.cjs");
+  verify("AVATAR-UNSUPPORTED", bru, req, res, test, expect);
+}

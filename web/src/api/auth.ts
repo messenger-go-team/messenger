@@ -24,6 +24,7 @@ export interface User {
   id: string
   username: string
   created_at: string
+  avatar_version?: string | null
 }
 
 /** Аутентифицирует пользователя и возвращает короткоживущий Bearer JWT. */
@@ -77,6 +78,7 @@ export function logout(): Promise<void> {
 export interface UserSummary {
   id: string
   username: string
+  avatar_version?: string | null
 }
 
 /** Ответ поиска пользователей по prefix. */

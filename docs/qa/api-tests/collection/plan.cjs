@@ -1044,4 +1044,111 @@ for (const auth of ["a", "b"])
     auth,
     check: receiptsCheck(advancedReceipts, 206),
   });
+const avatar = "/me/avatar";
+const avatarFile = (name, type = "image/png") => ({
+  path: "/reports/" + name,
+  type,
+});
+const firstAvatar = avatarFile("avatar-first.png");
+const secondAvatar = avatarFile("avatar-second.png");
+
+a("AVATAR-UPLOAD", avatar, "put", avatar, 200, {
+  file: firstAvatar,
+  check: ({ b, v }) => v.setVar("firstAvatarVersion", b.avatar_version),
+});
+a("AVATAR-UNAUTHORIZED", avatar, "put", avatar, 401, {
+  auth: "none",
+  file: firstAvatar,
+});
+a("AVATAR-UNSUPPORTED", avatar, "put", avatar, 415, {
+  file: avatarFile("avatar-first.png", "application/octet-stream"),
+  check: ({ b, e }) => e(b.code).equal("unsupported_media_type"),
+});
+a("AVATAR-MISMATCH", avatar, "put", avatar, 422, {
+  file: avatarFile("avatar-first.png", "image/jpeg"),
+  check: ({ b, e }) => e(b.code).equal("validation_error"),
+});
+a("AVATAR-TOO-LARGE", avatar, "put", avatar, 413, {
+  // Assert Auth's JSON response independently of Nginx's HTML 413 response.
+  internal: true,
+  file: avatarFile("avatar-oversize.bin"),
+  check: ({ b, e }) => e(b.code).equal("payload_too_large"),
+});
+a("AVATAR-RETRY-AFTER-FAILURES", avatar, "put", avatar, 200, {
+  file: firstAvatar,
+  check: ({ b, e, v }) =>
+    e(b.avatar_version).equal(v.getVar("firstAvatarVersion")),
+});
+a("AVATAR-REPLACE", avatar, "put", avatar, 200, {
+  file: secondAvatar,
+  check: ({ b, e, v }) => {
+    e(b.avatar_version).not.equal(v.getVar("firstAvatarVersion"));
+    v.setVar("secondAvatarVersion", b.avatar_version);
+  },
+});
+
+const avatarRead = "/users/{user_id}/avatar";
+const avatarA = "/users/{{aID}}/avatar";
+a("AVATAR-READ", avatarRead, "get", avatarA, 200, {
+  auth: "b",
+  check: ({ e, v, res }) => {
+    e(res.headers["avatar-version"]).equal(v.getVar("secondAvatarVersion"));
+    e(res.headers["content-type"]).equal("image/png");
+    e(res.headers["cache-control"]).equal("private, no-store");
+  },
+});
+a("AVATAR-READ-UNAUTHORIZED", avatarRead, "get", avatarA, 401, {
+  auth: "none",
+});
+a("AVATAR-READ-MISSING", avatarRead, "get", "/users/{{bID}}/avatar", 404, {
+  check: ({ b, e, res }) => {
+    e(b.code).equal("avatar_not_found");
+    e(res.headers["cache-control"]).equal("no-store");
+  },
+});
+a("AVATAR-READ-INVALID-ID", avatarRead, "get", "/users/not-a-uuid/avatar", 422, {
+  check: ({ b, e }) => e(b.details[0].field).equal("user_id"),
+});
+
+a("AVATAR-READ-ENCODED-SLASH", avatarRead, "get", "/users/x%2Fy/avatar", 422, {
+  check: ({ b, e }) => e(b.details[0].field).equal("user_id"),
+});
+
+const search = "/chats/{chat_id}/messages/search";
+const searchAB = "/chats/{{chatAB}}/messages/search";
+const searchOldest = searchAB + "?q=t49%20message%20001&limit=1";
+h("HISTORY-SEARCH-OLDEST", search, "get", searchOldest, 200, {
+  check: ({ b, e, f, res }) => {
+    e(b.messages.length).equal(1);
+    e(b.messages[0].id).equal(f.firstID);
+    e(b.messages[0].chat_id).equal(f.chatAB);
+    e(b.messages[0].seq).equal(1);
+    e(b.next_after_seq).equal(1);
+    e(b.has_more).equal(false);
+    e(res.headers["cache-control"]).equal("no-store");
+  },
+});
+h("HISTORY-SEARCH-401", search, "get", searchOldest, 401, { auth: "none" });
+h("HISTORY-SEARCH-403", search, "get", searchOldest, 403, { auth: "c" });
+h(
+  "HISTORY-SEARCH-404",
+  search,
+  "get",
+  "/chats/{{missingID}}/messages/search?q=test",
+  404,
+);
+h("HISTORY-SEARCH-422", search, "get", searchAB + "?q=", 422);
+h("HISTORY-SEARCH-503", search, "get", searchOldest, 503, {
+  control: "storage-down",
+  check: ({ b, e }) => e(b.code).equal("service_unavailable"),
+});
+h("HISTORY-SEARCH-RECOVERED", search, "get", searchOldest + "&after_seq=1", 200, {
+  control: "storage-up",
+  check: ({ b, e }) => {
+    e(b.messages.length).equal(0);
+    e(b.next_after_seq).equal(null);
+    e(b.has_more).equal(false);
+  },
+});
+
 module.exports = { cases };

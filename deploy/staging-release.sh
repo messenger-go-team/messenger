@@ -337,10 +337,22 @@ verify_runtime() {
         web_ref=$(<"$revision/web.release") || return 1
         [[ $(readlink "$web_root/current") == "$web_ref" ]] && probe_web "$web_ref" || return 1
     fi
-    local authenticated_later=200
+    local authenticated_later=200 probe_attempts=1
     if [[ $later_status == 404 ]]; then authenticated_later=404; fi
-    STAGING_EXPECT_LATER_STATUS=$authenticated_later "$wss_probe" "$url" "$wss_credentials" &&
-        runtime_matches "$revision"
+    # After restoring the previous containers, allow Nginx's cached Chat
+    # upstream and workers from the failed release to settle before retrying.
+    if [[ ${2:-deploy} == recover ]]; then probe_attempts=3; fi
+    for ((attempt=1; attempt<=probe_attempts; attempt++)); do
+        if STAGING_EXPECT_LATER_STATUS=$authenticated_later "$wss_probe" "$url" "$wss_credentials"; then
+            runtime_matches "$revision"
+            return
+        fi
+        if (( attempt < probe_attempts )); then
+            log 'rollback smoke failed; retrying after ingress reload'
+            sleep 2
+        fi
+    done
+    return 1
 }
 
 activate() {
@@ -387,7 +399,7 @@ activate() {
         chmod 0644 "$marker" && mv -fT "$marker" "$marker_snippet" || return 1
     reload_ingress || return 1
     activate_web "$revision" || return 1
-    verify_runtime "$revision"
+    verify_runtime "$revision" "$mode"
 }
 
 migrate() {
@@ -408,9 +420,26 @@ migrate() {
         --mount "type=bind,source=$release,target=/release,readonly" --workdir /release \
         --entrypoint /release/migrate "$(docker inspect --format '{{.Image}}' "$postgres")" \
         -service=all -direction=up
-    [[ $(schema) == '1:false,4:false' ]] || die 'expected Auth schema 1 and History schema 4, both clean'
-    db <<'SQL'
+    [[ $(schema) == '2:false,4:false' ]] || die 'expected Auth schema 2 and History schema 4, both clean'
+    local auth_runtime
+    auth_runtime=$("${compose[@]}" config --format json | python3 -c '
+import json
+import sys
+from urllib.parse import unquote, urlsplit
+
+try:
+    dsn = json.load(sys.stdin)["services"]["auth"]["environment"]["AUTH_DATABASE_URL"]
+    role = unquote(urlsplit(dsn).username or "")
+    if not role or not role.isprintable():
+        sys.exit(1)
+except (KeyError, TypeError, ValueError):
+    sys.exit(1)
+print(role)
+') || die 'cannot resolve Auth runtime role from Compose'
+    db -v "auth_runtime=$auth_runtime" <<'SQL'
 BEGIN;
+GRANT SELECT, INSERT ON auth.user_avatars TO :"auth_runtime";
+GRANT UPDATE (version, content_type, content) ON auth.user_avatars TO :"auth_runtime";
 GRANT SELECT, INSERT ON history.later_entries TO messenger36_history;
 GRANT SELECT, INSERT, DELETE ON history.presence_deliveries TO messenger36_history;
 GRANT UPDATE (due_at, state, updated_at) ON history.later_entries TO messenger36_history;
@@ -568,13 +597,13 @@ fi
 for service in auth history; do
     files=("$release/services/$service/migrations/"*.up.sql)
     case "$service:${#files[@]}:${files[-1]##*/}" in
-        auth:1:000001_initial_schema.up.sql|history:4:000004_presence_delivery.up.sql) ;;
+        auth:2:000002_user_avatars.up.sql|history:4:000004_presence_delivery.up.sql) ;;
         *) die "unsupported $service migrations in release" ;;
     esac
 done
 before=$(schema)
 case "$before" in
-    1:false,1:false|1:false,2:false|1:false,3:false|1:false,4:false) ;;
+    1:false,1:false|1:false,2:false|1:false,3:false|1:false,4:false|2:false,1:false|2:false,2:false|2:false,3:false|2:false,4:false) ;;
     *) die "unexpected DB schema: $before" ;;
 esac
 verify_replica_ingress
@@ -658,7 +687,7 @@ write_overlay "$id-previous" "$previous_replicas" "$previous_send_interval" "$pr
 write_overlay "$id-next" 2 "$next_send_interval" "$next_send_burst" > "$run/next/compose.yaml"
 "${compose[@]}" --file "$run/next/compose.yaml" config --quiet
 
-if [[ $before != '1:false,4:false' ]]; then
+if [[ $before != '2:false,4:false' ]]; then
     "${compose[@]}" exec -T --interactive=false postgres sh -ec \
         'exec pg_dump -Fc -U "$POSTGRES_USER" -d messenger_stage' > "$run/before-migration.dump"
     test -s "$run/before-migration.dump"

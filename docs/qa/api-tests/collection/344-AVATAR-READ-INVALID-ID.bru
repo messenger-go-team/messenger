@@ -1,0 +1,25 @@
+meta {
+  name: AVATAR-READ-INVALID-ID
+  type: http
+  seq: 344
+}
+
+get {
+  url: {{baseUrl}}/users/not-a-uuid/avatar
+  body: none
+  auth: none
+}
+
+settings {
+  followRedirects: false
+}
+
+script:pre-request {
+  const { prepare } = require("./support.cjs");
+  await prepare("AVATAR-READ-INVALID-ID", bru, req);
+}
+
+tests {
+  const { verify } = require("./support.cjs");
+  verify("AVATAR-READ-INVALID-ID", bru, req, res, test, expect);
+}

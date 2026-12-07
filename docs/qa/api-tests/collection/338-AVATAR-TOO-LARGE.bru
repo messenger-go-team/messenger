@@ -1,0 +1,29 @@
+meta {
+  name: AVATAR-TOO-LARGE
+  type: http
+  seq: 338
+}
+
+put {
+  url: {{internalUrl}}/me/avatar
+  body: file
+  auth: none
+}
+
+settings {
+  followRedirects: false
+}
+
+body:file {
+  file: @file(/reports/avatar-oversize.bin) @contentType(image/png)
+}
+
+script:pre-request {
+  const { prepare } = require("./support.cjs");
+  await prepare("AVATAR-TOO-LARGE", bru, req);
+}
+
+tests {
+  const { verify } = require("./support.cjs");
+  verify("AVATAR-TOO-LARGE", bru, req, res, test, expect);
+}
