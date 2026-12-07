@@ -1383,7 +1383,9 @@ describe('send recovery against an idempotent backend (#149)', () => {
     })
     expect(client.getSnapshot().history).toBe('syncing')
     expect(server.received).toHaveLength(1)
-    expect(client.getSnapshot().pending).toMatchObject([{ status: 'pending', clientMsgId: CLIENT_ID }])
+    expect(client.getSnapshot().pending).toMatchObject([
+      { status: 'pending', clientMsgId: CLIENT_ID },
+    ])
     expect(client.getSyncedCursor(CHAT_ID)).toBe(0)
 
     await vi.advanceTimersByTimeAsync(5_000)
