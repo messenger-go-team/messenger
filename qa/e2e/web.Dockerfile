@@ -5,6 +5,7 @@ RUN npm ci
 COPY web/index.html web/tsconfig*.json web/vite.config.ts web/.env.production ./
 COPY web/src ./src
 COPY web/mocks ./mocks
+COPY web/public ./public
 RUN npm run build
 
 FROM nginx:alpine

@@ -10,6 +10,8 @@
 !web/src/**
 !web/mocks
 !web/mocks/**
+!web/public
+!web/public/**
 !qa
 !qa/e2e
 !qa/e2e/nginx.conf
