@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { MemoryRouter } from 'react-router'
@@ -15,9 +15,15 @@ import { ChatThread } from '@/features/chats/ChatThread'
 import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
 import { useLaterReminders } from '@/features/later/useLaterReminders'
 import { WsProvider } from '@/features/ws/WsProvider'
+import { useWs } from '@/features/ws/useWs'
+import type { MessengerWebSocketClient } from '@/ws'
 import { MockWebSocketServer } from '@/ws/mock/server'
 import { server } from '../../../mocks/server'
-import { INITIAL_CHAT_ID, addMockHistoryMessage } from '../../../mocks/data/history'
+import {
+  INITIAL_CHAT_ID,
+  addMockHistoryMessage,
+  getHistoryMessagePage,
+} from '../../../mocks/data/history'
 import { seedLaterMocks } from '../../../mocks/handlers/later'
 
 const ALICE: User = {
@@ -36,9 +42,8 @@ function bodyOf(seq: number) {
   return `Сообщение №${seq}`
 }
 
-/** Расширяет фикстуру из 6 сообщений до TOTAL, чтобы окно контекста не покрывало весь чат. */
-function seedLongHistory() {
-  for (let seq = 7; seq <= TOTAL; seq += 1) {
+function seedHistoryRange(from: number, to: number) {
+  for (let seq = from; seq <= to; seq += 1) {
     addMockHistoryMessage({
       id: messageId(seq),
       chat_id: INITIAL_CHAT_ID,
@@ -48,6 +53,60 @@ function seedLongHistory() {
       created_at: '2026-11-02T10:00:00Z',
     })
   }
+}
+
+/** Расширяет фикстуру из 6 сообщений до TOTAL, чтобы окно контекста не покрывало весь чат. */
+function seedLongHistory() {
+  seedHistoryRange(7, TOTAL)
+}
+
+/**
+ * Первичная синхронизация видит чат только до savedCursor (курсор S); after_seq-страницы
+ * recovery отдаёт `catchUp`, пока он не вернул null. before_seq — обычная лента.
+ */
+function savedCursorHistoryHandler(
+  savedCursor: number,
+  catchUp: (afterSeq: number, limit: number) => Promise<Response | null>,
+) {
+  return http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async ({ request }) => {
+    const url = new URL(request.url)
+    const afterRaw = url.searchParams.get('after_seq')
+    const beforeRaw = url.searchParams.get('before_seq')
+    const limitRaw = url.searchParams.get('limit')
+    const limit = limitRaw === null ? 50 : Number(limitRaw)
+    if (afterRaw !== null) {
+      const after = Number(afterRaw)
+      const recovery = await catchUp(after, limit)
+      if (recovery) return recovery
+      if (after >= savedCursor) {
+        return HttpResponse.json({
+          messages: [],
+          next_before_seq: null,
+          next_after_seq: null,
+          has_more_before: false,
+          has_more_after: false,
+        })
+      }
+      const page = getHistoryMessagePage(INITIAL_CHAT_ID, {
+        afterSeq: after,
+        limit: Math.min(limit, savedCursor - after),
+      })
+      const messages = page.messages.filter((message) => message.seq <= savedCursor)
+      return HttpResponse.json({
+        messages,
+        next_before_seq: messages[0]?.seq ?? null,
+        next_after_seq: savedCursor,
+        has_more_before: Boolean(messages[0]),
+        has_more_after: false,
+      })
+    }
+    return HttpResponse.json(
+      getHistoryMessagePage(INITIAL_CHAT_ID, {
+        beforeSeq: beforeRaw === null ? undefined : Number(beforeRaw),
+        limit,
+      }),
+    )
+  })
 }
 
 async function authValue(): Promise<AuthContextValue> {
@@ -72,24 +131,62 @@ function LaterCount() {
   return <p data-testid="later-count">{entries.length}</p>
 }
 
+let probedWsClient: MessengerWebSocketClient | null = null
+
+function HistoryCursorProbe() {
+  const { client, snapshot } = useWs()
+  useEffect(() => {
+    probedWsClient = client
+  }, [client])
+  return (
+    <span data-testid="history-sync-cursor" hidden>
+      {`${snapshot.history}:${client?.getSyncedCursor(INITIAL_CHAT_ID) ?? 0}:${snapshot.transport}:${snapshot.recoveryVersion}`}
+    </span>
+  )
+}
+
+/** Сообщения чата в WS-хранилище клиента с seq >= from: ровно from..to, по одному на seq/id. */
+function expectStoredSeqRange(from: number, to: number) {
+  const chatId = INITIAL_CHAT_ID.toLowerCase()
+  const stored = (probedWsClient?.getSnapshot().messages ?? []).filter(
+    (message) => message.chat_id === chatId && message.seq >= from,
+  )
+  expect(stored.map(({ seq, id, body }) => ({ seq, id, body }))).toEqual(
+    Array.from({ length: to - from + 1 }, (_, index) => ({
+      seq: from + index,
+      id: messageId(from + index),
+      body: bodyOf(from + index),
+    })),
+  )
+}
+
+function threadTree(
+  auth: AuthContextValue,
+  props: { focusMessageId?: string | null; onFocusConsumed?: () => void },
+  mockWs: MockWebSocketServer,
+) {
+  return (
+    <AuthContext.Provider value={auth}>
+      <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+        <MemoryRouter>
+          <LaterRemindersProvider>
+            <LaterCount />
+            <HistoryCursorProbe />
+            <ChatThread chatId={INITIAL_CHAT_ID} peerUsername="bob_2" {...props} />
+          </LaterRemindersProvider>
+        </MemoryRouter>
+      </WsProvider>
+    </AuthContext.Provider>
+  )
+}
+
 function renderThread(
   auth: AuthContextValue,
   props: { focusMessageId?: string | null; onFocusConsumed?: () => void },
   mockWs = new MockWebSocketServer({ senderId: ALICE.id }),
 ) {
   mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, TOTAL)
-  return render(
-    <AuthContext.Provider value={auth}>
-      <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
-        <MemoryRouter>
-          <LaterRemindersProvider>
-            <LaterCount />
-            <ChatThread chatId={INITIAL_CHAT_ID} peerUsername="bob_2" {...props} />
-          </LaterRemindersProvider>
-        </MemoryRouter>
-      </WsProvider>
-    </AuthContext.Provider>,
-  )
+  return render(threadTree(auth, props, mockWs))
 }
 
 const BOB: User = {
@@ -153,6 +250,7 @@ describe('ChatThread jump to message', () => {
 
   afterEach(() => {
     server.events.removeAllListeners()
+    probedWsClient = null
     resetChatAccessBlocks()
     vi.unstubAllGlobals()
     // @ts-expect-error jsdom не определяет scrollIntoView — возвращаем исходное состояние.
@@ -1450,6 +1548,238 @@ describe('ChatThread jump to message', () => {
     expect(await screen.findByText(bodyOf(TOTAL))).toBeInTheDocument()
     expect(screen.getByLabelText('Сообщение')).toHaveValue(draftText)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Отправить' })).toBeEnabled())
+  })
+
+  it('keeps Later context bounds and blocks public read after WS reconnect', async () => {
+    // UNREAD-11: S=42 ниже окна Later вокруг M=200; после reconnect первый after_seq=S, не max окна.
+    const SAVED_CURSOR = 42
+    const TARGET = 200
+    const HISTORY_END = 250
+    const CATCH_UP_LIMIT = 100
+    const EARLIER_INCOMING = 198
+    seedHistoryRange(TOTAL + 1, HISTORY_END)
+
+    const seen = new Set<number>()
+    const visibleSeq = TARGET
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        readonly callback: IntersectionObserverCallback
+
+        constructor(callback: IntersectionObserverCallback) {
+          this.callback = callback
+        }
+
+        observe(target: HTMLElement) {
+          const seq = Number(target.dataset.seq)
+          if (seq !== visibleSeq) return
+          queueMicrotask(() => {
+            seen.add(seq)
+            const rect = target.getBoundingClientRect()
+            this.callback(
+              [
+                {
+                  target,
+                  isIntersecting: true,
+                  intersectionRatio: 1,
+                  boundingClientRect: rect,
+                  intersectionRect: new DOMRect(0, 0, 100, 100),
+                  rootBounds: null,
+                  time: 0,
+                },
+              ],
+              this as unknown as IntersectionObserver,
+            )
+          })
+        }
+
+        unobserve() {}
+
+        disconnect() {}
+
+        takeRecords(): IntersectionObserverEntry[] {
+          return []
+        }
+      },
+    )
+
+    let allowCatchUp = false
+    const recoveryAfterSeqs: string[] = []
+    let releaseCatchUp = () => {}
+    const catchUpGate = new Promise<void>((resolve) => {
+      releaseCatchUp = resolve
+    })
+    server.use(
+      savedCursorHistoryHandler(SAVED_CURSOR, async (after, limit) => {
+        if (!allowCatchUp) return null
+        recoveryAfterSeqs.push(String(after))
+        if (recoveryAfterSeqs.length > 1) await catchUpGate
+        return HttpResponse.json(getHistoryMessagePage(INITIAL_CHAT_ID, { afterSeq: after, limit }))
+      }),
+    )
+
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, HISTORY_END)
+    const view = renderThread(auth, { focusMessageId: messageId(TARGET) }, mockWs)
+
+    expect(await screen.findByText(bodyOf(TARGET))).toBeInTheDocument()
+    expect(screen.queryByText(bodyOf(HISTORY_END))).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(seen.has(TARGET)).toBe(true)
+      expect(seen.has(EARLIER_INCOMING)).toBe(false)
+      expect(screen.getByTestId('history-sync-cursor').textContent).toBe(
+        `ready:${SAVED_CURSOR}:connected:0`,
+      )
+    })
+    const reads = () => mockWs.receivedReceipts.filter((event) => event.type === 'message.read')
+    expect(reads()).toEqual([])
+
+    allowCatchUp = true
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await act(async () => {
+        mockWs.disconnectAll()
+        await vi.advanceTimersByTimeAsync(2_000)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+
+    // Без disconnectAll recovery не стартует; max(S, contextTop) дал бы первый after_seq=200/225.
+    // Вторая страница удержана: курсор стоит на S, пока догрузка 43..250 не завершена.
+    await waitFor(() => {
+      expect(recoveryAfterSeqs).toEqual([
+        String(SAVED_CURSOR),
+        String(SAVED_CURSOR + CATCH_UP_LIMIT),
+      ])
+      expect(screen.getByTestId('history-sync-cursor').textContent).toBe(
+        `syncing:${SAVED_CURSOR}:connected:0`,
+      )
+    })
+    expect(reads()).toEqual([])
+
+    releaseCatchUp()
+    await waitFor(() => {
+      expect(screen.getByTestId('history-sync-cursor').textContent).toBe(
+        `ready:${HISTORY_END}:connected:1`,
+      )
+    })
+    // Только сплошные страницы от S: прыжок через окно контекста (…→200/225) недопустим.
+    expect(recoveryAfterSeqs).toEqual([
+      String(SAVED_CURSOR),
+      String(SAVED_CURSOR + CATCH_UP_LIMIT),
+      String(SAVED_CURSOR + 2 * CATCH_UP_LIMIT),
+    ])
+    expect(await screen.findByText(bodyOf(TARGET))).toBeInTheDocument()
+    expect(screen.queryByText(bodyOf(HISTORY_END))).not.toBeInTheDocument()
+    expect(seen.has(EARLIER_INCOMING)).toBe(false)
+    expect(reads()).toEqual([])
+    expect(screen.getByRole('button', { name: 'К последним сообщениям' })).toBeInTheDocument()
+
+    // Догрузка сплошная: в хранилище клиента 43..250 ровно по одному разу, без дыр и дублей.
+    expectStoredSeqRange(SAVED_CURSOR + 1, HISTORY_END)
+
+    // seq=43 вне DOM окна Later вокруг M, но после recovery прыжок к нему открывает сообщение.
+    const FIRST_CAUGHT_UP = SAVED_CURSOR + 1
+    expect(bubble(FIRST_CAUGHT_UP)).toBeNull()
+    view.rerender(threadTree(auth, { focusMessageId: messageId(FIRST_CAUGHT_UP) }, mockWs))
+    expect(await screen.findByText(bodyOf(FIRST_CAUGHT_UP))).toBeInTheDocument()
+    expect(bubble(FIRST_CAUGHT_UP)).toHaveAttribute('data-seq', String(FIRST_CAUGHT_UP))
+    expect(screen.queryByText(bodyOf(TARGET))).not.toBeInTheDocument()
+    expect(screen.getByTestId('history-sync-cursor').textContent).toBe(
+      `ready:${HISTORY_END}:connected:1`,
+    )
+    expect(reads()).toEqual([])
+  })
+
+  it('does not advance the public synced cursor when an intermediate catch-up page fails', async () => {
+    // UNREAD-11: страница after_seq=S проходит, следующая (after_seq=S+100) падает 500.
+    // Курсор фиксируется только по завершении всей догрузки, поэтому публичный остаётся S=42,
+    // а не 142 (хвост успешной страницы) и не любая позиция внутри упавшей страницы.
+    const SAVED_CURSOR = 42
+    const TARGET = 200
+    const HISTORY_END = 250
+    const CATCH_UP_LIMIT = 100
+    const FAILING_AFTER = SAVED_CURSOR + CATCH_UP_LIMIT
+    seedHistoryRange(TOTAL + 1, HISTORY_END)
+
+    let allowCatchUp = false
+    let failIntermediatePage = true
+    const recoveryAfterSeqs: number[] = []
+    let releaseFailure = () => {}
+    const failureGate = new Promise<void>((resolve) => {
+      releaseFailure = resolve
+    })
+    server.use(
+      savedCursorHistoryHandler(SAVED_CURSOR, async (after, limit) => {
+        if (!allowCatchUp) return null
+        recoveryAfterSeqs.push(after)
+        if (after === FAILING_AFTER && failIntermediatePage) {
+          failIntermediatePage = false
+          await failureGate
+          return HttpResponse.json(
+            { code: 'internal_error', message: 'Internal server error' },
+            { status: 500 },
+          )
+        }
+        return HttpResponse.json(getHistoryMessagePage(INITIAL_CHAT_ID, { afterSeq: after, limit }))
+      }),
+    )
+
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, HISTORY_END)
+    renderThread(await authValue(), { focusMessageId: messageId(TARGET) }, mockWs)
+    const cursorProbe = () => screen.getByTestId('history-sync-cursor').textContent
+
+    expect(await screen.findByText(bodyOf(TARGET))).toBeInTheDocument()
+    await waitFor(() => expect(cursorProbe()).toBe(`ready:${SAVED_CURSOR}:connected:0`))
+
+    allowCatchUp = true
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await act(async () => {
+        mockWs.disconnectAll()
+        await vi.advanceTimersByTimeAsync(2_000)
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+
+    await waitFor(() => {
+      expect(recoveryAfterSeqs).toEqual([SAVED_CURSOR, FAILING_AFTER])
+      expect(cursorProbe()).toBe(`syncing:${SAVED_CURSOR}:connected:0`)
+    })
+
+    // Ответ 500 отпускаем на реальных таймерах, чтобы retry history сработал сам.
+    await act(async () => {
+      releaseFailure()
+    })
+    await waitFor(() => expect(cursorProbe()).toBe(`error:${SAVED_CURSOR}:connected:0`))
+    expect(probedWsClient?.getSyncedCursor(INITIAL_CHAT_ID)).toBe(SAVED_CURSOR)
+    // Ничего из упавшей страницы (143..242) и дальше в хранилище не попало.
+    const stored = probedWsClient?.getSnapshot().messages ?? []
+    expect(
+      stored.filter(
+        (message) =>
+          message.chat_id === INITIAL_CHAT_ID.toLowerCase() && message.seq > FAILING_AFTER,
+      ),
+    ).toEqual([])
+    expect(screen.getByText(bodyOf(TARGET))).toBeInTheDocument()
+    expect(screen.queryByText(bodyOf(HISTORY_END))).not.toBeInTheDocument()
+
+    // Retry начинает снова с зафиксированного S и докачивает 43..250 без дыр и дублей.
+    await waitFor(() => expect(cursorProbe()).toBe(`ready:${HISTORY_END}:connected:1`), {
+      timeout: 3_000,
+    })
+    expect(recoveryAfterSeqs).toEqual([
+      SAVED_CURSOR,
+      FAILING_AFTER,
+      SAVED_CURSOR,
+      FAILING_AFTER,
+      SAVED_CURSOR + 2 * CATCH_UP_LIMIT,
+    ])
+    expectStoredSeqRange(SAVED_CURSOR + 1, HISTORY_END)
   })
 
   it('isolates access blocks across coordinatorEpoch with the same user.id', async () => {

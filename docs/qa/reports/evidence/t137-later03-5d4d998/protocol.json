@@ -1,0 +1,4097 @@
+{
+  "schema": 1,
+  "revision": "5d4d9987034f9a7da4b141479f0c9cb1d010bad4",
+  "environment": {
+    "origin": "http://127.0.0.1:5048",
+    "project": "t137-later03-432f16f1",
+    "browser": "159.0.8154.6",
+    "playwright": "1.65.1",
+    "topology": "Auth, History, Chat (one replica), PostgreSQL 18, Nginx",
+    "localFixture": "Same presence table rights as staging release; image revision checked",
+    "trafficControl": "Playwright intercepted history requests and incoming message.new during the gap. Actual REST context, recovery pages, and other forwarded WS frames came from real services.",
+    "viewport": {
+      "width": 1440,
+      "height": 600
+    },
+    "imageRevisions": {
+      "auth": "5d4d9987034f9a7da4b141479f0c9cb1d010bad4",
+      "history": "5d4d9987034f9a7da4b141479f0c9cb1d010bad4",
+      "chat": "5d4d9987034f9a7da4b141479f0c9cb1d010bad4",
+      "gateway": "5d4d9987034f9a7da4b141479f0c9cb1d010bad4"
+    }
+  },
+  "sanitization": "Allowlisted WS fields and browser REST response metadata, synthetic IDs, cursor snapshots and timings. No credentials, headers or message bodies.",
+  "runs": [
+    {
+      "case": "S2-LATER-03",
+      "variant": "near",
+      "result": "Passed",
+      "started": {
+        "at": "2026-12-06T18:31:58.629Z",
+        "ms": 1796581918630
+      },
+      "steps": [
+        {
+          "at": "2026-12-06T18:32:03.279Z",
+          "ms": 1796581923279,
+          "step": "messages-seeded",
+          "from": 1,
+          "to": 20,
+          "count": 20
+        },
+        {
+          "at": "2026-12-06T18:32:04.230Z",
+          "ms": 1796581924230,
+          "step": "history-freeze",
+          "after": 20,
+          "pending": 0,
+          "snapshot": {
+            "public": {
+              "2653149b-a73a-4fd0-9576-2079e9d6c81f": {
+                "delivered": 20,
+                "read": 20
+              },
+              "e57f40e1-1260-4c35-9d90-3744a224fa53": {
+                "delivered": 0,
+                "read": 0
+              }
+            },
+            "db": {
+              "2653149b-a73a-4fd0-9576-2079e9d6c81f": {
+                "delivered": 20,
+                "read": 20,
+                "publicDelivered": 20,
+                "publicRead": 20
+              },
+              "e57f40e1-1260-4c35-9d90-3744a224fa53": {
+                "delivered": 0,
+                "read": 0,
+                "publicDelivered": 0,
+                "publicRead": 0
+              }
+            },
+            "unreadB": 0
+          }
+        },
+        {
+          "at": "2026-12-06T18:32:15.998Z",
+          "ms": 1796581935998,
+          "step": "messages-seeded",
+          "from": 21,
+          "to": 75,
+          "count": 55
+        },
+        {
+          "at": "2026-12-06T18:32:16.183Z",
+          "ms": 1796581936183,
+          "step": "near-initial-tail",
+          "range": [
+            26,
+            75
+          ],
+          "dom": {
+            "count": 50,
+            "minimumSeq": 26,
+            "maximumSeq": 75,
+            "targetOccurrences": 0,
+            "duplicateMessageIds": 0,
+            "visibleSeq": [
+              71,
+              72,
+              73,
+              74,
+              75
+            ]
+          }
+        },
+        {
+          "at": "2026-12-06T18:32:16.251Z",
+          "ms": 1796581936251,
+          "step": "later-list-refreshed",
+          "entryId": "c24cbd3a-4822-420c-85f2-f735ff67f673",
+          "status": 200
+        },
+        {
+          "at": "2026-12-06T18:32:16.412Z",
+          "ms": 1796581936412,
+          "step": "before-context",
+          "snapshot": {
+            "public": {
+              "2653149b-a73a-4fd0-9576-2079e9d6c81f": {
+                "delivered": 75,
+                "read": 75
+              },
+              "e57f40e1-1260-4c35-9d90-3744a224fa53": {
+                "delivered": 0,
+                "read": 0
+              }
+            },
+            "db": {
+              "2653149b-a73a-4fd0-9576-2079e9d6c81f": {
+                "delivered": 75,
+                "read": 75,
+                "publicDelivered": 75,
+                "publicRead": 75
+              },
+              "e57f40e1-1260-4c35-9d90-3744a224fa53": {
+                "delivered": 0,
+                "read": 0,
+                "publicDelivered": 0,
+                "publicRead": 0
+              }
+            },
+            "unreadB": 0
+          },
+          "ordinarySuccessfulAfterBase": 0
+        },
+        {
+          "at": "2026-12-06T18:32:16.668Z",
+          "ms": 1796581936668,
+          "step": "context-visible",
+          "range": [
+            1,
+            35
+          ],
+          "dom": {
+            "count": 35,
+            "minimumSeq": 1,
+            "maximumSeq": 35,
+            "targetOccurrences": 1,
+            "duplicateMessageIds": 0,
+            "visibleSeq": [
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          },
+          "snapshot": {
+            "public": {
+              "2653149b-a73a-4fd0-9576-2079e9d6c81f": {
+                "delivered": 75,
+                "read": 75
+              },
+              "e57f40e1-1260-4c35-9d90-3744a224fa53": {
+                "delivered": 0,
+                "read": 0
+              }
+            },
+            "db": {
+              "2653149b-a73a-4fd0-9576-2079e9d6c81f": {
+                "delivered": 75,
+                "read": 75,
+                "publicDelivered": 75,
+                "publicRead": 75
+              },
+              "e57f40e1-1260-4c35-9d90-3744a224fa53": {
+                "delivered": 0,
+                "read": 0,
+                "publicDelivered": 0,
+                "publicRead": 0
+              }
+            },
+            "unreadB": 0
+          },
+          "atPage": "/app/later"
+        },
+        {
+          "at": "2026-12-06T18:32:16.674Z",
+          "ms": 1796581936674,
+          "step": "disconnect-upstream",
+          "phase": "reconnecting"
+        },
+        {
+          "at": "2026-12-06T18:32:17.591Z",
+          "ms": 1796581937591,
+          "step": "reconnect-opened-history-gate",
+          "phase": "recovering"
+        },
+        {
+          "at": "2026-12-06T18:32:17.822Z",
+          "ms": 1796581937822,
+          "step": "cursor-confirmed-after-recovery",
+          "after": 75,
+          "count": 0,
+          "receiptAlreadyConfirmed": true
+        },
+        {
+          "at": "2026-12-06T18:32:17.977Z",
+          "ms": 1796581937977,
+          "step": "recovery-complete",
+          "after": 20,
+          "count": 55,
+          "pages": [
+            {
+              "after": 20,
+              "next": 75,
+              "more": false,
+              "range": [
+                21,
+                75
+              ]
+            }
+          ],
+          "targetCount": 1,
+          "duplicateMessageIds": 0,
+          "monitor": {
+            "sameRoot": true,
+            "maxTargetOccurrences": 1,
+            "samples": 1
+          },
+          "dom": {
+            "count": 35,
+            "minimumSeq": 1,
+            "maximumSeq": 35,
+            "targetOccurrences": 1,
+            "duplicateMessageIds": 0,
+            "visibleSeq": [
+              8,
+              9,
+              10,
+              11,
+              12
+            ]
+          },
+          "controlRangeRecovered": [
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30
+          ],
+          "restIdsMatch": true,
+          "snapshot": {
+            "public": {
+              "2653149b-a73a-4fd0-9576-2079e9d6c81f": {
+                "delivered": 75,
+                "read": 75
+              },
+              "e57f40e1-1260-4c35-9d90-3744a224fa53": {
+                "delivered": 0,
+                "read": 0
+              }
+            },
+            "db": {
+              "2653149b-a73a-4fd0-9576-2079e9d6c81f": {
+                "delivered": 75,
+                "read": 75,
+                "publicDelivered": 75,
+                "publicRead": 75
+              },
+              "e57f40e1-1260-4c35-9d90-3744a224fa53": {
+                "delivered": 0,
+                "read": 0,
+                "publicDelivered": 0,
+                "publicRead": 0
+              }
+            },
+            "unreadB": 0
+          }
+        }
+      ],
+      "network": [
+        {
+          "at": "2026-12-06T18:32:04.152Z",
+          "ms": 1796581924152,
+          "phase": "initial",
+          "kind": "after",
+          "after": 0,
+          "before": null,
+          "limit": 100,
+          "socketGeneration": 1,
+          "status": 200,
+          "rows": [
+            {
+              "seq": 1,
+              "id": "99b86e11-744e-496f-b269-692ca8423216"
+            },
+            {
+              "seq": 2,
+              "id": "79b83183-0c8d-44e9-ab39-57abb970117d"
+            },
+            {
+              "seq": 3,
+              "id": "6abfb25d-785b-4ed0-ae99-b6e02c1f8975"
+            },
+            {
+              "seq": 4,
+              "id": "0c87840f-c233-424d-ae43-7a8b60c3dc31"
+            },
+            {
+              "seq": 5,
+              "id": "a7aa4023-f395-4165-9204-870a418dd000"
+            },
+            {
+              "seq": 6,
+              "id": "d6dbfe63-a2e2-4393-8ca8-f2f30edc562b"
+            },
+            {
+              "seq": 7,
+              "id": "aac9715e-e9b8-4954-a543-9e0ad11614eb"
+            },
+            {
+              "seq": 8,
+              "id": "be117dde-6c4b-4b35-b8db-5b8ba563647e"
+            },
+            {
+              "seq": 9,
+              "id": "47b3823f-2661-4816-894d-467dc8934fe6"
+            },
+            {
+              "seq": 10,
+              "id": "bf81cf7a-076a-47e0-8f80-313db6b8cb9c"
+            },
+            {
+              "seq": 11,
+              "id": "e85fd24f-59e5-4c4e-b1cc-6d2e09f300c5"
+            },
+            {
+              "seq": 12,
+              "id": "68572ae1-b372-49c8-9590-d6780888f663"
+            },
+            {
+              "seq": 13,
+              "id": "e6551acb-677f-4374-b59a-3e4e116ab536"
+            },
+            {
+              "seq": 14,
+              "id": "61294df1-328c-45d0-bc0d-17a07b5e34f0"
+            },
+            {
+              "seq": 15,
+              "id": "d091ef13-505e-4353-ac69-0cd811e87113"
+            },
+            {
+              "seq": 16,
+              "id": "8d59fcc2-0e67-4c71-a245-b1f27af2df74"
+            },
+            {
+              "seq": 17,
+              "id": "b1d46299-5b02-43f5-ad64-3e20b29ca5b7"
+            },
+            {
+              "seq": 18,
+              "id": "eb3ac8db-29c3-4159-9712-a5f961c2999c"
+            },
+            {
+              "seq": 19,
+              "id": "a4221577-8c6b-4a0b-8980-0255ebdde016"
+            },
+            {
+              "seq": 20,
+              "id": "d592a642-de1b-4a6b-a5bc-53004114ec39"
+            }
+          ],
+          "nextAfter": 20,
+          "moreAfter": false,
+          "nextBefore": 1,
+          "moreBefore": false,
+          "completed": {
+            "at": "2026-12-06T18:32:04.165Z",
+            "ms": 1796581924165
+          }
+        },
+        {
+          "at": "2026-12-06T18:32:16.080Z",
+          "ms": 1796581936080,
+          "phase": "frozen",
+          "kind": "latest",
+          "after": null,
+          "before": null,
+          "limit": 50,
+          "socketGeneration": 1,
+          "status": 200,
+          "rows": [
+            {
+              "seq": 26,
+              "id": "21f78960-7ace-4fe6-9b6b-a1d98d6d9e8c"
+            },
+            {
+              "seq": 27,
+              "id": "a174b950-21e7-4a43-97af-b28fb4e5da3b"
+            },
+            {
+              "seq": 28,
+              "id": "be9d3ca8-1360-4627-ad90-eb932fd334b6"
+            },
+            {
+              "seq": 29,
+              "id": "0f1cc189-c4ae-4e48-b1b0-c0c483ed5c66"
+            },
+            {
+              "seq": 30,
+              "id": "6b843d63-c9d8-410b-b9ab-af2e6e0a87b2"
+            },
+            {
+              "seq": 31,
+              "id": "89f8388c-d139-4b6a-90f4-966d5aa3d27b"
+            },
+            {
+              "seq": 32,
+              "id": "290c9e77-667e-4e29-b856-0d95be1e4287"
+            },
+            {
+              "seq": 33,
+              "id": "037d9578-7f90-4ded-9be3-06067a8edc46"
+            },
+            {
+              "seq": 34,
+              "id": "28a4841a-fdb7-4dad-a774-9833aa9ced34"
+            },
+            {
+              "seq": 35,
+              "id": "63a4d017-dbbe-48ca-861f-95694d57c4ff"
+            },
+            {
+              "seq": 36,
+              "id": "64d095f4-be44-4dab-b08a-105414b22776"
+            },
+            {
+              "seq": 37,
+              "id": "a9238279-761c-47fa-a734-ab40d4084ffa"
+            },
+            {
+              "seq": 38,
+              "id": "7afc7886-4b3e-4068-81b4-529f71e64188"
+            },
+            {
+              "seq": 39,
+              "id": "b7a77c5f-50e0-4907-a252-04ff33e7dbd8"
+            },
+            {
+              "seq": 40,
+              "id": "6f388a2e-8f63-4232-889f-284a479e0a67"
+            },
+            {
+              "seq": 41,
+              "id": "67ce59e3-e4b8-4ffb-987e-9dcb5232b601"
+            },
+            {
+              "seq": 42,
+              "id": "95da0b0f-fbc0-4320-b7bb-c90ddd5735ad"
+            },
+            {
+              "seq": 43,
+              "id": "eb7f6a4e-90d8-4b9c-abc7-4fafdb23dba6"
+            },
+            {
+              "seq": 44,
+              "id": "9c697362-1b45-4830-a890-06421e86190a"
+            },
+            {
+              "seq": 45,
+              "id": "f89bdeef-b0f8-432b-9448-bbe1794b61cb"
+            },
+            {
+              "seq": 46,
+              "id": "8ddbeb11-14a0-41ff-8091-fbc9fe28f2db"
+            },
+            {
+              "seq": 47,
+              "id": "4ce9b1e5-5b6d-45c6-a14e-d999c4625f79"
+            },
+            {
+              "seq": 48,
+              "id": "5afb6af1-b518-4d6d-b244-a89c5a6e348a"
+            },
+            {
+              "seq": 49,
+              "id": "c5459955-fa9e-47c5-a15c-fa601b0a6ec8"
+            },
+            {
+              "seq": 50,
+              "id": "7789e810-ea85-46ae-9e4e-afd89f697594"
+            },
+            {
+              "seq": 51,
+              "id": "7845642a-32aa-4d56-895f-9663ba6a056c"
+            },
+            {
+              "seq": 52,
+              "id": "d784c64d-4f91-4459-8315-62cf505d5d7f"
+            },
+            {
+              "seq": 53,
+              "id": "7e9e38db-bbbd-4345-bf91-42e55b0c5372"
+            },
+            {
+              "seq": 54,
+              "id": "37d92bea-0795-4b1a-9c20-da4b73827d7a"
+            },
+            {
+              "seq": 55,
+              "id": "6934971f-a088-482f-ab74-06cd786fe4bb"
+            },
+            {
+              "seq": 56,
+              "id": "7e598338-6569-4d49-bd3d-5662d90a0ff6"
+            },
+            {
+              "seq": 57,
+              "id": "30854f4e-66bb-46a5-bc93-1f66fc1d17d1"
+            },
+            {
+              "seq": 58,
+              "id": "58d705ae-084f-4c10-8742-5be04aa47574"
+            },
+            {
+              "seq": 59,
+              "id": "316629bf-3554-4dee-bb9d-e77c683fcb11"
+            },
+            {
+              "seq": 60,
+              "id": "bd902a68-0b99-42fe-83fd-39f20f36f37c"
+            },
+            {
+              "seq": 61,
+              "id": "7d0419f2-b448-40aa-bc48-1d5f8151c682"
+            },
+            {
+              "seq": 62,
+              "id": "0c269406-9f7b-468c-a7f3-4951cea5326a"
+            },
+            {
+              "seq": 63,
+              "id": "8f0d153e-0ff2-43f8-be25-bd7860fc9926"
+            },
+            {
+              "seq": 64,
+              "id": "44469e0f-7e6e-4963-a56b-307c16924fe1"
+            },
+            {
+              "seq": 65,
+              "id": "b4ddf4d5-9e9d-45ee-a3f8-0218c2e0263a"
+            },
+            {
+              "seq": 66,
+              "id": "0e807633-06f6-4406-b640-20c84751dcef"
+            },
+            {
+              "seq": 67,
+              "id": "35b47a32-417e-45a8-b992-0ae58fc02f40"
+            },
+            {
+              "seq": 68,
+              "id": "8104a8d3-ce03-4e7d-b047-73b6c9a5932a"
+            },
+            {
+              "seq": 69,
+              "id": "00cbc491-2b89-414e-aabd-9cc0ab315e83"
+            },
+            {
+              "seq": 70,
+              "id": "79a8266a-a936-4c6f-bc7a-9da6247f02be"
+            },
+            {
+              "seq": 71,
+              "id": "e3ebe634-38e0-4950-a031-26ad75f27091"
+            },
+            {
+              "seq": 72,
+              "id": "2853b8a1-b218-4a4f-8278-e1cd0a5ec28d"
+            },
+            {
+              "seq": 73,
+              "id": "b56eedde-2383-4d64-83f4-38430e1d1736"
+            },
+            {
+              "seq": 74,
+              "id": "0c7a8e69-78c4-4ddd-a331-44f024033999"
+            },
+            {
+              "seq": 75,
+              "id": "240c34f9-c7d4-4eed-896b-0521db2eb451"
+            }
+          ],
+          "nextAfter": 75,
+          "moreAfter": false,
+          "nextBefore": 26,
+          "moreBefore": true,
+          "completed": {
+            "at": "2026-12-06T18:32:16.099Z",
+            "ms": 1796581936099
+          }
+        },
+        {
+          "at": "2026-12-06T18:32:16.444Z",
+          "ms": 1796581936444,
+          "phase": "context",
+          "kind": "context",
+          "after": null,
+          "before": null,
+          "limit": 50,
+          "socketGeneration": 1,
+          "target": "bf81cf7a-076a-47e0-8f80-313db6b8cb9c",
+          "status": 200,
+          "rows": [
+            {
+              "seq": 1,
+              "id": "99b86e11-744e-496f-b269-692ca8423216"
+            },
+            {
+              "seq": 2,
+              "id": "79b83183-0c8d-44e9-ab39-57abb970117d"
+            },
+            {
+              "seq": 3,
+              "id": "6abfb25d-785b-4ed0-ae99-b6e02c1f8975"
+            },
+            {
+              "seq": 4,
+              "id": "0c87840f-c233-424d-ae43-7a8b60c3dc31"
+            },
+            {
+              "seq": 5,
+              "id": "a7aa4023-f395-4165-9204-870a418dd000"
+            },
+            {
+              "seq": 6,
+              "id": "d6dbfe63-a2e2-4393-8ca8-f2f30edc562b"
+            },
+            {
+              "seq": 7,
+              "id": "aac9715e-e9b8-4954-a543-9e0ad11614eb"
+            },
+            {
+              "seq": 8,
+              "id": "be117dde-6c4b-4b35-b8db-5b8ba563647e"
+            },
+            {
+              "seq": 9,
+              "id": "47b3823f-2661-4816-894d-467dc8934fe6"
+            },
+            {
+              "seq": 10,
+              "id": "bf81cf7a-076a-47e0-8f80-313db6b8cb9c"
+            },
+            {
+              "seq": 11,
+              "id": "e85fd24f-59e5-4c4e-b1cc-6d2e09f300c5"
+            },
+            {
+              "seq": 12,
+              "id": "68572ae1-b372-49c8-9590-d6780888f663"
+            },
+            {
+              "seq": 13,
+              "id": "e6551acb-677f-4374-b59a-3e4e116ab536"
+            },
+            {
+              "seq": 14,
+              "id": "61294df1-328c-45d0-bc0d-17a07b5e34f0"
+            },
+            {
+              "seq": 15,
+              "id": "d091ef13-505e-4353-ac69-0cd811e87113"
+            },
+            {
+              "seq": 16,
+              "id": "8d59fcc2-0e67-4c71-a245-b1f27af2df74"
+            },
+            {
+              "seq": 17,
+              "id": "b1d46299-5b02-43f5-ad64-3e20b29ca5b7"
+            },
+            {
+              "seq": 18,
+              "id": "eb3ac8db-29c3-4159-9712-a5f961c2999c"
+            },
+            {
+              "seq": 19,
+              "id": "a4221577-8c6b-4a0b-8980-0255ebdde016"
+            },
+            {
+              "seq": 20,
+              "id": "d592a642-de1b-4a6b-a5bc-53004114ec39"
+            },
+            {
+              "seq": 21,
+              "id": "8e676970-8792-4548-a30d-eefed125f587"
+            },
+            {
+              "seq": 22,
+              "id": "a8dd2fba-b76a-42a7-a34e-929f5879ece2"
+            },
+            {
+              "seq": 23,
+              "id": "683de494-b99f-4279-baa9-c82543c9f865"
+            },
+            {
+              "seq": 24,
+              "id": "64d5a391-93ae-4282-9717-dec695493b81"
+            },
+            {
+              "seq": 25,
+              "id": "fda0e60f-4adc-41ef-b5df-8ea08d97b257"
+            },
+            {
+              "seq": 26,
+              "id": "21f78960-7ace-4fe6-9b6b-a1d98d6d9e8c"
+            },
+            {
+              "seq": 27,
+              "id": "a174b950-21e7-4a43-97af-b28fb4e5da3b"
+            },
+            {
+              "seq": 28,
+              "id": "be9d3ca8-1360-4627-ad90-eb932fd334b6"
+            },
+            {
+              "seq": 29,
+              "id": "0f1cc189-c4ae-4e48-b1b0-c0c483ed5c66"
+            },
+            {
+              "seq": 30,
+              "id": "6b843d63-c9d8-410b-b9ab-af2e6e0a87b2"
+            },
+            {
+              "seq": 31,
+              "id": "89f8388c-d139-4b6a-90f4-966d5aa3d27b"
+            },
+            {
+              "seq": 32,
+              "id": "290c9e77-667e-4e29-b856-0d95be1e4287"
+            },
+            {
+              "seq": 33,
+              "id": "037d9578-7f90-4ded-9be3-06067a8edc46"
+            },
+            {
+              "seq": 34,
+              "id": "28a4841a-fdb7-4dad-a774-9833aa9ced34"
+            },
+            {
+              "seq": 35,
+              "id": "63a4d017-dbbe-48ca-861f-95694d57c4ff"
+            }
+          ],
+          "nextAfter": 35,
+          "moreAfter": true,
+          "nextBefore": 1,
+          "moreBefore": false,
+          "responseTarget": "bf81cf7a-076a-47e0-8f80-313db6b8cb9c",
+          "completed": {
+            "at": "2026-12-06T18:32:16.453Z",
+            "ms": 1796581936453
+          }
+        },
+        {
+          "at": "2026-12-06T18:32:16.482Z",
+          "ms": 1796581936482,
+          "phase": "context",
+          "kind": "private-read",
+          "after": null,
+          "before": null,
+          "limit": null,
+          "socketGeneration": 1,
+          "seq": 12,
+          "status": 204,
+          "completed": {
+            "at": "2026-12-06T18:32:16.489Z",
+            "ms": 1796581936489
+          }
+        },
+        {
+          "at": "2026-12-06T18:32:17.617Z",
+          "ms": 1796581937617,
+          "phase": "recovering",
+          "kind": "after",
+          "after": 20,
+          "before": null,
+          "limit": 100,
+          "socketGeneration": 2,
+          "status": 200,
+          "rows": [
+            {
+              "seq": 21,
+              "id": "8e676970-8792-4548-a30d-eefed125f587"
+            },
+            {
+              "seq": 22,
+              "id": "a8dd2fba-b76a-42a7-a34e-929f5879ece2"
+            },
+            {
+              "seq": 23,
+              "id": "683de494-b99f-4279-baa9-c82543c9f865"
+            },
+            {
+              "seq": 24,
+              "id": "64d5a391-93ae-4282-9717-dec695493b81"
+            },
+            {
+              "seq": 25,
+              "id": "fda0e60f-4adc-41ef-b5df-8ea08d97b257"
+            },
+            {
+              "seq": 26,
+              "id": "21f78960-7ace-4fe6-9b6b-a1d98d6d9e8c"
+            },
+            {
+              "seq": 27,
+              "id": "a174b950-21e7-4a43-97af-b28fb4e5da3b"
+            },
+            {
+              "seq": 28,
+              "id": "be9d3ca8-1360-4627-ad90-eb932fd334b6"
+            },
+            {
+              "seq": 29,
+              "id": "0f1cc189-c4ae-4e48-b1b0-c0c483ed5c66"
+            },
+            {
+              "seq": 30,
+              "id": "6b843d63-c9d8-410b-b9ab-af2e6e0a87b2"
+            },
+            {
+              "seq": 31,
+              "id": "89f8388c-d139-4b6a-90f4-966d5aa3d27b"
+            },
+            {
+              "seq": 32,
+              "id": "290c9e77-667e-4e29-b856-0d95be1e4287"
+            },
+            {
+              "seq": 33,
+              "id": "037d9578-7f90-4ded-9be3-06067a8edc46"
+            },
+            {
+              "seq": 34,
+              "id": "28a4841a-fdb7-4dad-a774-9833aa9ced34"
+            },
+            {
+              "seq": 35,
+              "id": "63a4d017-dbbe-48ca-861f-95694d57c4ff"
+            },
+            {
+              "seq": 36,
+              "id": "64d095f4-be44-4dab-b08a-105414b22776"
+            },
+            {
+              "seq": 37,
+              "id": "a9238279-761c-47fa-a734-ab40d4084ffa"
+            },
+            {
+              "seq": 38,
+              "id": "7afc7886-4b3e-4068-81b4-529f71e64188"
+            },
+            {
+              "seq": 39,
+              "id": "b7a77c5f-50e0-4907-a252-04ff33e7dbd8"
+            },
+            {
+              "seq": 40,
+              "id": "6f388a2e-8f63-4232-889f-284a479e0a67"
+            },
+            {
+              "seq": 41,
+              "id": "67ce59e3-e4b8-4ffb-987e-9dcb5232b601"
+            },
+            {
+              "seq": 42,
+              "id": "95da0b0f-fbc0-4320-b7bb-c90ddd5735ad"
+            },
+            {
+              "seq": 43,
+              "id": "eb7f6a4e-90d8-4b9c-abc7-4fafdb23dba6"
+            },
+            {
+              "seq": 44,
+              "id": "9c697362-1b45-4830-a890-06421e86190a"
+            },
+            {
+              "seq": 45,
+              "id": "f89bdeef-b0f8-432b-9448-bbe1794b61cb"
+            },
+            {
+              "seq": 46,
+              "id": "8ddbeb11-14a0-41ff-8091-fbc9fe28f2db"
+            },
+            {
+              "seq": 47,
+              "id": "4ce9b1e5-5b6d-45c6-a14e-d999c4625f79"
+            },
+            {
+              "seq": 48,
+              "id": "5afb6af1-b518-4d6d-b244-a89c5a6e348a"
+            },
+            {
+              "seq": 49,
+              "id": "c5459955-fa9e-47c5-a15c-fa601b0a6ec8"
+            },
+            {
+              "seq": 50,
+              "id": "7789e810-ea85-46ae-9e4e-afd89f697594"
+            },
+            {
+              "seq": 51,
+              "id": "7845642a-32aa-4d56-895f-9663ba6a056c"
+            },
+            {
+              "seq": 52,
+              "id": "d784c64d-4f91-4459-8315-62cf505d5d7f"
+            },
+            {
+              "seq": 53,
+              "id": "7e9e38db-bbbd-4345-bf91-42e55b0c5372"
+            },
+            {
+              "seq": 54,
+              "id": "37d92bea-0795-4b1a-9c20-da4b73827d7a"
+            },
+            {
+              "seq": 55,
+              "id": "6934971f-a088-482f-ab74-06cd786fe4bb"
+            },
+            {
+              "seq": 56,
+              "id": "7e598338-6569-4d49-bd3d-5662d90a0ff6"
+            },
+            {
+              "seq": 57,
+              "id": "30854f4e-66bb-46a5-bc93-1f66fc1d17d1"
+            },
+            {
+              "seq": 58,
+              "id": "58d705ae-084f-4c10-8742-5be04aa47574"
+            },
+            {
+              "seq": 59,
+              "id": "316629bf-3554-4dee-bb9d-e77c683fcb11"
+            },
+            {
+              "seq": 60,
+              "id": "bd902a68-0b99-42fe-83fd-39f20f36f37c"
+            },
+            {
+              "seq": 61,
+              "id": "7d0419f2-b448-40aa-bc48-1d5f8151c682"
+            },
+            {
+              "seq": 62,
+              "id": "0c269406-9f7b-468c-a7f3-4951cea5326a"
+            },
+            {
+              "seq": 63,
+              "id": "8f0d153e-0ff2-43f8-be25-bd7860fc9926"
+            },
+            {
+              "seq": 64,
+              "id": "44469e0f-7e6e-4963-a56b-307c16924fe1"
+            },
+            {
+              "seq": 65,
+              "id": "b4ddf4d5-9e9d-45ee-a3f8-0218c2e0263a"
+            },
+            {
+              "seq": 66,
+              "id": "0e807633-06f6-4406-b640-20c84751dcef"
+            },
+            {
+              "seq": 67,
+              "id": "35b47a32-417e-45a8-b992-0ae58fc02f40"
+            },
+            {
+              "seq": 68,
+              "id": "8104a8d3-ce03-4e7d-b047-73b6c9a5932a"
+            },
+            {
+              "seq": 69,
+              "id": "00cbc491-2b89-414e-aabd-9cc0ab315e83"
+            },
+            {
+              "seq": 70,
+              "id": "79a8266a-a936-4c6f-bc7a-9da6247f02be"
+            },
+            {
+              "seq": 71,
+              "id": "e3ebe634-38e0-4950-a031-26ad75f27091"
+            },
+            {
+              "seq": 72,
+              "id": "2853b8a1-b218-4a4f-8278-e1cd0a5ec28d"
+            },
+            {
+              "seq": 73,
+              "id": "b56eedde-2383-4d64-83f4-38430e1d1736"
+            },
+            {
+              "seq": 74,
+              "id": "0c7a8e69-78c4-4ddd-a331-44f024033999"
+            },
+            {
+              "seq": 75,
+              "id": "240c34f9-c7d4-4eed-896b-0521db2eb451"
+            }
+          ],
+          "nextAfter": 75,
+          "moreAfter": false,
+          "nextBefore": 21,
+          "moreBefore": true,
+          "completed": {
+            "at": "2026-12-06T18:32:17.628Z",
+            "ms": 1796581937628
+          }
+        },
+        {
+          "at": "2026-12-06T18:32:17.720Z",
+          "ms": 1796581937720,
+          "phase": "post-recovery-probe",
+          "kind": "after",
+          "after": 75,
+          "before": null,
+          "limit": 100,
+          "socketGeneration": 2,
+          "status": 200,
+          "rows": [],
+          "nextAfter": null,
+          "moreAfter": false,
+          "nextBefore": null,
+          "moreBefore": false,
+          "completed": {
+            "at": "2026-12-06T18:32:17.727Z",
+            "ms": 1796581937727
+          }
+        }
+      ],
+      "ws": [
+        {
+          "at": "2026-12-06T18:32:04.127Z",
+          "ms": 1796581924127,
+          "event": "ws-session",
+          "socket": 1,
+          "phase": "initial"
+        },
+        {
+          "at": "2026-12-06T18:32:04.167Z",
+          "ms": 1796581924167,
+          "event": "message.delivered",
+          "socket": 1,
+          "phase": "initial",
+          "side": "client",
+          "seq": 20
+        },
+        {
+          "at": "2026-12-06T18:32:04.168Z",
+          "ms": 1796581924168,
+          "event": "presence",
+          "socket": 1,
+          "phase": "initial",
+          "side": "server",
+          "userId": "e57f40e1-1260-4c35-9d90-3744a224fa53"
+        },
+        {
+          "at": "2026-12-06T18:32:04.176Z",
+          "ms": 1796581924176,
+          "event": "message.delivered",
+          "socket": 1,
+          "phase": "initial",
+          "side": "server",
+          "seq": 20,
+          "userId": "2653149b-a73a-4fd0-9576-2079e9d6c81f"
+        },
+        {
+          "at": "2026-12-06T18:32:04.238Z",
+          "ms": 1796581924238,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 21,
+          "messageId": "8e676970-8792-4548-a30d-eefed125f587",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:04.454Z",
+          "ms": 1796581924454,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 22,
+          "messageId": "a8dd2fba-b76a-42a7-a34e-929f5879ece2",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:04.671Z",
+          "ms": 1796581924671,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 23,
+          "messageId": "683de494-b99f-4279-baa9-c82543c9f865",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:04.889Z",
+          "ms": 1796581924889,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 24,
+          "messageId": "64d5a391-93ae-4282-9717-dec695493b81",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:05.105Z",
+          "ms": 1796581925105,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 25,
+          "messageId": "fda0e60f-4adc-41ef-b5df-8ea08d97b257",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:05.324Z",
+          "ms": 1796581925324,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 26,
+          "messageId": "21f78960-7ace-4fe6-9b6b-a1d98d6d9e8c",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:05.543Z",
+          "ms": 1796581925543,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 27,
+          "messageId": "a174b950-21e7-4a43-97af-b28fb4e5da3b",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:05.776Z",
+          "ms": 1796581925776,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 28,
+          "messageId": "be9d3ca8-1360-4627-ad90-eb932fd334b6",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:05.995Z",
+          "ms": 1796581925995,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 29,
+          "messageId": "0f1cc189-c4ae-4e48-b1b0-c0c483ed5c66",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:06.215Z",
+          "ms": 1796581926215,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 30,
+          "messageId": "6b843d63-c9d8-410b-b9ab-af2e6e0a87b2",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:06.429Z",
+          "ms": 1796581926429,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 31,
+          "messageId": "89f8388c-d139-4b6a-90f4-966d5aa3d27b",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:06.643Z",
+          "ms": 1796581926643,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 32,
+          "messageId": "290c9e77-667e-4e29-b856-0d95be1e4287",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:06.865Z",
+          "ms": 1796581926865,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 33,
+          "messageId": "037d9578-7f90-4ded-9be3-06067a8edc46",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:07.084Z",
+          "ms": 1796581927084,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 34,
+          "messageId": "28a4841a-fdb7-4dad-a774-9833aa9ced34",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:07.299Z",
+          "ms": 1796581927299,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 35,
+          "messageId": "63a4d017-dbbe-48ca-861f-95694d57c4ff",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:07.516Z",
+          "ms": 1796581927516,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 36,
+          "messageId": "64d095f4-be44-4dab-b08a-105414b22776",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:07.736Z",
+          "ms": 1796581927736,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 37,
+          "messageId": "a9238279-761c-47fa-a734-ab40d4084ffa",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:07.951Z",
+          "ms": 1796581927951,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 38,
+          "messageId": "7afc7886-4b3e-4068-81b4-529f71e64188",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:08.169Z",
+          "ms": 1796581928169,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 39,
+          "messageId": "b7a77c5f-50e0-4907-a252-04ff33e7dbd8",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:08.386Z",
+          "ms": 1796581928386,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 40,
+          "messageId": "6f388a2e-8f63-4232-889f-284a479e0a67",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:08.603Z",
+          "ms": 1796581928603,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 41,
+          "messageId": "67ce59e3-e4b8-4ffb-987e-9dcb5232b601",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:08.818Z",
+          "ms": 1796581928818,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 42,
+          "messageId": "95da0b0f-fbc0-4320-b7bb-c90ddd5735ad",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:09.036Z",
+          "ms": 1796581929036,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 43,
+          "messageId": "eb7f6a4e-90d8-4b9c-abc7-4fafdb23dba6",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:09.256Z",
+          "ms": 1796581929256,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 44,
+          "messageId": "9c697362-1b45-4830-a890-06421e86190a",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:09.473Z",
+          "ms": 1796581929473,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 45,
+          "messageId": "f89bdeef-b0f8-432b-9448-bbe1794b61cb",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:09.692Z",
+          "ms": 1796581929692,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 46,
+          "messageId": "8ddbeb11-14a0-41ff-8091-fbc9fe28f2db",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:09.909Z",
+          "ms": 1796581929909,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 47,
+          "messageId": "4ce9b1e5-5b6d-45c6-a14e-d999c4625f79",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:10.131Z",
+          "ms": 1796581930132,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 48,
+          "messageId": "5afb6af1-b518-4d6d-b244-a89c5a6e348a",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:10.346Z",
+          "ms": 1796581930346,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 49,
+          "messageId": "c5459955-fa9e-47c5-a15c-fa601b0a6ec8",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:10.567Z",
+          "ms": 1796581930567,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 50,
+          "messageId": "7789e810-ea85-46ae-9e4e-afd89f697594",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:10.783Z",
+          "ms": 1796581930783,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 51,
+          "messageId": "7845642a-32aa-4d56-895f-9663ba6a056c",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:10.999Z",
+          "ms": 1796581930999,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 52,
+          "messageId": "d784c64d-4f91-4459-8315-62cf505d5d7f",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:11.219Z",
+          "ms": 1796581931219,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 53,
+          "messageId": "7e9e38db-bbbd-4345-bf91-42e55b0c5372",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:11.435Z",
+          "ms": 1796581931435,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 54,
+          "messageId": "37d92bea-0795-4b1a-9c20-da4b73827d7a",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:11.653Z",
+          "ms": 1796581931653,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 55,
+          "messageId": "6934971f-a088-482f-ab74-06cd786fe4bb",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:11.871Z",
+          "ms": 1796581931871,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 56,
+          "messageId": "7e598338-6569-4d49-bd3d-5662d90a0ff6",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:12.087Z",
+          "ms": 1796581932087,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 57,
+          "messageId": "30854f4e-66bb-46a5-bc93-1f66fc1d17d1",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:12.304Z",
+          "ms": 1796581932304,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 58,
+          "messageId": "58d705ae-084f-4c10-8742-5be04aa47574",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:12.522Z",
+          "ms": 1796581932522,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 59,
+          "messageId": "316629bf-3554-4dee-bb9d-e77c683fcb11",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:12.738Z",
+          "ms": 1796581932738,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 60,
+          "messageId": "bd902a68-0b99-42fe-83fd-39f20f36f37c",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:12.955Z",
+          "ms": 1796581932955,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 61,
+          "messageId": "7d0419f2-b448-40aa-bc48-1d5f8151c682",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:13.173Z",
+          "ms": 1796581933173,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 62,
+          "messageId": "0c269406-9f7b-468c-a7f3-4951cea5326a",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:13.393Z",
+          "ms": 1796581933393,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 63,
+          "messageId": "8f0d153e-0ff2-43f8-be25-bd7860fc9926",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:13.610Z",
+          "ms": 1796581933610,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 64,
+          "messageId": "44469e0f-7e6e-4963-a56b-307c16924fe1",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:13.826Z",
+          "ms": 1796581933826,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 65,
+          "messageId": "b4ddf4d5-9e9d-45ee-a3f8-0218c2e0263a",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:14.040Z",
+          "ms": 1796581934040,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 66,
+          "messageId": "0e807633-06f6-4406-b640-20c84751dcef",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:14.261Z",
+          "ms": 1796581934261,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 67,
+          "messageId": "35b47a32-417e-45a8-b992-0ae58fc02f40",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:14.476Z",
+          "ms": 1796581934476,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 68,
+          "messageId": "8104a8d3-ce03-4e7d-b047-73b6c9a5932a",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:14.695Z",
+          "ms": 1796581934695,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 69,
+          "messageId": "00cbc491-2b89-414e-aabd-9cc0ab315e83",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:14.915Z",
+          "ms": 1796581934915,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 70,
+          "messageId": "79a8266a-a936-4c6f-bc7a-9da6247f02be",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:15.132Z",
+          "ms": 1796581935132,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 71,
+          "messageId": "e3ebe634-38e0-4950-a031-26ad75f27091",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:15.348Z",
+          "ms": 1796581935348,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 72,
+          "messageId": "2853b8a1-b218-4a4f-8278-e1cd0a5ec28d",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:15.565Z",
+          "ms": 1796581935565,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 73,
+          "messageId": "b56eedde-2383-4d64-83f4-38430e1d1736",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:15.782Z",
+          "ms": 1796581935782,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 74,
+          "messageId": "0c7a8e69-78c4-4ddd-a331-44f024033999",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:16.000Z",
+          "ms": 1796581936000,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 75,
+          "messageId": "240c34f9-c7d4-4eed-896b-0521db2eb451",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:32:16.147Z",
+          "ms": 1796581936147,
+          "event": "message.read",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "client",
+          "seq": 75
+        },
+        {
+          "at": "2026-12-06T18:32:16.157Z",
+          "ms": 1796581936157,
+          "event": "message.delivered",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 75,
+          "userId": "2653149b-a73a-4fd0-9576-2079e9d6c81f"
+        },
+        {
+          "at": "2026-12-06T18:32:16.157Z",
+          "ms": 1796581936157,
+          "event": "message.read",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 75,
+          "userId": "2653149b-a73a-4fd0-9576-2079e9d6c81f"
+        },
+        {
+          "at": "2026-12-06T18:32:16.679Z",
+          "ms": 1796581936679,
+          "event": "upstream-close",
+          "socket": 1,
+          "code": 4001
+        },
+        {
+          "at": "2026-12-06T18:32:16.681Z",
+          "ms": 1796581936681,
+          "event": "client-close",
+          "socket": 1,
+          "code": 4001
+        },
+        {
+          "at": "2026-12-06T18:32:17.591Z",
+          "ms": 1796581937591,
+          "event": "ws-session",
+          "socket": 2,
+          "phase": "reconnecting"
+        },
+        {
+          "at": "2026-12-06T18:32:17.657Z",
+          "ms": 1796581937657,
+          "event": "presence",
+          "socket": 2,
+          "phase": "recovering",
+          "side": "server",
+          "userId": "e57f40e1-1260-4c35-9d90-3744a224fa53"
+        }
+      ],
+      "fixture": {
+        "chatId": "7df5527a-7332-45a9-bd13-07231b30c2ee",
+        "A": "e57f40e1-1260-4c35-9d90-3744a224fa53",
+        "B": "2653149b-a73a-4fd0-9576-2079e9d6c81f",
+        "target": {
+          "id": "bf81cf7a-076a-47e0-8f80-313db6b8cb9c",
+          "seq": 10
+        }
+      },
+      "finished": {
+        "at": "2026-12-06T18:32:17.977Z",
+        "ms": 1796581937977
+      },
+      "elapsedMs": 19347
+    },
+    {
+      "case": "S2-LATER-03",
+      "variant": "far",
+      "result": "Passed",
+      "started": {
+        "at": "2026-12-06T18:30:33.251Z",
+        "ms": 1796581833251
+      },
+      "steps": [
+        {
+          "at": "2026-12-06T18:30:37.878Z",
+          "ms": 1796581837878,
+          "step": "messages-seeded",
+          "from": 1,
+          "to": 20,
+          "count": 20
+        },
+        {
+          "at": "2026-12-06T18:30:38.632Z",
+          "ms": 1796581838632,
+          "step": "history-freeze",
+          "after": 20,
+          "pending": 0,
+          "snapshot": {
+            "public": {
+              "14b19aa8-b62d-4a06-a5b3-1b2b539a7615": {
+                "delivered": 20,
+                "read": 20
+              },
+              "81dd3e7b-9a62-4b80-9ab5-d9a83d6a7e3a": {
+                "delivered": 0,
+                "read": 0
+              }
+            },
+            "db": {
+              "14b19aa8-b62d-4a06-a5b3-1b2b539a7615": {
+                "delivered": 20,
+                "read": 20,
+                "publicDelivered": 20,
+                "publicRead": 20
+              },
+              "81dd3e7b-9a62-4b80-9ab5-d9a83d6a7e3a": {
+                "delivered": 0,
+                "read": 0,
+                "publicDelivered": 0,
+                "publicRead": 0
+              }
+            },
+            "unreadB": 0
+          }
+        },
+        {
+          "at": "2026-12-06T18:30:55.858Z",
+          "ms": 1796581855858,
+          "step": "messages-seeded",
+          "from": 21,
+          "to": 100,
+          "count": 80
+        },
+        {
+          "at": "2026-12-06T18:30:55.936Z",
+          "ms": 1796581855936,
+          "step": "later-list-refreshed",
+          "entryId": "073a7fdd-57f7-4bf5-945d-99c8287a7626",
+          "status": 200
+        },
+        {
+          "at": "2026-12-06T18:30:56.087Z",
+          "ms": 1796581856087,
+          "step": "before-context",
+          "snapshot": {
+            "public": {
+              "14b19aa8-b62d-4a06-a5b3-1b2b539a7615": {
+                "delivered": 20,
+                "read": 20
+              },
+              "81dd3e7b-9a62-4b80-9ab5-d9a83d6a7e3a": {
+                "delivered": 0,
+                "read": 0
+              }
+            },
+            "db": {
+              "14b19aa8-b62d-4a06-a5b3-1b2b539a7615": {
+                "delivered": 20,
+                "read": 20,
+                "publicDelivered": 20,
+                "publicRead": 20
+              },
+              "81dd3e7b-9a62-4b80-9ab5-d9a83d6a7e3a": {
+                "delivered": 0,
+                "read": 0,
+                "publicDelivered": 0,
+                "publicRead": 0
+              }
+            },
+            "unreadB": 80
+          },
+          "ordinarySuccessfulAfterBase": 0
+        },
+        {
+          "at": "2026-12-06T18:30:56.381Z",
+          "ms": 1796581856381,
+          "step": "context-visible",
+          "range": [
+            76,
+            100
+          ],
+          "dom": {
+            "count": 25,
+            "minimumSeq": 76,
+            "maximumSeq": 100,
+            "targetOccurrences": 1,
+            "duplicateMessageIds": 0,
+            "visibleSeq": [
+              96,
+              97,
+              98,
+              99,
+              100
+            ]
+          },
+          "snapshot": {
+            "public": {
+              "14b19aa8-b62d-4a06-a5b3-1b2b539a7615": {
+                "delivered": 20,
+                "read": 20
+              },
+              "81dd3e7b-9a62-4b80-9ab5-d9a83d6a7e3a": {
+                "delivered": 0,
+                "read": 0
+              }
+            },
+            "db": {
+              "14b19aa8-b62d-4a06-a5b3-1b2b539a7615": {
+                "delivered": 20,
+                "read": 20,
+                "publicDelivered": 20,
+                "publicRead": 20
+              },
+              "81dd3e7b-9a62-4b80-9ab5-d9a83d6a7e3a": {
+                "delivered": 0,
+                "read": 0,
+                "publicDelivered": 0,
+                "publicRead": 0
+              }
+            },
+            "unreadB": 80
+          },
+          "atPage": "/app/later"
+        },
+        {
+          "at": "2026-12-06T18:31:02.705Z",
+          "ms": 1796581862705,
+          "step": "messages-seeded",
+          "from": 101,
+          "to": 130,
+          "count": 30
+        },
+        {
+          "at": "2026-12-06T18:31:02.746Z",
+          "ms": 1796581862746,
+          "step": "multpage-fixture-extended",
+          "from": 101,
+          "to": 130,
+          "count": 30
+        },
+        {
+          "at": "2026-12-06T18:31:02.752Z",
+          "ms": 1796581862752,
+          "step": "disconnect-upstream",
+          "phase": "reconnecting"
+        },
+        {
+          "at": "2026-12-06T18:31:03.853Z",
+          "ms": 1796581863853,
+          "step": "reconnect-opened-history-gate",
+          "phase": "recovering"
+        },
+        {
+          "at": "2026-12-06T18:31:04.224Z",
+          "ms": 1796581864224,
+          "step": "recovery-complete",
+          "after": 20,
+          "count": 110,
+          "pages": [
+            {
+              "after": 20,
+              "next": 120,
+              "more": true,
+              "range": [
+                21,
+                120
+              ]
+            },
+            {
+              "after": 120,
+              "next": 130,
+              "more": false,
+              "range": [
+                121,
+                130
+              ]
+            }
+          ],
+          "targetCount": 1,
+          "duplicateMessageIds": 0,
+          "monitor": {
+            "sameRoot": true,
+            "maxTargetOccurrences": 1,
+            "samples": 2
+          },
+          "dom": {
+            "count": 55,
+            "minimumSeq": 76,
+            "maximumSeq": 130,
+            "targetOccurrences": 1,
+            "duplicateMessageIds": 0,
+            "visibleSeq": [
+              126,
+              127,
+              128,
+              129,
+              130
+            ]
+          },
+          "controlRangeRecovered": [
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30
+          ],
+          "restIdsMatch": true,
+          "snapshot": {
+            "public": {
+              "14b19aa8-b62d-4a06-a5b3-1b2b539a7615": {
+                "delivered": 130,
+                "read": 20
+              },
+              "81dd3e7b-9a62-4b80-9ab5-d9a83d6a7e3a": {
+                "delivered": 0,
+                "read": 0
+              }
+            },
+            "db": {
+              "14b19aa8-b62d-4a06-a5b3-1b2b539a7615": {
+                "delivered": 130,
+                "read": 130,
+                "publicDelivered": 130,
+                "publicRead": 20
+              },
+              "81dd3e7b-9a62-4b80-9ab5-d9a83d6a7e3a": {
+                "delivered": 0,
+                "read": 0,
+                "publicDelivered": 0,
+                "publicRead": 0
+              }
+            },
+            "unreadB": 0
+          }
+        }
+      ],
+      "network": [
+        {
+          "at": "2026-12-06T18:30:38.551Z",
+          "ms": 1796581838551,
+          "phase": "initial",
+          "kind": "after",
+          "after": 0,
+          "before": null,
+          "limit": 100,
+          "socketGeneration": 1,
+          "status": 200,
+          "rows": [
+            {
+              "seq": 1,
+              "id": "45b94ffd-f776-422e-987d-998ea5fed02a"
+            },
+            {
+              "seq": 2,
+              "id": "fd772240-f7b3-423a-8b7b-aa6b0de39171"
+            },
+            {
+              "seq": 3,
+              "id": "ca6918aa-41c0-4be6-bf1b-878c16425b47"
+            },
+            {
+              "seq": 4,
+              "id": "ec53d870-ffef-478a-b598-bd588637e829"
+            },
+            {
+              "seq": 5,
+              "id": "c6ac3483-50a4-493a-b55c-6de575b5330f"
+            },
+            {
+              "seq": 6,
+              "id": "2a84fcfb-0b08-4e16-a7d6-7329349462e9"
+            },
+            {
+              "seq": 7,
+              "id": "09a72da2-7208-458c-9a69-29ea749caaec"
+            },
+            {
+              "seq": 8,
+              "id": "7511d646-857c-4de8-9c15-5fa27b787deb"
+            },
+            {
+              "seq": 9,
+              "id": "ec830d4e-0fb0-4e53-8a2a-5b653c8ca2a4"
+            },
+            {
+              "seq": 10,
+              "id": "a3315038-8415-498d-b133-0469a77171b7"
+            },
+            {
+              "seq": 11,
+              "id": "26f4dab4-469c-4fcb-9cdc-472f9b87e9b4"
+            },
+            {
+              "seq": 12,
+              "id": "9bcba049-cfca-4b36-8134-3903636140b9"
+            },
+            {
+              "seq": 13,
+              "id": "755a857b-dd4a-4671-8cb2-f258a8de87eb"
+            },
+            {
+              "seq": 14,
+              "id": "0b2eae4d-0564-4c0d-ae2a-61b42f051620"
+            },
+            {
+              "seq": 15,
+              "id": "c0c47df2-1066-49f2-9f96-5c813a4663be"
+            },
+            {
+              "seq": 16,
+              "id": "6fd6f697-1e93-46a6-90d8-fdb2cad29191"
+            },
+            {
+              "seq": 17,
+              "id": "32120d9f-1e77-4086-8653-bfee551c27d3"
+            },
+            {
+              "seq": 18,
+              "id": "a076a8e3-5214-4edd-9554-3f165b65dbfc"
+            },
+            {
+              "seq": 19,
+              "id": "2b89032f-ed3a-46dc-a34b-96b7718023de"
+            },
+            {
+              "seq": 20,
+              "id": "a575ad6e-da63-420a-b349-81c9eba23435"
+            }
+          ],
+          "nextAfter": 20,
+          "moreAfter": false,
+          "nextBefore": 1,
+          "moreBefore": false,
+          "completed": {
+            "at": "2026-12-06T18:30:38.561Z",
+            "ms": 1796581838561
+          }
+        },
+        {
+          "at": "2026-12-06T18:30:56.138Z",
+          "ms": 1796581856138,
+          "phase": "context",
+          "kind": "context",
+          "after": null,
+          "before": null,
+          "limit": 50,
+          "socketGeneration": 1,
+          "target": "cf97a8ca-8845-4fe8-8c49-6db6d4e3e277",
+          "status": 200,
+          "rows": [
+            {
+              "seq": 76,
+              "id": "543b5c98-f9d6-456c-b333-952a4c5ffd14"
+            },
+            {
+              "seq": 77,
+              "id": "a193f47b-a134-4b3f-b1c8-867fa68caafb"
+            },
+            {
+              "seq": 78,
+              "id": "6a24ba3d-23d4-4034-8190-3b169dbfec78"
+            },
+            {
+              "seq": 79,
+              "id": "6a3b0c0c-440e-49e6-a8e5-40a19b5b96b8"
+            },
+            {
+              "seq": 80,
+              "id": "8a9a7d35-6870-4469-8053-5898ffedc7c3"
+            },
+            {
+              "seq": 81,
+              "id": "6684138d-c6e7-4e54-a1d1-92637c926ac1"
+            },
+            {
+              "seq": 82,
+              "id": "6b6e4504-7780-4da6-b880-f98037ae56d2"
+            },
+            {
+              "seq": 83,
+              "id": "845d0519-f40c-4fd9-b4d7-2fb701c5dc87"
+            },
+            {
+              "seq": 84,
+              "id": "fe203e8c-a99b-4b38-9634-c206d54e8c68"
+            },
+            {
+              "seq": 85,
+              "id": "b202626b-cf68-4b40-9445-892c2b1c3550"
+            },
+            {
+              "seq": 86,
+              "id": "c1c9d853-3865-4318-9f5a-020c94ec945b"
+            },
+            {
+              "seq": 87,
+              "id": "fb8ceed5-f235-41f4-aadb-5333b2dd0a98"
+            },
+            {
+              "seq": 88,
+              "id": "dc93a60e-86d0-4e38-9e05-1eaf34bc82fa"
+            },
+            {
+              "seq": 89,
+              "id": "3d4d7e2d-7d31-4995-b537-460669e94ea3"
+            },
+            {
+              "seq": 90,
+              "id": "ae6f0c33-9882-43e8-bf73-71981e4f1e85"
+            },
+            {
+              "seq": 91,
+              "id": "e11c4797-18f6-49b6-8a9a-acd9736c469c"
+            },
+            {
+              "seq": 92,
+              "id": "91d67a88-7d85-4461-8424-d329470fcc43"
+            },
+            {
+              "seq": 93,
+              "id": "0830d471-4e81-45b4-9213-aa15ca2821b5"
+            },
+            {
+              "seq": 94,
+              "id": "142af092-e6f9-46a0-9e9e-40f5a6bc0338"
+            },
+            {
+              "seq": 95,
+              "id": "76b48de1-4ed4-48a9-9744-f31484907510"
+            },
+            {
+              "seq": 96,
+              "id": "0416199d-3984-4b1e-a6e2-dfb697dced7d"
+            },
+            {
+              "seq": 97,
+              "id": "fa2f8d80-f24f-4392-bb45-2d9e0932c6a0"
+            },
+            {
+              "seq": 98,
+              "id": "39660c32-59ce-47c0-8681-74281ad94d4e"
+            },
+            {
+              "seq": 99,
+              "id": "d01fac8d-e332-402d-acfa-b478b90186f0"
+            },
+            {
+              "seq": 100,
+              "id": "cf97a8ca-8845-4fe8-8c49-6db6d4e3e277"
+            }
+          ],
+          "nextAfter": 100,
+          "moreAfter": false,
+          "nextBefore": 76,
+          "moreBefore": true,
+          "responseTarget": "cf97a8ca-8845-4fe8-8c49-6db6d4e3e277",
+          "completed": {
+            "at": "2026-12-06T18:30:56.147Z",
+            "ms": 1796581856147
+          }
+        },
+        {
+          "at": "2026-12-06T18:31:03.901Z",
+          "ms": 1796581863901,
+          "phase": "recovering",
+          "kind": "after",
+          "after": 20,
+          "before": null,
+          "limit": 100,
+          "socketGeneration": 2,
+          "status": 200,
+          "rows": [
+            {
+              "seq": 21,
+              "id": "c1ee2456-739b-46e8-9484-c9b0c50a6524"
+            },
+            {
+              "seq": 22,
+              "id": "5bea06dc-6edb-4d42-8a61-59f8653639d0"
+            },
+            {
+              "seq": 23,
+              "id": "f41228ae-1de7-4d7c-b4bd-7ef6c60c9554"
+            },
+            {
+              "seq": 24,
+              "id": "735afc2c-55f6-4892-8eaa-c1fabcd9e1d6"
+            },
+            {
+              "seq": 25,
+              "id": "8398c067-7d80-462d-af90-8391db07f699"
+            },
+            {
+              "seq": 26,
+              "id": "8db485aa-0702-43d8-b94a-81a3656100f6"
+            },
+            {
+              "seq": 27,
+              "id": "264708c1-1f57-462c-8859-22f41f06c07e"
+            },
+            {
+              "seq": 28,
+              "id": "c95bb90b-e961-4cb1-9347-e91371e48f3f"
+            },
+            {
+              "seq": 29,
+              "id": "62d1aaca-edc9-47bd-9fbe-10f11abf01bc"
+            },
+            {
+              "seq": 30,
+              "id": "759e501f-9fb3-4afb-b0d5-9574bbb9738a"
+            },
+            {
+              "seq": 31,
+              "id": "9c0b9a4b-75c4-4232-a295-e290ca5ff502"
+            },
+            {
+              "seq": 32,
+              "id": "ffef2402-a6bc-42be-a259-fd361d64fb97"
+            },
+            {
+              "seq": 33,
+              "id": "b85c2d5f-78d2-4425-887d-e8cf736ecf20"
+            },
+            {
+              "seq": 34,
+              "id": "42777850-ff74-4449-a7f2-7a6653bb0a30"
+            },
+            {
+              "seq": 35,
+              "id": "a4fe3b17-7516-46a1-9985-2cae372061f4"
+            },
+            {
+              "seq": 36,
+              "id": "6c1eef2e-d3a7-4fed-bd62-660cdb65c3aa"
+            },
+            {
+              "seq": 37,
+              "id": "d5ee622f-ea50-498c-a996-305c06ff67f6"
+            },
+            {
+              "seq": 38,
+              "id": "2041ac60-34c4-4840-8cb8-3bd32e362883"
+            },
+            {
+              "seq": 39,
+              "id": "0bf44a79-2109-4be2-a70f-94e987af22bd"
+            },
+            {
+              "seq": 40,
+              "id": "e23e5a63-33cc-4f2a-af3d-1f47c6942c0c"
+            },
+            {
+              "seq": 41,
+              "id": "7e50a8d6-bfee-4c5b-9cfc-7f1979bc82ab"
+            },
+            {
+              "seq": 42,
+              "id": "0f32a18d-850d-469c-8732-7b356fe3d152"
+            },
+            {
+              "seq": 43,
+              "id": "c358ad1b-aba3-46a1-b72e-8f4688b95499"
+            },
+            {
+              "seq": 44,
+              "id": "e9c3389f-73ee-48c4-8c72-d960446d1b12"
+            },
+            {
+              "seq": 45,
+              "id": "7ebeb4c9-a684-4811-aa60-69a3c4eaebd5"
+            },
+            {
+              "seq": 46,
+              "id": "77aabcb6-0ad7-4bd8-be1a-399acbbdf0a1"
+            },
+            {
+              "seq": 47,
+              "id": "840c917b-1193-4e9f-bca1-bc289c670ba2"
+            },
+            {
+              "seq": 48,
+              "id": "feac9cdf-07a3-41bc-ab96-96b8314e0245"
+            },
+            {
+              "seq": 49,
+              "id": "4fbba139-690c-4893-b5b8-546839481787"
+            },
+            {
+              "seq": 50,
+              "id": "30de6838-9f53-47b3-9ba2-32ea756f3004"
+            },
+            {
+              "seq": 51,
+              "id": "1eaa7a99-6775-4dec-97d2-e4e169f754e5"
+            },
+            {
+              "seq": 52,
+              "id": "79dd38db-a4e2-4f85-b6c7-aa8f122e6dab"
+            },
+            {
+              "seq": 53,
+              "id": "76b19b6a-6221-4f2a-9dd8-76c55ef26656"
+            },
+            {
+              "seq": 54,
+              "id": "7092c4e6-693b-48bd-bf25-05e3808c3007"
+            },
+            {
+              "seq": 55,
+              "id": "31461c53-a5e1-4858-a63f-426693089a34"
+            },
+            {
+              "seq": 56,
+              "id": "fbc8af86-1912-42b1-bf45-48c6af401fba"
+            },
+            {
+              "seq": 57,
+              "id": "c750b7ac-240d-4873-b857-086806b3344b"
+            },
+            {
+              "seq": 58,
+              "id": "17405c20-00d1-4f46-b8a7-f9e18c296c06"
+            },
+            {
+              "seq": 59,
+              "id": "a9dff7b4-18eb-49eb-b153-ced15e4b4c23"
+            },
+            {
+              "seq": 60,
+              "id": "8d716775-ff85-48f5-a160-5e5813e607b4"
+            },
+            {
+              "seq": 61,
+              "id": "d9afe4ff-0785-4e33-973a-1f456db328be"
+            },
+            {
+              "seq": 62,
+              "id": "554669da-db18-4945-9c7c-49e442ada852"
+            },
+            {
+              "seq": 63,
+              "id": "504a1373-601d-4294-bb0f-b18e66f56fbc"
+            },
+            {
+              "seq": 64,
+              "id": "c6375896-142d-45f7-bd00-a4fb22ff7d71"
+            },
+            {
+              "seq": 65,
+              "id": "67a7e071-1109-490c-b44f-0819225deb5b"
+            },
+            {
+              "seq": 66,
+              "id": "a1342be9-7658-48e7-b166-8fe604fb4871"
+            },
+            {
+              "seq": 67,
+              "id": "4d734cf4-17f8-4179-828e-ea2d79e729fd"
+            },
+            {
+              "seq": 68,
+              "id": "945f48cd-5f21-4852-b128-8ce67b18acd4"
+            },
+            {
+              "seq": 69,
+              "id": "27c06301-94fd-49e2-820e-dcb92fa43a9a"
+            },
+            {
+              "seq": 70,
+              "id": "0ba84741-a056-4b73-9e9a-f13c2b9e01c9"
+            },
+            {
+              "seq": 71,
+              "id": "abea4f70-e172-466d-8f04-611311da0f11"
+            },
+            {
+              "seq": 72,
+              "id": "0996e79d-483e-4496-951a-54a71ac22b5a"
+            },
+            {
+              "seq": 73,
+              "id": "59e4f1ec-45c9-4c0d-9d67-27d9132583dc"
+            },
+            {
+              "seq": 74,
+              "id": "6c4b6576-be91-4d18-a7f8-edcff541b2f1"
+            },
+            {
+              "seq": 75,
+              "id": "3bf9ee2d-f246-4f83-a83e-09464388bed8"
+            },
+            {
+              "seq": 76,
+              "id": "543b5c98-f9d6-456c-b333-952a4c5ffd14"
+            },
+            {
+              "seq": 77,
+              "id": "a193f47b-a134-4b3f-b1c8-867fa68caafb"
+            },
+            {
+              "seq": 78,
+              "id": "6a24ba3d-23d4-4034-8190-3b169dbfec78"
+            },
+            {
+              "seq": 79,
+              "id": "6a3b0c0c-440e-49e6-a8e5-40a19b5b96b8"
+            },
+            {
+              "seq": 80,
+              "id": "8a9a7d35-6870-4469-8053-5898ffedc7c3"
+            },
+            {
+              "seq": 81,
+              "id": "6684138d-c6e7-4e54-a1d1-92637c926ac1"
+            },
+            {
+              "seq": 82,
+              "id": "6b6e4504-7780-4da6-b880-f98037ae56d2"
+            },
+            {
+              "seq": 83,
+              "id": "845d0519-f40c-4fd9-b4d7-2fb701c5dc87"
+            },
+            {
+              "seq": 84,
+              "id": "fe203e8c-a99b-4b38-9634-c206d54e8c68"
+            },
+            {
+              "seq": 85,
+              "id": "b202626b-cf68-4b40-9445-892c2b1c3550"
+            },
+            {
+              "seq": 86,
+              "id": "c1c9d853-3865-4318-9f5a-020c94ec945b"
+            },
+            {
+              "seq": 87,
+              "id": "fb8ceed5-f235-41f4-aadb-5333b2dd0a98"
+            },
+            {
+              "seq": 88,
+              "id": "dc93a60e-86d0-4e38-9e05-1eaf34bc82fa"
+            },
+            {
+              "seq": 89,
+              "id": "3d4d7e2d-7d31-4995-b537-460669e94ea3"
+            },
+            {
+              "seq": 90,
+              "id": "ae6f0c33-9882-43e8-bf73-71981e4f1e85"
+            },
+            {
+              "seq": 91,
+              "id": "e11c4797-18f6-49b6-8a9a-acd9736c469c"
+            },
+            {
+              "seq": 92,
+              "id": "91d67a88-7d85-4461-8424-d329470fcc43"
+            },
+            {
+              "seq": 93,
+              "id": "0830d471-4e81-45b4-9213-aa15ca2821b5"
+            },
+            {
+              "seq": 94,
+              "id": "142af092-e6f9-46a0-9e9e-40f5a6bc0338"
+            },
+            {
+              "seq": 95,
+              "id": "76b48de1-4ed4-48a9-9744-f31484907510"
+            },
+            {
+              "seq": 96,
+              "id": "0416199d-3984-4b1e-a6e2-dfb697dced7d"
+            },
+            {
+              "seq": 97,
+              "id": "fa2f8d80-f24f-4392-bb45-2d9e0932c6a0"
+            },
+            {
+              "seq": 98,
+              "id": "39660c32-59ce-47c0-8681-74281ad94d4e"
+            },
+            {
+              "seq": 99,
+              "id": "d01fac8d-e332-402d-acfa-b478b90186f0"
+            },
+            {
+              "seq": 100,
+              "id": "cf97a8ca-8845-4fe8-8c49-6db6d4e3e277"
+            },
+            {
+              "seq": 101,
+              "id": "a260d24f-6af7-4227-a50a-42cbfe09144e"
+            },
+            {
+              "seq": 102,
+              "id": "82dc1fd0-f7d8-4a60-898b-ffa92a9edf2c"
+            },
+            {
+              "seq": 103,
+              "id": "0b5ff8c4-6a58-40be-83d6-9af3332d6f4d"
+            },
+            {
+              "seq": 104,
+              "id": "9f625ef2-95a6-4290-bef0-8df3c60649d6"
+            },
+            {
+              "seq": 105,
+              "id": "2f180f46-3cea-4a04-9b95-9327e6faba55"
+            },
+            {
+              "seq": 106,
+              "id": "e876eec5-a29d-4b1a-a82a-a48b5d9d7ec2"
+            },
+            {
+              "seq": 107,
+              "id": "13d0caa1-fdd5-4a67-8048-c945addea3a2"
+            },
+            {
+              "seq": 108,
+              "id": "7c1ba4f8-92db-4770-b22f-4c9acb9b90b2"
+            },
+            {
+              "seq": 109,
+              "id": "791cb05c-d1da-45b3-9f4f-e97ddbaefd30"
+            },
+            {
+              "seq": 110,
+              "id": "5d3bdf9d-597f-4e6b-ad57-a2c0a23ff420"
+            },
+            {
+              "seq": 111,
+              "id": "6cac783e-9354-446a-bfe2-bce7c307407e"
+            },
+            {
+              "seq": 112,
+              "id": "08b89c0f-31a9-41c9-8ec5-834f7fdaa159"
+            },
+            {
+              "seq": 113,
+              "id": "06249a88-1db6-4aed-b740-8532ad424e48"
+            },
+            {
+              "seq": 114,
+              "id": "b09496a6-97fd-4785-a3d2-abd9ff28ac0f"
+            },
+            {
+              "seq": 115,
+              "id": "9fb791c9-fed3-49e6-8a91-23b15cff905f"
+            },
+            {
+              "seq": 116,
+              "id": "f2b2e605-a4c8-4099-9aa5-dc13ad12d114"
+            },
+            {
+              "seq": 117,
+              "id": "84ce1d6d-7171-4e10-836f-cb52aed6b545"
+            },
+            {
+              "seq": 118,
+              "id": "fa6dddef-69f9-4877-9efa-4a003ac57922"
+            },
+            {
+              "seq": 119,
+              "id": "3cc1c2d3-ceb9-4848-abf6-bff12f2a41c7"
+            },
+            {
+              "seq": 120,
+              "id": "90c5986a-319c-44ce-86d8-17f10e0affae"
+            }
+          ],
+          "nextAfter": 120,
+          "moreAfter": true,
+          "nextBefore": 21,
+          "moreBefore": true,
+          "completed": {
+            "at": "2026-12-06T18:31:03.919Z",
+            "ms": 1796581863919
+          }
+        },
+        {
+          "at": "2026-12-06T18:31:03.922Z",
+          "ms": 1796581863922,
+          "phase": "recovering",
+          "kind": "after",
+          "after": 120,
+          "before": null,
+          "limit": 100,
+          "socketGeneration": 2,
+          "status": 200,
+          "rows": [
+            {
+              "seq": 121,
+              "id": "9901a866-c5c8-4f33-a813-1ded20371254"
+            },
+            {
+              "seq": 122,
+              "id": "9f01f0ec-ced2-4a81-9481-1654636939ce"
+            },
+            {
+              "seq": 123,
+              "id": "d91a42e1-5b81-4002-ad83-39d5103c9426"
+            },
+            {
+              "seq": 124,
+              "id": "88561be1-28a5-4a7a-aa4f-bd9a42dad65c"
+            },
+            {
+              "seq": 125,
+              "id": "a75f1ab0-d529-412e-b275-115e5422285b"
+            },
+            {
+              "seq": 126,
+              "id": "148e705b-60b8-4c5f-b35e-1c05c488a89a"
+            },
+            {
+              "seq": 127,
+              "id": "19018771-7353-40cc-87a2-42cbac379b6e"
+            },
+            {
+              "seq": 128,
+              "id": "b500d4ab-60bd-4b75-b758-c53efdc4a9dc"
+            },
+            {
+              "seq": 129,
+              "id": "75565478-fd8f-4dbf-acd9-40f58ddb5ce1"
+            },
+            {
+              "seq": 130,
+              "id": "54ea55ea-8a1e-4ec5-a873-2101da1a5726"
+            }
+          ],
+          "nextAfter": 130,
+          "moreAfter": false,
+          "nextBefore": 121,
+          "moreBefore": true,
+          "completed": {
+            "at": "2026-12-06T18:31:03.932Z",
+            "ms": 1796581863932
+          }
+        },
+        {
+          "at": "2026-12-06T18:31:03.957Z",
+          "ms": 1796581863957,
+          "phase": "recovering",
+          "kind": "private-read",
+          "after": null,
+          "before": null,
+          "limit": null,
+          "socketGeneration": 2,
+          "seq": 100,
+          "status": 204,
+          "completed": {
+            "at": "2026-12-06T18:31:03.968Z",
+            "ms": 1796581863968
+          }
+        },
+        {
+          "at": "2026-12-06T18:31:04.006Z",
+          "ms": 1796581864006,
+          "phase": "recovering",
+          "kind": "private-read",
+          "after": null,
+          "before": null,
+          "limit": null,
+          "socketGeneration": 2,
+          "seq": 130,
+          "status": 204,
+          "completed": {
+            "at": "2026-12-06T18:31:04.016Z",
+            "ms": 1796581864016
+          }
+        }
+      ],
+      "ws": [
+        {
+          "at": "2026-12-06T18:30:38.525Z",
+          "ms": 1796581838525,
+          "event": "ws-session",
+          "socket": 1,
+          "phase": "initial"
+        },
+        {
+          "at": "2026-12-06T18:30:38.567Z",
+          "ms": 1796581838567,
+          "event": "message.delivered",
+          "socket": 1,
+          "phase": "initial",
+          "side": "client",
+          "seq": 20
+        },
+        {
+          "at": "2026-12-06T18:30:38.575Z",
+          "ms": 1796581838575,
+          "event": "message.delivered",
+          "socket": 1,
+          "phase": "initial",
+          "side": "server",
+          "seq": 20,
+          "userId": "14b19aa8-b62d-4a06-a5b3-1b2b539a7615"
+        },
+        {
+          "at": "2026-12-06T18:30:38.595Z",
+          "ms": 1796581838595,
+          "event": "presence",
+          "socket": 1,
+          "phase": "initial",
+          "side": "server",
+          "userId": "81dd3e7b-9a62-4b80-9ab5-d9a83d6a7e3a"
+        },
+        {
+          "at": "2026-12-06T18:30:38.640Z",
+          "ms": 1796581838640,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 21,
+          "messageId": "c1ee2456-739b-46e8-9484-c9b0c50a6524",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:38.858Z",
+          "ms": 1796581838858,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 22,
+          "messageId": "5bea06dc-6edb-4d42-8a61-59f8653639d0",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:39.077Z",
+          "ms": 1796581839077,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 23,
+          "messageId": "f41228ae-1de7-4d7c-b4bd-7ef6c60c9554",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:39.293Z",
+          "ms": 1796581839293,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 24,
+          "messageId": "735afc2c-55f6-4892-8eaa-c1fabcd9e1d6",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:39.512Z",
+          "ms": 1796581839512,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 25,
+          "messageId": "8398c067-7d80-462d-af90-8391db07f699",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:39.732Z",
+          "ms": 1796581839732,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 26,
+          "messageId": "8db485aa-0702-43d8-b94a-81a3656100f6",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:39.948Z",
+          "ms": 1796581839948,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 27,
+          "messageId": "264708c1-1f57-462c-8859-22f41f06c07e",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:40.172Z",
+          "ms": 1796581840172,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 28,
+          "messageId": "c95bb90b-e961-4cb1-9347-e91371e48f3f",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:40.387Z",
+          "ms": 1796581840387,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 29,
+          "messageId": "62d1aaca-edc9-47bd-9fbe-10f11abf01bc",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:40.611Z",
+          "ms": 1796581840611,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 30,
+          "messageId": "759e501f-9fb3-4afb-b0d5-9574bbb9738a",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:40.829Z",
+          "ms": 1796581840829,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 31,
+          "messageId": "9c0b9a4b-75c4-4232-a295-e290ca5ff502",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:41.048Z",
+          "ms": 1796581841048,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 32,
+          "messageId": "ffef2402-a6bc-42be-a259-fd361d64fb97",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:41.265Z",
+          "ms": 1796581841265,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 33,
+          "messageId": "b85c2d5f-78d2-4425-887d-e8cf736ecf20",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:41.484Z",
+          "ms": 1796581841484,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 34,
+          "messageId": "42777850-ff74-4449-a7f2-7a6653bb0a30",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:41.700Z",
+          "ms": 1796581841700,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 35,
+          "messageId": "a4fe3b17-7516-46a1-9985-2cae372061f4",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:41.920Z",
+          "ms": 1796581841920,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 36,
+          "messageId": "6c1eef2e-d3a7-4fed-bd62-660cdb65c3aa",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:42.136Z",
+          "ms": 1796581842136,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 37,
+          "messageId": "d5ee622f-ea50-498c-a996-305c06ff67f6",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:42.354Z",
+          "ms": 1796581842354,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 38,
+          "messageId": "2041ac60-34c4-4840-8cb8-3bd32e362883",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:42.574Z",
+          "ms": 1796581842574,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 39,
+          "messageId": "0bf44a79-2109-4be2-a70f-94e987af22bd",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:42.791Z",
+          "ms": 1796581842791,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 40,
+          "messageId": "e23e5a63-33cc-4f2a-af3d-1f47c6942c0c",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:43.013Z",
+          "ms": 1796581843013,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 41,
+          "messageId": "7e50a8d6-bfee-4c5b-9cfc-7f1979bc82ab",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:43.231Z",
+          "ms": 1796581843231,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 42,
+          "messageId": "0f32a18d-850d-469c-8732-7b356fe3d152",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:43.445Z",
+          "ms": 1796581843445,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 43,
+          "messageId": "c358ad1b-aba3-46a1-b72e-8f4688b95499",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:43.661Z",
+          "ms": 1796581843661,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 44,
+          "messageId": "e9c3389f-73ee-48c4-8c72-d960446d1b12",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:43.876Z",
+          "ms": 1796581843876,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 45,
+          "messageId": "7ebeb4c9-a684-4811-aa60-69a3c4eaebd5",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:44.090Z",
+          "ms": 1796581844090,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 46,
+          "messageId": "77aabcb6-0ad7-4bd8-be1a-399acbbdf0a1",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:44.308Z",
+          "ms": 1796581844308,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 47,
+          "messageId": "840c917b-1193-4e9f-bca1-bc289c670ba2",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:44.526Z",
+          "ms": 1796581844526,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 48,
+          "messageId": "feac9cdf-07a3-41bc-ab96-96b8314e0245",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:44.743Z",
+          "ms": 1796581844743,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 49,
+          "messageId": "4fbba139-690c-4893-b5b8-546839481787",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:44.961Z",
+          "ms": 1796581844961,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 50,
+          "messageId": "30de6838-9f53-47b3-9ba2-32ea756f3004",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:45.182Z",
+          "ms": 1796581845182,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 51,
+          "messageId": "1eaa7a99-6775-4dec-97d2-e4e169f754e5",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:45.398Z",
+          "ms": 1796581845398,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 52,
+          "messageId": "79dd38db-a4e2-4f85-b6c7-aa8f122e6dab",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:45.616Z",
+          "ms": 1796581845616,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 53,
+          "messageId": "76b19b6a-6221-4f2a-9dd8-76c55ef26656",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:45.833Z",
+          "ms": 1796581845833,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 54,
+          "messageId": "7092c4e6-693b-48bd-bf25-05e3808c3007",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:46.050Z",
+          "ms": 1796581846050,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 55,
+          "messageId": "31461c53-a5e1-4858-a63f-426693089a34",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:46.269Z",
+          "ms": 1796581846269,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 56,
+          "messageId": "fbc8af86-1912-42b1-bf45-48c6af401fba",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:46.487Z",
+          "ms": 1796581846487,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 57,
+          "messageId": "c750b7ac-240d-4873-b857-086806b3344b",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:46.702Z",
+          "ms": 1796581846702,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 58,
+          "messageId": "17405c20-00d1-4f46-b8a7-f9e18c296c06",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:46.919Z",
+          "ms": 1796581846919,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 59,
+          "messageId": "a9dff7b4-18eb-49eb-b153-ced15e4b4c23",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:47.138Z",
+          "ms": 1796581847138,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 60,
+          "messageId": "8d716775-ff85-48f5-a160-5e5813e607b4",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:47.358Z",
+          "ms": 1796581847358,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 61,
+          "messageId": "d9afe4ff-0785-4e33-973a-1f456db328be",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:47.579Z",
+          "ms": 1796581847579,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 62,
+          "messageId": "554669da-db18-4945-9c7c-49e442ada852",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:47.797Z",
+          "ms": 1796581847797,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 63,
+          "messageId": "504a1373-601d-4294-bb0f-b18e66f56fbc",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:48.016Z",
+          "ms": 1796581848016,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 64,
+          "messageId": "c6375896-142d-45f7-bd00-a4fb22ff7d71",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:48.232Z",
+          "ms": 1796581848232,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 65,
+          "messageId": "67a7e071-1109-490c-b44f-0819225deb5b",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:48.452Z",
+          "ms": 1796581848452,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 66,
+          "messageId": "a1342be9-7658-48e7-b166-8fe604fb4871",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:48.667Z",
+          "ms": 1796581848667,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 67,
+          "messageId": "4d734cf4-17f8-4179-828e-ea2d79e729fd",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:48.886Z",
+          "ms": 1796581848886,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 68,
+          "messageId": "945f48cd-5f21-4852-b128-8ce67b18acd4",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:49.103Z",
+          "ms": 1796581849103,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 69,
+          "messageId": "27c06301-94fd-49e2-820e-dcb92fa43a9a",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:49.321Z",
+          "ms": 1796581849321,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 70,
+          "messageId": "0ba84741-a056-4b73-9e9a-f13c2b9e01c9",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:49.539Z",
+          "ms": 1796581849539,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 71,
+          "messageId": "abea4f70-e172-466d-8f04-611311da0f11",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:49.756Z",
+          "ms": 1796581849756,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 72,
+          "messageId": "0996e79d-483e-4496-951a-54a71ac22b5a",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:49.971Z",
+          "ms": 1796581849971,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 73,
+          "messageId": "59e4f1ec-45c9-4c0d-9d67-27d9132583dc",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:50.188Z",
+          "ms": 1796581850188,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 74,
+          "messageId": "6c4b6576-be91-4d18-a7f8-edcff541b2f1",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:50.409Z",
+          "ms": 1796581850409,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 75,
+          "messageId": "3bf9ee2d-f246-4f83-a83e-09464388bed8",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:50.622Z",
+          "ms": 1796581850622,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 76,
+          "messageId": "543b5c98-f9d6-456c-b333-952a4c5ffd14",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:50.841Z",
+          "ms": 1796581850841,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 77,
+          "messageId": "a193f47b-a134-4b3f-b1c8-867fa68caafb",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:51.057Z",
+          "ms": 1796581851057,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 78,
+          "messageId": "6a24ba3d-23d4-4034-8190-3b169dbfec78",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:51.277Z",
+          "ms": 1796581851277,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 79,
+          "messageId": "6a3b0c0c-440e-49e6-a8e5-40a19b5b96b8",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:51.498Z",
+          "ms": 1796581851498,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 80,
+          "messageId": "8a9a7d35-6870-4469-8053-5898ffedc7c3",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:51.717Z",
+          "ms": 1796581851717,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 81,
+          "messageId": "6684138d-c6e7-4e54-a1d1-92637c926ac1",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:51.935Z",
+          "ms": 1796581851935,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 82,
+          "messageId": "6b6e4504-7780-4da6-b880-f98037ae56d2",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:52.152Z",
+          "ms": 1796581852152,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 83,
+          "messageId": "845d0519-f40c-4fd9-b4d7-2fb701c5dc87",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:52.371Z",
+          "ms": 1796581852371,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 84,
+          "messageId": "fe203e8c-a99b-4b38-9634-c206d54e8c68",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:52.590Z",
+          "ms": 1796581852590,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 85,
+          "messageId": "b202626b-cf68-4b40-9445-892c2b1c3550",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:52.811Z",
+          "ms": 1796581852811,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 86,
+          "messageId": "c1c9d853-3865-4318-9f5a-020c94ec945b",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:53.028Z",
+          "ms": 1796581853028,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 87,
+          "messageId": "fb8ceed5-f235-41f4-aadb-5333b2dd0a98",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:53.248Z",
+          "ms": 1796581853248,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 88,
+          "messageId": "dc93a60e-86d0-4e38-9e05-1eaf34bc82fa",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:53.464Z",
+          "ms": 1796581853464,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 89,
+          "messageId": "3d4d7e2d-7d31-4995-b537-460669e94ea3",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:53.680Z",
+          "ms": 1796581853680,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 90,
+          "messageId": "ae6f0c33-9882-43e8-bf73-71981e4f1e85",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:53.895Z",
+          "ms": 1796581853895,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 91,
+          "messageId": "e11c4797-18f6-49b6-8a9a-acd9736c469c",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:54.117Z",
+          "ms": 1796581854117,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 92,
+          "messageId": "91d67a88-7d85-4461-8424-d329470fcc43",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:54.334Z",
+          "ms": 1796581854334,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 93,
+          "messageId": "0830d471-4e81-45b4-9213-aa15ca2821b5",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:54.556Z",
+          "ms": 1796581854556,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 94,
+          "messageId": "142af092-e6f9-46a0-9e9e-40f5a6bc0338",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:54.770Z",
+          "ms": 1796581854770,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 95,
+          "messageId": "76b48de1-4ed4-48a9-9744-f31484907510",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:54.993Z",
+          "ms": 1796581854993,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 96,
+          "messageId": "0416199d-3984-4b1e-a6e2-dfb697dced7d",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:55.207Z",
+          "ms": 1796581855207,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 97,
+          "messageId": "fa2f8d80-f24f-4392-bb45-2d9e0932c6a0",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:55.424Z",
+          "ms": 1796581855424,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 98,
+          "messageId": "39660c32-59ce-47c0-8681-74281ad94d4e",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:55.640Z",
+          "ms": 1796581855640,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 99,
+          "messageId": "d01fac8d-e332-402d-acfa-b478b90186f0",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:55.860Z",
+          "ms": 1796581855860,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "frozen",
+          "side": "server",
+          "seq": 100,
+          "messageId": "cf97a8ca-8845-4fe8-8c49-6db6d4e3e277",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:56.388Z",
+          "ms": 1796581856388,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 101,
+          "messageId": "a260d24f-6af7-4227-a50a-42cbfe09144e",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:56.605Z",
+          "ms": 1796581856605,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 102,
+          "messageId": "82dc1fd0-f7d8-4a60-898b-ffa92a9edf2c",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:56.822Z",
+          "ms": 1796581856822,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 103,
+          "messageId": "0b5ff8c4-6a58-40be-83d6-9af3332d6f4d",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:57.039Z",
+          "ms": 1796581857039,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 104,
+          "messageId": "9f625ef2-95a6-4290-bef0-8df3c60649d6",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:57.257Z",
+          "ms": 1796581857257,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 105,
+          "messageId": "2f180f46-3cea-4a04-9b95-9327e6faba55",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:57.476Z",
+          "ms": 1796581857476,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 106,
+          "messageId": "e876eec5-a29d-4b1a-a82a-a48b5d9d7ec2",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:57.697Z",
+          "ms": 1796581857697,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 107,
+          "messageId": "13d0caa1-fdd5-4a67-8048-c945addea3a2",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:57.914Z",
+          "ms": 1796581857914,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 108,
+          "messageId": "7c1ba4f8-92db-4770-b22f-4c9acb9b90b2",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:58.133Z",
+          "ms": 1796581858133,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 109,
+          "messageId": "791cb05c-d1da-45b3-9f4f-e97ddbaefd30",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:58.352Z",
+          "ms": 1796581858352,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 110,
+          "messageId": "5d3bdf9d-597f-4e6b-ad57-a2c0a23ff420",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:58.569Z",
+          "ms": 1796581858569,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 111,
+          "messageId": "6cac783e-9354-446a-bfe2-bce7c307407e",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:58.786Z",
+          "ms": 1796581858786,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 112,
+          "messageId": "08b89c0f-31a9-41c9-8ec5-834f7fdaa159",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:59.005Z",
+          "ms": 1796581859005,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 113,
+          "messageId": "06249a88-1db6-4aed-b740-8532ad424e48",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:59.224Z",
+          "ms": 1796581859224,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 114,
+          "messageId": "b09496a6-97fd-4785-a3d2-abd9ff28ac0f",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:59.441Z",
+          "ms": 1796581859441,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 115,
+          "messageId": "9fb791c9-fed3-49e6-8a91-23b15cff905f",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:59.659Z",
+          "ms": 1796581859659,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 116,
+          "messageId": "f2b2e605-a4c8-4099-9aa5-dc13ad12d114",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:30:59.877Z",
+          "ms": 1796581859877,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 117,
+          "messageId": "84ce1d6d-7171-4e10-836f-cb52aed6b545",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:31:00.095Z",
+          "ms": 1796581860095,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 118,
+          "messageId": "fa6dddef-69f9-4877-9efa-4a003ac57922",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:31:00.312Z",
+          "ms": 1796581860312,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 119,
+          "messageId": "3cc1c2d3-ceb9-4848-abf6-bff12f2a41c7",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:31:00.527Z",
+          "ms": 1796581860527,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 120,
+          "messageId": "90c5986a-319c-44ce-86d8-17f10e0affae",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:31:00.745Z",
+          "ms": 1796581860745,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 121,
+          "messageId": "9901a866-c5c8-4f33-a813-1ded20371254",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:31:00.967Z",
+          "ms": 1796581860967,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 122,
+          "messageId": "9f01f0ec-ced2-4a81-9481-1654636939ce",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:31:01.182Z",
+          "ms": 1796581861182,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 123,
+          "messageId": "d91a42e1-5b81-4002-ad83-39d5103c9426",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:31:01.400Z",
+          "ms": 1796581861400,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 124,
+          "messageId": "88561be1-28a5-4a7a-aa4f-bd9a42dad65c",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:31:01.616Z",
+          "ms": 1796581861616,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 125,
+          "messageId": "a75f1ab0-d529-412e-b275-115e5422285b",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:31:01.835Z",
+          "ms": 1796581861835,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 126,
+          "messageId": "148e705b-60b8-4c5f-b35e-1c05c488a89a",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:31:02.052Z",
+          "ms": 1796581862052,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 127,
+          "messageId": "19018771-7353-40cc-87a2-42cbac379b6e",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:31:02.271Z",
+          "ms": 1796581862271,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 128,
+          "messageId": "b500d4ab-60bd-4b75-b758-c53efdc4a9dc",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:31:02.489Z",
+          "ms": 1796581862489,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 129,
+          "messageId": "75565478-fd8f-4dbf-acd9-40f58ddb5ce1",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:31:02.707Z",
+          "ms": 1796581862707,
+          "event": "message.new",
+          "socket": 1,
+          "phase": "context",
+          "side": "server",
+          "seq": 130,
+          "messageId": "54ea55ea-8a1e-4ec5-a873-2101da1a5726",
+          "disposition": "suppressed"
+        },
+        {
+          "at": "2026-12-06T18:31:02.759Z",
+          "ms": 1796581862759,
+          "event": "upstream-close",
+          "socket": 1,
+          "code": 4001
+        },
+        {
+          "at": "2026-12-06T18:31:02.762Z",
+          "ms": 1796581862762,
+          "event": "client-close",
+          "socket": 1,
+          "code": 4001
+        },
+        {
+          "at": "2026-12-06T18:31:03.853Z",
+          "ms": 1796581863853,
+          "event": "ws-session",
+          "socket": 2,
+          "phase": "reconnecting"
+        },
+        {
+          "at": "2026-12-06T18:31:03.933Z",
+          "ms": 1796581863933,
+          "event": "message.delivered",
+          "socket": 2,
+          "phase": "recovering",
+          "side": "client",
+          "seq": 130
+        },
+        {
+          "at": "2026-12-06T18:31:03.949Z",
+          "ms": 1796581863949,
+          "event": "presence",
+          "socket": 2,
+          "phase": "recovering",
+          "side": "server",
+          "userId": "81dd3e7b-9a62-4b80-9ab5-d9a83d6a7e3a"
+        },
+        {
+          "at": "2026-12-06T18:31:03.958Z",
+          "ms": 1796581863958,
+          "event": "message.delivered",
+          "socket": 2,
+          "phase": "recovering",
+          "side": "server",
+          "seq": 130,
+          "userId": "14b19aa8-b62d-4a06-a5b3-1b2b539a7615"
+        }
+      ],
+      "fixture": {
+        "chatId": "0500d852-98f3-4de6-9f80-e1d600e6cedb",
+        "A": "81dd3e7b-9a62-4b80-9ab5-d9a83d6a7e3a",
+        "B": "14b19aa8-b62d-4a06-a5b3-1b2b539a7615",
+        "target": {
+          "id": "cf97a8ca-8845-4fe8-8c49-6db6d4e3e277",
+          "seq": 100
+        }
+      },
+      "finished": {
+        "at": "2026-12-06T18:31:04.224Z",
+        "ms": 1796581864224
+      },
+      "elapsedMs": 30973
+    }
+  ]
+}
