@@ -1114,4 +1114,41 @@ a("AVATAR-READ-ENCODED-SLASH", avatarRead, "get", "/users/x%2Fy/avatar", 422, {
   check: ({ b, e }) => e(b.details[0].field).equal("user_id"),
 });
 
+const search = "/chats/{chat_id}/messages/search";
+const searchAB = "/chats/{{chatAB}}/messages/search";
+const searchOldest = searchAB + "?q=t49%20message%20001&limit=1";
+h("HISTORY-SEARCH-OLDEST", search, "get", searchOldest, 200, {
+  check: ({ b, e, f, res }) => {
+    e(b.messages.length).equal(1);
+    e(b.messages[0].id).equal(f.firstID);
+    e(b.messages[0].chat_id).equal(f.chatAB);
+    e(b.messages[0].seq).equal(1);
+    e(b.next_after_seq).equal(1);
+    e(b.has_more).equal(false);
+    e(res.headers["cache-control"]).equal("no-store");
+  },
+});
+h("HISTORY-SEARCH-401", search, "get", searchOldest, 401, { auth: "none" });
+h("HISTORY-SEARCH-403", search, "get", searchOldest, 403, { auth: "c" });
+h(
+  "HISTORY-SEARCH-404",
+  search,
+  "get",
+  "/chats/{{missingID}}/messages/search?q=test",
+  404,
+);
+h("HISTORY-SEARCH-422", search, "get", searchAB + "?q=", 422);
+h("HISTORY-SEARCH-503", search, "get", searchOldest, 503, {
+  control: "storage-down",
+  check: ({ b, e }) => e(b.code).equal("service_unavailable"),
+});
+h("HISTORY-SEARCH-RECOVERED", search, "get", searchOldest + "&after_seq=1", 200, {
+  control: "storage-up",
+  check: ({ b, e }) => {
+    e(b.messages.length).equal(0);
+    e(b.next_after_seq).equal(null);
+    e(b.has_more).equal(false);
+  },
+});
+
 module.exports = { cases };

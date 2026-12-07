@@ -163,6 +163,7 @@ http {{
             ("DELETE", "/contacts/x%252F..%252Fid", "auth"),
             ("POST", "/chats/personal", "history"), ("GET", "/chats", "history"),
             ("GET", "/chats/id/messages?after_seq=2&limit=10", "history"),
+            ("GET", "/chats/id/messages/search?q=%D0%81%25&after_seq=2&limit=10", "history"),
             ("GET", "/chats/id/receipts", "history"),
             ("GET", "/chats/id/receipts?unexpected=%ZZ", "history"),
             ("GET", "/chats/id/messages/target/context?limit=3", "history"),
@@ -195,6 +196,7 @@ http {{
                 "/internal", "/internal/users/id", "/internal%2Fusers%2Fid",
                 "/later/%2e%2e/internal/users/id", "/auth/%2e%2e/internal/users/id",
                 "/chats/id/messages/target/context/extra", "/chats/id/context", "/chats/id/receipts/extra",
+                "/chats/id/messages/search/extra",
                 "/users/id/avatar/extra", "/users/id/settings", "/users/x/y/avatar",
                 "/readyz", "/healthz", "/metrics", "/api/history", "/later-other",
             ):
