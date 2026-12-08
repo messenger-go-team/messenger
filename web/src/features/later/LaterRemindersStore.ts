@@ -101,6 +101,7 @@ export class LaterRemindersStore {
     this.generation += 1
     document.addEventListener('visibilitychange', this.onVisibilityChange)
     window.addEventListener('focus', this.onFocus)
+    window.addEventListener('online', this.onOnline)
     if (this.isVisible()) void this.refresh()
   }
 
@@ -114,6 +115,7 @@ export class LaterRemindersStore {
     this.clearTimer()
     document.removeEventListener('visibilitychange', this.onVisibilityChange)
     window.removeEventListener('focus', this.onFocus)
+    window.removeEventListener('online', this.onOnline)
   }
 
   /** Single-flight GET /later: параллельные вызовы получают один и тот же promise. */
@@ -320,6 +322,11 @@ export class LaterRemindersStore {
   }
 
   private readonly onFocus = (): void => {
+    if (this.isVisible()) void this.refresh()
+  }
+
+  /** Сеть вернулась: перечитать Later с сервера, не полагаясь на устаревший снимок (#152). */
+  private readonly onOnline = (): void => {
     if (this.isVisible()) void this.refresh()
   }
 

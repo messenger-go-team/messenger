@@ -219,6 +219,18 @@ describe('LaterRemindersProvider polling', () => {
     expect(listLaterMock).toHaveBeenCalledTimes(2)
   })
 
+  it('refreshes Later list when the browser comes back online (#152)', async () => {
+    listLaterMock.mockResolvedValue(list([]))
+    render(tree(auth(ALICE)))
+    await flush()
+
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+    await flush()
+    expect(listLaterMock).toHaveBeenCalledTimes(2)
+  })
+
   it('coalesces concurrent refreshes into a single GET', async () => {
     let resolve: (value: LaterList) => void = () => undefined
     listLaterMock.mockReturnValue(new Promise<LaterList>((done) => (resolve = done)))

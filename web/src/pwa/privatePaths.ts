@@ -1,0 +1,26 @@
+/**
+ * HTTP-пути API и служебных ручек, которые офлайн-SW не должен перехватывать и кешировать (#152).
+ * Совпадает с публичными location Nginx (auth / history / later / ws), плюс health.
+ */
+export const PRIVATE_PATH_PREFIXES = [
+  '/auth',
+  '/me',
+  '/users',
+  '/chats',
+  '/later',
+  '/ws',
+  '/internal',
+  '/readyz',
+  '/healthz',
+  '/metrics',
+] as const
+
+/** True для Auth, History, Later, WS и прочих userdata/API путей (не оболочка `/app/`). */
+export function isPrivateHttpPath(pathname: string): boolean {
+  const path = pathname.startsWith('/') ? pathname : `/${pathname}`
+  const normalized = path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path
+  for (const prefix of PRIVATE_PATH_PREFIXES) {
+    if (normalized === prefix || normalized.startsWith(`${prefix}/`)) return true
+  }
+  return false
+}

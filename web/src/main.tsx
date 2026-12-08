@@ -2,6 +2,7 @@ import { BrowserRouter } from 'react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { appBasename } from '@/app/basename'
+import { registerOfflineShell } from '@/pwa/registerOfflineShell'
 import './index.css'
 import App from './App.tsx'
 
@@ -41,6 +42,8 @@ async function enableMocking() {
 /** Запускает MSW до React render, чтобы первые API-запросы компонентов не ушли в сеть. */
 async function bootstrap() {
   await enableMocking()
+  // Staging/prod: офлайн-оболочка; в DEV и mock-режиме SW не регистрируем (#152).
+  void registerOfflineShell()
 
   const basename = appBasename(import.meta.env.BASE_URL)
 
