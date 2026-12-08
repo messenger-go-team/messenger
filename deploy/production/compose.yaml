@@ -1,8 +1,15 @@
 name: messenger-production
 
+x-logging: &production-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:18-alpine
+    logging: *production-logging
     environment:
       POSTGRES_DB: messenger_production
       POSTGRES_USER: postgres
@@ -18,6 +25,7 @@ services:
 
   auth:
     image: ${AUTH_IMAGE:?set verified Auth image digest}
+    logging: *production-logging
     environment:
       AUTH_DATABASE_URL: ${AUTH_DATABASE_URL:?set production Auth DSN}
       AUTH_INTERNAL_TOKEN: ${AUTH_INTERNAL_TOKEN:?set production internal token}
@@ -26,6 +34,7 @@ services:
 
   history:
     image: ${HISTORY_IMAGE:?set verified History image digest}
+    logging: *production-logging
     environment:
       HISTORY_DATABASE_URL: ${HISTORY_DATABASE_URL:?set production History DSN}
       AUTH_BASE_URL: http://auth:8080
@@ -35,6 +44,7 @@ services:
 
   chat:
     image: ${CHAT_IMAGE:?set verified Chat image digest}
+    logging: *production-logging
     networks: [default, chat-redis]
     environment:
       JWT_SECRET: ${JWT_SECRET:?set production JWT secret}
@@ -47,6 +57,7 @@ services:
 
   redis:
     image: redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    logging: *production-logging
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?set production Redis password}
     command:
@@ -65,7 +76,8 @@ services:
     restart: unless-stopped
 
   ingress:
-    image: nginx:alpine
+    image: nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae
+    logging: *production-logging
     ports:
       - '127.0.0.1:18081:8080'
     volumes:

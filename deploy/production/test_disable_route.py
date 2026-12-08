@@ -64,6 +64,22 @@ class DisableRouteTest(unittest.TestCase):
             self.run_disable(nginx, lambda: None)
         self.assertEqual(self.route.read_bytes(), DISABLE.MAINTENANCE)
 
+    def test_sanitized_validation_error_restores_previous_route(self):
+        previous = self.route.read_bytes()
+        def nginx(*args):
+            raise ValueError("nginx -t failed (exit 1)")
+        with self.assertRaises(ValueError):
+            self.run_disable(nginx, lambda: None)
+        self.assertEqual(self.route.read_bytes(), previous)
+
+    def test_nginx_error_reports_location_without_configuration_contents(self):
+        error = 'nginx: [emerg] invalid "secret-password" in /etc/nginx/conf.d/test.conf:42\n'
+        with mock.patch.object(DISABLE.subprocess, "run", return_value=SimpleNamespace(returncode=1, stderr=error)):
+            with self.assertRaises(ValueError) as caught:
+                DISABLE.nginx("-t")
+        self.assertIn("/etc/nginx/conf.d/test.conf:42", str(caught.exception))
+        self.assertNotIn("secret-password", str(caught.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -40,7 +40,16 @@ jobs:
           AUTH_IMAGE: example.invalid/auth:verify-only
           CHAT_IMAGE: example.invalid/chat:verify-only
           HISTORY_IMAGE: example.invalid/history:verify-only
-        run: docker compose -f deploy/production/compose.yaml config --quiet
+        run: |
+          docker compose -f deploy/production/compose.yaml config --quiet
+          docker compose -f deploy/production/compose.yaml config --format json | python3 -c '
+          import json, sys
+          services = json.load(sys.stdin)["services"]
+          for name, service in services.items():
+              logging = service["logging"]
+              assert logging["driver"] == "json-file", name
+              assert logging["options"] == {"max-size": "10m", "max-file": "3"}, name
+          '
 
       - name: Validate production edge configurations
         run: bash deploy/production/test-edge.sh

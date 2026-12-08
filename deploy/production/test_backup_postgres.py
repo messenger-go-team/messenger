@@ -21,7 +21,7 @@ class BackupTest(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.directory = Path(self.temporary.name) / "backups"
 
-    def command(self, operation):
+    def command(self, operation, host):
         if operation == "dump":
             script = "import sys; sys.stdout.buffer.write(b'test archive')"
         else:
@@ -37,9 +37,9 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(os.stat(result / "postgres.dump").st_mode & 0o777, 0o600)
 
     def test_failed_validation_removes_incomplete_backup(self):
-        def command(operation):
+        def command(operation, host):
             if operation == "dump":
-                return self.command(operation)
+                return self.command(operation, host)
             return [sys.executable, "-c", "raise SystemExit(1)"]
 
         with mock.patch.object(BACKUP, "ssh_command", command):
@@ -52,6 +52,12 @@ class BackupTest(unittest.TestCase):
         self.directory.chmod(0o755)
         with self.assertRaises(ValueError):
             BACKUP.backup(self.directory)
+
+    def test_ssh_uses_host_alias_and_strict_host_key_checking(self):
+        command = BACKUP.ssh_command("dump", "production-vps")
+        self.assertIn("production-vps", command)
+        self.assertIn("StrictHostKeyChecking=yes", command)
+        self.assertFalse(any(value.startswith(("HostName=", "HostKeyAlias=")) for value in command))
 
 
 if __name__ == "__main__":

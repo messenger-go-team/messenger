@@ -5,6 +5,7 @@ import fcntl
 import http.client
 import os
 from pathlib import Path
+import re
 import socket
 import ssl
 import stat
@@ -22,7 +23,12 @@ DOCKER = ["docker", "--host", "unix:///var/run/docker.sock", "exec", "messenger3
 
 
 def nginx(*args):
-    subprocess.run(DOCKER + list(args), check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    result = subprocess.run(DOCKER + list(args), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    if result.returncode:
+        # Nginx diagnostics can quote arbitrary configuration, including secrets.
+        location = re.search(r"\bin (/etc/nginx/[A-Za-z0-9_./-]+):(\d+)", result.stderr)
+        detail = f" at {location.group(1)}:{location.group(2)}" if location else ""
+        raise ValueError(f"nginx {' '.join(args)} failed (exit {result.returncode}){detail}")
 
 
 def replace_route(content):
@@ -80,7 +86,7 @@ def main():
         replace_route(MAINTENANCE)
         try:
             nginx("-t")
-        except subprocess.CalledProcessError:
+        except (OSError, ValueError, subprocess.CalledProcessError):
             replace_route(previous)
             raise
         # If reload or verification fails, keep maintenance on disk for recovery.
@@ -92,6 +98,9 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, subprocess.CalledProcessError):
+    except ValueError as error:
+        print(f"could not confirm production maintenance: {error}", file=sys.stderr)
+        sys.exit(1)
+    except (OSError, subprocess.CalledProcessError):
         print("could not confirm production maintenance; inspect Nginx and the saved route", file=sys.stderr)
         sys.exit(1)

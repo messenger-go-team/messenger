@@ -32,6 +32,8 @@ def grants(passwords):
 \\set history_password '{passwords['HISTORY_DB_PASSWORD']}'
 BEGIN;
 DO $$ BEGIN
+  -- The initial release supports only these migration versions. Update this
+  -- guard and the grants together when preparing a newer schema baseline.
   IF current_database() <> 'messenger_production' OR
      NOT EXISTS (SELECT FROM public.auth_schema_migrations WHERE version = 2 AND NOT dirty) OR
      NOT EXISTS (SELECT FROM public.history_schema_migrations WHERE version = 4 AND NOT dirty) THEN
@@ -54,6 +56,7 @@ ALTER ROLE production_auth PASSWORD :'auth_password';
 ALTER ROLE production_history PASSWORD :'history_password';
 GRANT USAGE ON SCHEMA auth TO production_auth;
 GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA auth TO production_auth;
+-- Auth readiness currently requires table-level UPDATE on refresh_tokens.
 GRANT UPDATE ON auth.refresh_tokens TO production_auth;
 GRANT UPDATE (version, content_type, content) ON auth.user_avatars TO production_auth;
 GRANT DELETE ON auth.contacts TO production_auth;
@@ -64,10 +67,18 @@ GRANT DELETE ON history.presence_deliveries TO production_history;
 GRANT UPDATE (last_seq) ON history.chats TO production_history;
 GRANT UPDATE (last_read_seq, last_delivered_seq, public_last_read_seq, public_last_delivered_seq)
     ON history.chat_members TO production_history;
+-- Later locks the source message with FOR KEY SHARE. PostgreSQL requires
+-- UPDATE on at least one column even though the query does not modify it.
 GRANT UPDATE (id) ON history.messages TO production_history;
 GRANT UPDATE (due_at, state, updated_at) ON history.later_entries TO production_history;
 COMMIT;
 """
+
+
+def sql_error(stderr):
+    # SQL input includes passwords. Only report an isolated SQLSTATE.
+    state = re.search(r"(?:ERROR|FATAL):\s+([0-9A-Z]{5})(?:\s|$)", stderr)
+    return f"SQLSTATE {state.group(1)}" if state else "no SQLSTATE available"
 
 
 def main():
@@ -85,15 +96,20 @@ def main():
     containers = result.stdout.splitlines()
     if len(containers) != 1:
         raise ValueError("expected one running production PostgreSQL container")
-    subprocess.run(docker + ["exec", "-i", containers[0], "psql", "-q", "-U", "postgres",
+    result = subprocess.run(docker + ["exec", "-i", containers[0], "psql", "-q", "-v", "VERBOSITY=sqlstate", "-U", "postgres",
         "-d", "messenger_production"], input=grants(passwords), env=environment, text=True,
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    if result.returncode:
+        raise ValueError(f"runtime role SQL failed ({sql_error(result.stderr)})")
     print("production runtime roles configured")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, subprocess.CalledProcessError):
-        print("production role setup failed", file=sys.stderr)
+    except ValueError as error:
+        print(f"production role setup failed: {error}", file=sys.stderr)
+        sys.exit(1)
+    except (OSError, subprocess.CalledProcessError):
+        print("production role setup failed: database command failed", file=sys.stderr)
         sys.exit(1)

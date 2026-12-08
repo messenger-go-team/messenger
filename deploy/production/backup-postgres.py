@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import stat
@@ -36,18 +37,17 @@ sys.exit("invalid operation")
 '''
 
 
-def ssh_command(operation):
+def ssh_command(operation, host):
     remote = shlex.join(["python3", "-c", REMOTE, operation])
     return [
-        "ssh", "-T", "-l", "root", "-p", "22", "-o", "HostName=139.100.238.51",
-        "-o", "HostKeyAlias=139.100.238.51", "-o", "UserKnownHostsFile=~/.ssh/known_hosts",
+        "ssh", "-T", "-l", "root",
         "-o", "StrictHostKeyChecking=yes", "-o", "UpdateHostKeys=no", "-o", "BatchMode=yes",
         "-o", "ConnectTimeout=8", "-o", "ControlMaster=no", "-o", "ControlPath=none",
-        "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no", "selectel", remote,
+        "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no", host, remote,
     ]
 
 
-def backup(directory):
+def backup(directory, host="selectel"):
     directory = directory.expanduser()
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     info = directory.lstat()
@@ -59,11 +59,11 @@ def backup(directory):
         dump = temporary / "postgres.dump"
         with dump.open("xb") as output:
             os.fchmod(output.fileno(), 0o600)
-            subprocess.run(ssh_command("dump"), stdin=subprocess.DEVNULL, stdout=output, check=True)
+            subprocess.run(ssh_command("dump", host), stdin=subprocess.DEVNULL, stdout=output, check=True)
         if dump.stat().st_size == 0:
             raise ValueError("empty PostgreSQL backup")
         with dump.open("rb") as source:
-            subprocess.run(ssh_command("check"), stdin=source, stdout=subprocess.DEVNULL, check=True)
+            subprocess.run(ssh_command("check", host), stdin=source, stdout=subprocess.DEVNULL, check=True)
         with dump.open("rb") as source:
             checksum = hashlib.file_digest(source, "sha256").hexdigest()
         metadata = {"created_utc": timestamp, "database": "messenger_production", "sha256": checksum}
@@ -81,9 +81,12 @@ def backup(directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, default=Path.home() / ".local/share/tiding/backups/production")
+    parser.add_argument("--host", default="selectel", help="trusted SSH config host alias")
     args = parser.parse_args()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", args.host):
+        parser.error("host must be an SSH host alias")
     try:
-        result = backup(args.directory)
+        result = backup(args.directory, args.host)
     except subprocess.CalledProcessError:
         print("backup failed: remote PostgreSQL dump or archive check failed", file=sys.stderr)
         return 1

@@ -37,6 +37,10 @@ class RuntimeRolePasswordsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             GRANTS.load_passwords(self.path)
 
+    def test_sql_error_reports_only_sqlstate(self):
+        self.assertEqual(GRANTS.sql_error('ERROR: 42501\nDETAIL: secret-password'), 'SQLSTATE 42501')
+        self.assertEqual(GRANTS.sql_error('ERROR: secret-password'), 'no SQLSTATE available')
+
 
 if __name__ == "__main__":
     unittest.main()
