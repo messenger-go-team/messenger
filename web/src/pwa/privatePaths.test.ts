@@ -7,6 +7,8 @@ describe('isPrivateHttpPath (#152)', () => {
     '/auth/refresh',
     '/me',
     '/users/search',
+    '/contacts',
+    '/contacts/search',
     '/chats',
     '/chats/abc/messages',
     '/chats/abc/messages/mid/context',

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { PWA_PUBLIC_ASSETS } from './assets.ts'
 import { buildOfflineShellSw } from './offlineShellSwSource.ts'
@@ -27,6 +27,18 @@ function listFilesRecursive(rootDir: string, prefix = ''): string[] {
   return out
 }
 
+/** Хеш URL + содержимого: fixed-name файлы (manifest/icons) тоже меняют cacheName. */
+function precacheVersion(outDir: string, relativePaths: readonly string[]): string {
+  const hash = createHash('sha256')
+  for (const rel of relativePaths) {
+    hash.update(rel)
+    hash.update('\0')
+    hash.update(readFileSync(path.join(outDir, rel)))
+    hash.update('\0')
+  }
+  return hash.digest('hex').slice(0, 12)
+}
+
 export interface EmitOfflineShellSwResult {
   swFile: string
   cacheName: string
@@ -44,7 +56,8 @@ export function emitOfflineShellSw(outDir: string, base: string): EmitOfflineShe
     relative.add(asset)
   }
 
-  const precacheUrls = [...relative].map((rel) => joinUrl(base, rel)).sort()
+  const relativeSorted = [...relative].sort()
+  const precacheUrls = relativeSorted.map((rel) => joinUrl(base, rel))
   const shellUrl = joinUrl(base, 'index.html')
 
   for (const url of precacheUrls) {
@@ -54,7 +67,7 @@ export function emitOfflineShellSw(outDir: string, base: string): EmitOfflineShe
     }
   }
 
-  const version = createHash('sha256').update(precacheUrls.join('\n')).digest('hex').slice(0, 12)
+  const version = precacheVersion(outDir, relativeSorted)
   const cacheName = `tiding-shell-${version}`
   const source = buildOfflineShellSw({ cacheName, precacheUrls, shellUrl })
   const swFile = path.join(outDir, 'sw.js')

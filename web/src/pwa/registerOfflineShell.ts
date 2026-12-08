@@ -25,7 +25,9 @@ export async function registerOfflineShell(
   const registration = await navigator.serviceWorker.register(`${base}sw.js`, { scope: base })
 
   const checkUpdate = () => {
-    if (!document.hidden) void registration.update()
+    if (document.hidden) return
+    // Offline visibility: update() rejects — не оставляем unhandled rejection.
+    void registration.update().catch(() => undefined)
   }
   document.addEventListener('visibilitychange', checkUpdate)
 

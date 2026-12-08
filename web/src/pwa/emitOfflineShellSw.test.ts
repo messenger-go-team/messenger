@@ -43,4 +43,21 @@ describe('emitOfflineShellSw (#152)', () => {
     expect(source).toContain('/app/index.html')
     expect(source).not.toContain('mockServiceWorker')
   })
+
+  it('changes cacheName when fixed-name asset content changes', () => {
+    outDir = mkdtempSync(path.join(tmpdir(), 'pwa-sw-'))
+    writeFileSync(path.join(outDir, 'index.html'), '<html></html>')
+    mkdirSync(path.join(outDir, 'assets'), { recursive: true })
+    writeFileSync(path.join(outDir, 'assets', 'index-abc.js'), 'console.log(1)')
+    copyPwaAssets(publicDir, outDir)
+
+    const first = emitOfflineShellSw(outDir, '/app/')
+    writeFileSync(
+      path.join(outDir, 'manifest.webmanifest'),
+      `${readFileSync(path.join(outDir, 'manifest.webmanifest'), 'utf8')}\n`,
+    )
+    const second = emitOfflineShellSw(outDir, '/app/')
+    expect(second.precacheUrls).toEqual(first.precacheUrls)
+    expect(second.cacheName).not.toBe(first.cacheName)
+  })
 })

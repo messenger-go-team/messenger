@@ -1,11 +1,12 @@
 /**
  * HTTP-пути API и служебных ручек, которые офлайн-SW не должен перехватывать и кешировать (#152).
- * Совпадает с публичными location Nginx (auth / history / later / ws), плюс health.
+ * Публичные location Nginx: auth / contacts / history / later / ws (+ health).
  */
 export const PRIVATE_PATH_PREFIXES = [
   '/auth',
   '/me',
   '/users',
+  '/contacts',
   '/chats',
   '/later',
   '/ws',

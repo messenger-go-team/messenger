@@ -43,7 +43,8 @@ async function enableMocking() {
 async function bootstrap() {
   await enableMocking()
   // Staging/prod: офлайн-оболочка; в DEV и mock-режиме SW не регистрируем (#152).
-  void registerOfflineShell()
+  // Первая загрузка офлайн: register() reject — глушим, чтобы не шуметь в консоли.
+  void registerOfflineShell().catch(() => undefined)
 
   const basename = appBasename(import.meta.env.BASE_URL)
 

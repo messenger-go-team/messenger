@@ -23,7 +23,7 @@ describe('registerOfflineShell (#152)', () => {
   })
 
   it('registers sw.js under BASE_URL scope when allowed', async () => {
-    const registration = { update: vi.fn() }
+    const registration = { update: vi.fn().mockResolvedValue(undefined) }
     const register = vi.fn().mockResolvedValue(registration)
     vi.stubGlobal('navigator', { serviceWorker: { register } })
     const addEventListener = vi.spyOn(document, 'addEventListener')
@@ -33,6 +33,20 @@ describe('registerOfflineShell (#152)', () => {
     ).resolves.toBe(registration)
     expect(register).toHaveBeenCalledWith('/app/sw.js', { scope: '/app/' })
     expect(addEventListener).toHaveBeenCalledWith('visibilitychange', expect.any(Function))
+  })
+
+  it('swallows rejected update() on visibilitychange while offline', async () => {
+    const registration = {
+      update: vi.fn().mockRejectedValue(new TypeError('Failed to update')),
+    }
+    const register = vi.fn().mockResolvedValue(registration)
+    vi.stubGlobal('navigator', { serviceWorker: { register } })
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false })
+
+    await registerOfflineShell({ DEV: false, BASE_URL: '/app/', VITE_API_MOCK: 'false' })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await Promise.resolve()
+    expect(registration.update).toHaveBeenCalled()
   })
 
   it('clears only tiding-shell caches', async () => {
