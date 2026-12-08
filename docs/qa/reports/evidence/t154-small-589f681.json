@@ -1,0 +1,600 @@
+{
+  "base_sha": "589f681cf12c88d4c475626066b921787c38df7d",
+  "compose": "t154-k6-22607747",
+  "origin": "http://127.0.0.1:5417",
+  "started_utc": "2026-12-07T18:52:00.676624+00:00",
+  "k6": "k6.exe v2.4.0 (commit/dd9395906d, go1.26.11, windows/amd64)",
+  "fixture_namespace": "t154small9be0",
+  "manifest_rejections": [
+    {
+      "check": "namespace_missing",
+      "exit_code": 107
+    },
+    {
+      "check": "namespace_uppercase",
+      "exit_code": 107
+    },
+    {
+      "check": "namespace_non_string",
+      "exit_code": 107
+    },
+    {
+      "check": "namespace_too_short",
+      "exit_code": 107
+    },
+    {
+      "check": "namespace_too_long",
+      "exit_code": 107
+    },
+    {
+      "check": "lastSeq_missing",
+      "exit_code": 107
+    },
+    {
+      "check": "lastSeq_negative",
+      "exit_code": 107
+    },
+    {
+      "check": "lastSeq_fraction",
+      "exit_code": 107
+    },
+    {
+      "check": "lastSeq_unsafe",
+      "exit_code": 107
+    },
+    {
+      "check": "lastSeq_string",
+      "exit_code": 107
+    },
+    {
+      "check": "uuid_a",
+      "exit_code": 107
+    },
+    {
+      "check": "uuid_b_non_string",
+      "exit_code": 107
+    }
+  ],
+  "connections": {
+    "exit_code": 0,
+    "metrics": {
+      "checks": {
+        "passes": 8,
+        "fails": 0,
+        "thresholds": {
+          "rate==1": false
+        },
+        "value": 1
+      },
+      "server_pings": {
+        "count": 4,
+        "rate": 0.12465534821866947,
+        "thresholds": {
+          "count>=4": false
+        }
+      },
+      "connection_lifetime_ms": {
+        "avg": 32000,
+        "min": 32000,
+        "med": 32000,
+        "max": 32000,
+        "p(90)": 32000,
+        "p(95)": 32000
+      }
+    },
+    "samples": [
+      {
+        "kind": "connection",
+        "vu": 1,
+        "openedAt": 1796669534031,
+        "closedAt": 1796669566031,
+        "pings": 1,
+        "duration": 32000
+      },
+      {
+        "kind": "connection",
+        "vu": 3,
+        "openedAt": 1796669534031,
+        "closedAt": 1796669566031,
+        "pings": 1,
+        "duration": 32000
+      },
+      {
+        "kind": "connection",
+        "vu": 2,
+        "openedAt": 1796669534031,
+        "closedAt": 1796669566031,
+        "pings": 1,
+        "duration": 32000
+      },
+      {
+        "kind": "connection",
+        "vu": 4,
+        "openedAt": 1796669534031,
+        "closedAt": 1796669566031,
+        "pings": 1,
+        "duration": 32000
+      }
+    ],
+    "shared_overlap_ms": 32000
+  },
+  "messages": {
+    "exit_code": 0,
+    "metrics": {
+      "messages_sent": {
+        "count": 20,
+        "rate": 1.049476300831122,
+        "thresholds": {
+          "count==20": false
+        }
+      },
+      "messages_acked": {
+        "count": 20,
+        "rate": 1.049476300831122,
+        "thresholds": {
+          "count==20": false
+        }
+      },
+      "messages_delivered": {
+        "count": 20,
+        "rate": 1.049476300831122,
+        "thresholds": {
+          "count==20": false
+        }
+      },
+      "message_errors": {
+        "count": 0,
+        "rate": 0,
+        "thresholds": {
+          "count==0": false
+        }
+      },
+      "undelivered_messages": {
+        "count": 0,
+        "rate": 0,
+        "thresholds": {
+          "count==0": false
+        }
+      },
+      "ack_timeouts": {
+        "count": 0,
+        "rate": 0,
+        "thresholds": {
+          "count==0": false
+        }
+      },
+      "ack_ms": {
+        "med": 18,
+        "max": 39,
+        "p(90)": 37.1,
+        "p(95)": 38.05,
+        "avg": 21,
+        "min": 7
+      },
+      "delivery_ms": {
+        "max": 41,
+        "p(90)": 38.2,
+        "p(95)": 40.05,
+        "avg": 22.5,
+        "min": 9,
+        "med": 20
+      }
+    },
+    "history_matched": 20,
+    "unique": 20,
+    "samples": [
+      {
+        "kind": "message",
+        "pair": 2,
+        "chatId": "14555952-d293-4e2a-940e-a29d46187153",
+        "sentAt": 1796669570726,
+        "body": "T154 sample 1",
+        "ack": {
+          "id": "90de8cb1-696f-44b5-adde-e1e1053cefc3",
+          "seq": 1,
+          "receivedAt": 1796669570745
+        },
+        "delivery": {
+          "id": "90de8cb1-696f-44b5-adde-e1e1053cefc3",
+          "seq": 1,
+          "receivedAt": 1796669570747
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 1,
+        "chatId": "97368290-07a7-45f9-ade2-96413bec9928",
+        "sentAt": 1796669570236,
+        "body": "T154 sample 0",
+        "ack": {
+          "id": "39e0c62f-c673-447b-9144-fe53a94a9100",
+          "seq": 1,
+          "receivedAt": 1796669570253
+        },
+        "delivery": {
+          "id": "39e0c62f-c673-447b-9144-fe53a94a9100",
+          "seq": 1,
+          "receivedAt": 1796669570254
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 2,
+        "chatId": "14555952-d293-4e2a-940e-a29d46187153",
+        "sentAt": 1796669571725,
+        "body": "T154 sample 3",
+        "ack": {
+          "id": "1a5689ea-0158-4966-a314-0298a19c9ed6",
+          "seq": 2,
+          "receivedAt": 1796669571764
+        },
+        "delivery": {
+          "id": "1a5689ea-0158-4966-a314-0298a19c9ed6",
+          "seq": 2,
+          "receivedAt": 1796669571766
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 1,
+        "chatId": "97368290-07a7-45f9-ade2-96413bec9928",
+        "sentAt": 1796669571225,
+        "body": "T154 sample 2",
+        "ack": {
+          "id": "09e6a68e-89cf-49ca-8812-f2151e183ffd",
+          "seq": 2,
+          "receivedAt": 1796669571234
+        },
+        "delivery": {
+          "id": "09e6a68e-89cf-49ca-8812-f2151e183ffd",
+          "seq": 2,
+          "receivedAt": 1796669571236
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 2,
+        "chatId": "14555952-d293-4e2a-940e-a29d46187153",
+        "sentAt": 1796669572726,
+        "body": "T154 sample 5",
+        "ack": {
+          "id": "40e81a40-6bc5-4fa2-b0d0-3c0e3dce1b1e",
+          "seq": 3,
+          "receivedAt": 1796669572739
+        },
+        "delivery": {
+          "id": "40e81a40-6bc5-4fa2-b0d0-3c0e3dce1b1e",
+          "seq": 3,
+          "receivedAt": 1796669572741
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 2,
+        "chatId": "14555952-d293-4e2a-940e-a29d46187153",
+        "sentAt": 1796669573726,
+        "body": "T154 sample 7",
+        "ack": {
+          "id": "95af11af-864f-4714-8fe7-a9362134668a",
+          "seq": 4,
+          "receivedAt": 1796669573756
+        },
+        "delivery": {
+          "id": "95af11af-864f-4714-8fe7-a9362134668a",
+          "seq": 4,
+          "receivedAt": 1796669573758
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 1,
+        "chatId": "97368290-07a7-45f9-ade2-96413bec9928",
+        "sentAt": 1796669572225,
+        "body": "T154 sample 4",
+        "ack": {
+          "id": "a703741e-c838-42b2-ae0a-72fd51824bc2",
+          "seq": 3,
+          "receivedAt": 1796669572263
+        },
+        "delivery": {
+          "id": "a703741e-c838-42b2-ae0a-72fd51824bc2",
+          "seq": 3,
+          "receivedAt": 1796669572265
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 2,
+        "chatId": "14555952-d293-4e2a-940e-a29d46187153",
+        "sentAt": 1796669574726,
+        "body": "T154 sample 9",
+        "ack": {
+          "id": "bf6729a6-78c5-4eba-aa66-c27b5d1458b1",
+          "seq": 5,
+          "receivedAt": 1796669574737
+        },
+        "delivery": {
+          "id": "bf6729a6-78c5-4eba-aa66-c27b5d1458b1",
+          "seq": 5,
+          "receivedAt": 1796669574738
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 1,
+        "chatId": "97368290-07a7-45f9-ade2-96413bec9928",
+        "sentAt": 1796669573225,
+        "body": "T154 sample 6",
+        "ack": {
+          "id": "b281884a-7599-43cf-ae31-cd39760d3faa",
+          "seq": 4,
+          "receivedAt": 1796669573262
+        },
+        "delivery": {
+          "id": "b281884a-7599-43cf-ae31-cd39760d3faa",
+          "seq": 4,
+          "receivedAt": 1796669573263
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 2,
+        "chatId": "14555952-d293-4e2a-940e-a29d46187153",
+        "sentAt": 1796669575726,
+        "body": "T154 sample 11",
+        "ack": {
+          "id": "fad412b0-e252-42e3-8ea4-3ec731c048a2",
+          "seq": 6,
+          "receivedAt": 1796669575743
+        },
+        "delivery": {
+          "id": "fad412b0-e252-42e3-8ea4-3ec731c048a2",
+          "seq": 6,
+          "receivedAt": 1796669575745
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 1,
+        "chatId": "97368290-07a7-45f9-ade2-96413bec9928",
+        "sentAt": 1796669574226,
+        "body": "T154 sample 8",
+        "ack": {
+          "id": "992b50af-8193-43fd-bffd-0054c396de88",
+          "seq": 5,
+          "receivedAt": 1796669574242
+        },
+        "delivery": {
+          "id": "992b50af-8193-43fd-bffd-0054c396de88",
+          "seq": 5,
+          "receivedAt": 1796669574244
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 2,
+        "chatId": "14555952-d293-4e2a-940e-a29d46187153",
+        "sentAt": 1796669576725,
+        "body": "T154 sample 13",
+        "ack": {
+          "id": "d31c992f-3f14-4f8c-8f4b-3201d971eb87",
+          "seq": 7,
+          "receivedAt": 1796669576735
+        },
+        "delivery": {
+          "id": "d31c992f-3f14-4f8c-8f4b-3201d971eb87",
+          "seq": 7,
+          "receivedAt": 1796669576736
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 1,
+        "chatId": "97368290-07a7-45f9-ade2-96413bec9928",
+        "sentAt": 1796669575226,
+        "body": "T154 sample 10",
+        "ack": {
+          "id": "cf78c8ad-e401-4d20-82e3-c1c3fd340b34",
+          "seq": 6,
+          "receivedAt": 1796669575241
+        },
+        "delivery": {
+          "id": "cf78c8ad-e401-4d20-82e3-c1c3fd340b34",
+          "seq": 6,
+          "receivedAt": 1796669575243
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 2,
+        "chatId": "14555952-d293-4e2a-940e-a29d46187153",
+        "sentAt": 1796669577726,
+        "body": "T154 sample 15",
+        "ack": {
+          "id": "580cf73b-1357-428b-bd9e-9150d1713c15",
+          "seq": 8,
+          "receivedAt": 1796669577754
+        },
+        "delivery": {
+          "id": "580cf73b-1357-428b-bd9e-9150d1713c15",
+          "seq": 8,
+          "receivedAt": 1796669577755
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 1,
+        "chatId": "97368290-07a7-45f9-ade2-96413bec9928",
+        "sentAt": 1796669576225,
+        "body": "T154 sample 12",
+        "ack": {
+          "id": "f87fb564-4359-4efa-acfa-9552ec672acb",
+          "seq": 7,
+          "receivedAt": 1796669576246
+        },
+        "delivery": {
+          "id": "f87fb564-4359-4efa-acfa-9552ec672acb",
+          "seq": 7,
+          "receivedAt": 1796669576246
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 2,
+        "chatId": "14555952-d293-4e2a-940e-a29d46187153",
+        "sentAt": 1796669578726,
+        "body": "T154 sample 17",
+        "ack": {
+          "id": "378d65b7-5e0e-4305-833d-d4fe073b65cc",
+          "seq": 9,
+          "receivedAt": 1796669578747
+        },
+        "delivery": {
+          "id": "378d65b7-5e0e-4305-833d-d4fe073b65cc",
+          "seq": 9,
+          "receivedAt": 1796669578748
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 1,
+        "chatId": "97368290-07a7-45f9-ade2-96413bec9928",
+        "sentAt": 1796669577226,
+        "body": "T154 sample 14",
+        "ack": {
+          "id": "8fe7a00f-2aaf-4821-9d56-f50ec35d7edd",
+          "seq": 8,
+          "receivedAt": 1796669577262
+        },
+        "delivery": {
+          "id": "8fe7a00f-2aaf-4821-9d56-f50ec35d7edd",
+          "seq": 8,
+          "receivedAt": 1796669577264
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 2,
+        "chatId": "14555952-d293-4e2a-940e-a29d46187153",
+        "sentAt": 1796669579725,
+        "body": "T154 sample 19",
+        "ack": {
+          "id": "bc3409ac-af78-44c3-a852-f1a4224ed9e1",
+          "seq": 10,
+          "receivedAt": 1796669579735
+        },
+        "delivery": {
+          "id": "bc3409ac-af78-44c3-a852-f1a4224ed9e1",
+          "seq": 10,
+          "receivedAt": 1796669579736
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 1,
+        "chatId": "97368290-07a7-45f9-ade2-96413bec9928",
+        "sentAt": 1796669578225,
+        "body": "T154 sample 16",
+        "ack": {
+          "id": "40d22b6e-62a1-44d8-b66f-231dfae28059",
+          "seq": 9,
+          "receivedAt": 1796669578251
+        },
+        "delivery": {
+          "id": "40d22b6e-62a1-44d8-b66f-231dfae28059",
+          "seq": 9,
+          "receivedAt": 1796669578252
+        }
+      },
+      {
+        "kind": "message",
+        "pair": 1,
+        "chatId": "97368290-07a7-45f9-ade2-96413bec9928",
+        "sentAt": 1796669579225,
+        "body": "T154 sample 18",
+        "ack": {
+          "id": "aaf18a96-e035-4657-a348-b8d469c9952c",
+          "seq": 10,
+          "receivedAt": 1796669579232
+        },
+        "delivery": {
+          "id": "aaf18a96-e035-4657-a348-b8d469c9952c",
+          "seq": 10,
+          "receivedAt": 1796669579234
+        }
+      }
+    ]
+  },
+  "ttl_control": [
+    {
+      "expires_in_delta_s": 0,
+      "warnings": 0,
+      "manifest_uses_signed_exp": true
+    },
+    {
+      "expires_in_delta_s": 2,
+      "warnings": 0,
+      "manifest_uses_signed_exp": true
+    },
+    {
+      "expires_in_delta_s": -2,
+      "warnings": 0,
+      "manifest_uses_signed_exp": true
+    },
+    {
+      "expires_in_delta_s": 3,
+      "warnings": 4,
+      "manifest_uses_signed_exp": true
+    },
+    {
+      "expires_in_delta_s": -3,
+      "warnings": 4,
+      "manifest_uses_signed_exp": true
+    }
+  ],
+  "finished_utc": "2026-12-07T18:53:12.921714+00:00",
+  "configuration_check": {
+    "stages": [
+      {
+        "sockets": 500,
+        "fixturePairs": 250,
+        "holdSeconds": 60,
+        "maxVUs": 500
+      },
+      {
+        "sockets": 1000,
+        "fixturePairs": 500,
+        "holdSeconds": 60,
+        "maxVUs": 1000
+      },
+      {
+        "sockets": 2000,
+        "fixturePairs": 1000,
+        "holdSeconds": 60,
+        "maxVUs": 2000
+      },
+      {
+        "rate": 50,
+        "pairs": 25,
+        "sendSeconds": 60,
+        "plannedMessages": 3000,
+        "maxVUs": 25
+      },
+      {
+        "rate": 100,
+        "pairs": 50,
+        "sendSeconds": 60,
+        "plannedMessages": 6000,
+        "maxVUs": 50
+      },
+      {
+        "rate": 200,
+        "pairs": 100,
+        "sendSeconds": 60,
+        "plannedMessages": 12000,
+        "maxVUs": 100
+      }
+    ],
+    "rejected": 7
+  }
+}
