@@ -438,6 +438,7 @@ export function ContactsPage() {
             key={selectedChat.chatId}
             chatId={selectedChat.chatId}
             peerUsername={selectedChat.peerUsername}
+            peerId={selectedChat.contactId.toLowerCase()}
             backTo="contacts"
             onReadCommitted={ws?.chatList.invalidate}
           />

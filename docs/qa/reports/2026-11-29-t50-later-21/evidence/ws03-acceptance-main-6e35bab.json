@@ -1,0 +1,53 @@
+{
+  "caseId": "WS-03",
+  "artifactId": 15925096000,
+  "archiveSha256": "1dfa84e389e2ebe4c8d99bfca41d63e19f22538125d6105924cb8211f54201e0",
+  "environment": "Isolated local Docker Compose from the main CI artifact",
+  "origin": "https://127.0.0.1:19583",
+  "startedAt": "2026-12-05T09:43:13.914Z",
+  "revisionBefore": "6e35babc247014c7c66959e9ca6f7f55715732be",
+  "imageTags": {
+    "auth": "messenger-qa-auth:6e35babc247014c7c66959e9ca6f7f55715732be",
+    "chat": "messenger-qa-chat:6e35babc247014c7c66959e9ca6f7f55715732be",
+    "history": "messenger-qa-history:6e35babc247014c7c66959e9ca6f7f55715732be",
+    "gateway": "messenger-qa-web:6e35babc247014c7c66959e9ca6f7f55715732be",
+    "faults": "messenger-qa-tools:6e35babc247014c7c66959e9ca6f7f55715732be"
+  },
+  "chromium": "159.0.8154.6",
+  "fixture": {
+    "recipientSessionIndependent": true,
+    "historyInitiallyEmpty": true,
+    "wssStatus": 101
+  },
+  "delivery": {
+    "ack": true,
+    "messageNew": true,
+    "messageId": "78323f98-23fa-425e-9a94-042b5ae68f58",
+    "seq": 1,
+    "bodyExact": true
+  },
+  "receivedDom": {
+    "text": "<b data-qa=\"ws03\">Проверка QA</b> &amp; \"кавычки\"",
+    "childElements": 0,
+    "onlyTextNodes": true,
+    "textNodeCount": 1,
+    "visibleCopies": 1
+  },
+  "reloadedHistory": {
+    "status": 200,
+    "copies": 1,
+    "messageId": "78323f98-23fa-425e-9a94-042b5ae68f58",
+    "seq": 1,
+    "bodyExact": true
+  },
+  "reloadedDom": {
+    "text": "<b data-qa=\"ws03\">Проверка QA</b> &amp; \"кавычки\"",
+    "childElements": 0,
+    "onlyTextNodes": true,
+    "textNodeCount": 1,
+    "visibleCopies": 1
+  },
+  "revisionAfter": "6e35babc247014c7c66959e9ca6f7f55715732be",
+  "finishedAt": "2026-12-05T09:43:34.767Z",
+  "status": "Passed"
+}
