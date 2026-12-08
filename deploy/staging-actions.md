@@ -56,6 +56,11 @@ GitHub Deployments отражает подтверждённые выкаты ч
   этого домена на `127.0.0.1:18080`. На этом порту работает
   внутренний Nginx rootless-контейнера. Он использует
   публичные snippets и пересылает запросы в Auth, History и Chat.
+  Перед выкладкой Auth v2 администратор добавляет точное правило
+  `location = /me/avatar` с `client_max_body_size 2m` из
+  [примера](staging-rootless/outer-location.conf.example). На production
+  примените тот же лимит 2 МиБ на этом маршруте внешнего Nginx.
+  Остальные маршруты сохраняют прежние лимиты тела.
 - Производственный Nginx, системный Docker и production Compose
   остаются за пределами доступа `messenger-stage`. Rootless
   делит ядро и ресурсы VPS; отдельная VM создаёт более жёсткую границу.

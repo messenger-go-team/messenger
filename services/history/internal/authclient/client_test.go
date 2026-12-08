@@ -34,7 +34,8 @@ func TestLookupTrustBoundary(t *testing.T) {
 		{200, `{"id":"` + id + `","username":"Alice_1"} {}`, chats.ErrUnavailable}, {302, ``, chats.ErrUnavailable},
 	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Header.Get("Authorization") != "Bearer "+key || r.URL.Path != "/internal/users/"+id {
+			if r.Header.Get("Authorization") != "Bearer "+key || r.URL.Path != "/internal/users/"+id ||
+				r.Header.Get("X-Include-Avatar-Version") != "true" {
 				t.Error("incorrect service request")
 			}
 			w.Header().Set("Content-Type", "application/json")
@@ -58,6 +59,20 @@ func TestLookupTrustBoundary(t *testing.T) {
 		t.Fatal("credential-bearing redirect followed")
 	}
 }
+func TestLookupAvatarVersion(t *testing.T) {
+	const id = "23968cc7-c30c-47b0-a741-6b81249aa5e7"
+	const version = "8f4f2c3a-9ad8-4c6a-8f90-3d24b54a21a0"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"` + id + `","username":"Alice_1","avatar_version":"` + version + `"}`))
+	}))
+	defer server.Close()
+	user, err := New(server.URL, "test").Lookup(t.Context(), id)
+	if err != nil || user.AvatarVersion == nil || *user.AvatarVersion != version {
+		t.Fatalf("avatar version did not reach History: %+v (%v)", user, err)
+	}
+}
+
 func TestLookupCancellation(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
 	defer server.Close()

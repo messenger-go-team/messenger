@@ -22,6 +22,11 @@ func newInternalHandler(service userLookup, secret string) http.Handler {
 			writeAuthError(w, r, err)
 			return
 		}
+		// Older History releases reject unfamiliar JSON fields during rollout.
+		if r.Header.Get("X-Include-Avatar-Version") != "true" {
+			writeJSON(w, r, http.StatusOK, map[string]string{"id": user.ID, "username": user.Username})
+			return
+		}
 		writeJSON(w, r, http.StatusOK, user)
 	})))
 	return mux

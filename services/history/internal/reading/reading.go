@@ -67,6 +67,7 @@ type Repository interface {
 	List(context.Context, string) ([]ChatItem, error)
 	History(context.Context, string, string, Query) (Page, error)
 	MessageContext(ctx context.Context, chat, user, target string, limit int) (MessageContext, error)
+	Search(ctx context.Context, chat, user string, q SearchQuery) (SearchPage, error)
 	Receipts(ctx context.Context, chat, user string) ([]MemberReceipt, error)
 	MarkRead(context.Context, string, string, int64) error
 }
@@ -122,6 +123,22 @@ func (s *Service) History(ctx context.Context, chat, user string, q Query) (Page
 	}
 	return s.Repo.History(ctx, chat, user, q)
 }
+
+func (s *Service) Search(ctx context.Context, chat, user string, q SearchQuery) (SearchPage, error) {
+	user, err := identity(user)
+	if err != nil {
+		return SearchPage{}, err
+	}
+	chat, err = chats.NormalizeID(chat)
+	if err != nil {
+		return SearchPage{}, err
+	}
+	if err = q.Validate(); err != nil {
+		return SearchPage{}, err
+	}
+	return s.Repo.Search(ctx, chat, user, q)
+}
+
 func (s *Service) MessageContext(ctx context.Context, chat, user, target string, limit int) (MessageContext, error) {
 	user, err := identity(user)
 	if err != nil {

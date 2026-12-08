@@ -12,7 +12,7 @@ function renderRequest(c, index) {
 
 ${c.method} {
   url: {{${c.internal ? "internalUrl" : "baseUrl"}}}${c.path}
-  body: ${c.body === undefined ? "none" : "json"}
+  body: ${c.file ? "file" : c.body === undefined ? "none" : "json"}
   auth: none
 }
 
@@ -20,9 +20,15 @@ settings {
   followRedirects: false
 }
 ` +
-    (c.body === undefined
-      ? ""
-      : `
+    (c.file
+      ? `
+body:file {
+  file: @file(${c.file.path}) @contentType(${c.file.type})
+}
+`
+      : c.body === undefined
+        ? ""
+        : `
 headers {
   Content-Type: application/json
 }
