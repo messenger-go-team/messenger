@@ -533,6 +533,46 @@ describe('ChatThread', () => {
     )
   })
 
+  it('keeps one bubble when a send dropped before ack is retried after reconnect (#149)', async () => {
+    const auth = await authValue()
+    // The first attempt is stored, but neither its ack nor its fan-out reaches the client.
+    const mockWs = new MockWebSocketServer({
+      senderId: ALICE.id,
+      dropAcks: 1,
+      newDelayMs: 30_000,
+    })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, 6)
+    renderThread(auth, mockWs)
+
+    await screen.findByText('Да, договорились.')
+    await waitFor(() => expect(mockWs.connections.size).toBeGreaterThan(0))
+
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText('Сообщение'), 'до обрыва')
+    await user.click(screen.getByRole('button', { name: 'Отправить' }))
+
+    const pendingBubble = (await screen.findByText('до обрыва')).closest('li')
+    expect(within(pendingBubble as HTMLElement).getByText('отправляется')).toBeInTheDocument()
+    expect(mockWs.storedMessages).toHaveLength(1)
+
+    await act(async () => {
+      mockWs.disconnectAll(1001, 'server restart')
+    })
+    expect(within(pendingBubble as HTMLElement).getByText('отправляется')).toBeInTheDocument()
+
+    await waitFor(() => expect(mockWs.received).toHaveLength(2), { timeout: 4_000 })
+    await waitFor(() => {
+      const bubbles = screen.getAllByText('до обрыва')
+      expect(bubbles).toHaveLength(1)
+      expect(
+        within(bubbles[0]?.closest('li') as HTMLElement).getByText('отправлено'),
+      ).toBeInTheDocument()
+    })
+    expect(mockWs.received[1]?.payload).toEqual(mockWs.received[0]?.payload)
+    expect(mockWs.received[1]?.id).not.toBe(mockWs.received[0]?.id)
+    expect(mockWs.storedMessages).toHaveLength(1)
+  }, 10_000)
+
   it('loads older messages when scrolled to the top', async () => {
     server.use(
       http.get(`/chats/${INITIAL_CHAT_ID}/messages`, ({ request }) => {
