@@ -47,7 +47,18 @@ class VerifyBundleTest(unittest.TestCase):
 
     def test_wrong_revision_is_rejected(self):
         self.arguments[0] = "b" * 40
-        self.assertNotEqual(self.verify().returncode, 0)
+        result = self.verify()
+        self.assertEqual(result.returncode, 13)
+        self.assertIn("revision mismatch", result.stderr)
+
+    def test_unpack_diagnostics_do_not_repeat_untrusted_archive_names(self):
+        with ZipFile(self.backend, "w") as archive:
+            archive.writestr("secret-token", "test")
+        self.arguments[2] = digest(self.backend)
+        result = self.verify()
+        self.assertEqual(result.returncode, 13)
+        self.assertIn("unexpected archive contents", result.stderr)
+        self.assertNotIn("secret-token", result.stderr)
 
     def test_wrong_web_artifact_digest_is_rejected(self):
         self.arguments[4] = "sha256:" + "0" * 64

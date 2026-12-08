@@ -22,9 +22,11 @@ EOF
 for mode in maintenance route; do
   cp "$root/edge-$mode.conf" "$work/production-route.inc"
   expected_status=503
+  expected_https_status=503
   if [ "$mode" = route ]; then
     cp "$root/edge-http-release.conf" "$work/edge-http.conf"
     expected_status=308
+    expected_https_status=302
   fi
   docker run --rm --network none \
     --mount "type=bind,src=$work,dst=/test,readonly" \
@@ -33,6 +35,7 @@ for mode in maintenance route; do
     --mount "type=bind,src=$work/cert,dst=/etc/letsencrypt/live/tidingm.ru,readonly" \
     --mount "type=bind,src=$work/acme,dst=/var/www/acme,readonly" \
     -e "EXPECTED_STATUS=$expected_status" \
+    -e "EXPECTED_HTTPS_STATUS=$expected_https_status" \
     nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae \
     sh -ec '
       nginx -t
@@ -45,5 +48,9 @@ for mode in maintenance route; do
       if [ "$EXPECTED_STATUS" = 308 ]; then
         printf "%s\n" "$response" | grep -iq "Location: https://tidingm.ru/test?x=1"
       fi
+      # The certificate is temporary and self-signed; verify TLS termination
+      # and the response while deliberately skipping CA verification here.
+      tls_response=$(wget --no-check-certificate -T 3 -S -O /dev/null --header="Host: tidingm.ru" https://127.0.0.1/ 2>&1 || true)
+      printf "%s\n" "$tls_response" | grep -q "HTTP/1.1 $EXPECTED_HTTPS_STATUS"
     '
 done

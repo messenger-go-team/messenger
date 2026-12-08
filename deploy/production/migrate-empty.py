@@ -11,6 +11,27 @@ import re
 import subprocess
 import sys
 
+from diagnostics import OperationError, run_checked
+
+
+def migration_state(command, database):
+    states = []
+    for service in ("auth", "history"):
+        table = f"public.{service}_schema_migrations"
+        base = ["exec", database, "psql", "-U", "postgres", "-d", "messenger_production", "-At", "-c"]
+        try:
+            exists = command(f"inspect {service} migration table", base + [f"SELECT to_regclass('{table}') IS NOT NULL"])
+            if exists == "f":
+                states.append(f"{service}=missing")
+                continue
+            if exists != "t":
+                raise ValueError("unexpected migration table check")
+            value = command(f"inspect {service} migration state", base + [f"SELECT version::text || ':' || dirty::text FROM {table}"])
+            states.append(f"{service}={value}" if re.fullmatch(r"-?[0-9]+:(?:true|false)", value) else f"{service}=unavailable")
+        except (OperationError, ValueError):
+            states.append(f"{service}=unavailable")
+    return ", ".join(states)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -45,8 +66,8 @@ def main():
     for key in ("DOCKER_CONTEXT", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"):
         environment.pop(key, None)
 
-    def command(arguments):
-        return subprocess.run(docker + arguments, env=environment, text=True, capture_output=True, check=True).stdout.strip()
+    def command(stage, arguments):
+        return run_checked(stage, docker + arguments, env=environment, text=True, capture_output=True).stdout.strip()
 
     images = {}
     for line in (release / "images.env").read_text().splitlines():
@@ -60,49 +81,60 @@ def main():
     if set(images) != {"AUTH_IMAGE", "CHAT_IMAGE", "HISTORY_IMAGE"}:
         raise ValueError("incomplete image list")
     for reference in images.values():
-        inspected = command(["image", "inspect", "--format", '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}', reference])
+        inspected = command("inspect release image", ["image", "inspect", "--format", '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}', reference])
         if inspected != f"linux/amd64 {revision}":
             raise ValueError("image revision or platform mismatch")
 
-    services = command(["ps", "--filter", "label=com.docker.compose.project=messenger-production",
+    services = command("list production containers", ["ps", "--filter", "label=com.docker.compose.project=messenger-production",
                         "--format", '{{.ID}} {{.Label "com.docker.compose.service"}}'])
     running = [line.split() for line in services.splitlines()]
     postgres = [item[0] for item in running if len(item) == 2 and item[1] == "postgres"]
     if len(postgres) != 1 or any(len(item) != 2 or item[1] in ("auth", "chat", "history") for item in running):
         raise ValueError("expected one PostgreSQL and no running production application services")
     database = postgres[0]
-    count = command(["exec", database, "psql", "-U", "postgres", "-d", "messenger_production", "-At", "-c",
+    count = command("check production database is empty", ["exec", database, "psql", "-U", "postgres", "-d", "messenger_production", "-At", "-c",
                      "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema') AND schemaname NOT LIKE 'pg_toast%'"])
     if count != "0":
         raise ValueError("database is not empty; inspect its state and use the update procedure")
-    image = command(["inspect", "--format", "{{.Image}}", database])
+    image = command("inspect PostgreSQL image", ["inspect", "--format", "{{.Image}}", database])
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
         raise ValueError("invalid PostgreSQL image ID")
 
     extract = 'test "$POSTGRES_DB" = messenger_production && printf "POSTGRES_USER=%s\\nPOSTGRES_PASSWORD=%s\\n" "$POSTGRES_USER" "$POSTGRES_PASSWORD"'
-    producer = subprocess.Popen(docker + ["exec", database, "sh", "-ec", extract], env=environment,
-                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
-        with producer.stdout as credentials:
-            subprocess.run(docker + ["run", "--rm", "--network", "messenger-production_default",
-                "--env-file", "/dev/stdin", "-e", "POSTGRES_HOST=postgres", "-e", "POSTGRES_PORT=5432",
-                "-e", "POSTGRES_DB=messenger_production", "-e", "POSTGRES_SSLMODE=disable",
-                "--mount", f"type=bind,source={release},target=/release,readonly", "--workdir", "/release",
-                "--entrypoint", "/release/binaries/migrate", image, "-service=all", "-direction=up"],
-                stdin=credentials, env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
-        if producer.wait() != 0:
-            raise ValueError("could not read database credentials")
+        producer = subprocess.Popen(docker + ["exec", database, "sh", "-ec", extract], env=environment,
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError as error:
+        raise OperationError(f"read PostgreSQL credentials could not start ({type(error).__name__})") from None
+    try:
+        try:
+            with producer.stdout as credentials:
+                run_checked("initial migration container", docker + ["run", "--rm", "--network", "messenger-production_default",
+                    "--env-file", "/dev/stdin", "-e", "POSTGRES_HOST=postgres", "-e", "POSTGRES_PORT=5432",
+                    "-e", "POSTGRES_DB=messenger_production", "-e", "POSTGRES_SSLMODE=disable",
+                    "--mount", f"type=bind,source={release},target=/release,readonly", "--workdir", "/release",
+                    "--entrypoint", "/release/binaries/migrate", image, "-service=all", "-direction=up"],
+                    stdin=credentials, env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            status = producer.wait()
+            if status != 0:
+                raise OperationError(f"read PostgreSQL credentials failed (exit {status})")
+        except OperationError:
+            print(f"migration state after failure: {migration_state(command, database)}", file=sys.stderr)
+            raise
     finally:
         if producer.poll() is None:
             producer.terminate()
             producer.wait()
-    subprocess.run([sys.executable, str(Path(__file__).with_name("grant-roles.py"))], env=environment, check=True)
+    run_checked("configure production roles", [sys.executable, str(Path(__file__).with_name("grant-roles.py"))], env=environment)
     print(f"initial production migrations applied for {revision}")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, subprocess.CalledProcessError):
-        print("initial migration failed; inspect schema and dirty state before retrying", file=sys.stderr)
+    except OperationError as error:
+        print(f"initial migration failed: {error}; inspect schema and dirty state before retrying", file=sys.stderr)
+        sys.exit(1)
+    except (OSError, ValueError):
+        print("initial migration failed: invalid release data or file access; inspect schema before retrying", file=sys.stderr)
         sys.exit(1)

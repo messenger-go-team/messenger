@@ -29,6 +29,7 @@ class PrepareImagesTest(unittest.TestCase):
         self.ci = ["1 1 2 1", "11 sha256:" + "b" * 64 + " 10", "22 " + digest + " 10"]
         self.ci_states = None
         self.mismatch = False
+        self.fail_inspect = False
 
     def run_command(self, command, **kwargs):
         if "ls-tree" in command:
@@ -45,6 +46,8 @@ class PrepareImagesTest(unittest.TestCase):
                     for name, digit in (("auth", "1"), ("chat", "2"), ("history", "3"))]
             return subprocess.CompletedProcess(command, 0, stdout="\n".join(refs))
         if "inspect" in command:
+            if self.fail_inspect:
+                raise subprocess.CalledProcessError(17, command, stderr="secret-token")
             return subprocess.CompletedProcess(command, 0, stdout="linux/amd64 " + ("b" * 40 if self.mismatch else REVISION))
         return subprocess.CompletedProcess(command, 0)
 
@@ -59,6 +62,7 @@ class PrepareImagesTest(unittest.TestCase):
         self.run_prepare()
         self.assertEqual((self.output / "REVISION").read_text().strip(), REVISION)
         self.assertEqual((self.output / "web.zip").read_bytes(), b"web")
+        self.assertFalse((self.output / "backend.zip").exists())
         self.assertTrue((self.output / "services/auth/migrations/000001_initial.up.sql").is_file())
         self.assertIn("AUTH_IMAGE=ghcr.io/", (self.output / "images.env").read_text())
 
@@ -74,6 +78,22 @@ class PrepareImagesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_prepare()
         self.assertFalse(self.output.exists())
+
+    def test_image_inspect_failure_reports_stage_without_stderr(self):
+        self.fail_inspect = True
+        with self.assertRaises(PREPARE.OperationError) as caught:
+            self.run_prepare()
+        self.assertIn("inspect auth image failed (exit 17)", str(caught.exception))
+        self.assertNotIn("secret-token", str(caught.exception))
+        self.assertFalse(self.output.exists())
+
+    def test_ci_failure_identifies_selection_stage_without_stderr(self):
+        error = subprocess.CalledProcessError(23, ["helper"], stderr="secret-token")
+        with mock.patch.object(PREPARE.subprocess, "run", side_effect=error):
+            with self.assertRaises(PREPARE.OperationError) as caught:
+                PREPARE.ci_metadata(REVISION)
+        self.assertIn("backend artifact metadata failed (exit 23)", str(caught.exception))
+        self.assertNotIn("secret-token", str(caught.exception))
 
 
 if __name__ == "__main__":

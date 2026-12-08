@@ -41,6 +41,11 @@ class RuntimeRolePasswordsTest(unittest.TestCase):
         self.assertEqual(GRANTS.sql_error('ERROR: 42501\nDETAIL: secret-password'), 'SQLSTATE 42501')
         self.assertEqual(GRANTS.sql_error('ERROR: secret-password'), 'no SQLSTATE available')
 
+    def test_auth_grants_list_the_supported_tables(self):
+        sql = GRANTS.grants({"AUTH_DB_PASSWORD": "a" * 64, "HISTORY_DB_PASSWORD": "b" * 64})
+        self.assertIn("GRANT SELECT, INSERT ON auth.users, auth.refresh_tokens, auth.contacts, auth.user_avatars", sql)
+        self.assertNotIn("ALL TABLES IN SCHEMA auth", sql)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,6 +9,8 @@ import stat
 import subprocess
 import sys
 
+from diagnostics import OperationError, run_checked
+
 
 def load_passwords(path):
     info = path.lstat()
@@ -55,7 +57,7 @@ END $$;
 ALTER ROLE production_auth PASSWORD :'auth_password';
 ALTER ROLE production_history PASSWORD :'history_password';
 GRANT USAGE ON SCHEMA auth TO production_auth;
-GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA auth TO production_auth;
+GRANT SELECT, INSERT ON auth.users, auth.refresh_tokens, auth.contacts, auth.user_avatars TO production_auth;
 -- Auth readiness currently requires table-level UPDATE on refresh_tokens.
 GRANT UPDATE ON auth.refresh_tokens TO production_auth;
 GRANT UPDATE (version, content_type, content) ON auth.user_avatars TO production_auth;
@@ -90,24 +92,27 @@ def main():
     environment = os.environ.copy()
     for key in ("DOCKER_CONTEXT", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"):
         environment.pop(key, None)
-    result = subprocess.run(docker + ["ps", "--filter", "label=com.docker.compose.project=messenger-production",
+    result = run_checked("list production PostgreSQL containers", docker + ["ps", "--filter", "label=com.docker.compose.project=messenger-production",
         "--filter", "label=com.docker.compose.service=postgres", "--format", "{{.ID}}"],
-        env=environment, text=True, capture_output=True, check=True)
+        env=environment, text=True, capture_output=True)
     containers = result.stdout.splitlines()
     if len(containers) != 1:
         raise ValueError("expected one running production PostgreSQL container")
-    result = subprocess.run(docker + ["exec", "-i", containers[0], "psql", "-q", "-v", "VERBOSITY=sqlstate", "-U", "postgres",
-        "-d", "messenger_production"], input=grants(passwords), env=environment, text=True,
-        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        result = subprocess.run(docker + ["exec", "-i", containers[0], "psql", "-q", "-v", "VERBOSITY=sqlstate", "-U", "postgres",
+            "-d", "messenger_production"], input=grants(passwords), env=environment, text=True,
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    except OSError as error:
+        raise OperationError(f"runtime role SQL could not start ({type(error).__name__})") from None
     if result.returncode:
-        raise ValueError(f"runtime role SQL failed ({sql_error(result.stderr)})")
+        raise OperationError(f"runtime role SQL failed (exit {result.returncode}; {sql_error(result.stderr)})")
     print("production runtime roles configured")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except ValueError as error:
+    except (ValueError, OperationError) as error:
         print(f"production role setup failed: {error}", file=sys.stderr)
         sys.exit(1)
     except (OSError, subprocess.CalledProcessError):
