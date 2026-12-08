@@ -19,6 +19,7 @@ import {
   LoaderCircle,
   MessageCircle,
   RotateCcw,
+  Search,
   ArrowUp,
 } from 'lucide-react'
 import { ApiError } from '@/api/client'
@@ -53,6 +54,7 @@ import { MessageLaterMenu } from '@/features/later/MessageLaterMenu'
 import { useOptionalLaterReminders } from '@/features/later/useLaterReminders'
 import { useWs } from '@/features/ws/useWs'
 import { cn } from '@/lib/utils'
+import { ChatSearchPanel } from '@/features/chats/ChatSearchPanel'
 
 const HISTORY_PAGE_SIZE = 50
 const MAX_BODY_LENGTH = 4096
@@ -136,6 +138,7 @@ export function ChatThread({
     () => getChatAccessSnapshot(userId, sessionEpoch, chatId).blocked,
     () => false,
   )
+  const searchIdentity = `${userId}:${sessionEpoch}:${chatId}:${accessBlocked ? 'blocked' : 'active'}`
   useLayoutEffect(() => {
     if (accessBlocked) return
     return () => client?.setTyping(chatId, false)
@@ -159,6 +162,12 @@ export function ChatThread({
   const [loadingNewer, setLoadingNewer] = useState(false)
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  /** Панель поиска по истории открытого чата (#215). */
+  const [searchState, setSearchState] = useState({ identity: searchIdentity, open: false })
+  if (searchState.identity !== searchIdentity) {
+    setSearchState({ identity: searchIdentity, open: false })
+  }
+  const searchOpen = searchState.identity === searchIdentity && searchState.open
   const [draft, setDraft] = useState('')
   const [sendError, setSendError] = useState<string | null>(null)
   const [visibilityTick, setVisibilityTick] = useState(0)
@@ -204,6 +213,11 @@ export function ChatThread({
     recordChatAccessDenial(userId, sessionEpoch, chatId)
     showAccessDenied()
   }, [chatId, sessionEpoch, showAccessDenied, userId])
+
+  const denySearchAccess = useCallback(() => {
+    setSearchState({ identity: searchIdentity, open: false })
+    denyHistoryAccess()
+  }, [denyHistoryAccess, searchIdentity])
 
   /**
    * Успешный History/Context подтверждает доступ только если запрос начат после последнего отказа.
@@ -286,6 +300,11 @@ export function ChatThread({
           const context = await getMessageContext(chatId, target, accessToken, {
             limit: HISTORY_PAGE_SIZE,
           })
+          if (requestId !== historyRequestRef.current) {
+            // Устаревший ответ подтверждает доступ, но не должен менять цель нового перехода.
+            settleConfirmation(confirmAccessIfCurrent(contextDenialGen, requestId))
+            return
+          }
           // Подтверждаем доступ даже если окно уже сменилось; страницу применяем только к актуальному.
           jumpTargetRef.current = null
           pendingScrollRef.current = context.target_message_id
@@ -827,7 +846,7 @@ export function ChatThread({
 
   return (
     <section
-      className="flex h-full min-h-0 w-full flex-col bg-background"
+      className="relative flex h-full min-h-0 w-full flex-col bg-background"
       aria-label={`Чат с ${title}`}
     >
       <header className="flex items-center gap-3 border-b border-border px-3 py-3 md:px-5 lg:pl-10 lg:pr-6 lg:py-4">
@@ -882,7 +901,40 @@ export function ChatThread({
             </p>
           ) : null}
         </div>
+        {!accessBlocked ? (
+          <button
+            type="button"
+            onClick={() => setSearchState({ identity: searchIdentity, open: !searchOpen })}
+            aria-label={searchOpen ? 'Закрыть поиск' : 'Поиск по сообщениям'}
+            aria-pressed={searchOpen}
+            className={cn(
+              'inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent',
+              searchOpen && 'bg-accent text-foreground',
+            )}
+          >
+            <Search className="size-5" />
+          </button>
+        ) : null}
       </header>
+
+      {searchOpen && !accessBlocked ? (
+        <ChatSearchPanel
+          key={`${searchIdentity}:${accessToken ?? ''}`}
+          chatId={chatId}
+          accessToken={accessToken}
+          currentUserId={userId}
+          currentUsername={user?.username ?? 'Вы'}
+          peerUsername={title}
+          onAccessDenied={denySearchAccess}
+          onOpenMessage={(messageId) => {
+            // Переход к результату через существующий маршрут окна контекста History.
+            jumpTargetRef.current = messageId
+            pendingScrollRef.current = null
+            void loadInitial()
+          }}
+          onClose={() => setSearchState({ identity: searchIdentity, open: false })}
+        />
+      ) : null}
 
       {notice ? (
         <p
@@ -900,6 +952,7 @@ export function ChatThread({
           (backTo === 'contacts' ||
             (!showFeed && (viewStatus === 'loading' || viewStatus === 'error'))) &&
             'bg-muted/40',
+          searchOpen && 'pb-20 md:pb-4',
         )}
         onScroll={onScroll}
         data-testid="chat-thread-scroll"

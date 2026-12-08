@@ -156,6 +156,48 @@ export function getMessageContext(
   )
 }
 
+/** Страница совпадений поиска (GET /chats/{chat_id}/messages/search); `next_after_seq` - курсор следующей страницы. */
+export interface SearchPage {
+  messages: Message[]
+  next_after_seq: number | null
+  has_more: boolean
+}
+
+/**
+ * Ищет подстроку без учёта регистра по сохранённой истории личного чата.
+ * `afterSeq` - exclusive курсор: без него поиск начинается с самого раннего совпадения.
+ * Пустой запрос на клиенте не отправляем: сервер вернул бы 422.
+ */
+export function searchChatMessages(
+  chatId: string,
+  text: string,
+  accessToken: string,
+  options: { afterSeq?: number; limit?: number; signal?: AbortSignal } = {},
+): Promise<SearchPage> {
+  const params = new URLSearchParams({ q: text })
+
+  if (options.afterSeq !== undefined) {
+    params.set('after_seq', String(options.afterSeq))
+  }
+
+  if (options.limit !== undefined) {
+    params.set('limit', String(options.limit))
+  }
+
+  const query = `?${params.toString()}`
+
+  return apiRequest<SearchPage>(
+    `/chats/${encodeURIComponent(chatId)}/messages/search${query}`,
+    {
+      method: 'GET',
+      signal: options.signal,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  )
+}
+
 /** Монотонно отмечает сообщения до `seq` прочитанными; успешный ответ не содержит body. */
 export function markChatRead(chatId: string, seq: number, accessToken: string): Promise<void> {
   return apiRequest<void>(`/chats/${encodeURIComponent(chatId)}/read`, {

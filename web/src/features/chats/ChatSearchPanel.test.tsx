@@ -1,0 +1,269 @@
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ChatSearchPanel } from '@/features/chats/ChatSearchPanel'
+import { server } from '../../../mocks/server'
+
+const FIRST_CHAT_ID = '00000000-0000-4000-8000-000000000101'
+const SECOND_CHAT_ID = '00000000-0000-4000-8000-000000000102'
+const MESSAGE_ID = '20000000-0000-4000-8000-000000000101'
+
+function resultPage(body: string) {
+  return {
+    messages: [
+      {
+        id: MESSAGE_ID,
+        chat_id: FIRST_CHAT_ID,
+        seq: 12,
+        sender_id: '00000000-0000-4000-8000-000000000001',
+        body,
+        created_at: '2026-11-02T10:00:00Z',
+      },
+    ],
+    next_after_seq: 12,
+    has_more: false,
+  }
+}
+
+describe('ChatSearchPanel', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('opens a search result through the supplied message callback', async () => {
+    const user = userEvent.setup()
+    const onOpenMessage = vi.fn()
+    server.use(
+      http.get('/chats/:chatId/messages/search', () =>
+        HttpResponse.json(resultPage('Найденное сообщение')),
+      ),
+    )
+
+    render(
+      <ChatSearchPanel
+        chatId={FIRST_CHAT_ID}
+        accessToken="test-token"
+        currentUserId="00000000-0000-4000-8000-000000000001"
+        currentUsername="alice_1"
+        peerUsername="bob_2"
+        onOpenMessage={onOpenMessage}
+        onAccessDenied={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+
+    await user.type(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }), 'сообщение')
+    await user.click(await screen.findByRole('option', { name: /Найденное сообщение/ }))
+
+    expect(onOpenMessage).toHaveBeenCalledWith(MESSAGE_ID)
+  })
+
+  it('shows loading and empty states for a query with no matches', async () => {
+    const user = userEvent.setup()
+    let releaseResponse!: () => void
+    let markStarted!: () => void
+    const responseGate = new Promise<void>((resolve) => {
+      releaseResponse = resolve
+    })
+    const requestStarted = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    server.use(
+      http.get('/chats/:chatId/messages/search', async () => {
+        markStarted()
+        await responseGate
+        return HttpResponse.json({ messages: [], next_after_seq: null, has_more: false })
+      }),
+    )
+    render(
+      <ChatSearchPanel
+        key={FIRST_CHAT_ID}
+        chatId={FIRST_CHAT_ID}
+        accessToken="test-token"
+        currentUserId="00000000-0000-4000-8000-000000000001"
+        currentUsername="alice_1"
+        peerUsername="bob_2"
+        onOpenMessage={vi.fn()}
+        onAccessDenied={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+
+    await user.type(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }), 'нет совпадений')
+    await requestStarted
+    expect(screen.getByTestId('chat-search-loading')).toBeInTheDocument()
+    await act(async () => releaseResponse())
+
+    expect(await screen.findByTestId('chat-search-empty')).toBeInTheDocument()
+  })
+
+  it('shows an error and allows retrying the search', async () => {
+    const user = userEvent.setup()
+    const request = vi.fn(() =>
+      HttpResponse.json({ code: 'history_unavailable', message: 'Unavailable' }, { status: 503 }),
+    )
+    server.use(http.get('/chats/:chatId/messages/search', request))
+    render(
+      <ChatSearchPanel
+        chatId={FIRST_CHAT_ID}
+        accessToken="test-token"
+        currentUserId="00000000-0000-4000-8000-000000000001"
+        currentUsername="alice_1"
+        peerUsername="bob_2"
+        onOpenMessage={vi.fn()}
+        onAccessDenied={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+
+    await user.type(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }), 'попробуй')
+    expect(await screen.findByTestId('chat-search-error')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2))
+    expect(screen.getByTestId('chat-search-error')).toBeInTheDocument()
+  })
+
+  it('discards an in-flight result after the chat changes', async () => {
+    const user = userEvent.setup()
+    let releaseResponse!: () => void
+    let markStarted!: () => void
+    const responseGate = new Promise<void>((resolve) => {
+      releaseResponse = resolve
+    })
+    const requestStarted = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    server.use(
+      http.get('/chats/:chatId/messages/search', async ({ params }) => {
+        if (params.chatId === FIRST_CHAT_ID) {
+          markStarted()
+          await responseGate
+          return HttpResponse.json(resultPage('Старое совпадение'))
+        }
+        return HttpResponse.json({ messages: [], next_after_seq: null, has_more: false })
+      }),
+    )
+
+    const view = render(
+      <ChatSearchPanel
+        key={FIRST_CHAT_ID}
+        chatId={FIRST_CHAT_ID}
+        accessToken="test-token"
+        currentUserId="00000000-0000-4000-8000-000000000001"
+        currentUsername="alice_1"
+        peerUsername="bob_2"
+        onOpenMessage={vi.fn()}
+        onAccessDenied={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+
+    await user.type(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }), 'старое')
+    await requestStarted
+    view.rerender(
+      <ChatSearchPanel
+        key={SECOND_CHAT_ID}
+        chatId={SECOND_CHAT_ID}
+        accessToken="test-token"
+        currentUserId="00000000-0000-4000-8000-000000000001"
+        currentUsername="alice_1"
+        peerUsername="bob_2"
+        onOpenMessage={vi.fn()}
+        onAccessDenied={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+    await act(async () => releaseResponse())
+
+    expect(screen.getByRole('textbox', { name: 'Поиск по сообщениям' })).toHaveValue('')
+    await waitFor(() => expect(screen.queryByText('Старое совпадение')).not.toBeInTheDocument())
+  })
+
+  it('discards an in-flight result after the session token changes', async () => {
+    const user = userEvent.setup()
+    let releaseResponse!: () => void
+    let markStarted!: () => void
+    const responseGate = new Promise<void>((resolve) => {
+      releaseResponse = resolve
+    })
+    const requestStarted = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    server.use(
+      http.get('/chats/:chatId/messages/search', async () => {
+        markStarted()
+        await responseGate
+        return HttpResponse.json(resultPage('Результат старой сессии'))
+      }),
+    )
+    const panel = (token: string) => (
+      <ChatSearchPanel
+        key={token}
+        chatId={FIRST_CHAT_ID}
+        accessToken={token}
+        currentUserId="00000000-0000-4000-8000-000000000001"
+        currentUsername="alice_1"
+        peerUsername="bob_2"
+        onOpenMessage={vi.fn()}
+        onAccessDenied={vi.fn()}
+        onClose={vi.fn()}
+      />
+    )
+    const view = render(panel('old-session-token'))
+
+    await user.type(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }), 'старый')
+    await requestStarted
+    view.rerender(panel('new-session-token'))
+    await act(async () => releaseResponse())
+
+    expect(screen.getByRole('textbox', { name: 'Поиск по сообщениям' })).toHaveValue('')
+    expect(screen.queryByText('Результат старой сессии')).not.toBeInTheDocument()
+  })
+
+  it('discards an older query response when a newer query completes first', async () => {
+    const user = userEvent.setup()
+    let releaseResponse!: () => void
+    let markStarted!: () => void
+    const responseGate = new Promise<void>((resolve) => {
+      releaseResponse = resolve
+    })
+    const oldRequestStarted = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    server.use(
+      http.get('/chats/:chatId/messages/search', async ({ request }) => {
+        const query = new URL(request.url).searchParams.get('q')
+        if (query === 'старый') {
+          markStarted()
+          await responseGate
+          return HttpResponse.json(resultPage('Совпадение старого запроса'))
+        }
+        return HttpResponse.json(resultPage('Совпадение нового запроса'))
+      }),
+    )
+    render(
+      <ChatSearchPanel
+        chatId={FIRST_CHAT_ID}
+        accessToken="test-token"
+        currentUserId="00000000-0000-4000-8000-000000000001"
+        currentUsername="alice_1"
+        peerUsername="bob_2"
+        onOpenMessage={vi.fn()}
+        onAccessDenied={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+    const input = screen.getByRole('textbox', { name: 'Поиск по сообщениям' })
+
+    await user.type(input, 'старый')
+    await oldRequestStarted
+    await user.clear(input)
+    await user.type(input, 'новый')
+    expect(await screen.findByText('Совпадение нового запроса')).toBeInTheDocument()
+    await act(async () => releaseResponse())
+
+    expect(screen.queryByText('Совпадение старого запроса')).not.toBeInTheDocument()
+  })
+})
