@@ -152,31 +152,38 @@ async function register(request, account) {
   return data.id;
 }
 
-function jwtExpiryMilliseconds(token) {
+function jwtTiming(token) {
   const parts = /^[A-Za-z0-9_-]+\.([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+$/.exec(token);
-  if (!parts) return NaN;
+  if (!parts) return null;
   try {
-    const { exp } = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
-    return Number.isSafeInteger(exp) && exp > 0 ? exp * 1000 : NaN;
+    const { exp, iat } = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    if (Number.isSafeInteger(exp) && Number.isSafeInteger(iat) && iat > 0 && exp > iat &&
+        Number.isSafeInteger(exp * 1000)) {
+      return { expiresAt: exp * 1000, lifetime: exp - iat };
+    }
   } catch {
-    return NaN;
+    return null;
   }
+  return null;
 }
 
 async function login(request, account, registeredId) {
   const { data } = await request("/auth/login", { body: account, statuses: [200] });
   const { access_token: token, expires_in: ttl } = data ?? {};
-  const expiresAt = typeof token === "string" ? jwtExpiryMilliseconds(token) : NaN;
+  const timing = typeof token === "string" ? jwtTiming(token) : null;
   if (data?.token_type !== "Bearer" || !Number.isSafeInteger(ttl) || ttl < 1 ||
-      !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) {
+      !timing || timing.expiresAt <= Date.now()) {
     throw new Error(`Invalid access-token response for ${account.username}`);
+  }
+  if (Math.abs(timing.lifetime - ttl) > 2) {
+    console.warn(`/auth/login: JWT exp - iat is ${timing.lifetime}s, expires_in is ${ttl}s. Check the Auth configuration.`);
   }
   const { data: profile } = await request("/me", { token, statuses: [200] });
   if (!UUID.test(profile?.id ?? "") || profile?.username !== account.username ||
       (registeredId !== null && registeredId !== profile.id)) {
     throw new Error(`Wrong account identity for ${account.username}`);
   }
-  return { id: profile.id, username: profile.username, accessToken: token, expiresAt };
+  return { id: profile.id, username: profile.username, accessToken: token, expiresAt: timing.expiresAt };
 }
 
 async function personalChat(request, a, b) {
