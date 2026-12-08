@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 
-from diagnostics import OperationError, run_checked
+from diagnostics import OperationError, ValidationError, run_checked
 
 
 def ci_metadata(revision):
@@ -54,17 +54,17 @@ def copy_migrations(repository, revision, destination):
         name = raw.decode("utf-8")
         match = re.fullmatch(r"services/(auth|history)/migrations/[A-Za-z0-9_]+\.(up|down)\.sql", name)
         if not match:
-            raise ValueError("unexpected migration path")
+            raise ValidationError("unexpected migration path")
         content = run_checked(f"read {match.group(1)} migration", ["git", "-C", str(repository), "show", f"{revision}:{name}"],
             capture_output=True).stdout
         if not content or len(content) > 1024 * 1024:
-            raise ValueError("invalid migration size")
+            raise ValidationError("invalid migration size")
         target = destination / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
         counts[match.group(1)] += 1
     if not all(counts.values()):
-        raise ValueError("missing migration files")
+        raise ValidationError("missing migration files")
 
 
 def main():
@@ -87,10 +87,10 @@ def main():
 
     selected_ci = ci_metadata(args.revision)
     if len(selected_ci) != 3:
-        raise ValueError("could not verify CI metadata")
+        raise ValidationError("could not verify CI metadata")
     backend_meta, frontend_meta = selected_ci[1].split(), selected_ci[2].split()
     if len(backend_meta) != 3 or len(frontend_meta) != 3 or backend_meta[1] != args.backend_digest or frontend_meta[1] != args.web_digest:
-        raise ValueError("artifact digest differs from verified CI metadata")
+        raise ValidationError("artifact digest differs from verified CI metadata")
 
     docker = ["/opt/messenger-production-rootless/bin/docker", "--host", f"unix:///run/user/{os.getuid()}/docker.sock"]
     environment = os.environ.copy()
@@ -128,16 +128,16 @@ def main():
                 continue
             expected = rf"ghcr\.io/messenger-go-team/messenger-{service}@sha256:[0-9a-f]{{64}}"
             if service not in ("auth", "chat", "history") or service in images or not re.fullmatch(expected, reference):
-                raise ValueError("unexpected image reference")
+                raise ValidationError("unexpected image reference")
             images[service] = reference
         if set(images) != {"auth", "chat", "history"}:
-            raise ValueError("incomplete image set")
+            raise ValidationError("incomplete image set")
 
         copy_migrations(args.repository, args.revision, temp_path)
 
         with (temp_path / "web.zip").open("rb") as archive:
             if hashlib.file_digest(archive, "sha256").hexdigest() != args.web_digest.removeprefix("sha256:"):
-                raise ValueError("web archive changed after verification")
+                raise ValidationError("web archive changed after verification")
 
         for service, reference in images.items():
             run_checked(f"pull {service} image", docker + ["pull", "--platform", "linux/amd64", reference], env=environment,
@@ -146,9 +146,9 @@ def main():
                 '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}', reference],
                 env=environment, capture_output=True, text=True)
             if inspected.stdout.strip() != f"linux/amd64 {args.revision}":
-                raise ValueError(f"image revision or platform mismatch: {service}")
+                raise ValidationError(f"image revision or platform mismatch: {service}")
         if ci_metadata(args.revision) != selected_ci:
-            raise ValueError("CI or artifact metadata changed during preparation")
+            raise ValidationError("CI or artifact metadata changed during preparation")
         with (temp_path / "images.env").open("x") as output:
             for service in ("auth", "chat", "history"):
                 output.write(f"{service.upper()}_IMAGE={images[service]}\n")
@@ -165,12 +165,19 @@ def main():
     print(f"verified production images prepared for {args.revision}")
 
 
-if __name__ == "__main__":
+def cli():
     try:
         main()
     except OperationError as error:
         print(f"production image preparation failed: {error}", file=sys.stderr)
         sys.exit(1)
+    except ValidationError as error:
+        print(f"production image preparation failed: {error}", file=sys.stderr)
+        sys.exit(1)
     except (OSError, ValueError):
         print("production image preparation failed: invalid release data or file access", file=sys.stderr)
         sys.exit(1)
+
+
+if __name__ == "__main__":
+    cli()

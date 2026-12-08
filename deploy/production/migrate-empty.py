@@ -11,7 +11,7 @@ import re
 import subprocess
 import sys
 
-from diagnostics import OperationError, run_checked
+from diagnostics import OperationError, ValidationError, run_checked
 
 
 def migration_state(command, database):
@@ -25,7 +25,7 @@ def migration_state(command, database):
                 states.append(f"{service}=missing")
                 continue
             if exists != "t":
-                raise ValueError("unexpected migration table check")
+                raise ValidationError("unexpected migration table check")
             value = command(f"inspect {service} migration state", base + [f"SELECT version::text || ':' || dirty::text FROM {table}"])
             states.append(f"{service}={value}" if re.fullmatch(r"-?[0-9]+:(?:true|false)", value) else f"{service}=unavailable")
         except (OperationError, ValueError):
@@ -42,24 +42,24 @@ def main():
     release = args.release.resolve(strict=True)
     revision = (release / "REVISION").read_text().strip()
     if not re.fullmatch(r"[0-9a-f]{40}", revision) or not (release / "binaries/migrate").is_file():
-        raise ValueError("invalid prepared release")
+        raise ValidationError("invalid prepared release")
     if any(not (release / "services" / name / "migrations").is_dir() for name in ("auth", "history")):
-        raise ValueError("missing migrations")
+        raise ValidationError("missing migrations")
     manifest = json.loads((release / "release-manifest.json").read_text())
     if not isinstance(manifest, dict) or set(manifest) != {"revision", "files"} or manifest["revision"] != revision:
-        raise ValueError("invalid release manifest")
+        raise ValidationError("invalid release manifest")
     expected = manifest["files"]
     if not isinstance(expected, dict):
-        raise ValueError("invalid release checksums")
+        raise ValidationError("invalid release checksums")
     actual = {}
     for path in sorted(release.rglob("*")):
         if path.is_symlink():
-            raise ValueError("unexpected symlink in release")
+            raise ValidationError("unexpected symlink in release")
         if path.is_file() and path != release / "release-manifest.json":
             with path.open("rb") as source:
                 actual[path.relative_to(release).as_posix()] = hashlib.file_digest(source, "sha256").hexdigest()
     if actual != expected:
-        raise ValueError("release checksum mismatch")
+        raise ValidationError("release checksum mismatch")
 
     docker = ["/opt/messenger-production-rootless/bin/docker", "--host", f"unix:///run/user/{os.getuid()}/docker.sock"]
     environment = os.environ.copy()
@@ -73,32 +73,32 @@ def main():
     for line in (release / "images.env").read_text().splitlines():
         name, separator, value = line.partition("=")
         if not separator or name not in ("AUTH_IMAGE", "CHAT_IMAGE", "HISTORY_IMAGE") or name in images:
-            raise ValueError("invalid image list")
+            raise ValidationError("invalid image list")
         service = name.removesuffix("_IMAGE").lower()
         if not re.fullmatch(rf"ghcr\.io/messenger-go-team/messenger-{service}@sha256:[0-9a-f]{{64}}", value):
-            raise ValueError("invalid image reference")
+            raise ValidationError("invalid image reference")
         images[name] = value
     if set(images) != {"AUTH_IMAGE", "CHAT_IMAGE", "HISTORY_IMAGE"}:
-        raise ValueError("incomplete image list")
+        raise ValidationError("incomplete image list")
     for reference in images.values():
         inspected = command("inspect release image", ["image", "inspect", "--format", '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}', reference])
         if inspected != f"linux/amd64 {revision}":
-            raise ValueError("image revision or platform mismatch")
+            raise ValidationError("image revision or platform mismatch")
 
     services = command("list production containers", ["ps", "--filter", "label=com.docker.compose.project=messenger-production",
                         "--format", '{{.ID}} {{.Label "com.docker.compose.service"}}'])
     running = [line.split() for line in services.splitlines()]
     postgres = [item[0] for item in running if len(item) == 2 and item[1] == "postgres"]
     if len(postgres) != 1 or any(len(item) != 2 or item[1] in ("auth", "chat", "history") for item in running):
-        raise ValueError("expected one PostgreSQL and no running production application services")
+        raise ValidationError("expected one PostgreSQL and no running production application services")
     database = postgres[0]
     count = command("check production database is empty", ["exec", database, "psql", "-U", "postgres", "-d", "messenger_production", "-At", "-c",
                      "SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema') AND schemaname NOT LIKE 'pg_toast%'"])
     if count != "0":
-        raise ValueError("database is not empty; inspect its state and use the update procedure")
+        raise ValidationError("database is not empty; inspect its state and use the update procedure")
     image = command("inspect PostgreSQL image", ["inspect", "--format", "{{.Image}}", database])
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
-        raise ValueError("invalid PostgreSQL image ID")
+        raise ValidationError("invalid PostgreSQL image ID")
 
     extract = 'test "$POSTGRES_DB" = messenger_production && printf "POSTGRES_USER=%s\\nPOSTGRES_PASSWORD=%s\\n" "$POSTGRES_USER" "$POSTGRES_PASSWORD"'
     try:
@@ -129,12 +129,19 @@ def main():
     print(f"initial production migrations applied for {revision}")
 
 
-if __name__ == "__main__":
+def cli():
     try:
         main()
     except OperationError as error:
         print(f"initial migration failed: {error}; inspect schema and dirty state before retrying", file=sys.stderr)
         sys.exit(1)
+    except ValidationError as error:
+        print(f"initial migration failed: {error}", file=sys.stderr)
+        sys.exit(1)
     except (OSError, ValueError):
         print("initial migration failed: invalid release data or file access; inspect schema before retrying", file=sys.stderr)
         sys.exit(1)
+
+
+if __name__ == "__main__":
+    cli()

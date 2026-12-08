@@ -7,6 +7,10 @@ class OperationError(Exception):
     pass
 
 
+class ValidationError(ValueError):
+    """An explicitly constructed validation message safe to show operators."""
+
+
 def run_checked(stage, command, **kwargs):
     try:
         return subprocess.run(command, check=True, **kwargs)
