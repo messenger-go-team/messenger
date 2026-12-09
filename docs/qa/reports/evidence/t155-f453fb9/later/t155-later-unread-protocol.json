@@ -1,0 +1,3091 @@
+{
+  "case": "T155 / Later and unread isolation after network recovery",
+  "status": "Passed",
+  "sha": "f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+  "origin": "http://127.0.0.1:19364",
+  "browserOrigin": "http://127.0.0.1:19365",
+  "project": "messenger-qa-staging-t155f2",
+  "startedAt": "2026-12-09T04:03:39.745Z",
+  "checks": [
+    {
+      "passed": true,
+      "at": "2026-12-09T04:03:39.792Z",
+      "label": "Exact gateway and backend bundle revision"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:03:45.084Z",
+      "label": "Real WS connections to both replicas"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:03:58.160Z",
+      "label": "Old target exists before a latest-page-only browser opens"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:03:59.802Z",
+      "label": "Old target is absent from original History window"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:00.053Z",
+      "label": "Distinct Later entries exist, and AB starts read for both"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:00.106Z",
+      "label": "Browser A uses Chat A before cut"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:00.151Z",
+      "label": "A loses TCP and WebSocket before reminder deadline"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:04.409Z",
+      "label": "Deadline occurs during the outage; browser cannot read Later on TCP route"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:04.409Z",
+      "label": "History holds distinct unread controls and account-specific chats while A is disconnected"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:07.611Z",
+      "label": "A reconnects to the first replica after outage"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:09.385Z",
+      "label": "Fresh GET causes the due reminder only for A"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:09.698Z",
+      "label": "Later navigates to the exact original old message without a duplicate"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:09.719Z",
+      "label": "Opening old context leaves both private unread counters and Later lists intact"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:10.080Z",
+      "label": "Buffered real A responses contain markers that would expose a stale-session mistake"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:11.036Z",
+      "label": "Browser switches accounts in the same page without a reload"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:11.083Z",
+      "label": "New account B is routed to Chat B"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:11.161Z",
+      "label": "B renders its own Later card and never shows A private card or reminder"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:11.279Z",
+      "label": "Both authentic old-session responses were actually delivered after B login"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:11.448Z",
+      "label": "Late A Later and chat responses neither render A data nor overwrite unread for B"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:11.825Z",
+      "label": "B reading AB clears only B AB unread; both Later records and unrelated counters stay private"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:11.826Z",
+      "label": "Reading in B recorded an actual private POST read 204"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:12.674Z",
+      "label": "Returning to A restores its own Later entry and unread counters"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:04:12.674Z",
+      "label": "Peer WS receives ordinary traffic without A private Later events"
+    }
+  ],
+  "network": {
+    "denied": [
+      "2026-12-09T04:04:01.135Z",
+      "2026-12-09T04:04:03.383Z",
+      "2026-12-09T04:04:04.307Z"
+    ],
+    "events": [],
+    "cutAt": "2026-12-09T04:04:00.108Z",
+    "connectionsCut": 3,
+    "oldSocketClose": {
+      "at": "2026-12-09T04:04:00.110Z",
+      "code": 1006
+    },
+    "restoredAt": "2026-12-09T04:04:04.413Z"
+  },
+  "http": [
+    {
+      "at": "2026-12-09T04:03:59.538Z",
+      "phase": "setup",
+      "method": "GET",
+      "path": "/me",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:03:59.553Z",
+      "user_id": "0f7cdd48-bf18-459e-8a53-9b8d3bed3d22"
+    },
+    {
+      "at": "2026-12-09T04:03:59.553Z",
+      "phase": "setup",
+      "method": "GET",
+      "path": "/later",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:03:59.605Z",
+      "entries": [],
+      "server_time": "2026-12-09T04:03:59.555825Z"
+    },
+    {
+      "at": "2026-12-09T04:03:59.590Z",
+      "phase": "setup",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:03:59.616Z",
+      "chats": [
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 0,
+          "last_seq": 56
+        },
+        {
+          "id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+          "unread_count": 0,
+          "last_seq": null
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:03:59.615Z",
+      "phase": "setup",
+      "method": "GET",
+      "path": "/chats/384bfc1d-5742-43e3-aba9-cf9eb83b8473/messages",
+      "query": "?after_seq=0&limit=100",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:03:59.635Z",
+      "messages": [
+        {
+          "id": "09fc53fe-3e05-4184-9d81-e0452203e34b",
+          "seq": 1,
+          "body": "T155 A original reminder target"
+        },
+        {
+          "id": "7e9ad666-10e5-4112-b7fa-25c266a528e0",
+          "seq": 2,
+          "body": "T155 B own saved message"
+        },
+        {
+          "id": "45e71db9-40a9-4a6a-9f3c-ff44287a9b28",
+          "seq": 3,
+          "body": "T155 fixture 3"
+        },
+        {
+          "id": "9a77ec41-bd10-445a-a504-66fc5abcc0bf",
+          "seq": 4,
+          "body": "T155 fixture 4"
+        },
+        {
+          "id": "1b64cdcc-856d-4285-b666-c71de1f9bc59",
+          "seq": 5,
+          "body": "T155 fixture 5"
+        },
+        {
+          "id": "5cc8b1d1-c4b5-4afa-9d1d-e934a7756ea2",
+          "seq": 6,
+          "body": "T155 fixture 6"
+        },
+        {
+          "id": "5dfb85f8-f734-4176-b5e7-ea6237ff20a3",
+          "seq": 7,
+          "body": "T155 fixture 7"
+        },
+        {
+          "id": "e6bf5287-f904-458f-88e4-ff97c97ebc06",
+          "seq": 8,
+          "body": "T155 fixture 8"
+        },
+        {
+          "id": "90991e89-e6d5-4d41-a823-f7db307fb944",
+          "seq": 9,
+          "body": "T155 fixture 9"
+        },
+        {
+          "id": "8e107a78-b820-467c-a00a-c82e6108131a",
+          "seq": 10,
+          "body": "T155 fixture 10"
+        },
+        {
+          "id": "ab8ebec8-08a9-4792-8a6b-6f262d745438",
+          "seq": 11,
+          "body": "T155 fixture 11"
+        },
+        {
+          "id": "672d8fd3-6fc8-4882-8cd5-d49611d22cd5",
+          "seq": 12,
+          "body": "T155 fixture 12"
+        },
+        {
+          "id": "814b04c5-5e93-4698-a994-013aed321abc",
+          "seq": 13,
+          "body": "T155 fixture 13"
+        },
+        {
+          "id": "7d4e0f58-ab0d-4839-85ca-50f8f56a4dab",
+          "seq": 14,
+          "body": "T155 fixture 14"
+        },
+        {
+          "id": "11c188b1-dd14-415e-884c-1250e630ffac",
+          "seq": 15,
+          "body": "T155 fixture 15"
+        },
+        {
+          "id": "f97f40a0-d54c-42e9-9b54-7e91c550cdef",
+          "seq": 16,
+          "body": "T155 fixture 16"
+        },
+        {
+          "id": "ccd2f098-2c9e-404b-a020-84037fca1205",
+          "seq": 17,
+          "body": "T155 fixture 17"
+        },
+        {
+          "id": "d9cf9b28-9506-4b3d-8d07-ae8237aea58c",
+          "seq": 18,
+          "body": "T155 fixture 18"
+        },
+        {
+          "id": "50a91b3a-6b32-46fc-be78-71ccce34806a",
+          "seq": 19,
+          "body": "T155 fixture 19"
+        },
+        {
+          "id": "21d53813-f241-476c-a6fa-76ef97e48731",
+          "seq": 20,
+          "body": "T155 fixture 20"
+        },
+        {
+          "id": "21590db7-d8b0-4ba1-ae86-58bbfaa3477c",
+          "seq": 21,
+          "body": "T155 fixture 21"
+        },
+        {
+          "id": "1393103a-3d2b-4352-b06d-33f150392a6b",
+          "seq": 22,
+          "body": "T155 fixture 22"
+        },
+        {
+          "id": "83580380-9dbc-4095-93c3-356f7cdfbf7c",
+          "seq": 23,
+          "body": "T155 fixture 23"
+        },
+        {
+          "id": "cd3a9edf-676d-40a3-bbe8-d5b37ca908ca",
+          "seq": 24,
+          "body": "T155 fixture 24"
+        },
+        {
+          "id": "683a36bc-9c9d-4c2d-a7d4-e99d0e2dbdea",
+          "seq": 25,
+          "body": "T155 fixture 25"
+        },
+        {
+          "id": "64e59c06-8b82-40cf-85a7-26fb987537c4",
+          "seq": 26,
+          "body": "T155 fixture 26"
+        },
+        {
+          "id": "960ddffa-300c-412c-9fa0-e7f3cee65075",
+          "seq": 27,
+          "body": "T155 fixture 27"
+        },
+        {
+          "id": "fce9670a-e9a0-4408-a1f6-bdf8b436a82d",
+          "seq": 28,
+          "body": "T155 fixture 28"
+        },
+        {
+          "id": "44a37335-31df-42cb-8624-31c17fb8e821",
+          "seq": 29,
+          "body": "T155 fixture 29"
+        },
+        {
+          "id": "2cb7f2a1-b045-41a4-b64f-7e0cc4468c4b",
+          "seq": 30,
+          "body": "T155 fixture 30"
+        },
+        {
+          "id": "d55c8fc4-4580-45dc-be97-acee7199e254",
+          "seq": 31,
+          "body": "T155 fixture 31"
+        },
+        {
+          "id": "605eb5b5-2c0c-4ba7-a32e-ff27b9758580",
+          "seq": 32,
+          "body": "T155 fixture 32"
+        },
+        {
+          "id": "ce215651-764a-4746-a206-aaa7b4a970c5",
+          "seq": 33,
+          "body": "T155 fixture 33"
+        },
+        {
+          "id": "f3b8378e-fb8d-498b-bf3b-621cd9fbb01a",
+          "seq": 34,
+          "body": "T155 fixture 34"
+        },
+        {
+          "id": "0cf40dad-42ed-4b5c-94c5-235935a209c0",
+          "seq": 35,
+          "body": "T155 fixture 35"
+        },
+        {
+          "id": "f1321042-d8c6-499f-a31a-bea5fc9872fe",
+          "seq": 36,
+          "body": "T155 fixture 36"
+        },
+        {
+          "id": "9b5862be-630b-427d-98dd-f036f6a7cba9",
+          "seq": 37,
+          "body": "T155 fixture 37"
+        },
+        {
+          "id": "fc967fbf-445c-4f2e-8e3f-0e339542ec97",
+          "seq": 38,
+          "body": "T155 fixture 38"
+        },
+        {
+          "id": "7c5481d9-1bee-4d08-8090-edafa8fa2438",
+          "seq": 39,
+          "body": "T155 fixture 39"
+        },
+        {
+          "id": "fd4dc290-1b45-443a-82e4-c668607e044d",
+          "seq": 40,
+          "body": "T155 fixture 40"
+        },
+        {
+          "id": "0f951e94-975d-41af-bcd1-2d8ef911ee5a",
+          "seq": 41,
+          "body": "T155 fixture 41"
+        },
+        {
+          "id": "708a754a-6a90-4180-8f22-d834c7d46b7a",
+          "seq": 42,
+          "body": "T155 fixture 42"
+        },
+        {
+          "id": "738dae77-3be0-4eea-b3a4-0334f458ea16",
+          "seq": 43,
+          "body": "T155 fixture 43"
+        },
+        {
+          "id": "8afdfcdc-a4dc-4c11-889e-0506ff5c62ac",
+          "seq": 44,
+          "body": "T155 fixture 44"
+        },
+        {
+          "id": "5590b8a7-c4dc-40db-bc3c-6004a39d45e3",
+          "seq": 45,
+          "body": "T155 fixture 45"
+        },
+        {
+          "id": "3ffcda43-d4fc-455e-87e6-4aef6f34c7c6",
+          "seq": 46,
+          "body": "T155 fixture 46"
+        },
+        {
+          "id": "c1666891-1ec7-4448-b712-f73f8e78496a",
+          "seq": 47,
+          "body": "T155 fixture 47"
+        },
+        {
+          "id": "05a648a0-2741-4138-843a-048ff7ef78e8",
+          "seq": 48,
+          "body": "T155 fixture 48"
+        },
+        {
+          "id": "02f5e12f-5661-49ec-8fe3-f90478d221fa",
+          "seq": 49,
+          "body": "T155 fixture 49"
+        },
+        {
+          "id": "0441375f-2cda-49d3-b077-0bc160fc840c",
+          "seq": 50,
+          "body": "T155 fixture 50"
+        },
+        {
+          "id": "d27dcb8b-fe8f-4a5c-a79f-2c0cf5c88bfe",
+          "seq": 51,
+          "body": "T155 fixture 51"
+        },
+        {
+          "id": "c4ee5a3c-f28f-4548-842d-4403815faf7d",
+          "seq": 52,
+          "body": "T155 fixture 52"
+        },
+        {
+          "id": "b6735d96-15eb-4b6e-874e-53129692a404",
+          "seq": 53,
+          "body": "T155 fixture 53"
+        },
+        {
+          "id": "0b297305-eefc-4bf7-a778-3ace9752c4fc",
+          "seq": 54,
+          "body": "T155 fixture 54"
+        },
+        {
+          "id": "ea5dca7c-c0b9-4b33-8747-0968c3825824",
+          "seq": 55,
+          "body": "T155 fixture 55"
+        },
+        {
+          "id": "1a9b4480-e2ce-4903-9af7-1e398645cf9b",
+          "seq": 56,
+          "body": "T155 fixture 56"
+        }
+      ],
+      "has_more_after": false
+    },
+    {
+      "at": "2026-12-09T04:03:59.634Z",
+      "phase": "setup",
+      "method": "GET",
+      "path": "/chats/bd1e8bd2-e705-4af4-ba42-02c587fdc107/messages",
+      "query": "?after_seq=0&limit=100",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:03:59.651Z",
+      "messages": [],
+      "has_more_after": false
+    },
+    {
+      "at": "2026-12-09T04:03:59.700Z",
+      "phase": "setup",
+      "method": "GET",
+      "path": "/chats/384bfc1d-5742-43e3-aba9-cf9eb83b8473/messages",
+      "query": "?limit=50",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:03:59.747Z",
+      "messages": [
+        {
+          "id": "5dfb85f8-f734-4176-b5e7-ea6237ff20a3",
+          "seq": 7,
+          "body": "T155 fixture 7"
+        },
+        {
+          "id": "e6bf5287-f904-458f-88e4-ff97c97ebc06",
+          "seq": 8,
+          "body": "T155 fixture 8"
+        },
+        {
+          "id": "90991e89-e6d5-4d41-a823-f7db307fb944",
+          "seq": 9,
+          "body": "T155 fixture 9"
+        },
+        {
+          "id": "8e107a78-b820-467c-a00a-c82e6108131a",
+          "seq": 10,
+          "body": "T155 fixture 10"
+        },
+        {
+          "id": "ab8ebec8-08a9-4792-8a6b-6f262d745438",
+          "seq": 11,
+          "body": "T155 fixture 11"
+        },
+        {
+          "id": "672d8fd3-6fc8-4882-8cd5-d49611d22cd5",
+          "seq": 12,
+          "body": "T155 fixture 12"
+        },
+        {
+          "id": "814b04c5-5e93-4698-a994-013aed321abc",
+          "seq": 13,
+          "body": "T155 fixture 13"
+        },
+        {
+          "id": "7d4e0f58-ab0d-4839-85ca-50f8f56a4dab",
+          "seq": 14,
+          "body": "T155 fixture 14"
+        },
+        {
+          "id": "11c188b1-dd14-415e-884c-1250e630ffac",
+          "seq": 15,
+          "body": "T155 fixture 15"
+        },
+        {
+          "id": "f97f40a0-d54c-42e9-9b54-7e91c550cdef",
+          "seq": 16,
+          "body": "T155 fixture 16"
+        },
+        {
+          "id": "ccd2f098-2c9e-404b-a020-84037fca1205",
+          "seq": 17,
+          "body": "T155 fixture 17"
+        },
+        {
+          "id": "d9cf9b28-9506-4b3d-8d07-ae8237aea58c",
+          "seq": 18,
+          "body": "T155 fixture 18"
+        },
+        {
+          "id": "50a91b3a-6b32-46fc-be78-71ccce34806a",
+          "seq": 19,
+          "body": "T155 fixture 19"
+        },
+        {
+          "id": "21d53813-f241-476c-a6fa-76ef97e48731",
+          "seq": 20,
+          "body": "T155 fixture 20"
+        },
+        {
+          "id": "21590db7-d8b0-4ba1-ae86-58bbfaa3477c",
+          "seq": 21,
+          "body": "T155 fixture 21"
+        },
+        {
+          "id": "1393103a-3d2b-4352-b06d-33f150392a6b",
+          "seq": 22,
+          "body": "T155 fixture 22"
+        },
+        {
+          "id": "83580380-9dbc-4095-93c3-356f7cdfbf7c",
+          "seq": 23,
+          "body": "T155 fixture 23"
+        },
+        {
+          "id": "cd3a9edf-676d-40a3-bbe8-d5b37ca908ca",
+          "seq": 24,
+          "body": "T155 fixture 24"
+        },
+        {
+          "id": "683a36bc-9c9d-4c2d-a7d4-e99d0e2dbdea",
+          "seq": 25,
+          "body": "T155 fixture 25"
+        },
+        {
+          "id": "64e59c06-8b82-40cf-85a7-26fb987537c4",
+          "seq": 26,
+          "body": "T155 fixture 26"
+        },
+        {
+          "id": "960ddffa-300c-412c-9fa0-e7f3cee65075",
+          "seq": 27,
+          "body": "T155 fixture 27"
+        },
+        {
+          "id": "fce9670a-e9a0-4408-a1f6-bdf8b436a82d",
+          "seq": 28,
+          "body": "T155 fixture 28"
+        },
+        {
+          "id": "44a37335-31df-42cb-8624-31c17fb8e821",
+          "seq": 29,
+          "body": "T155 fixture 29"
+        },
+        {
+          "id": "2cb7f2a1-b045-41a4-b64f-7e0cc4468c4b",
+          "seq": 30,
+          "body": "T155 fixture 30"
+        },
+        {
+          "id": "d55c8fc4-4580-45dc-be97-acee7199e254",
+          "seq": 31,
+          "body": "T155 fixture 31"
+        },
+        {
+          "id": "605eb5b5-2c0c-4ba7-a32e-ff27b9758580",
+          "seq": 32,
+          "body": "T155 fixture 32"
+        },
+        {
+          "id": "ce215651-764a-4746-a206-aaa7b4a970c5",
+          "seq": 33,
+          "body": "T155 fixture 33"
+        },
+        {
+          "id": "f3b8378e-fb8d-498b-bf3b-621cd9fbb01a",
+          "seq": 34,
+          "body": "T155 fixture 34"
+        },
+        {
+          "id": "0cf40dad-42ed-4b5c-94c5-235935a209c0",
+          "seq": 35,
+          "body": "T155 fixture 35"
+        },
+        {
+          "id": "f1321042-d8c6-499f-a31a-bea5fc9872fe",
+          "seq": 36,
+          "body": "T155 fixture 36"
+        },
+        {
+          "id": "9b5862be-630b-427d-98dd-f036f6a7cba9",
+          "seq": 37,
+          "body": "T155 fixture 37"
+        },
+        {
+          "id": "fc967fbf-445c-4f2e-8e3f-0e339542ec97",
+          "seq": 38,
+          "body": "T155 fixture 38"
+        },
+        {
+          "id": "7c5481d9-1bee-4d08-8090-edafa8fa2438",
+          "seq": 39,
+          "body": "T155 fixture 39"
+        },
+        {
+          "id": "fd4dc290-1b45-443a-82e4-c668607e044d",
+          "seq": 40,
+          "body": "T155 fixture 40"
+        },
+        {
+          "id": "0f951e94-975d-41af-bcd1-2d8ef911ee5a",
+          "seq": 41,
+          "body": "T155 fixture 41"
+        },
+        {
+          "id": "708a754a-6a90-4180-8f22-d834c7d46b7a",
+          "seq": 42,
+          "body": "T155 fixture 42"
+        },
+        {
+          "id": "738dae77-3be0-4eea-b3a4-0334f458ea16",
+          "seq": 43,
+          "body": "T155 fixture 43"
+        },
+        {
+          "id": "8afdfcdc-a4dc-4c11-889e-0506ff5c62ac",
+          "seq": 44,
+          "body": "T155 fixture 44"
+        },
+        {
+          "id": "5590b8a7-c4dc-40db-bc3c-6004a39d45e3",
+          "seq": 45,
+          "body": "T155 fixture 45"
+        },
+        {
+          "id": "3ffcda43-d4fc-455e-87e6-4aef6f34c7c6",
+          "seq": 46,
+          "body": "T155 fixture 46"
+        },
+        {
+          "id": "c1666891-1ec7-4448-b712-f73f8e78496a",
+          "seq": 47,
+          "body": "T155 fixture 47"
+        },
+        {
+          "id": "05a648a0-2741-4138-843a-048ff7ef78e8",
+          "seq": 48,
+          "body": "T155 fixture 48"
+        },
+        {
+          "id": "02f5e12f-5661-49ec-8fe3-f90478d221fa",
+          "seq": 49,
+          "body": "T155 fixture 49"
+        },
+        {
+          "id": "0441375f-2cda-49d3-b077-0bc160fc840c",
+          "seq": 50,
+          "body": "T155 fixture 50"
+        },
+        {
+          "id": "d27dcb8b-fe8f-4a5c-a79f-2c0cf5c88bfe",
+          "seq": 51,
+          "body": "T155 fixture 51"
+        },
+        {
+          "id": "c4ee5a3c-f28f-4548-842d-4403815faf7d",
+          "seq": 52,
+          "body": "T155 fixture 52"
+        },
+        {
+          "id": "b6735d96-15eb-4b6e-874e-53129692a404",
+          "seq": 53,
+          "body": "T155 fixture 53"
+        },
+        {
+          "id": "0b297305-eefc-4bf7-a778-3ace9752c4fc",
+          "seq": 54,
+          "body": "T155 fixture 54"
+        },
+        {
+          "id": "ea5dca7c-c0b9-4b33-8747-0968c3825824",
+          "seq": 55,
+          "body": "T155 fixture 55"
+        },
+        {
+          "id": "1a9b4480-e2ce-4903-9af7-1e398645cf9b",
+          "seq": 56,
+          "body": "T155 fixture 56"
+        }
+      ],
+      "has_more_after": false
+    },
+    {
+      "at": "2026-12-09T04:03:59.806Z",
+      "phase": "setup",
+      "method": "POST",
+      "path": "/chats/384bfc1d-5742-43e3-aba9-cf9eb83b8473/read",
+      "query": "",
+      "body": {
+        "seq": 56
+      },
+      "status": 204,
+      "empty": true
+    },
+    {
+      "at": "2026-12-09T04:03:59.827Z",
+      "phase": "setup",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:03:59.863Z",
+      "chats": [
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 0,
+          "last_seq": 56
+        },
+        {
+          "id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+          "unread_count": 0,
+          "last_seq": null
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:03:59.955Z",
+      "phase": "setup",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:03:59.971Z",
+      "chats": [
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 0,
+          "last_seq": 56
+        },
+        {
+          "id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+          "unread_count": 0,
+          "last_seq": null
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:04:00.058Z",
+      "phase": "scheduled",
+      "method": "GET",
+      "path": "/later",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:00.072Z",
+      "entries": [
+        {
+          "id": "b9be966b-e3c1-480b-834d-7f8c605ca393",
+          "status": "scheduled",
+          "due_at": "2026-12-09T04:04:04.291Z",
+          "message": {
+            "id": "09fc53fe-3e05-4184-9d81-e0452203e34b",
+            "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+            "seq": 1,
+            "body": "T155 A original reminder target"
+          }
+        }
+      ],
+      "server_time": "2026-12-09T04:04:00.061674Z"
+    },
+    {
+      "at": "2026-12-09T04:04:04.305Z",
+      "phase": "offline",
+      "method": "GET",
+      "path": "/later",
+      "query": "",
+      "failed": "net::ERR_CONNECTION_ABORTED",
+      "failedAt": "2026-12-09T04:04:04.310Z"
+    },
+    {
+      "at": "2026-12-09T04:04:07.599Z",
+      "phase": "recovered",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:07.634Z",
+      "chats": [
+        {
+          "id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+          "unread_count": 1,
+          "last_seq": 1
+        },
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 2,
+          "last_seq": 59
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:04:07.632Z",
+      "phase": "recovered",
+      "method": "GET",
+      "path": "/chats/bd1e8bd2-e705-4af4-ba42-02c587fdc107/messages",
+      "query": "?after_seq=0&limit=100",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:07.648Z",
+      "messages": [
+        {
+          "id": "cc598299-2416-433c-9faa-f3eaf8535200",
+          "seq": 1,
+          "body": "T155 for A only in AC"
+        }
+      ],
+      "has_more_after": false
+    },
+    {
+      "at": "2026-12-09T04:04:07.646Z",
+      "phase": "recovered",
+      "method": "GET",
+      "path": "/chats/384bfc1d-5742-43e3-aba9-cf9eb83b8473/messages",
+      "query": "?after_seq=56&limit=100",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:07.660Z",
+      "messages": [
+        {
+          "id": "a013975e-6a73-416c-a798-de66292cfc5c",
+          "seq": 57,
+          "body": "T155 offline for A one"
+        },
+        {
+          "id": "31736216-cf33-4d11-aeac-a0133d98df25",
+          "seq": 58,
+          "body": "T155 offline for A two"
+        },
+        {
+          "id": "fb95aac1-5e7e-439f-914e-0b7b85bcd702",
+          "seq": 59,
+          "body": "T155 from A for B unread"
+        }
+      ],
+      "has_more_after": false
+    },
+    {
+      "at": "2026-12-09T04:04:09.318Z",
+      "phase": "recovered",
+      "method": "GET",
+      "path": "/later",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:09.349Z",
+      "entries": [
+        {
+          "id": "b9be966b-e3c1-480b-834d-7f8c605ca393",
+          "status": "due",
+          "due_at": "2026-12-09T04:04:04.291Z",
+          "message": {
+            "id": "09fc53fe-3e05-4184-9d81-e0452203e34b",
+            "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+            "seq": 1,
+            "body": "T155 A original reminder target"
+          }
+        }
+      ],
+      "server_time": "2026-12-09T04:04:09.322543Z"
+    },
+    {
+      "at": "2026-12-09T04:04:09.340Z",
+      "phase": "recovered",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:09.357Z",
+      "chats": [
+        {
+          "id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+          "unread_count": 1,
+          "last_seq": 1
+        },
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 2,
+          "last_seq": 59
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:04:09.581Z",
+      "phase": "context",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:09.602Z",
+      "chats": [
+        {
+          "id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+          "unread_count": 1,
+          "last_seq": 1
+        },
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 2,
+          "last_seq": 59
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:04:09.584Z",
+      "phase": "context",
+      "method": "GET",
+      "path": "/chats/384bfc1d-5742-43e3-aba9-cf9eb83b8473/messages/09fc53fe-3e05-4184-9d81-e0452203e34b/context",
+      "query": "?limit=50",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:09.642Z",
+      "context": {
+        "target": "09fc53fe-3e05-4184-9d81-e0452203e34b",
+        "messages": [
+          {
+            "id": "09fc53fe-3e05-4184-9d81-e0452203e34b",
+            "seq": 1,
+            "body": "T155 A original reminder target"
+          },
+          {
+            "id": "7e9ad666-10e5-4112-b7fa-25c266a528e0",
+            "seq": 2,
+            "body": "T155 B own saved message"
+          },
+          {
+            "id": "45e71db9-40a9-4a6a-9f3c-ff44287a9b28",
+            "seq": 3,
+            "body": "T155 fixture 3"
+          },
+          {
+            "id": "9a77ec41-bd10-445a-a504-66fc5abcc0bf",
+            "seq": 4,
+            "body": "T155 fixture 4"
+          },
+          {
+            "id": "1b64cdcc-856d-4285-b666-c71de1f9bc59",
+            "seq": 5,
+            "body": "T155 fixture 5"
+          },
+          {
+            "id": "5cc8b1d1-c4b5-4afa-9d1d-e934a7756ea2",
+            "seq": 6,
+            "body": "T155 fixture 6"
+          },
+          {
+            "id": "5dfb85f8-f734-4176-b5e7-ea6237ff20a3",
+            "seq": 7,
+            "body": "T155 fixture 7"
+          },
+          {
+            "id": "e6bf5287-f904-458f-88e4-ff97c97ebc06",
+            "seq": 8,
+            "body": "T155 fixture 8"
+          },
+          {
+            "id": "90991e89-e6d5-4d41-a823-f7db307fb944",
+            "seq": 9,
+            "body": "T155 fixture 9"
+          },
+          {
+            "id": "8e107a78-b820-467c-a00a-c82e6108131a",
+            "seq": 10,
+            "body": "T155 fixture 10"
+          },
+          {
+            "id": "ab8ebec8-08a9-4792-8a6b-6f262d745438",
+            "seq": 11,
+            "body": "T155 fixture 11"
+          },
+          {
+            "id": "672d8fd3-6fc8-4882-8cd5-d49611d22cd5",
+            "seq": 12,
+            "body": "T155 fixture 12"
+          },
+          {
+            "id": "814b04c5-5e93-4698-a994-013aed321abc",
+            "seq": 13,
+            "body": "T155 fixture 13"
+          },
+          {
+            "id": "7d4e0f58-ab0d-4839-85ca-50f8f56a4dab",
+            "seq": 14,
+            "body": "T155 fixture 14"
+          },
+          {
+            "id": "11c188b1-dd14-415e-884c-1250e630ffac",
+            "seq": 15,
+            "body": "T155 fixture 15"
+          },
+          {
+            "id": "f97f40a0-d54c-42e9-9b54-7e91c550cdef",
+            "seq": 16,
+            "body": "T155 fixture 16"
+          },
+          {
+            "id": "ccd2f098-2c9e-404b-a020-84037fca1205",
+            "seq": 17,
+            "body": "T155 fixture 17"
+          },
+          {
+            "id": "d9cf9b28-9506-4b3d-8d07-ae8237aea58c",
+            "seq": 18,
+            "body": "T155 fixture 18"
+          },
+          {
+            "id": "50a91b3a-6b32-46fc-be78-71ccce34806a",
+            "seq": 19,
+            "body": "T155 fixture 19"
+          },
+          {
+            "id": "21d53813-f241-476c-a6fa-76ef97e48731",
+            "seq": 20,
+            "body": "T155 fixture 20"
+          },
+          {
+            "id": "21590db7-d8b0-4ba1-ae86-58bbfaa3477c",
+            "seq": 21,
+            "body": "T155 fixture 21"
+          },
+          {
+            "id": "1393103a-3d2b-4352-b06d-33f150392a6b",
+            "seq": 22,
+            "body": "T155 fixture 22"
+          },
+          {
+            "id": "83580380-9dbc-4095-93c3-356f7cdfbf7c",
+            "seq": 23,
+            "body": "T155 fixture 23"
+          },
+          {
+            "id": "cd3a9edf-676d-40a3-bbe8-d5b37ca908ca",
+            "seq": 24,
+            "body": "T155 fixture 24"
+          },
+          {
+            "id": "683a36bc-9c9d-4c2d-a7d4-e99d0e2dbdea",
+            "seq": 25,
+            "body": "T155 fixture 25"
+          },
+          {
+            "id": "64e59c06-8b82-40cf-85a7-26fb987537c4",
+            "seq": 26,
+            "body": "T155 fixture 26"
+          }
+        ],
+        "has_more_before": false,
+        "has_more_after": true
+      }
+    },
+    {
+      "at": "2026-12-09T04:04:09.668Z",
+      "phase": "context",
+      "method": "POST",
+      "path": "/chats/384bfc1d-5742-43e3-aba9-cf9eb83b8473/read",
+      "query": "",
+      "body": {
+        "seq": 11
+      },
+      "status": 204,
+      "empty": true
+    },
+    {
+      "at": "2026-12-09T04:04:09.906Z",
+      "phase": "context",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:09.935Z",
+      "chats": [
+        {
+          "id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+          "unread_count": 1,
+          "last_seq": 1
+        },
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 2,
+          "last_seq": 59
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:04:09.970Z",
+      "phase": "context",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:09.992Z",
+      "chats": [
+        {
+          "id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+          "unread_count": 1,
+          "last_seq": 1
+        },
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 2,
+          "last_seq": 59
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:04:09.990Z",
+      "phase": "context",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:10.011Z",
+      "chats": [
+        {
+          "id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+          "unread_count": 1,
+          "last_seq": 1
+        },
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 2,
+          "last_seq": 59
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:04:10.031Z",
+      "phase": "A-old-response",
+      "method": "GET",
+      "path": "/later",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:10.045Z",
+      "entries": [
+        {
+          "id": "b9be966b-e3c1-480b-834d-7f8c605ca393",
+          "status": "due",
+          "due_at": "2026-12-09T04:04:04.291Z",
+          "message": {
+            "id": "09fc53fe-3e05-4184-9d81-e0452203e34b",
+            "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+            "seq": 1,
+            "body": "T155 A original reminder target"
+          }
+        }
+      ],
+      "server_time": "2026-12-09T04:04:10.034289Z"
+    },
+    {
+      "at": "2026-12-09T04:04:10.032Z",
+      "phase": "A-old-response",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:10.049Z",
+      "chats": [
+        {
+          "id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+          "unread_count": 1,
+          "last_seq": 1
+        },
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 2,
+          "last_seq": 59
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:04:10.324Z",
+      "phase": "switchToB",
+      "method": "POST",
+      "path": "/auth/logout",
+      "query": "",
+      "status": 204,
+      "empty": true
+    },
+    {
+      "at": "2026-12-09T04:04:10.947Z",
+      "phase": "switchToB",
+      "method": "GET",
+      "path": "/me",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:11.008Z",
+      "user_id": "5ebc3de0-894b-48cc-96ae-8fad037b96cc"
+    },
+    {
+      "at": "2026-12-09T04:04:11.007Z",
+      "phase": "switchToB",
+      "method": "GET",
+      "path": "/later",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:11.040Z",
+      "entries": [
+        {
+          "id": "2fa562ee-bd02-44ad-b41c-0f6a9ac08ee5",
+          "status": "unscheduled",
+          "due_at": null,
+          "message": {
+            "id": "7e9ad666-10e5-4112-b7fa-25c266a528e0",
+            "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+            "seq": 2,
+            "body": "T155 B own saved message"
+          }
+        }
+      ],
+      "server_time": "2026-12-09T04:04:11.010433Z"
+    },
+    {
+      "at": "2026-12-09T04:04:11.025Z",
+      "phase": "switchToB",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:11.050Z",
+      "chats": [
+        {
+          "id": "de536159-ed81-44e7-b46b-7525971c04ad",
+          "unread_count": 1,
+          "last_seq": 1
+        },
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 1,
+          "last_seq": 59
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:04:11.043Z",
+      "phase": "switchToB",
+      "method": "GET",
+      "path": "/chats/de536159-ed81-44e7-b46b-7525971c04ad/messages",
+      "query": "?after_seq=0&limit=100",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:11.068Z",
+      "messages": [
+        {
+          "id": "04a39ab9-dfdb-4b50-9e32-19d5ed073cd8",
+          "seq": 1,
+          "body": "T155 for B only in BC"
+        }
+      ],
+      "has_more_after": false
+    },
+    {
+      "at": "2026-12-09T04:04:11.062Z",
+      "phase": "switchToB",
+      "method": "GET",
+      "path": "/chats/384bfc1d-5742-43e3-aba9-cf9eb83b8473/messages",
+      "query": "?after_seq=0&limit=100",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:11.078Z",
+      "messages": [
+        {
+          "id": "09fc53fe-3e05-4184-9d81-e0452203e34b",
+          "seq": 1,
+          "body": "T155 A original reminder target"
+        },
+        {
+          "id": "7e9ad666-10e5-4112-b7fa-25c266a528e0",
+          "seq": 2,
+          "body": "T155 B own saved message"
+        },
+        {
+          "id": "45e71db9-40a9-4a6a-9f3c-ff44287a9b28",
+          "seq": 3,
+          "body": "T155 fixture 3"
+        },
+        {
+          "id": "9a77ec41-bd10-445a-a504-66fc5abcc0bf",
+          "seq": 4,
+          "body": "T155 fixture 4"
+        },
+        {
+          "id": "1b64cdcc-856d-4285-b666-c71de1f9bc59",
+          "seq": 5,
+          "body": "T155 fixture 5"
+        },
+        {
+          "id": "5cc8b1d1-c4b5-4afa-9d1d-e934a7756ea2",
+          "seq": 6,
+          "body": "T155 fixture 6"
+        },
+        {
+          "id": "5dfb85f8-f734-4176-b5e7-ea6237ff20a3",
+          "seq": 7,
+          "body": "T155 fixture 7"
+        },
+        {
+          "id": "e6bf5287-f904-458f-88e4-ff97c97ebc06",
+          "seq": 8,
+          "body": "T155 fixture 8"
+        },
+        {
+          "id": "90991e89-e6d5-4d41-a823-f7db307fb944",
+          "seq": 9,
+          "body": "T155 fixture 9"
+        },
+        {
+          "id": "8e107a78-b820-467c-a00a-c82e6108131a",
+          "seq": 10,
+          "body": "T155 fixture 10"
+        },
+        {
+          "id": "ab8ebec8-08a9-4792-8a6b-6f262d745438",
+          "seq": 11,
+          "body": "T155 fixture 11"
+        },
+        {
+          "id": "672d8fd3-6fc8-4882-8cd5-d49611d22cd5",
+          "seq": 12,
+          "body": "T155 fixture 12"
+        },
+        {
+          "id": "814b04c5-5e93-4698-a994-013aed321abc",
+          "seq": 13,
+          "body": "T155 fixture 13"
+        },
+        {
+          "id": "7d4e0f58-ab0d-4839-85ca-50f8f56a4dab",
+          "seq": 14,
+          "body": "T155 fixture 14"
+        },
+        {
+          "id": "11c188b1-dd14-415e-884c-1250e630ffac",
+          "seq": 15,
+          "body": "T155 fixture 15"
+        },
+        {
+          "id": "f97f40a0-d54c-42e9-9b54-7e91c550cdef",
+          "seq": 16,
+          "body": "T155 fixture 16"
+        },
+        {
+          "id": "ccd2f098-2c9e-404b-a020-84037fca1205",
+          "seq": 17,
+          "body": "T155 fixture 17"
+        },
+        {
+          "id": "d9cf9b28-9506-4b3d-8d07-ae8237aea58c",
+          "seq": 18,
+          "body": "T155 fixture 18"
+        },
+        {
+          "id": "50a91b3a-6b32-46fc-be78-71ccce34806a",
+          "seq": 19,
+          "body": "T155 fixture 19"
+        },
+        {
+          "id": "21d53813-f241-476c-a6fa-76ef97e48731",
+          "seq": 20,
+          "body": "T155 fixture 20"
+        },
+        {
+          "id": "21590db7-d8b0-4ba1-ae86-58bbfaa3477c",
+          "seq": 21,
+          "body": "T155 fixture 21"
+        },
+        {
+          "id": "1393103a-3d2b-4352-b06d-33f150392a6b",
+          "seq": 22,
+          "body": "T155 fixture 22"
+        },
+        {
+          "id": "83580380-9dbc-4095-93c3-356f7cdfbf7c",
+          "seq": 23,
+          "body": "T155 fixture 23"
+        },
+        {
+          "id": "cd3a9edf-676d-40a3-bbe8-d5b37ca908ca",
+          "seq": 24,
+          "body": "T155 fixture 24"
+        },
+        {
+          "id": "683a36bc-9c9d-4c2d-a7d4-e99d0e2dbdea",
+          "seq": 25,
+          "body": "T155 fixture 25"
+        },
+        {
+          "id": "64e59c06-8b82-40cf-85a7-26fb987537c4",
+          "seq": 26,
+          "body": "T155 fixture 26"
+        },
+        {
+          "id": "960ddffa-300c-412c-9fa0-e7f3cee65075",
+          "seq": 27,
+          "body": "T155 fixture 27"
+        },
+        {
+          "id": "fce9670a-e9a0-4408-a1f6-bdf8b436a82d",
+          "seq": 28,
+          "body": "T155 fixture 28"
+        },
+        {
+          "id": "44a37335-31df-42cb-8624-31c17fb8e821",
+          "seq": 29,
+          "body": "T155 fixture 29"
+        },
+        {
+          "id": "2cb7f2a1-b045-41a4-b64f-7e0cc4468c4b",
+          "seq": 30,
+          "body": "T155 fixture 30"
+        },
+        {
+          "id": "d55c8fc4-4580-45dc-be97-acee7199e254",
+          "seq": 31,
+          "body": "T155 fixture 31"
+        },
+        {
+          "id": "605eb5b5-2c0c-4ba7-a32e-ff27b9758580",
+          "seq": 32,
+          "body": "T155 fixture 32"
+        },
+        {
+          "id": "ce215651-764a-4746-a206-aaa7b4a970c5",
+          "seq": 33,
+          "body": "T155 fixture 33"
+        },
+        {
+          "id": "f3b8378e-fb8d-498b-bf3b-621cd9fbb01a",
+          "seq": 34,
+          "body": "T155 fixture 34"
+        },
+        {
+          "id": "0cf40dad-42ed-4b5c-94c5-235935a209c0",
+          "seq": 35,
+          "body": "T155 fixture 35"
+        },
+        {
+          "id": "f1321042-d8c6-499f-a31a-bea5fc9872fe",
+          "seq": 36,
+          "body": "T155 fixture 36"
+        },
+        {
+          "id": "9b5862be-630b-427d-98dd-f036f6a7cba9",
+          "seq": 37,
+          "body": "T155 fixture 37"
+        },
+        {
+          "id": "fc967fbf-445c-4f2e-8e3f-0e339542ec97",
+          "seq": 38,
+          "body": "T155 fixture 38"
+        },
+        {
+          "id": "7c5481d9-1bee-4d08-8090-edafa8fa2438",
+          "seq": 39,
+          "body": "T155 fixture 39"
+        },
+        {
+          "id": "fd4dc290-1b45-443a-82e4-c668607e044d",
+          "seq": 40,
+          "body": "T155 fixture 40"
+        },
+        {
+          "id": "0f951e94-975d-41af-bcd1-2d8ef911ee5a",
+          "seq": 41,
+          "body": "T155 fixture 41"
+        },
+        {
+          "id": "708a754a-6a90-4180-8f22-d834c7d46b7a",
+          "seq": 42,
+          "body": "T155 fixture 42"
+        },
+        {
+          "id": "738dae77-3be0-4eea-b3a4-0334f458ea16",
+          "seq": 43,
+          "body": "T155 fixture 43"
+        },
+        {
+          "id": "8afdfcdc-a4dc-4c11-889e-0506ff5c62ac",
+          "seq": 44,
+          "body": "T155 fixture 44"
+        },
+        {
+          "id": "5590b8a7-c4dc-40db-bc3c-6004a39d45e3",
+          "seq": 45,
+          "body": "T155 fixture 45"
+        },
+        {
+          "id": "3ffcda43-d4fc-455e-87e6-4aef6f34c7c6",
+          "seq": 46,
+          "body": "T155 fixture 46"
+        },
+        {
+          "id": "c1666891-1ec7-4448-b712-f73f8e78496a",
+          "seq": 47,
+          "body": "T155 fixture 47"
+        },
+        {
+          "id": "05a648a0-2741-4138-843a-048ff7ef78e8",
+          "seq": 48,
+          "body": "T155 fixture 48"
+        },
+        {
+          "id": "02f5e12f-5661-49ec-8fe3-f90478d221fa",
+          "seq": 49,
+          "body": "T155 fixture 49"
+        },
+        {
+          "id": "0441375f-2cda-49d3-b077-0bc160fc840c",
+          "seq": 50,
+          "body": "T155 fixture 50"
+        },
+        {
+          "id": "d27dcb8b-fe8f-4a5c-a79f-2c0cf5c88bfe",
+          "seq": 51,
+          "body": "T155 fixture 51"
+        },
+        {
+          "id": "c4ee5a3c-f28f-4548-842d-4403815faf7d",
+          "seq": 52,
+          "body": "T155 fixture 52"
+        },
+        {
+          "id": "b6735d96-15eb-4b6e-874e-53129692a404",
+          "seq": 53,
+          "body": "T155 fixture 53"
+        },
+        {
+          "id": "0b297305-eefc-4bf7-a778-3ace9752c4fc",
+          "seq": 54,
+          "body": "T155 fixture 54"
+        },
+        {
+          "id": "ea5dca7c-c0b9-4b33-8747-0968c3825824",
+          "seq": 55,
+          "body": "T155 fixture 55"
+        },
+        {
+          "id": "1a9b4480-e2ce-4903-9af7-1e398645cf9b",
+          "seq": 56,
+          "body": "T155 fixture 56"
+        },
+        {
+          "id": "a013975e-6a73-416c-a798-de66292cfc5c",
+          "seq": 57,
+          "body": "T155 offline for A one"
+        },
+        {
+          "id": "31736216-cf33-4d11-aeac-a0133d98df25",
+          "seq": 58,
+          "body": "T155 offline for A two"
+        },
+        {
+          "id": "fb95aac1-5e7e-439f-914e-0b7b85bcd702",
+          "seq": 59,
+          "body": "T155 from A for B unread"
+        }
+      ],
+      "has_more_after": false
+    },
+    {
+      "at": "2026-12-09T04:04:11.147Z",
+      "phase": "switchToB",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:11.167Z",
+      "chats": [
+        {
+          "id": "de536159-ed81-44e7-b46b-7525971c04ad",
+          "unread_count": 1,
+          "last_seq": 1
+        },
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 1,
+          "last_seq": 59
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:04:11.222Z",
+      "phase": "switchToB",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:11.240Z",
+      "chats": [
+        {
+          "id": "de536159-ed81-44e7-b46b-7525971c04ad",
+          "unread_count": 1,
+          "last_seq": 1
+        },
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 1,
+          "last_seq": 59
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:04:11.439Z",
+      "phase": "B-late-release",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:11.455Z",
+      "chats": [
+        {
+          "id": "de536159-ed81-44e7-b46b-7525971c04ad",
+          "unread_count": 1,
+          "last_seq": 1
+        },
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 1,
+          "last_seq": 59
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:04:11.568Z",
+      "phase": "B-read",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:11.583Z",
+      "chats": [
+        {
+          "id": "de536159-ed81-44e7-b46b-7525971c04ad",
+          "unread_count": 1,
+          "last_seq": 1
+        },
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 1,
+          "last_seq": 59
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:04:11.657Z",
+      "phase": "B-read",
+      "method": "GET",
+      "path": "/chats/384bfc1d-5742-43e3-aba9-cf9eb83b8473/messages",
+      "query": "?limit=50",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:11.693Z",
+      "messages": [
+        {
+          "id": "8e107a78-b820-467c-a00a-c82e6108131a",
+          "seq": 10,
+          "body": "T155 fixture 10"
+        },
+        {
+          "id": "ab8ebec8-08a9-4792-8a6b-6f262d745438",
+          "seq": 11,
+          "body": "T155 fixture 11"
+        },
+        {
+          "id": "672d8fd3-6fc8-4882-8cd5-d49611d22cd5",
+          "seq": 12,
+          "body": "T155 fixture 12"
+        },
+        {
+          "id": "814b04c5-5e93-4698-a994-013aed321abc",
+          "seq": 13,
+          "body": "T155 fixture 13"
+        },
+        {
+          "id": "7d4e0f58-ab0d-4839-85ca-50f8f56a4dab",
+          "seq": 14,
+          "body": "T155 fixture 14"
+        },
+        {
+          "id": "11c188b1-dd14-415e-884c-1250e630ffac",
+          "seq": 15,
+          "body": "T155 fixture 15"
+        },
+        {
+          "id": "f97f40a0-d54c-42e9-9b54-7e91c550cdef",
+          "seq": 16,
+          "body": "T155 fixture 16"
+        },
+        {
+          "id": "ccd2f098-2c9e-404b-a020-84037fca1205",
+          "seq": 17,
+          "body": "T155 fixture 17"
+        },
+        {
+          "id": "d9cf9b28-9506-4b3d-8d07-ae8237aea58c",
+          "seq": 18,
+          "body": "T155 fixture 18"
+        },
+        {
+          "id": "50a91b3a-6b32-46fc-be78-71ccce34806a",
+          "seq": 19,
+          "body": "T155 fixture 19"
+        },
+        {
+          "id": "21d53813-f241-476c-a6fa-76ef97e48731",
+          "seq": 20,
+          "body": "T155 fixture 20"
+        },
+        {
+          "id": "21590db7-d8b0-4ba1-ae86-58bbfaa3477c",
+          "seq": 21,
+          "body": "T155 fixture 21"
+        },
+        {
+          "id": "1393103a-3d2b-4352-b06d-33f150392a6b",
+          "seq": 22,
+          "body": "T155 fixture 22"
+        },
+        {
+          "id": "83580380-9dbc-4095-93c3-356f7cdfbf7c",
+          "seq": 23,
+          "body": "T155 fixture 23"
+        },
+        {
+          "id": "cd3a9edf-676d-40a3-bbe8-d5b37ca908ca",
+          "seq": 24,
+          "body": "T155 fixture 24"
+        },
+        {
+          "id": "683a36bc-9c9d-4c2d-a7d4-e99d0e2dbdea",
+          "seq": 25,
+          "body": "T155 fixture 25"
+        },
+        {
+          "id": "64e59c06-8b82-40cf-85a7-26fb987537c4",
+          "seq": 26,
+          "body": "T155 fixture 26"
+        },
+        {
+          "id": "960ddffa-300c-412c-9fa0-e7f3cee65075",
+          "seq": 27,
+          "body": "T155 fixture 27"
+        },
+        {
+          "id": "fce9670a-e9a0-4408-a1f6-bdf8b436a82d",
+          "seq": 28,
+          "body": "T155 fixture 28"
+        },
+        {
+          "id": "44a37335-31df-42cb-8624-31c17fb8e821",
+          "seq": 29,
+          "body": "T155 fixture 29"
+        },
+        {
+          "id": "2cb7f2a1-b045-41a4-b64f-7e0cc4468c4b",
+          "seq": 30,
+          "body": "T155 fixture 30"
+        },
+        {
+          "id": "d55c8fc4-4580-45dc-be97-acee7199e254",
+          "seq": 31,
+          "body": "T155 fixture 31"
+        },
+        {
+          "id": "605eb5b5-2c0c-4ba7-a32e-ff27b9758580",
+          "seq": 32,
+          "body": "T155 fixture 32"
+        },
+        {
+          "id": "ce215651-764a-4746-a206-aaa7b4a970c5",
+          "seq": 33,
+          "body": "T155 fixture 33"
+        },
+        {
+          "id": "f3b8378e-fb8d-498b-bf3b-621cd9fbb01a",
+          "seq": 34,
+          "body": "T155 fixture 34"
+        },
+        {
+          "id": "0cf40dad-42ed-4b5c-94c5-235935a209c0",
+          "seq": 35,
+          "body": "T155 fixture 35"
+        },
+        {
+          "id": "f1321042-d8c6-499f-a31a-bea5fc9872fe",
+          "seq": 36,
+          "body": "T155 fixture 36"
+        },
+        {
+          "id": "9b5862be-630b-427d-98dd-f036f6a7cba9",
+          "seq": 37,
+          "body": "T155 fixture 37"
+        },
+        {
+          "id": "fc967fbf-445c-4f2e-8e3f-0e339542ec97",
+          "seq": 38,
+          "body": "T155 fixture 38"
+        },
+        {
+          "id": "7c5481d9-1bee-4d08-8090-edafa8fa2438",
+          "seq": 39,
+          "body": "T155 fixture 39"
+        },
+        {
+          "id": "fd4dc290-1b45-443a-82e4-c668607e044d",
+          "seq": 40,
+          "body": "T155 fixture 40"
+        },
+        {
+          "id": "0f951e94-975d-41af-bcd1-2d8ef911ee5a",
+          "seq": 41,
+          "body": "T155 fixture 41"
+        },
+        {
+          "id": "708a754a-6a90-4180-8f22-d834c7d46b7a",
+          "seq": 42,
+          "body": "T155 fixture 42"
+        },
+        {
+          "id": "738dae77-3be0-4eea-b3a4-0334f458ea16",
+          "seq": 43,
+          "body": "T155 fixture 43"
+        },
+        {
+          "id": "8afdfcdc-a4dc-4c11-889e-0506ff5c62ac",
+          "seq": 44,
+          "body": "T155 fixture 44"
+        },
+        {
+          "id": "5590b8a7-c4dc-40db-bc3c-6004a39d45e3",
+          "seq": 45,
+          "body": "T155 fixture 45"
+        },
+        {
+          "id": "3ffcda43-d4fc-455e-87e6-4aef6f34c7c6",
+          "seq": 46,
+          "body": "T155 fixture 46"
+        },
+        {
+          "id": "c1666891-1ec7-4448-b712-f73f8e78496a",
+          "seq": 47,
+          "body": "T155 fixture 47"
+        },
+        {
+          "id": "05a648a0-2741-4138-843a-048ff7ef78e8",
+          "seq": 48,
+          "body": "T155 fixture 48"
+        },
+        {
+          "id": "02f5e12f-5661-49ec-8fe3-f90478d221fa",
+          "seq": 49,
+          "body": "T155 fixture 49"
+        },
+        {
+          "id": "0441375f-2cda-49d3-b077-0bc160fc840c",
+          "seq": 50,
+          "body": "T155 fixture 50"
+        },
+        {
+          "id": "d27dcb8b-fe8f-4a5c-a79f-2c0cf5c88bfe",
+          "seq": 51,
+          "body": "T155 fixture 51"
+        },
+        {
+          "id": "c4ee5a3c-f28f-4548-842d-4403815faf7d",
+          "seq": 52,
+          "body": "T155 fixture 52"
+        },
+        {
+          "id": "b6735d96-15eb-4b6e-874e-53129692a404",
+          "seq": 53,
+          "body": "T155 fixture 53"
+        },
+        {
+          "id": "0b297305-eefc-4bf7-a778-3ace9752c4fc",
+          "seq": 54,
+          "body": "T155 fixture 54"
+        },
+        {
+          "id": "ea5dca7c-c0b9-4b33-8747-0968c3825824",
+          "seq": 55,
+          "body": "T155 fixture 55"
+        },
+        {
+          "id": "1a9b4480-e2ce-4903-9af7-1e398645cf9b",
+          "seq": 56,
+          "body": "T155 fixture 56"
+        },
+        {
+          "id": "a013975e-6a73-416c-a798-de66292cfc5c",
+          "seq": 57,
+          "body": "T155 offline for A one"
+        },
+        {
+          "id": "31736216-cf33-4d11-aeac-a0133d98df25",
+          "seq": 58,
+          "body": "T155 offline for A two"
+        },
+        {
+          "id": "fb95aac1-5e7e-439f-914e-0b7b85bcd702",
+          "seq": 59,
+          "body": "T155 from A for B unread"
+        }
+      ],
+      "has_more_after": false
+    },
+    {
+      "at": "2026-12-09T04:04:11.744Z",
+      "phase": "B-read",
+      "method": "POST",
+      "path": "/chats/384bfc1d-5742-43e3-aba9-cf9eb83b8473/read",
+      "query": "",
+      "body": {
+        "seq": 59
+      },
+      "status": 204,
+      "empty": true
+    },
+    {
+      "at": "2026-12-09T04:04:11.785Z",
+      "phase": "B-read",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:11.838Z",
+      "chats": [
+        {
+          "id": "de536159-ed81-44e7-b46b-7525971c04ad",
+          "unread_count": 1,
+          "last_seq": 1
+        },
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 0,
+          "last_seq": 59
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:04:11.835Z",
+      "phase": "returnToA",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:11.862Z",
+      "chats": [
+        {
+          "id": "de536159-ed81-44e7-b46b-7525971c04ad",
+          "unread_count": 1,
+          "last_seq": 1
+        },
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 0,
+          "last_seq": 59
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:04:12.052Z",
+      "phase": "returnToA",
+      "method": "POST",
+      "path": "/auth/logout",
+      "query": "",
+      "status": 204,
+      "empty": true
+    },
+    {
+      "at": "2026-12-09T04:04:12.522Z",
+      "phase": "returnToA",
+      "method": "GET",
+      "path": "/me",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:12.547Z",
+      "user_id": "0f7cdd48-bf18-459e-8a53-9b8d3bed3d22"
+    },
+    {
+      "at": "2026-12-09T04:04:12.541Z",
+      "phase": "returnToA",
+      "method": "GET",
+      "path": "/later",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:12.569Z",
+      "entries": [
+        {
+          "id": "b9be966b-e3c1-480b-834d-7f8c605ca393",
+          "status": "due",
+          "due_at": "2026-12-09T04:04:04.291Z",
+          "message": {
+            "id": "09fc53fe-3e05-4184-9d81-e0452203e34b",
+            "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+            "seq": 1,
+            "body": "T155 A original reminder target"
+          }
+        }
+      ],
+      "server_time": "2026-12-09T04:04:12.543033Z"
+    },
+    {
+      "at": "2026-12-09T04:04:12.557Z",
+      "phase": "returnToA",
+      "method": "GET",
+      "path": "/chats",
+      "query": "",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:12.582Z",
+      "chats": [
+        {
+          "id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+          "unread_count": 1,
+          "last_seq": 1
+        },
+        {
+          "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "unread_count": 2,
+          "last_seq": 59
+        }
+      ]
+    },
+    {
+      "at": "2026-12-09T04:04:12.574Z",
+      "phase": "returnToA",
+      "method": "GET",
+      "path": "/chats/bd1e8bd2-e705-4af4-ba42-02c587fdc107/messages",
+      "query": "?after_seq=0&limit=100",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:12.595Z",
+      "messages": [
+        {
+          "id": "cc598299-2416-433c-9faa-f3eaf8535200",
+          "seq": 1,
+          "body": "T155 for A only in AC"
+        }
+      ],
+      "has_more_after": false
+    },
+    {
+      "at": "2026-12-09T04:04:12.591Z",
+      "phase": "returnToA",
+      "method": "GET",
+      "path": "/chats/384bfc1d-5742-43e3-aba9-cf9eb83b8473/messages",
+      "query": "?after_seq=0&limit=100",
+      "status": 200,
+      "receivedAt": "2026-12-09T04:04:12.633Z",
+      "messages": [
+        {
+          "id": "09fc53fe-3e05-4184-9d81-e0452203e34b",
+          "seq": 1,
+          "body": "T155 A original reminder target"
+        },
+        {
+          "id": "7e9ad666-10e5-4112-b7fa-25c266a528e0",
+          "seq": 2,
+          "body": "T155 B own saved message"
+        },
+        {
+          "id": "45e71db9-40a9-4a6a-9f3c-ff44287a9b28",
+          "seq": 3,
+          "body": "T155 fixture 3"
+        },
+        {
+          "id": "9a77ec41-bd10-445a-a504-66fc5abcc0bf",
+          "seq": 4,
+          "body": "T155 fixture 4"
+        },
+        {
+          "id": "1b64cdcc-856d-4285-b666-c71de1f9bc59",
+          "seq": 5,
+          "body": "T155 fixture 5"
+        },
+        {
+          "id": "5cc8b1d1-c4b5-4afa-9d1d-e934a7756ea2",
+          "seq": 6,
+          "body": "T155 fixture 6"
+        },
+        {
+          "id": "5dfb85f8-f734-4176-b5e7-ea6237ff20a3",
+          "seq": 7,
+          "body": "T155 fixture 7"
+        },
+        {
+          "id": "e6bf5287-f904-458f-88e4-ff97c97ebc06",
+          "seq": 8,
+          "body": "T155 fixture 8"
+        },
+        {
+          "id": "90991e89-e6d5-4d41-a823-f7db307fb944",
+          "seq": 9,
+          "body": "T155 fixture 9"
+        },
+        {
+          "id": "8e107a78-b820-467c-a00a-c82e6108131a",
+          "seq": 10,
+          "body": "T155 fixture 10"
+        },
+        {
+          "id": "ab8ebec8-08a9-4792-8a6b-6f262d745438",
+          "seq": 11,
+          "body": "T155 fixture 11"
+        },
+        {
+          "id": "672d8fd3-6fc8-4882-8cd5-d49611d22cd5",
+          "seq": 12,
+          "body": "T155 fixture 12"
+        },
+        {
+          "id": "814b04c5-5e93-4698-a994-013aed321abc",
+          "seq": 13,
+          "body": "T155 fixture 13"
+        },
+        {
+          "id": "7d4e0f58-ab0d-4839-85ca-50f8f56a4dab",
+          "seq": 14,
+          "body": "T155 fixture 14"
+        },
+        {
+          "id": "11c188b1-dd14-415e-884c-1250e630ffac",
+          "seq": 15,
+          "body": "T155 fixture 15"
+        },
+        {
+          "id": "f97f40a0-d54c-42e9-9b54-7e91c550cdef",
+          "seq": 16,
+          "body": "T155 fixture 16"
+        },
+        {
+          "id": "ccd2f098-2c9e-404b-a020-84037fca1205",
+          "seq": 17,
+          "body": "T155 fixture 17"
+        },
+        {
+          "id": "d9cf9b28-9506-4b3d-8d07-ae8237aea58c",
+          "seq": 18,
+          "body": "T155 fixture 18"
+        },
+        {
+          "id": "50a91b3a-6b32-46fc-be78-71ccce34806a",
+          "seq": 19,
+          "body": "T155 fixture 19"
+        },
+        {
+          "id": "21d53813-f241-476c-a6fa-76ef97e48731",
+          "seq": 20,
+          "body": "T155 fixture 20"
+        },
+        {
+          "id": "21590db7-d8b0-4ba1-ae86-58bbfaa3477c",
+          "seq": 21,
+          "body": "T155 fixture 21"
+        },
+        {
+          "id": "1393103a-3d2b-4352-b06d-33f150392a6b",
+          "seq": 22,
+          "body": "T155 fixture 22"
+        },
+        {
+          "id": "83580380-9dbc-4095-93c3-356f7cdfbf7c",
+          "seq": 23,
+          "body": "T155 fixture 23"
+        },
+        {
+          "id": "cd3a9edf-676d-40a3-bbe8-d5b37ca908ca",
+          "seq": 24,
+          "body": "T155 fixture 24"
+        },
+        {
+          "id": "683a36bc-9c9d-4c2d-a7d4-e99d0e2dbdea",
+          "seq": 25,
+          "body": "T155 fixture 25"
+        },
+        {
+          "id": "64e59c06-8b82-40cf-85a7-26fb987537c4",
+          "seq": 26,
+          "body": "T155 fixture 26"
+        },
+        {
+          "id": "960ddffa-300c-412c-9fa0-e7f3cee65075",
+          "seq": 27,
+          "body": "T155 fixture 27"
+        },
+        {
+          "id": "fce9670a-e9a0-4408-a1f6-bdf8b436a82d",
+          "seq": 28,
+          "body": "T155 fixture 28"
+        },
+        {
+          "id": "44a37335-31df-42cb-8624-31c17fb8e821",
+          "seq": 29,
+          "body": "T155 fixture 29"
+        },
+        {
+          "id": "2cb7f2a1-b045-41a4-b64f-7e0cc4468c4b",
+          "seq": 30,
+          "body": "T155 fixture 30"
+        },
+        {
+          "id": "d55c8fc4-4580-45dc-be97-acee7199e254",
+          "seq": 31,
+          "body": "T155 fixture 31"
+        },
+        {
+          "id": "605eb5b5-2c0c-4ba7-a32e-ff27b9758580",
+          "seq": 32,
+          "body": "T155 fixture 32"
+        },
+        {
+          "id": "ce215651-764a-4746-a206-aaa7b4a970c5",
+          "seq": 33,
+          "body": "T155 fixture 33"
+        },
+        {
+          "id": "f3b8378e-fb8d-498b-bf3b-621cd9fbb01a",
+          "seq": 34,
+          "body": "T155 fixture 34"
+        },
+        {
+          "id": "0cf40dad-42ed-4b5c-94c5-235935a209c0",
+          "seq": 35,
+          "body": "T155 fixture 35"
+        },
+        {
+          "id": "f1321042-d8c6-499f-a31a-bea5fc9872fe",
+          "seq": 36,
+          "body": "T155 fixture 36"
+        },
+        {
+          "id": "9b5862be-630b-427d-98dd-f036f6a7cba9",
+          "seq": 37,
+          "body": "T155 fixture 37"
+        },
+        {
+          "id": "fc967fbf-445c-4f2e-8e3f-0e339542ec97",
+          "seq": 38,
+          "body": "T155 fixture 38"
+        },
+        {
+          "id": "7c5481d9-1bee-4d08-8090-edafa8fa2438",
+          "seq": 39,
+          "body": "T155 fixture 39"
+        },
+        {
+          "id": "fd4dc290-1b45-443a-82e4-c668607e044d",
+          "seq": 40,
+          "body": "T155 fixture 40"
+        },
+        {
+          "id": "0f951e94-975d-41af-bcd1-2d8ef911ee5a",
+          "seq": 41,
+          "body": "T155 fixture 41"
+        },
+        {
+          "id": "708a754a-6a90-4180-8f22-d834c7d46b7a",
+          "seq": 42,
+          "body": "T155 fixture 42"
+        },
+        {
+          "id": "738dae77-3be0-4eea-b3a4-0334f458ea16",
+          "seq": 43,
+          "body": "T155 fixture 43"
+        },
+        {
+          "id": "8afdfcdc-a4dc-4c11-889e-0506ff5c62ac",
+          "seq": 44,
+          "body": "T155 fixture 44"
+        },
+        {
+          "id": "5590b8a7-c4dc-40db-bc3c-6004a39d45e3",
+          "seq": 45,
+          "body": "T155 fixture 45"
+        },
+        {
+          "id": "3ffcda43-d4fc-455e-87e6-4aef6f34c7c6",
+          "seq": 46,
+          "body": "T155 fixture 46"
+        },
+        {
+          "id": "c1666891-1ec7-4448-b712-f73f8e78496a",
+          "seq": 47,
+          "body": "T155 fixture 47"
+        },
+        {
+          "id": "05a648a0-2741-4138-843a-048ff7ef78e8",
+          "seq": 48,
+          "body": "T155 fixture 48"
+        },
+        {
+          "id": "02f5e12f-5661-49ec-8fe3-f90478d221fa",
+          "seq": 49,
+          "body": "T155 fixture 49"
+        },
+        {
+          "id": "0441375f-2cda-49d3-b077-0bc160fc840c",
+          "seq": 50,
+          "body": "T155 fixture 50"
+        },
+        {
+          "id": "d27dcb8b-fe8f-4a5c-a79f-2c0cf5c88bfe",
+          "seq": 51,
+          "body": "T155 fixture 51"
+        },
+        {
+          "id": "c4ee5a3c-f28f-4548-842d-4403815faf7d",
+          "seq": 52,
+          "body": "T155 fixture 52"
+        },
+        {
+          "id": "b6735d96-15eb-4b6e-874e-53129692a404",
+          "seq": 53,
+          "body": "T155 fixture 53"
+        },
+        {
+          "id": "0b297305-eefc-4bf7-a778-3ace9752c4fc",
+          "seq": 54,
+          "body": "T155 fixture 54"
+        },
+        {
+          "id": "ea5dca7c-c0b9-4b33-8747-0968c3825824",
+          "seq": 55,
+          "body": "T155 fixture 55"
+        },
+        {
+          "id": "1a9b4480-e2ce-4903-9af7-1e398645cf9b",
+          "seq": 56,
+          "body": "T155 fixture 56"
+        },
+        {
+          "id": "a013975e-6a73-416c-a798-de66292cfc5c",
+          "seq": 57,
+          "body": "T155 offline for A one"
+        },
+        {
+          "id": "31736216-cf33-4d11-aeac-a0133d98df25",
+          "seq": 58,
+          "body": "T155 offline for A two"
+        },
+        {
+          "id": "fb95aac1-5e7e-439f-914e-0b7b85bcd702",
+          "seq": 59,
+          "body": "T155 from A for B unread"
+        }
+      ],
+      "has_more_after": false
+    },
+    {
+      "at": "2026-12-09T04:04:12.673Z",
+      "phase": "returnToA",
+      "method": "GET",
+      "path": "/chats",
+      "query": ""
+    }
+  ],
+  "ws": [
+    {
+      "n": 1,
+      "phase": "setup",
+      "at": "2026-12-09T04:03:59.559Z",
+      "frames": [
+        {
+          "at": "2026-12-09T04:03:59.668Z",
+          "type": "message.delivered",
+          "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "seq": 1,
+          "user_id": "0f7cdd48-bf18-459e-8a53-9b8d3bed3d22"
+        }
+      ],
+      "upgrade": {
+        "at": "2026-12-09T04:03:59.589Z",
+        "status": 101,
+        "upstream": "192.168.96.7:8080"
+      },
+      "closedAt": "2026-12-09T04:04:00.115Z"
+    },
+    {
+      "n": 2,
+      "phase": "offline",
+      "at": "2026-12-09T04:04:01.132Z",
+      "frames": [],
+      "closedAt": "2026-12-09T04:04:01.139Z"
+    },
+    {
+      "n": 3,
+      "phase": "offline",
+      "at": "2026-12-09T04:04:03.381Z",
+      "frames": [],
+      "closedAt": "2026-12-09T04:04:03.387Z"
+    },
+    {
+      "n": 4,
+      "phase": "recovered",
+      "at": "2026-12-09T04:04:07.582Z",
+      "frames": [
+        {
+          "at": "2026-12-09T04:04:07.678Z",
+          "type": "message.delivered",
+          "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "seq": 58,
+          "user_id": "0f7cdd48-bf18-459e-8a53-9b8d3bed3d22"
+        },
+        {
+          "at": "2026-12-09T04:04:07.738Z",
+          "type": "message.delivered",
+          "chat_id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+          "seq": 1,
+          "user_id": "0f7cdd48-bf18-459e-8a53-9b8d3bed3d22"
+        },
+        {
+          "at": "2026-12-09T04:04:09.723Z",
+          "type": "message.read",
+          "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "seq": 1,
+          "user_id": "0f7cdd48-bf18-459e-8a53-9b8d3bed3d22"
+        }
+      ],
+      "upgrade": {
+        "at": "2026-12-09T04:04:07.597Z",
+        "status": 101,
+        "upstream": "192.168.96.7:8080"
+      },
+      "closedAt": "2026-12-09T04:04:10.319Z"
+    },
+    {
+      "n": 5,
+      "phase": "switchToB",
+      "at": "2026-12-09T04:04:11.007Z",
+      "frames": [
+        {
+          "at": "2026-12-09T04:04:11.148Z",
+          "type": "message.delivered",
+          "chat_id": "de536159-ed81-44e7-b46b-7525971c04ad",
+          "seq": 1,
+          "user_id": "5ebc3de0-894b-48cc-96ae-8fad037b96cc"
+        },
+        {
+          "at": "2026-12-09T04:04:11.221Z",
+          "type": "message.delivered",
+          "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "seq": 59,
+          "user_id": "5ebc3de0-894b-48cc-96ae-8fad037b96cc"
+        },
+        {
+          "at": "2026-12-09T04:04:11.767Z",
+          "type": "message.read",
+          "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "seq": 59,
+          "user_id": "5ebc3de0-894b-48cc-96ae-8fad037b96cc"
+        }
+      ],
+      "upgrade": {
+        "at": "2026-12-09T04:04:11.040Z",
+        "status": 101,
+        "upstream": "192.168.96.6:8080"
+      },
+      "closedAt": "2026-12-09T04:04:12.051Z"
+    },
+    {
+      "n": 6,
+      "phase": "returnToA",
+      "at": "2026-12-09T04:04:12.547Z",
+      "frames": [],
+      "upgrade": {
+        "at": "2026-12-09T04:04:12.567Z",
+        "status": 101,
+        "upstream": "192.168.96.7:8080"
+      }
+    }
+  ],
+  "snapshots": {
+    "beforeCut": {
+      "at": "2026-12-09T04:04:00.053Z",
+      "a": {
+        "chats": [
+          {
+            "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+            "unread_count": 0,
+            "last_seq": 56
+          },
+          {
+            "id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+            "unread_count": 0,
+            "last_seq": null
+          }
+        ],
+        "later": [
+          {
+            "id": "b9be966b-e3c1-480b-834d-7f8c605ca393",
+            "status": "scheduled",
+            "due_at": "2026-12-09T04:04:04.291Z",
+            "message": {
+              "id": "09fc53fe-3e05-4184-9d81-e0452203e34b",
+              "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+              "seq": 1,
+              "body": "T155 A original reminder target"
+            }
+          }
+        ]
+      },
+      "b": {
+        "chats": [
+          {
+            "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+            "unread_count": 0,
+            "last_seq": 56
+          },
+          {
+            "id": "de536159-ed81-44e7-b46b-7525971c04ad",
+            "unread_count": 0,
+            "last_seq": null
+          }
+        ],
+        "later": [
+          {
+            "id": "2fa562ee-bd02-44ad-b41c-0f6a9ac08ee5",
+            "status": "unscheduled",
+            "due_at": null,
+            "message": {
+              "id": "7e9ad666-10e5-4112-b7fa-25c266a528e0",
+              "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+              "seq": 2,
+              "body": "T155 B own saved message"
+            }
+          }
+        ]
+      }
+    },
+    "whileOffline": {
+      "at": "2026-12-09T04:04:04.409Z",
+      "a": {
+        "chats": [
+          {
+            "id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+            "unread_count": 1,
+            "last_seq": 1
+          },
+          {
+            "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+            "unread_count": 2,
+            "last_seq": 59
+          }
+        ],
+        "later": [
+          {
+            "id": "b9be966b-e3c1-480b-834d-7f8c605ca393",
+            "status": "due",
+            "due_at": "2026-12-09T04:04:04.291Z",
+            "message": {
+              "id": "09fc53fe-3e05-4184-9d81-e0452203e34b",
+              "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+              "seq": 1,
+              "body": "T155 A original reminder target"
+            }
+          }
+        ]
+      },
+      "b": {
+        "chats": [
+          {
+            "id": "de536159-ed81-44e7-b46b-7525971c04ad",
+            "unread_count": 1,
+            "last_seq": 1
+          },
+          {
+            "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+            "unread_count": 1,
+            "last_seq": 59
+          }
+        ],
+        "later": [
+          {
+            "id": "2fa562ee-bd02-44ad-b41c-0f6a9ac08ee5",
+            "status": "unscheduled",
+            "due_at": null,
+            "message": {
+              "id": "7e9ad666-10e5-4112-b7fa-25c266a528e0",
+              "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+              "seq": 2,
+              "body": "T155 B own saved message"
+            }
+          }
+        ]
+      }
+    },
+    "afterContext": {
+      "at": "2026-12-09T04:04:09.719Z",
+      "a": {
+        "chats": [
+          {
+            "id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+            "unread_count": 1,
+            "last_seq": 1
+          },
+          {
+            "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+            "unread_count": 2,
+            "last_seq": 59
+          }
+        ],
+        "later": [
+          {
+            "id": "b9be966b-e3c1-480b-834d-7f8c605ca393",
+            "status": "due",
+            "due_at": "2026-12-09T04:04:04.291Z",
+            "message": {
+              "id": "09fc53fe-3e05-4184-9d81-e0452203e34b",
+              "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+              "seq": 1,
+              "body": "T155 A original reminder target"
+            }
+          }
+        ]
+      },
+      "b": {
+        "chats": [
+          {
+            "id": "de536159-ed81-44e7-b46b-7525971c04ad",
+            "unread_count": 1,
+            "last_seq": 1
+          },
+          {
+            "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+            "unread_count": 1,
+            "last_seq": 59
+          }
+        ],
+        "later": [
+          {
+            "id": "2fa562ee-bd02-44ad-b41c-0f6a9ac08ee5",
+            "status": "unscheduled",
+            "due_at": null,
+            "message": {
+              "id": "7e9ad666-10e5-4112-b7fa-25c266a528e0",
+              "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+              "seq": 2,
+              "body": "T155 B own saved message"
+            }
+          }
+        ]
+      }
+    },
+    "afterBRead": {
+      "at": "2026-12-09T04:04:11.825Z",
+      "a": {
+        "chats": [
+          {
+            "id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+            "unread_count": 1,
+            "last_seq": 1
+          },
+          {
+            "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+            "unread_count": 2,
+            "last_seq": 59
+          }
+        ],
+        "later": [
+          {
+            "id": "b9be966b-e3c1-480b-834d-7f8c605ca393",
+            "status": "due",
+            "due_at": "2026-12-09T04:04:04.291Z",
+            "message": {
+              "id": "09fc53fe-3e05-4184-9d81-e0452203e34b",
+              "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+              "seq": 1,
+              "body": "T155 A original reminder target"
+            }
+          }
+        ]
+      },
+      "b": {
+        "chats": [
+          {
+            "id": "de536159-ed81-44e7-b46b-7525971c04ad",
+            "unread_count": 1,
+            "last_seq": 1
+          },
+          {
+            "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+            "unread_count": 0,
+            "last_seq": 59
+          }
+        ],
+        "later": [
+          {
+            "id": "2fa562ee-bd02-44ad-b41c-0f6a9ac08ee5",
+            "status": "unscheduled",
+            "due_at": null,
+            "message": {
+              "id": "7e9ad666-10e5-4112-b7fa-25c266a528e0",
+              "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+              "seq": 2,
+              "body": "T155 B own saved message"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "switch": {
+    "buffered": {
+      "/later": {
+        "status": 200,
+        "ids": [
+          "b9be966b-e3c1-480b-834d-7f8c605ca393"
+        ],
+        "at": "2026-12-09T04:04:10.042Z"
+      },
+      "/chats": {
+        "status": 200,
+        "chats": [
+          {
+            "id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+            "unread_count": 1
+          },
+          {
+            "id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+            "unread_count": 2
+          }
+        ],
+        "at": "2026-12-09T04:04:10.046Z"
+      }
+    },
+    "bAuthenticatedAt": "2026-12-09T04:04:11.022Z",
+    "bSocket": 5,
+    "released": {
+      "/later": "2026-12-09T04:04:11.274Z",
+      "/chats": "2026-12-09T04:04:11.274Z"
+    },
+    "transientPrivateLeaks": []
+  },
+  "screenshots": [
+    "t155-later-owner-after-reconnect.png",
+    "t155-later-original-context.png",
+    "t155-unread-after-account-switch.png",
+    "t155-later-after-account-switch.png"
+  ],
+  "topology": {
+    "a": {
+      "id": "56d82e83cc58",
+      "image": "messenger-qa-chat:f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+      "start": "2026-12-09T04:03:11.354388498Z",
+      "ip": "192.168.96.7"
+    },
+    "b": {
+      "id": "687cfa60122d",
+      "image": "messenger-qa-chat:f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+      "start": "2026-12-09T04:03:10.606236673Z",
+      "ip": "192.168.96.6"
+    },
+    "gateway": {
+      "id": "157312ad4a54",
+      "image": "messenger-qa-web:f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+      "start": "2026-12-09T04:03:12.126400878Z",
+      "ip": "192.168.96.8"
+    },
+    "faults": {
+      "id": "ef044e730cd3",
+      "image": "messenger-qa-tools:f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+      "start": "2026-12-09T04:03:09.911023016Z",
+      "ip": "192.168.96.5"
+    },
+    "redis": {
+      "id": "ba6ee3bab76d",
+      "image": "redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483",
+      "start": "2026-12-09T04:03:23.663225093Z",
+      "ip": ""
+    }
+  },
+  "rooms": {
+    "ab": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+    "ac": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+    "bc": "de536159-ed81-44e7-b46b-7525971c04ad"
+  },
+  "accounts": {
+    "a": "0f7cdd48-bf18-459e-8a53-9b8d3bed3d22",
+    "b": "5ebc3de0-894b-48cc-96ae-8fad037b96cc",
+    "c": "391d7d21-9168-4736-a76e-11492f5ef1df"
+  },
+  "target": {
+    "a": {
+      "message": "09fc53fe-3e05-4184-9d81-e0452203e34b",
+      "seq": 1,
+      "body": "T155 A original reminder target",
+      "entry": "b9be966b-e3c1-480b-834d-7f8c605ca393",
+      "due_at": "2026-12-09T04:04:04.291Z"
+    },
+    "b": {
+      "message": "7e9ad666-10e5-4112-b7fa-25c266a528e0",
+      "seq": 2,
+      "body": "T155 B own saved message",
+      "entry": "2fa562ee-bd02-44ad-b41c-0f6a9ac08ee5"
+    }
+  },
+  "browser": "159.0.8154.6",
+  "initialWindow": {
+    "lower": 7,
+    "upper": 56,
+    "count": 50
+  },
+  "offlineMessages": [
+    {
+      "sentAt": "2026-12-09T04:04:00.151Z",
+      "bodySha256": "0cbaabb85b9085f06b4fe39a0d814000667d3ba72ec3f3dae113769644ff4348",
+      "at": "2026-12-09T04:04:00.181Z",
+      "id": "499d6227-6845-4197-9637-005808cd76bb",
+      "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+      "client_msg_id": "424313f0-d30e-4939-9699-0a6ade3639cc",
+      "message_id": "a013975e-6a73-416c-a798-de66292cfc5c",
+      "seq": 57,
+      "created_at": "2026-12-09T04:04:00.165169Z"
+    },
+    {
+      "sentAt": "2026-12-09T04:04:00.182Z",
+      "bodySha256": "2b059373ccb73011aad6c713d9dbabfc555ea6ed3afc99fb73463a73aa64858e",
+      "at": "2026-12-09T04:04:00.194Z",
+      "id": "21904fce-23f6-4257-aae9-597843d90ddb",
+      "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+      "client_msg_id": "ec83e82c-b08f-4809-9f1e-a960082dfc22",
+      "message_id": "31736216-cf33-4d11-aeac-a0133d98df25",
+      "seq": 58,
+      "created_at": "2026-12-09T04:04:00.188768Z"
+    },
+    {
+      "sentAt": "2026-12-09T04:04:00.194Z",
+      "bodySha256": "b476efae95d44251023a0056e89df2ef14892883279e65bfd58187514f4ded54",
+      "at": "2026-12-09T04:04:00.237Z",
+      "id": "218498a9-c06a-4654-99a2-3dd0800604ce",
+      "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+      "client_msg_id": "4b7b589d-f220-4209-a5e0-da2449b816e9",
+      "message_id": "fb95aac1-5e7e-439f-914e-0b7b85bcd702",
+      "seq": 59,
+      "created_at": "2026-12-09T04:04:00.227228Z"
+    },
+    {
+      "sentAt": "2026-12-09T04:04:00.237Z",
+      "bodySha256": "5a809519cda2dd7dfaa7d4c11817127b8cf113a0518297b135cdc42a4f9c5ebf",
+      "at": "2026-12-09T04:04:00.254Z",
+      "id": "096481a5-7c30-417b-9273-901c002ebe48",
+      "chat_id": "bd1e8bd2-e705-4af4-ba42-02c587fdc107",
+      "client_msg_id": "2f495498-4936-4271-b234-c5555c19970e",
+      "message_id": "cc598299-2416-433c-9faa-f3eaf8535200",
+      "seq": 1,
+      "created_at": "2026-12-09T04:04:00.244737Z"
+    },
+    {
+      "sentAt": "2026-12-09T04:04:00.254Z",
+      "bodySha256": "61830934074535147b132fa449e710db6029ff02d089a61dfd19e21604c4c55d",
+      "at": "2026-12-09T04:04:00.271Z",
+      "id": "bb3b4237-09c1-41af-ab21-2515d7658336",
+      "chat_id": "de536159-ed81-44e7-b46b-7525971c04ad",
+      "client_msg_id": "85744503-1c1a-4371-866e-2393d13122a1",
+      "message_id": "04a39ab9-dfdb-4b50-9e32-19d5ed073cd8",
+      "seq": 1,
+      "created_at": "2026-12-09T04:04:00.261288Z"
+    }
+  ],
+  "freshBrowserLater": {
+    "at": "2026-12-09T04:04:09.318Z",
+    "phase": "recovered",
+    "method": "GET",
+    "path": "/later",
+    "query": "",
+    "status": 200,
+    "receivedAt": "2026-12-09T04:04:09.349Z",
+    "entries": [
+      {
+        "id": "b9be966b-e3c1-480b-834d-7f8c605ca393",
+        "status": "due",
+        "due_at": "2026-12-09T04:04:04.291Z",
+        "message": {
+          "id": "09fc53fe-3e05-4184-9d81-e0452203e34b",
+          "chat_id": "384bfc1d-5742-43e3-aba9-cf9eb83b8473",
+          "seq": 1,
+          "body": "T155 A original reminder target"
+        }
+      }
+    ],
+    "server_time": "2026-12-09T04:04:09.322543Z"
+  },
+  "opened": {
+    "at": "2026-12-09T04:04:09.584Z",
+    "phase": "context",
+    "method": "GET",
+    "path": "/chats/384bfc1d-5742-43e3-aba9-cf9eb83b8473/messages/09fc53fe-3e05-4184-9d81-e0452203e34b/context",
+    "query": "?limit=50",
+    "status": 200,
+    "receivedAt": "2026-12-09T04:04:09.642Z",
+    "context": {
+      "target": "09fc53fe-3e05-4184-9d81-e0452203e34b",
+      "messages": [
+        {
+          "id": "09fc53fe-3e05-4184-9d81-e0452203e34b",
+          "seq": 1,
+          "body": "T155 A original reminder target"
+        },
+        {
+          "id": "7e9ad666-10e5-4112-b7fa-25c266a528e0",
+          "seq": 2,
+          "body": "T155 B own saved message"
+        },
+        {
+          "id": "45e71db9-40a9-4a6a-9f3c-ff44287a9b28",
+          "seq": 3,
+          "body": "T155 fixture 3"
+        },
+        {
+          "id": "9a77ec41-bd10-445a-a504-66fc5abcc0bf",
+          "seq": 4,
+          "body": "T155 fixture 4"
+        },
+        {
+          "id": "1b64cdcc-856d-4285-b666-c71de1f9bc59",
+          "seq": 5,
+          "body": "T155 fixture 5"
+        },
+        {
+          "id": "5cc8b1d1-c4b5-4afa-9d1d-e934a7756ea2",
+          "seq": 6,
+          "body": "T155 fixture 6"
+        },
+        {
+          "id": "5dfb85f8-f734-4176-b5e7-ea6237ff20a3",
+          "seq": 7,
+          "body": "T155 fixture 7"
+        },
+        {
+          "id": "e6bf5287-f904-458f-88e4-ff97c97ebc06",
+          "seq": 8,
+          "body": "T155 fixture 8"
+        },
+        {
+          "id": "90991e89-e6d5-4d41-a823-f7db307fb944",
+          "seq": 9,
+          "body": "T155 fixture 9"
+        },
+        {
+          "id": "8e107a78-b820-467c-a00a-c82e6108131a",
+          "seq": 10,
+          "body": "T155 fixture 10"
+        },
+        {
+          "id": "ab8ebec8-08a9-4792-8a6b-6f262d745438",
+          "seq": 11,
+          "body": "T155 fixture 11"
+        },
+        {
+          "id": "672d8fd3-6fc8-4882-8cd5-d49611d22cd5",
+          "seq": 12,
+          "body": "T155 fixture 12"
+        },
+        {
+          "id": "814b04c5-5e93-4698-a994-013aed321abc",
+          "seq": 13,
+          "body": "T155 fixture 13"
+        },
+        {
+          "id": "7d4e0f58-ab0d-4839-85ca-50f8f56a4dab",
+          "seq": 14,
+          "body": "T155 fixture 14"
+        },
+        {
+          "id": "11c188b1-dd14-415e-884c-1250e630ffac",
+          "seq": 15,
+          "body": "T155 fixture 15"
+        },
+        {
+          "id": "f97f40a0-d54c-42e9-9b54-7e91c550cdef",
+          "seq": 16,
+          "body": "T155 fixture 16"
+        },
+        {
+          "id": "ccd2f098-2c9e-404b-a020-84037fca1205",
+          "seq": 17,
+          "body": "T155 fixture 17"
+        },
+        {
+          "id": "d9cf9b28-9506-4b3d-8d07-ae8237aea58c",
+          "seq": 18,
+          "body": "T155 fixture 18"
+        },
+        {
+          "id": "50a91b3a-6b32-46fc-be78-71ccce34806a",
+          "seq": 19,
+          "body": "T155 fixture 19"
+        },
+        {
+          "id": "21d53813-f241-476c-a6fa-76ef97e48731",
+          "seq": 20,
+          "body": "T155 fixture 20"
+        },
+        {
+          "id": "21590db7-d8b0-4ba1-ae86-58bbfaa3477c",
+          "seq": 21,
+          "body": "T155 fixture 21"
+        },
+        {
+          "id": "1393103a-3d2b-4352-b06d-33f150392a6b",
+          "seq": 22,
+          "body": "T155 fixture 22"
+        },
+        {
+          "id": "83580380-9dbc-4095-93c3-356f7cdfbf7c",
+          "seq": 23,
+          "body": "T155 fixture 23"
+        },
+        {
+          "id": "cd3a9edf-676d-40a3-bbe8-d5b37ca908ca",
+          "seq": 24,
+          "body": "T155 fixture 24"
+        },
+        {
+          "id": "683a36bc-9c9d-4c2d-a7d4-e99d0e2dbdea",
+          "seq": 25,
+          "body": "T155 fixture 25"
+        },
+        {
+          "id": "64e59c06-8b82-40cf-85a7-26fb987537c4",
+          "seq": 26,
+          "body": "T155 fixture 26"
+        }
+      ],
+      "has_more_before": false,
+      "has_more_after": true
+    }
+  },
+  "peerObservation": {
+    "wireFrames": 71,
+    "fromBothReplicas": true,
+    "sawOrdinaryNew": true,
+    "privateLaterFrames": []
+  },
+  "endedAt": "2026-12-09T04:04:12.815Z"
+}
