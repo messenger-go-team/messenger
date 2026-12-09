@@ -615,7 +615,10 @@ describe('History API', () => {
     it.each([
       ['empty q', `/chats/${INITIAL_CHAT_ID}/messages/search?q=`],
       ['whitespace q', `/chats/${INITIAL_CHAT_ID}/messages/search?q=%20%20`],
-      ['q over 256 code points', `/chats/${INITIAL_CHAT_ID}/messages/search?q=${'%D0%BE'.repeat(257)}`],
+      [
+        'q over 256 code points',
+        `/chats/${INITIAL_CHAT_ID}/messages/search?q=${'%D0%BE'.repeat(257)}`,
+      ],
       ['missing q', `/chats/${INITIAL_CHAT_ID}/messages/search`],
       ['after_seq below 0', `/chats/${INITIAL_CHAT_ID}/messages/search?q=a&after_seq=-1`],
       ['limit zero', `/chats/${INITIAL_CHAT_ID}/messages/search?q=a&limit=0`],
@@ -630,7 +633,6 @@ describe('History API', () => {
       expect(response.status).toBe(422)
       expect(await response.json()).toMatchObject({ code: 'validation_error' })
     })
-
   })
 
   describe('POST /chats/{chat_id}/read', () => {

@@ -309,9 +309,7 @@ describe('ChatThread jump to message', () => {
 
     await waitFor(() => expect(bubble(20)).toHaveAttribute('data-highlighted', 'true'))
     expect(requestedPaths).toContain(`/chats/${INITIAL_CHAT_ID}/messages/search`)
-    expect(requestedPaths).toContain(
-      `/chats/${INITIAL_CHAT_ID}/messages/${messageId(20)}/context`,
-    )
+    expect(requestedPaths).toContain(`/chats/${INITIAL_CHAT_ID}/messages/${messageId(20)}/context`)
     expect(screen.getByText(bodyOf(45))).toBeInTheDocument()
     expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
   })
@@ -364,12 +362,14 @@ describe('ChatThread jump to message', () => {
     await firstContextStarted
     fireEvent.focus(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }))
     fireEvent.click(screen.getByRole('option', { name: new RegExp(bodyOf(80)) }))
-    expect(await screen.findByText('Не удалось открыть сообщение. Повторите попытку.')).toBeInTheDocument()
+    expect(
+      await screen.findByText('Не удалось открыть сообщение. Повторите попытку.'),
+    ).toBeInTheDocument()
     await act(async () => releaseFirstContext())
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
 
     await waitFor(() => expect(bubble(80)).toHaveAttribute('data-highlighted', 'true'))
-    expect(bubble(20)).not.toHaveAttribute('data-highlighted', 'true')
+    expect(bubble(20)?.getAttribute('data-highlighted')).not.toBe('true')
   })
 
   it('closes search and discards an active result when the conversation changes', async () => {

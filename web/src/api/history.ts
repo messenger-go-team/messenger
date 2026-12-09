@@ -186,16 +186,13 @@ export function searchChatMessages(
 
   const query = `?${params.toString()}`
 
-  return apiRequest<SearchPage>(
-    `/chats/${encodeURIComponent(chatId)}/messages/search${query}`,
-    {
-      method: 'GET',
-      signal: options.signal,
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
+  return apiRequest<SearchPage>(`/chats/${encodeURIComponent(chatId)}/messages/search${query}`, {
+    method: 'GET',
+    signal: options.signal,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
     },
-  )
+  })
 }
 
 /** Монотонно отмечает сообщения до `seq` прочитанными; успешный ответ не содержит body. */

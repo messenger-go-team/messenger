@@ -72,9 +72,7 @@ export function ChatSearchPanel({
       if (!trimmed) return
 
       const requestId = ++requestIdRef.current
-      const navigationFromMessageId = navigateToFirstAppended
-        ? selectedMessageIdRef.current
-        : null
+      const navigationFromMessageId = navigateToFirstAppended ? selectedMessageIdRef.current : null
       controllerRef.current?.abort()
       const controller = new AbortController()
       controllerRef.current = controller
@@ -228,9 +226,7 @@ export function ChatSearchPanel({
     }
   }, [])
 
-  const count = results.length
-    ? `${currentIndex + 1}/${results.length}${hasMore ? '+' : ''}`
-    : ''
+  const count = results.length ? `${currentIndex + 1}/${results.length}${hasMore ? '+' : ''}` : ''
 
   return (
     <div
@@ -377,7 +373,10 @@ export function ChatSearchPanel({
                     {message.body}
                   </span>
                 </span>
-                <time dateTime={message.created_at} className="shrink-0 text-xs text-muted-foreground">
+                <time
+                  dateTime={message.created_at}
+                  className="shrink-0 text-xs text-muted-foreground"
+                >
                   {searchResultDateFormat.format(new Date(message.created_at))}
                 </time>
               </button>
@@ -416,9 +415,7 @@ export function ChatSearchPanel({
             <button
               type="button"
               onClick={next}
-              disabled={
-                loadingMore && hasMore && currentIndex === results.length - 1
-              }
+              disabled={loadingMore && hasMore && currentIndex === results.length - 1}
               aria-label="Следующее совпадение"
               className="inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent disabled:opacity-40"
             >
