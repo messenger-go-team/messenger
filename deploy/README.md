@@ -6,6 +6,9 @@
 - Staging: стенд QA с автоматическим деплоем из `main`.
 - Production: публичное приложение; отдельный Compose-проект на том же VPS.
 
+Подготовка production и первый запуск описаны в
+[production/README.md](production/README.md).
+
 ## Локальный запуск
 
 Нужны запущенный Docker Engine или Docker Desktop и Docker Compose 2.20.3+

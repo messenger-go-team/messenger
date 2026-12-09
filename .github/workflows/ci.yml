@@ -18,6 +18,45 @@ env:
   GOTOOLCHAIN: local
 
 jobs:
+  production-config:
+    name: Production configuration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Test release and backup guards
+        run: python3 -m unittest discover -s deploy/production -p 'test_*.py'
+
+      - name: Validate Compose without production secrets
+        env:
+          POSTGRES_PASSWORD: test-only
+          AUTH_DATABASE_URL: postgres://auth:test-only@postgres/messenger_production
+          HISTORY_DATABASE_URL: postgres://history:test-only@postgres/messenger_production
+          AUTH_INTERNAL_TOKEN: test-only
+          JWT_SECRET: test-only
+          REDIS_PASSWORD: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          AUTH_IMAGE: example.invalid/auth:verify-only
+          CHAT_IMAGE: example.invalid/chat:verify-only
+          HISTORY_IMAGE: example.invalid/history:verify-only
+        run: |
+          docker compose -f deploy/production/compose.yaml config --quiet
+          docker compose -f deploy/production/compose.yaml config --format json | python3 -c '
+          import json, sys
+          services = json.load(sys.stdin)["services"]
+          for name, service in services.items():
+              logging = service["logging"]
+              assert logging["driver"] == "json-file", name
+              assert logging["options"] == {"max-size": "10m", "max-file": "3"}, name
+          '
+
+      - name: Validate production edge configurations
+        run: bash deploy/production/test-edge.sh
+
+      - name: Validate certificate renewal hook syntax
+        run: sh -n deploy/production/certbot-reload.sh
+
   lint:
     name: Go lint
     runs-on: ubuntu-24.04
