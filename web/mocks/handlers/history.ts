@@ -8,6 +8,7 @@ import {
   isChatMember,
   listHistoryChats,
   markHistoryChatRead,
+  searchHistoryMessages,
 } from '../data/history'
 import { authenticateAccessToken } from '../lib/authentication'
 import { normalizeUuid, parseIntegerParameter } from '../lib/validation'
@@ -186,6 +187,63 @@ export const historyHandlers = [
         limit,
       }),
     )
+  }),
+
+  http.get('/chats/:chatId/messages/search', async ({ request, params }) => {
+    const currentUserId = await authenticateAccessToken(request)
+
+    if (!currentUserId) {
+      return unauthorized()
+    }
+
+    const chatId = normalizeUuid(params.chatId)
+
+    if (!chatId) {
+      return validationError('Invalid chat ID')
+    }
+
+    const url = new URL(request.url)
+
+    // Допустимы только q, after_seq и limit, каждый не более одного значения.
+    const allowedParameters = ['q', 'after_seq', 'limit']
+    if (
+      [...url.searchParams.keys()].some((key) => !allowedParameters.includes(key)) ||
+      hasDuplicateParameter(url, 'q') ||
+      hasDuplicateParameter(url, 'after_seq') ||
+      hasDuplicateParameter(url, 'limit')
+    ) {
+      return validationError('Некорректный запрос.')
+    }
+
+    const qRaw = url.searchParams.get('q')
+    const afterRaw = url.searchParams.get('after_seq')
+    const limitRaw = url.searchParams.get('limit')
+    const afterSeq =
+      afterRaw === null ? undefined : parseIntegerParameter(afterRaw, 0, MAX_SAFE_SEQ)
+    const limit = limitRaw === null ? 50 : parseIntegerParameter(limitRaw, 1, 100)
+
+    if (
+      qRaw === null ||
+      // Пустой, состоящий только из пробелов или слишком длинный `q` недопустим.
+      qRaw.trim().length === 0 ||
+      [...qRaw].length > 256 ||
+      qRaw.includes('\u0000') ||
+      afterSeq === null ||
+      limit === null
+    ) {
+      return validationError('Некорректный запрос.')
+    }
+
+    if (!findHistoryChat(chatId)) {
+      return notFound('Chat not found')
+    }
+
+    // Существование проверяется раньше membership, чтобы сохранить согласованную матрицу 404/403.
+    if (!isChatMember(chatId, currentUserId)) {
+      return forbidden()
+    }
+
+    return HttpResponse.json(searchHistoryMessages(chatId, qRaw, { afterSeq, limit }))
   }),
 
   http.get('/chats/:chatId/messages/:messageId/context', async ({ request, params }) => {

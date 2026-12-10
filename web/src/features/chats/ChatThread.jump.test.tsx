@@ -22,6 +22,7 @@ import { server } from '../../../mocks/server'
 import {
   INITIAL_CHAT_ID,
   addMockHistoryMessage,
+  getHistoryMessageContext,
   getHistoryMessagePage,
 } from '../../../mocks/data/history'
 import { seedLaterMocks } from '../../../mocks/handlers/later'
@@ -162,9 +163,10 @@ function expectStoredSeqRange(from: number, to: number) {
 
 function threadTree(
   auth: AuthContextValue,
-  props: { focusMessageId?: string | null; onFocusConsumed?: () => void },
+  props: { chatId?: string; focusMessageId?: string | null; onFocusConsumed?: () => void },
   mockWs: MockWebSocketServer,
 ) {
+  const { chatId = INITIAL_CHAT_ID, ...threadProps } = props
   return (
     <AuthContext.Provider value={auth}>
       <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
@@ -172,7 +174,7 @@ function threadTree(
           <LaterRemindersProvider>
             <LaterCount />
             <HistoryCursorProbe />
-            <ChatThread chatId={INITIAL_CHAT_ID} peerUsername="bob_2" {...props} />
+            <ChatThread chatId={chatId} peerUsername="bob_2" {...threadProps} />
           </LaterRemindersProvider>
         </MemoryRouter>
       </WsProvider>
@@ -182,7 +184,7 @@ function threadTree(
 
 function renderThread(
   auth: AuthContextValue,
-  props: { focusMessageId?: string | null; onFocusConsumed?: () => void },
+  props: { chatId?: string; focusMessageId?: string | null; onFocusConsumed?: () => void },
   mockWs = new MockWebSocketServer({ senderId: ALICE.id }),
 ) {
   mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, TOTAL)
@@ -236,7 +238,9 @@ function renderJumpHarness(
 }
 
 function bubble(seq: number) {
-  return document.querySelector(`[data-message-id="${messageId(seq)}"]`)
+  return document.querySelector(
+    `[data-testid="chat-thread-scroll"] [data-message-id="${messageId(seq)}"]`,
+  )
 }
 
 describe('ChatThread jump to message', () => {
@@ -269,6 +273,168 @@ describe('ChatThread jump to message', () => {
     expect(bubble(21)).not.toHaveAttribute('data-highlighted')
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' })
     expect(scrollIntoView.mock.contexts[0]).toBe(bubble(20))
+  })
+
+  it('opens a message found in search through the History context endpoint', async () => {
+    const requestedPaths: string[] = []
+    server.events.on('request:start', ({ request }) => {
+      requestedPaths.push(new URL(request.url).pathname)
+    })
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages/search`, () =>
+        HttpResponse.json({
+          messages: [
+            {
+              id: messageId(20),
+              chat_id: INITIAL_CHAT_ID,
+              seq: 20,
+              sender_id: BOB_ID,
+              body: bodyOf(20),
+              created_at: '2026-11-02T10:00:00Z',
+            },
+          ],
+          next_after_seq: 20,
+          has_more: false,
+        }),
+      ),
+    )
+    renderThread(await authValue(), {})
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Поиск по сообщениям' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }), {
+      target: { value: 'Сообщение №20' },
+    })
+    await screen.findByTestId('chat-search-results')
+    fireEvent.click(screen.getByRole('option', { name: new RegExp(bodyOf(20)) }))
+
+    await waitFor(() => expect(bubble(20)).toHaveAttribute('data-highlighted', 'true'))
+    expect(requestedPaths).toContain(`/chats/${INITIAL_CHAT_ID}/messages/search`)
+    expect(requestedPaths).toContain(`/chats/${INITIAL_CHAT_ID}/messages/${messageId(20)}/context`)
+    expect(screen.getByText(bodyOf(45))).toBeInTheDocument()
+    expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
+  })
+
+  it('keeps the newest search target when an older context request resolves after a failure', async () => {
+    let releaseFirstContext!: () => void
+    let markFirstContextStarted!: () => void
+    const firstContextGate = new Promise<void>((resolve) => {
+      releaseFirstContext = resolve
+    })
+    const firstContextStarted = new Promise<void>((resolve) => {
+      markFirstContextStarted = resolve
+    })
+    let secondContextAttempts = 0
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages/search`, () =>
+        HttpResponse.json({
+          messages: [20, 80].map((seq) => ({
+            id: messageId(seq),
+            chat_id: INITIAL_CHAT_ID,
+            seq,
+            sender_id: BOB_ID,
+            body: bodyOf(seq),
+            created_at: '2026-11-02T10:00:00Z',
+          })),
+          next_after_seq: 80,
+          has_more: false,
+        }),
+      ),
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages/:messageId/context`, async ({ params }) => {
+        if (params.messageId === messageId(20)) {
+          markFirstContextStarted()
+          await firstContextGate
+        } else if (params.messageId === messageId(80) && secondContextAttempts++ === 0) {
+          return HttpResponse.json({ code: 'history_unavailable' }, { status: 503 })
+        }
+        return HttpResponse.json(
+          getHistoryMessageContext(INITIAL_CHAT_ID, String(params.messageId), 50),
+        )
+      }),
+    )
+    renderThread(await authValue(), {})
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Поиск по сообщениям' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }), {
+      target: { value: 'Сообщение' },
+    })
+    await screen.findByTestId('chat-search-results')
+    fireEvent.click(screen.getByRole('option', { name: new RegExp(bodyOf(20)) }))
+    await firstContextStarted
+    fireEvent.focus(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }))
+    fireEvent.click(screen.getByRole('option', { name: new RegExp(bodyOf(80)) }))
+    expect(
+      await screen.findByText('Не удалось открыть сообщение. Повторите попытку.'),
+    ).toBeInTheDocument()
+    await act(async () => releaseFirstContext())
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    await waitFor(() => expect(bubble(80)).toHaveAttribute('data-highlighted', 'true'))
+    expect(bubble(20)?.getAttribute('data-highlighted')).not.toBe('true')
+  })
+
+  it('closes search and discards an active result when the conversation changes', async () => {
+    const secondChatId = '00000000-0000-4000-8000-000000000103'
+    let releaseResponse!: () => void
+    let markStarted!: () => void
+    const responseGate = new Promise<void>((resolve) => {
+      releaseResponse = resolve
+    })
+    const requestStarted = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages/search`, async () => {
+        markStarted()
+        await responseGate
+        return HttpResponse.json({
+          messages: [
+            {
+              id: messageId(20),
+              chat_id: INITIAL_CHAT_ID,
+              seq: 20,
+              sender_id: BOB_ID,
+              body: 'Старый результат',
+              created_at: '2026-11-02T10:00:00Z',
+            },
+          ],
+          next_after_seq: 20,
+          has_more: false,
+        })
+      }),
+    )
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, TOTAL)
+    const view = render(threadTree(auth, {}, mockWs))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Поиск по сообщениям' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }), {
+      target: { value: 'Старый результат' },
+    })
+    await requestStarted
+    view.rerender(threadTree(auth, { chatId: secondChatId }, mockWs))
+    await waitFor(() => expect(screen.queryByTestId('chat-search-panel')).not.toBeInTheDocument())
+    await act(async () => releaseResponse())
+
+    expect(screen.queryByText('Старый результат')).not.toBeInTheDocument()
+  })
+
+  it('blocks the chat and hides its history when search access is denied', async () => {
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages/search`, () =>
+        HttpResponse.json({ code: 'forbidden' }, { status: 403 }),
+      ),
+    )
+    renderThread(await authValue(), {})
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Поиск по сообщениям' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }), {
+      target: { value: 'Секрет' },
+    })
+
+    await waitFor(() => expect(isChatAccessBlocked(ALICE.id, INITIAL_CHAT_ID)).toBe(true))
+    expect(screen.queryByTestId('chat-search-panel')).not.toBeInTheDocument()
+    expect(bubble(20)).not.toBeInTheDocument()
   })
 
   it('does not stick to the bottom nor merge newer WS messages into the window', async () => {

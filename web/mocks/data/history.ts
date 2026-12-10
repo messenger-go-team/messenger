@@ -50,6 +50,13 @@ export interface HistoryMessageContext extends HistoryMessagePage {
   target_message_id: string
 }
 
+/** Страница совпадений поиска: `next_after_seq` - курсор следующей страницы или null. */
+export interface HistorySearchPage {
+  messages: HistoryMessage[]
+  next_after_seq: number | null
+  has_more: boolean
+}
+
 interface MockChat {
   id: string
   type: 'personal'
@@ -377,6 +384,34 @@ export function getHistoryMessagePage(
     next_after_seq: lastSeq,
     has_more_before: allMessages.some((message) => message.seq < firstSeq),
     has_more_after: allMessages.some((message) => message.seq > lastSeq),
+  }
+}
+
+/**
+ * Ищет подстроку без учёта регистра в `body` по всей истории чата, как бэкенд:
+ * совпадения упорядочены по `seq ASC`, `afterSeq` исключается из выдачи.
+ * Валидацию `q` выполняет HTTP handler; функция не изменяет read state.
+ */
+export function searchHistoryMessages(
+  chatId: string,
+  text: string,
+  options: { afterSeq?: number; limit: number },
+): HistorySearchPage {
+  const needle = text.toLowerCase()
+  const matches = getSortedMessages(chatId).filter((message) => {
+    if (options.afterSeq !== undefined && message.seq <= options.afterSeq) return false
+    return message.body.toLowerCase().includes(needle)
+  })
+  const selected = matches.slice(0, options.limit)
+
+  if (selected.length === 0) {
+    return { messages: [], next_after_seq: null, has_more: false }
+  }
+
+  return {
+    messages: selected.map(cloneMessage),
+    next_after_seq: selected[selected.length - 1].seq,
+    has_more: matches.length > selected.length,
   }
 }
 

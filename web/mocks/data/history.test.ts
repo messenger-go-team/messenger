@@ -12,6 +12,7 @@ import {
   listHistoryChats,
   markHistoryChatRead,
   resetHistoryData,
+  searchHistoryMessages,
 } from './history'
 
 const ALICE_ID = '00000000-0000-4000-8000-000000000001'
@@ -239,6 +240,55 @@ describe('History data', () => {
   })
 
   // Окно контекста: floor((limit - 1) / 2) старых соседей, остальное — новые.
+  describe('searchHistoryMessages', () => {
+    // Фикстуры: 'Hello world', 'hello again', 'SEE you', 'Привет' (регистр и порядок seq).
+    beforeEach(() => {
+      resetHistoryData()
+      const bodies = ['Hello world', 'hello again', 'SEE you', 'Привет']
+      bodies.forEach((body, index) => {
+        addMockHistoryMessage({
+          id: `30000000-0000-4000-8000-${String(100 + index).padStart(12, '0')}`,
+          chat_id: INITIAL_CHAT_ID,
+          seq: 10 + index,
+          sender_id: ALICE_ID,
+          body,
+          created_at: `2026-11-02T10:00:0${index}Z`,
+        })
+      })
+    })
+
+    it('finds case-insensitive substring matches in seq order', () => {
+      const page = searchHistoryMessages(INITIAL_CHAT_ID, 'HELLO', { limit: 50 })
+
+      expect(page.messages.map((message) => message.seq)).toEqual([10, 11])
+      expect(page.next_after_seq).toBe(11)
+      expect(page.has_more).toBe(false)
+    })
+
+    it('excludes after_seq from the results and keeps the cursor for the next page', () => {
+      // 'e' встречается в 3 сообщениях фикстур: Hello world, hello again,SEE you.
+      const first = searchHistoryMessages(INITIAL_CHAT_ID, 'e', { limit: 2 })
+
+      expect(first.messages.map((message) => message.seq)).toEqual([10, 11])
+      expect(first.has_more).toBe(true)
+      expect(first.next_after_seq).toBe(11)
+
+      const second = searchHistoryMessages(INITIAL_CHAT_ID, 'e', {
+        afterSeq: first.next_after_seq ?? 0,
+        limit: 2,
+      })
+
+      expect(second.messages.map((message) => message.seq)).toEqual([12])
+      expect(second.has_more).toBe(false)
+    })
+
+    it('returns an empty page with a null cursor when nothing matches', () => {
+      const page = searchHistoryMessages(INITIAL_CHAT_ID, 'missing', { limit: 50 })
+
+      expect(page).toEqual({ messages: [], next_after_seq: null, has_more: false })
+    })
+  })
+
   describe('getHistoryMessageContext', () => {
     const idOf = (seq: number) => `20000000-0000-4000-8000-00000000000${seq}`
 
