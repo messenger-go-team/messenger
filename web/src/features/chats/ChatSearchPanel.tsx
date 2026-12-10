@@ -66,7 +66,9 @@ export function ChatSearchPanel({
   const selectedMessageIdRef = useRef<string | null>(null)
   /** Токен в ref: runSearch читает актуальный токен без пересоздания колбэков на ротации (~14 мин). */
   const accessTokenRef = useRef(accessToken)
-  accessTokenRef.current = accessToken
+  useEffect(() => {
+    accessTokenRef.current = accessToken
+  }, [accessToken])
 
   const runSearch = useCallback(
     async (text: string, append: boolean, navigateToFirstAppended = false) => {
@@ -96,13 +98,11 @@ export function ChatSearchPanel({
 
         // Append берёт актуальный список через функциональный update: опираться на замыкание
         // `results` нельзя, иначе при рефакторинге легко потерять промежуточную страницу.
-        let appendedCount = 0
         setResults((previous) => {
           const next = append ? [...previous, ...page.messages] : page.messages
-          appendedCount = next.length
           return next
         })
-        const nextResultsCount = appendedCount
+        const nextResultsCount = (append ? results.length : 0) + page.messages.length
         const navigationIntentCurrent =
           append &&
           navigateToFirstAppended &&
@@ -128,11 +128,11 @@ export function ChatSearchPanel({
           onOpenMessage(firstMessage.id)
         }
       } catch (err) {
+        if (controller.signal.aborted || requestId !== requestIdRef.current) return
         if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
           if (mountedRef.current) onAccessDenied()
           return
         }
-        if (controller.signal.aborted || requestId !== requestIdRef.current) return
         if (err instanceof ApiError && err.code === 'network_error') {
           setError(loadErrorMessage(err, 'Ошибка поиска. Обновите страницу.'))
         } else {
@@ -146,7 +146,7 @@ export function ChatSearchPanel({
         }
       }
     },
-    [chatId, onAccessDenied, onOpenMessage],
+    [chatId, onAccessDenied, onOpenMessage, results.length],
   )
 
   const onQueryChange = useCallback(
@@ -229,23 +229,20 @@ export function ChatSearchPanel({
   )
 
   /** Сброс результатов и курсора (набранный запрос не трогаем); при непустом запросе поднимает статус. */
-  const resetResults = useCallback(
-    (nextStatus: SearchStatus = 'idle') => {
-      requestIdRef.current += 1
-      controllerRef.current?.abort()
-      controllerRef.current = null
-      setResults([])
-      setCurrentIndex(0)
-      setShowResults(true)
-      selectedMessageIdRef.current = null
-      setHasMore(false)
-      setLoadingMore(false)
-      cursorRef.current = null
-      setError(null)
-      setStatus(nextStatus)
-    },
-    [],
-  )
+  const resetResults = useCallback((nextStatus: SearchStatus = 'idle') => {
+    requestIdRef.current += 1
+    controllerRef.current?.abort()
+    controllerRef.current = null
+    setResults([])
+    setCurrentIndex(0)
+    setShowResults(true)
+    selectedMessageIdRef.current = null
+    setHasMore(false)
+    setLoadingMore(false)
+    cursorRef.current = null
+    setError(null)
+    setStatus(nextStatus)
+  }, [])
 
   useEffect(() => {
     mountedRef.current = true
@@ -263,10 +260,12 @@ export function ChatSearchPanel({
   useEffect(() => {
     if (prevTokenRef.current === accessToken) return
     prevTokenRef.current = accessToken
+    if (debounceRef.current !== null) window.clearTimeout(debounceRef.current)
     const trimmed = query.trim()
     resetResults(trimmed && accessToken ? 'loading' : 'idle')
     if (!trimmed || !accessToken) return
-    void runSearch(trimmed, false)
+    // Перезапуск выполняется после завершения эффекта ротации токена.
+    debounceRef.current = window.setTimeout(() => void runSearch(trimmed, false), 0)
   }, [accessToken, query, resetResults, runSearch])
 
   const count = results.length ? `${currentIndex + 1}/${results.length}${hasMore ? '+' : ''}` : ''
