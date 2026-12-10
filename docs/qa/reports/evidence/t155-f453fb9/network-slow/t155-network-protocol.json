@@ -1,0 +1,449 @@
+{
+  "case": "T155 / network disconnect and browser History recovery",
+  "status": "Passed",
+  "sha": "f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+  "origin": "http://127.0.0.1:19364",
+  "receiverOrigin": "http://127.0.0.1:19365",
+  "project": "messenger-qa-staging-t155f2",
+  "startedAt": "2026-12-09T04:03:31.276Z",
+  "checks": [
+    {
+      "passed": true,
+      "at": "2026-12-09T04:03:32.943Z",
+      "label": "Gateway matches tested revision"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:03:35.083Z",
+      "label": "Sender WS routes to Chat A"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:03:36.850Z",
+      "label": "Browser receiver uses Chat B"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:03:36.850Z",
+      "label": "Receiver has synced seq 1 and 2 before network break"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:03:36.904Z",
+      "label": "Real TCP break closes the old WebSocket"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:03:37.048Z",
+      "label": "Sender on Chat A persists seq 3,4,5 while receiver is offline"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:03:37.067Z",
+      "label": "Receiver neither reconnected nor read History during TCP isolation"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:03:37.869Z",
+      "label": "Replacement socket routes to Chat B"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:03:38.193Z",
+      "label": "First automatic forward History request starts at after_seq=2 and returns exact missed messages"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:03:38.256Z",
+      "label": "Missed rows came from History without replayed live message.new"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:03:38.380Z",
+      "label": "New message reaches Chat B live from uninterrupted sender"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:03:38.458Z",
+      "label": "Browser has all six IDs once each in order"
+    },
+    {
+      "passed": true,
+      "at": "2026-12-09T04:03:38.528Z",
+      "label": "REST confirms six unique messages in order"
+    }
+  ],
+  "browserSockets": [
+    {
+      "serial": 1,
+      "at": "2026-12-09T04:03:36.553Z",
+      "frames": [],
+      "upgrade": {
+        "at": "2026-12-09T04:03:36.575Z",
+        "http": 101,
+        "upstream": "192.168.96.6:8080"
+      }
+    },
+    {
+      "serial": 2,
+      "at": "2026-12-09T04:03:36.748Z",
+      "frames": [],
+      "upgrade": {
+        "at": "2026-12-09T04:03:36.768Z",
+        "http": 101,
+        "upstream": "192.168.96.6:8080"
+      },
+      "closedAt": "2026-12-09T04:03:36.871Z"
+    },
+    {
+      "serial": 3,
+      "at": "2026-12-09T04:03:37.840Z",
+      "frames": [
+        {
+          "at": "2026-12-09T04:03:38.342Z",
+          "type": "message.new",
+          "message_id": "c6883694-466c-4ff9-a864-31cf80b7d66a",
+          "seq": 6,
+          "chat_id": "a3bd81c6-86fc-4f2e-a0af-4a048adaaf46"
+        }
+      ],
+      "upgrade": {
+        "at": "2026-12-09T04:03:37.868Z",
+        "http": 101,
+        "upstream": "192.168.96.6:8080"
+      }
+    }
+  ],
+  "historyRequests": [
+    {
+      "at": "2026-12-09T04:03:36.738Z",
+      "after_seq": null,
+      "before_seq": null,
+      "limit": "50",
+      "http": 200,
+      "responseAt": "2026-12-09T04:03:36.775Z",
+      "messages": [
+        {
+          "id": "4e352a35-59d9-40a9-b556-7a8a2a36cf3d",
+          "seq": 1,
+          "body": "T155 network M1",
+          "created_at": "2026-12-09T04:03:35.105536Z"
+        },
+        {
+          "id": "320bf960-a6bb-4275-842b-19c616fd0ca2",
+          "seq": 2,
+          "body": "T155 network M2",
+          "created_at": "2026-12-09T04:03:35.125235Z"
+        }
+      ],
+      "has_more_after": false
+    },
+    {
+      "at": "2026-12-09T04:03:36.786Z",
+      "after_seq": "0",
+      "before_seq": null,
+      "limit": "100",
+      "http": 200,
+      "responseAt": "2026-12-09T04:03:36.842Z",
+      "messages": [
+        {
+          "id": "4e352a35-59d9-40a9-b556-7a8a2a36cf3d",
+          "seq": 1,
+          "body": "T155 network M1",
+          "created_at": "2026-12-09T04:03:35.105536Z"
+        },
+        {
+          "id": "320bf960-a6bb-4275-842b-19c616fd0ca2",
+          "seq": 2,
+          "body": "T155 network M2",
+          "created_at": "2026-12-09T04:03:35.125235Z"
+        }
+      ],
+      "has_more_after": false
+    },
+    {
+      "at": "2026-12-09T04:03:38.115Z",
+      "after_seq": "2",
+      "before_seq": null,
+      "limit": "100",
+      "http": 200,
+      "responseAt": "2026-12-09T04:03:38.148Z",
+      "messages": [
+        {
+          "id": "2d9510ee-1b02-42db-a627-c58d064f8329",
+          "seq": 3,
+          "body": "T155 network M3",
+          "created_at": "2026-12-09T04:03:36.926795Z"
+        },
+        {
+          "id": "4b9b7164-ef83-4dc9-9519-3f2d34415c6e",
+          "seq": 4,
+          "body": "T155 network M4",
+          "created_at": "2026-12-09T04:03:37.00527Z"
+        },
+        {
+          "id": "e4bd17bf-c53a-4c63-9e43-9deb049a49a1",
+          "seq": 5,
+          "body": "T155 network M5",
+          "created_at": "2026-12-09T04:03:37.027152Z"
+        }
+      ],
+      "has_more_after": false
+    }
+  ],
+  "acks": [
+    {
+      "sentAt": "2026-12-09T04:03:35.084Z",
+      "bodySha256": "a37a06d75921534d8864b4a73f47e8a06efcae47a48d5115a6431ce4bb484767",
+      "at": "2026-12-09T04:03:35.113Z",
+      "id": "59729aac-7951-4e97-94d2-b5122a4eca43",
+      "chat_id": "a3bd81c6-86fc-4f2e-a0af-4a048adaaf46",
+      "client_msg_id": "0ebea46e-8074-47ab-89e9-f537a8db3a24",
+      "message_id": "4e352a35-59d9-40a9-b556-7a8a2a36cf3d",
+      "seq": 1,
+      "created_at": "2026-12-09T04:03:35.105536Z"
+    },
+    {
+      "sentAt": "2026-12-09T04:03:35.113Z",
+      "bodySha256": "62c04ac9cdabd7e5cc21b2b2a23fbf21cef3036af15dc5441d828d109b271111",
+      "at": "2026-12-09T04:03:35.131Z",
+      "id": "e66307d8-d394-4217-a969-62cd1dbc2337",
+      "chat_id": "a3bd81c6-86fc-4f2e-a0af-4a048adaaf46",
+      "client_msg_id": "f55f812c-bd19-4380-ab29-5b25b3b24859",
+      "message_id": "320bf960-a6bb-4275-842b-19c616fd0ca2",
+      "seq": 2,
+      "created_at": "2026-12-09T04:03:35.125235Z"
+    },
+    {
+      "sentAt": "2026-12-09T04:03:36.904Z",
+      "bodySha256": "51c27629708bee917373c8b3a70a02475988a513bfb1bd56b770acff2fed047f",
+      "at": "2026-12-09T04:03:36.932Z",
+      "id": "c134533c-e0b2-401a-acca-42117401fe26",
+      "chat_id": "a3bd81c6-86fc-4f2e-a0af-4a048adaaf46",
+      "client_msg_id": "a988bd3a-d8cc-497d-a4e0-f805d806e886",
+      "message_id": "2d9510ee-1b02-42db-a627-c58d064f8329",
+      "seq": 3,
+      "created_at": "2026-12-09T04:03:36.926795Z"
+    },
+    {
+      "sentAt": "2026-12-09T04:03:36.932Z",
+      "bodySha256": "512f47f219ce958b60274387eb2a9f695f998f2b51e4deab41bfcd43be5972a9",
+      "at": "2026-12-09T04:03:37.019Z",
+      "id": "151e8bd8-a7a9-4f3c-924f-1653411df7cc",
+      "chat_id": "a3bd81c6-86fc-4f2e-a0af-4a048adaaf46",
+      "client_msg_id": "b307522c-cc70-4481-90a3-424dbf33ec08",
+      "message_id": "4b9b7164-ef83-4dc9-9519-3f2d34415c6e",
+      "seq": 4,
+      "created_at": "2026-12-09T04:03:37.00527Z"
+    },
+    {
+      "sentAt": "2026-12-09T04:03:37.019Z",
+      "bodySha256": "f52b236945cbf185731f559f468dbed8bbf4f04e255805659ce35ddf82666c09",
+      "at": "2026-12-09T04:03:37.037Z",
+      "id": "7f95dcff-be24-458f-b49b-30017b092656",
+      "chat_id": "a3bd81c6-86fc-4f2e-a0af-4a048adaaf46",
+      "client_msg_id": "4e3eeaf2-160d-48aa-8564-20495f16acd5",
+      "message_id": "e4bd17bf-c53a-4c63-9e43-9deb049a49a1",
+      "seq": 5,
+      "created_at": "2026-12-09T04:03:37.027152Z"
+    },
+    {
+      "sentAt": "2026-12-09T04:03:38.256Z",
+      "bodySha256": "fea8b82cd37b1a9abd814aff027d737092845a24ce1c31d743c7164684bb9717",
+      "at": "2026-12-09T04:03:38.335Z",
+      "id": "270589e7-1417-44ad-b3da-78ab70f1aaab",
+      "chat_id": "a3bd81c6-86fc-4f2e-a0af-4a048adaaf46",
+      "client_msg_id": "8691a3d0-b84c-459b-8a56-fb3c5de900d0",
+      "message_id": "c6883694-466c-4ff9-a864-31cf80b7d66a",
+      "seq": 6,
+      "created_at": "2026-12-09T04:03:38.327285Z"
+    }
+  ],
+  "network": {
+    "deniedAttempts": 3,
+    "accepted": 9,
+    "disconnectedAt": "2026-12-09T04:03:36.856Z",
+    "cutConnections": 4,
+    "deniedAt": [
+      "2026-12-09T04:03:36.862Z",
+      "2026-12-09T04:03:36.873Z",
+      "2026-12-09T04:03:36.877Z"
+    ],
+    "oldSocketClose": {
+      "at": "2026-12-09T04:03:36.864Z",
+      "code": 1006,
+      "clean": false
+    },
+    "restoredAt": "2026-12-09T04:03:37.068Z"
+  },
+  "topology": {
+    "a": {
+      "id": "56d82e83cc58",
+      "image": "messenger-qa-chat:f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+      "start": "2026-12-09T04:03:11.354388498Z",
+      "ip": "192.168.96.7"
+    },
+    "b": {
+      "id": "687cfa60122d",
+      "image": "messenger-qa-chat:f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+      "start": "2026-12-09T04:03:10.606236673Z",
+      "ip": "192.168.96.6"
+    },
+    "gateway": {
+      "id": "157312ad4a54",
+      "image": "messenger-qa-web:f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+      "start": "2026-12-09T04:03:12.126400878Z",
+      "ip": "192.168.96.8"
+    },
+    "faults": {
+      "id": "ef044e730cd3",
+      "image": "messenger-qa-tools:f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+      "start": "2026-12-09T04:03:09.911023016Z",
+      "ip": "192.168.96.5"
+    },
+    "redis": {
+      "id": "ba6ee3bab76d",
+      "image": "redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483",
+      "start": "2026-12-09T04:03:23.663225093Z",
+      "ip": ""
+    }
+  },
+  "chatId": "a3bd81c6-86fc-4f2e-a0af-4a048adaaf46",
+  "senderUpgrade": {
+    "at": "2026-12-09T04:03:35.081Z",
+    "http": 101,
+    "upstream": "192.168.96.7:8080",
+    "subprotocol": "messenger.v1"
+  },
+  "browser": "159.0.8154.6",
+  "synchronized": {
+    "at": "2026-12-09T04:03:36.850Z",
+    "cursor": 2,
+    "ids": [
+      "4e352a35-59d9-40a9-b556-7a8a2a36cf3d",
+      "320bf960-a6bb-4275-842b-19c616fd0ca2"
+    ],
+    "socket": 2
+  },
+  "senderHistoryWhileOffline": {
+    "at": "2026-12-09T04:03:37.048Z",
+    "messages": [
+      {
+        "id": "4e352a35-59d9-40a9-b556-7a8a2a36cf3d",
+        "seq": 1,
+        "body": "T155 network M1",
+        "created_at": "2026-12-09T04:03:35.105536Z"
+      },
+      {
+        "id": "320bf960-a6bb-4275-842b-19c616fd0ca2",
+        "seq": 2,
+        "body": "T155 network M2",
+        "created_at": "2026-12-09T04:03:35.125235Z"
+      },
+      {
+        "id": "2d9510ee-1b02-42db-a627-c58d064f8329",
+        "seq": 3,
+        "body": "T155 network M3",
+        "created_at": "2026-12-09T04:03:36.926795Z"
+      },
+      {
+        "id": "4b9b7164-ef83-4dc9-9519-3f2d34415c6e",
+        "seq": 4,
+        "body": "T155 network M4",
+        "created_at": "2026-12-09T04:03:37.00527Z"
+      },
+      {
+        "id": "e4bd17bf-c53a-4c63-9e43-9deb049a49a1",
+        "seq": 5,
+        "body": "T155 network M5",
+        "created_at": "2026-12-09T04:03:37.027152Z"
+      }
+    ]
+  },
+  "recovery": {
+    "at": "2026-12-09T04:03:38.115Z",
+    "after_seq": "2",
+    "before_seq": null,
+    "limit": "100",
+    "http": 200,
+    "responseAt": "2026-12-09T04:03:38.148Z",
+    "messages": [
+      {
+        "id": "2d9510ee-1b02-42db-a627-c58d064f8329",
+        "seq": 3,
+        "body": "T155 network M3",
+        "created_at": "2026-12-09T04:03:36.926795Z"
+      },
+      {
+        "id": "4b9b7164-ef83-4dc9-9519-3f2d34415c6e",
+        "seq": 4,
+        "body": "T155 network M4",
+        "created_at": "2026-12-09T04:03:37.00527Z"
+      },
+      {
+        "id": "e4bd17bf-c53a-4c63-9e43-9deb049a49a1",
+        "seq": 5,
+        "body": "T155 network M5",
+        "created_at": "2026-12-09T04:03:37.027152Z"
+      }
+    ],
+    "has_more_after": false
+  },
+  "liveControl": {
+    "at": "2026-12-09T04:03:38.342Z",
+    "type": "message.new",
+    "message_id": "c6883694-466c-4ff9-a864-31cf80b7d66a",
+    "seq": 6,
+    "chat_id": "a3bd81c6-86fc-4f2e-a0af-4a048adaaf46"
+  },
+  "finalUiIds": [
+    "4e352a35-59d9-40a9-b556-7a8a2a36cf3d",
+    "320bf960-a6bb-4275-842b-19c616fd0ca2",
+    "2d9510ee-1b02-42db-a627-c58d064f8329",
+    "4b9b7164-ef83-4dc9-9519-3f2d34415c6e",
+    "e4bd17bf-c53a-4c63-9e43-9deb049a49a1",
+    "c6883694-466c-4ff9-a864-31cf80b7d66a"
+  ],
+  "finalHistory": {
+    "at": "2026-12-09T04:03:38.528Z",
+    "messages": [
+      {
+        "id": "4e352a35-59d9-40a9-b556-7a8a2a36cf3d",
+        "seq": 1,
+        "body": "T155 network M1",
+        "created_at": "2026-12-09T04:03:35.105536Z"
+      },
+      {
+        "id": "320bf960-a6bb-4275-842b-19c616fd0ca2",
+        "seq": 2,
+        "body": "T155 network M2",
+        "created_at": "2026-12-09T04:03:35.125235Z"
+      },
+      {
+        "id": "2d9510ee-1b02-42db-a627-c58d064f8329",
+        "seq": 3,
+        "body": "T155 network M3",
+        "created_at": "2026-12-09T04:03:36.926795Z"
+      },
+      {
+        "id": "4b9b7164-ef83-4dc9-9519-3f2d34415c6e",
+        "seq": 4,
+        "body": "T155 network M4",
+        "created_at": "2026-12-09T04:03:37.00527Z"
+      },
+      {
+        "id": "e4bd17bf-c53a-4c63-9e43-9deb049a49a1",
+        "seq": 5,
+        "body": "T155 network M5",
+        "created_at": "2026-12-09T04:03:37.027152Z"
+      },
+      {
+        "id": "c6883694-466c-4ff9-a864-31cf80b7d66a",
+        "seq": 6,
+        "body": "T155 network M6",
+        "created_at": "2026-12-09T04:03:38.327285Z"
+      }
+    ]
+  },
+  "endedAt": "2026-12-09T04:03:38.738Z"
+}
