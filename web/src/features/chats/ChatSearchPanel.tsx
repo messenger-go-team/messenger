@@ -64,10 +64,14 @@ export function ChatSearchPanel({
   const debounceRef = useRef<number | null>(null)
   const mountedRef = useRef(false)
   const selectedMessageIdRef = useRef<string | null>(null)
+  /** Токен в ref: runSearch читает актуальный токен без пересоздания колбэков на ротации (~14 мин). */
+  const accessTokenRef = useRef(accessToken)
+  accessTokenRef.current = accessToken
 
   const runSearch = useCallback(
     async (text: string, append: boolean, navigateToFirstAppended = false) => {
-      if (!accessToken) return
+      const token = accessTokenRef.current
+      if (!token) return
       const trimmed = text.trim()
       if (!trimmed) return
 
@@ -83,31 +87,39 @@ export function ChatSearchPanel({
       setError(null)
 
       try {
-        const page = await searchChatMessages(chatId, trimmed, accessToken, {
+        const page = await searchChatMessages(chatId, trimmed, token, {
           afterSeq,
           limit: SEARCH_PAGE_SIZE,
           signal: controller.signal,
         })
         if (requestId !== requestIdRef.current) return
 
-        const nextResults = append ? [...results, ...page.messages] : page.messages
+        // Append берёт актуальный список через функциональный update: опираться на замыкание
+        // `results` нельзя, иначе при рефакторинге легко потерять промежуточную страницу.
+        let appendedCount = 0
+        setResults((previous) => {
+          const next = append ? [...previous, ...page.messages] : page.messages
+          appendedCount = next.length
+          return next
+        })
+        const nextResultsCount = appendedCount
         const navigationIntentCurrent =
           append &&
           navigateToFirstAppended &&
           selectedMessageIdRef.current === navigationFromMessageId
         cursorRef.current = page.next_after_seq
-        setResults(nextResults)
         if (!append) {
           setCurrentIndex(0)
           setShowResults(true)
           selectedMessageIdRef.current = page.messages[0]?.id ?? null
         } else if (navigationIntentCurrent) {
+          // Навигация на первую догруженную запись: индекс считаем до обновления state.
           setCurrentIndex(results.length)
           setShowResults(false)
           selectedMessageIdRef.current = page.messages[0]?.id ?? null
         }
         setHasMore(page.has_more)
-        setStatus(nextResults.length === 0 ? 'empty' : 'ready')
+        setStatus(nextResultsCount === 0 ? 'empty' : 'ready')
         const firstMessage = page.messages[0]
         const shouldNavigate = append
           ? navigationIntentCurrent
@@ -134,7 +146,7 @@ export function ChatSearchPanel({
         }
       }
     },
-    [accessToken, chatId, currentIndex, onAccessDenied, onOpenMessage, results],
+    [chatId, onAccessDenied, onOpenMessage],
   )
 
   const onQueryChange = useCallback(
@@ -216,6 +228,25 @@ export function ChatSearchPanel({
     [next, onClose, previous],
   )
 
+  /** Сброс результатов и курсора (набранный запрос не трогаем); при непустом запросе поднимает статус. */
+  const resetResults = useCallback(
+    (nextStatus: SearchStatus = 'idle') => {
+      requestIdRef.current += 1
+      controllerRef.current?.abort()
+      controllerRef.current = null
+      setResults([])
+      setCurrentIndex(0)
+      setShowResults(true)
+      selectedMessageIdRef.current = null
+      setHasMore(false)
+      setLoadingMore(false)
+      cursorRef.current = null
+      setError(null)
+      setStatus(nextStatus)
+    },
+    [],
+  )
+
   useEffect(() => {
     mountedRef.current = true
     return () => {
@@ -225,6 +256,18 @@ export function ChatSearchPanel({
       controllerRef.current?.abort()
     }
   }, [])
+
+  // Ротация access-токена: сбрасываем результаты и курсор и сразу перезапускаем поиск
+  // новым токеном, сохраняя набранный запрос (панель больше не перемонтируется).
+  const prevTokenRef = useRef(accessToken)
+  useEffect(() => {
+    if (prevTokenRef.current === accessToken) return
+    prevTokenRef.current = accessToken
+    const trimmed = query.trim()
+    resetResults(trimmed && accessToken ? 'loading' : 'idle')
+    if (!trimmed || !accessToken) return
+    void runSearch(trimmed, false)
+  }, [accessToken, query, resetResults, runSearch])
 
   const count = results.length ? `${currentIndex + 1}/${results.length}${hasMore ? '+' : ''}` : ''
 
@@ -282,6 +325,8 @@ export function ChatSearchPanel({
             onFocus={() => setShowResults(true)}
             onKeyDown={handleKeyDown}
             placeholder="найти"
+            // maxLength режет по UTF-16 code units, сервер ограничивает 256 code points;
+            // onQueryChange дополнительно ограничивает срез по code points.
             maxLength={MAX_QUERY_LENGTH}
             autoComplete="off"
             autoFocus

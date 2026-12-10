@@ -181,26 +181,29 @@ describe('ChatSearchPanel', () => {
     await waitFor(() => expect(screen.queryByText('Старое совпадение')).not.toBeInTheDocument())
   })
 
-  it('discards an in-flight result after the session token changes', async () => {
+  it('keeps the query and refetches results after the session token changes', async () => {
     const user = userEvent.setup()
-    let releaseResponse!: () => void
-    let markStarted!: () => void
-    const responseGate = new Promise<void>((resolve) => {
-      releaseResponse = resolve
+    let releaseOldResponse!: () => void
+    let markOldStarted!: () => void
+    const oldResponseGate = new Promise<void>((resolve) => {
+      releaseOldResponse = resolve
     })
-    const requestStarted = new Promise<void>((resolve) => {
-      markStarted = resolve
+    const oldRequestStarted = new Promise<void>((resolve) => {
+      markOldStarted = resolve
     })
     server.use(
-      http.get('/chats/:chatId/messages/search', async () => {
-        markStarted()
-        await responseGate
-        return HttpResponse.json(resultPage('Результат старой сессии'))
+      http.get('/chats/:chatId/messages/search', async ({ request }) => {
+        const token = request.headers.get('authorization')
+        if (token === 'Bearer old-session-token') {
+          markOldStarted()
+          await oldResponseGate
+          return HttpResponse.json(resultPage('Результат старой сессии'))
+        }
+        return HttpResponse.json(resultPage('Результат новой сессии'))
       }),
     )
     const panel = (token: string) => (
       <ChatSearchPanel
-        key={token}
         chatId={FIRST_CHAT_ID}
         accessToken={token}
         currentUserId="00000000-0000-4000-8000-000000000001"
@@ -212,13 +215,15 @@ describe('ChatSearchPanel', () => {
       />
     )
     const view = render(panel('old-session-token'))
+    const input = screen.getByRole('textbox', { name: 'Поиск по сообщениям' })
 
-    await user.type(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }), 'старый')
-    await requestStarted
+    await user.type(input, 'старый')
+    await oldRequestStarted
     view.rerender(panel('new-session-token'))
-    await act(async () => releaseResponse())
+    await act(async () => releaseOldResponse())
 
-    expect(screen.getByRole('textbox', { name: 'Поиск по сообщениям' })).toHaveValue('')
+    expect(screen.getByRole('textbox', { name: 'Поиск по сообщениям' })).toHaveValue('старый')
+    expect(await screen.findByText('Результат новой сессии')).toBeInTheDocument()
     expect(screen.queryByText('Результат старой сессии')).not.toBeInTheDocument()
   })
 

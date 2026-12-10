@@ -919,7 +919,7 @@ export function ChatThread({
 
       {searchOpen && !accessBlocked ? (
         <ChatSearchPanel
-          key={`${searchIdentity}:${accessToken ?? ''}`}
+          key={searchIdentity}
           chatId={chatId}
           accessToken={accessToken}
           currentUserId={userId}
