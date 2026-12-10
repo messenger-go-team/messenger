@@ -98,14 +98,12 @@ self.addEventListener('fetch', (event) => {
   if (isPrivatePath(url.pathname)) return;
 
   if (request.mode === 'navigate') {
+    const networkFetch = fetch(request);
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          event.waitUntil(removeSelfIfRolledBack());
-          return response;
-        })
-        .catch(() => caches.open(CACHE).then((cache) => cache.match(SHELL))),
+      networkFetch.catch(() => caches.open(CACHE).then((cache) => cache.match(SHELL))),
     );
+    // waitUntil must be called synchronously inside the fetch listener.
+    event.waitUntil(networkFetch.then(() => removeSelfIfRolledBack(), () => undefined));
     return;
   }
 
