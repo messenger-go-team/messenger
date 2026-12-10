@@ -1,0 +1,6 @@
+=== RUN   TestWSSlowSocketDoesNotDelayAnotherTab
+--- PASS: TestWSSlowSocketDoesNotDelayAnotherTab (0.05s)
+=== RUN   TestWSGracefulShutdown
+--- PASS: TestWSGracefulShutdown (0.00s)
+PASS
+ok  	github.com/messenger-go-team/messenger/services/chat	0.439s
