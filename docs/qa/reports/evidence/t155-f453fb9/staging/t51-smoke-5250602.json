@@ -1,0 +1,3863 @@
+{
+  "task": 51,
+  "case": "T51 staging smoke after deployment",
+  "revision": "52506026890c6070f46f919f0b89018b0d0ea4f5",
+  "artifact": 16298338888,
+  "origin": "https://staging.tidingm.ru",
+  "steps": [
+    {
+      "id": "SMK-01",
+      "started": "2026-12-09T15:25:39.196Z",
+      "status": "Passed",
+      "fact": {
+        "cd": {
+          "run": 48335188141,
+          "job": 148414401195,
+          "at": "2026-12-09T15:22:19.9912692Z",
+          "deploymentId": 8413904288,
+          "atChecked": "2026-12-09T15:25:47.420Z",
+          "sha": "52506026890c6070f46f919f0b89018b0d0ea4f5"
+        },
+        "assets": {
+          "A": {
+            "/app/index.html": {
+              "sha256": "ef280fe663586f5cb6a0ee86d29126e346facc5b9d4741a537cb9e171928d299",
+              "at": "2026-12-09T15:25:39.316Z"
+            },
+            "/app/assets/index-BOnRTsdK.css": {
+              "sha256": "f09f48b010a2959f6eba206714bf70fb59090a81b1d2c8d5e5ef9ec8eda5763a",
+              "at": "2026-12-09T15:25:39.390Z"
+            },
+            "/app/assets/index-D_F460Ud.js": {
+              "sha256": "424dd61915e10c87e6dac53aebdee0d3e47bb28614ee4823c9652284d84c5b38",
+              "at": "2026-12-09T15:25:39.525Z"
+            }
+          },
+          "B": {
+            "/app/index.html": {
+              "sha256": "ef280fe663586f5cb6a0ee86d29126e346facc5b9d4741a537cb9e171928d299",
+              "at": "2026-12-09T15:25:39.316Z"
+            },
+            "/app/assets/index-BOnRTsdK.css": {
+              "sha256": "f09f48b010a2959f6eba206714bf70fb59090a81b1d2c8d5e5ef9ec8eda5763a",
+              "at": "2026-12-09T15:25:39.400Z"
+            },
+            "/app/assets/index-D_F460Ud.js": {
+              "sha256": "424dd61915e10c87e6dac53aebdee0d3e47bb28614ee4823c9652284d84c5b38",
+              "at": "2026-12-09T15:25:39.534Z"
+            }
+          }
+        }
+      },
+      "ended": "2026-12-09T15:25:47.421Z"
+    },
+    {
+      "id": "SMK-02",
+      "started": "2026-12-09T15:25:47.424Z",
+      "status": "Passed",
+      "fact": {
+        "login": [
+          200,
+          200
+        ],
+        "profile": [
+          200,
+          200
+        ],
+        "ws": [
+          {
+            "at": "2026-12-09T15:25:47.791Z",
+            "status": 101,
+            "protocol": "messenger.v1"
+          },
+          {
+            "at": "2026-12-09T15:25:48.328Z",
+            "status": 101,
+            "protocol": "messenger.v1"
+          }
+        ],
+        "refreshCookieAttributes": [
+          {
+            "role": "A",
+            "name": "refresh_token",
+            "httpOnly": true,
+            "secure": true,
+            "path": "/auth",
+            "sameSite": "Lax"
+          },
+          {
+            "role": "B",
+            "name": "refresh_token",
+            "httpOnly": true,
+            "secure": true,
+            "path": "/auth",
+            "sameSite": "Lax"
+          }
+        ]
+      },
+      "ended": "2026-12-09T15:25:48.539Z"
+    },
+    {
+      "id": "SMK-03",
+      "started": "2026-12-09T15:25:48.541Z",
+      "status": "Passed",
+      "fact": {
+        "existingChatStatus": 200,
+        "chat": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+        "m0": {
+          "id": "8b39a79c-2155-4c4a-b1bd-251bf2793663",
+          "seq": 3,
+          "createdAt": "2026-11-25T17:32:39.749516Z",
+          "bodySha": "135fc044e7b25d935fb4298444b6f6b5ceb6707d8a5456116bc232f8e2a27ffe"
+        }
+      },
+      "ended": "2026-12-09T15:25:49.048Z"
+    },
+    {
+      "id": "SMK-04",
+      "started": "2026-12-09T15:25:49.050Z",
+      "status": "Passed",
+      "fact": {
+        "id": "9da31c90-640e-498b-8bec-8196ba045481",
+        "seq": 46,
+        "bodySha": "e8d4867583fe354cd0bde26cc3396ef5d874c9e524eae07392e45f029f8524de",
+        "ackAt": "2026-12-09T15:25:49.198Z",
+        "sendId": "ea936387-c3a8-46bd-a522-8816141b92c5",
+        "clientMsgId": "366d924c-3616-4010-b715-7fb06c8b62a0",
+        "newAt": "2026-12-09T15:25:49.203Z"
+      },
+      "ended": "2026-12-09T15:25:49.276Z"
+    },
+    {
+      "id": "SMK-05",
+      "started": "2026-12-09T15:25:49.278Z",
+      "status": "Passed",
+      "fact": {
+        "id": "d2cf598b-bd1c-4c5f-81ea-6dc5d5648843",
+        "seq": 47,
+        "bodySha": "a875274e91c8251c2d1aa33bf1018ba9e6fecac75ef2c6fe57bcaa02b6e184ea",
+        "ackAt": "2026-12-09T15:25:49.404Z",
+        "sendId": "d82f4b16-d7b3-489b-b14e-298ed2b93289",
+        "clientMsgId": "830cb481-c9d8-4f14-900f-0a1756bf5a77",
+        "newAt": "2026-12-09T15:25:49.413Z"
+      },
+      "ended": "2026-12-09T15:25:49.468Z"
+    },
+    {
+      "id": "SMK-06",
+      "started": "2026-12-09T15:25:49.470Z",
+      "status": "Passed",
+      "fact": {
+        "status": 200,
+        "records": [
+          {
+            "id": "8b39a79c-2155-4c4a-b1bd-251bf2793663",
+            "seq": 3,
+            "bodySha": "135fc044e7b25d935fb4298444b6f6b5ceb6707d8a5456116bc232f8e2a27ffe"
+          },
+          {
+            "id": "9da31c90-640e-498b-8bec-8196ba045481",
+            "seq": 46,
+            "bodySha": "e8d4867583fe354cd0bde26cc3396ef5d874c9e524eae07392e45f029f8524de"
+          },
+          {
+            "id": "d2cf598b-bd1c-4c5f-81ea-6dc5d5648843",
+            "seq": 47,
+            "bodySha": "a875274e91c8251c2d1aa33bf1018ba9e6fecac75ef2c6fe57bcaa02b6e184ea"
+          }
+        ],
+        "image": "smk-06-history.png"
+      },
+      "ended": "2026-12-09T15:25:50.074Z"
+    },
+    {
+      "id": "SMK-07",
+      "started": "2026-12-09T15:25:50.075Z",
+      "status": "Passed",
+      "fact": {
+        "S": 47,
+        "source": {
+          "role": "B",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/messages",
+          "at": "2026-12-09T15:26:18.404Z",
+          "requestAt": "2026-12-09T15:26:18.382Z",
+          "status": 200,
+          "method": "GET",
+          "after": 45,
+          "moreAfter": false,
+          "nextAfter": 47,
+          "rows": [
+            {
+              "seq": 46,
+              "id": "9da31c90-640e-498b-8bec-8196ba045481",
+              "bodySha": "e8d4867583fe354cd0bde26cc3396ef5d874c9e524eae07392e45f029f8524de"
+            },
+            {
+              "seq": 47,
+              "id": "d2cf598b-bd1c-4c5f-81ea-6dc5d5648843",
+              "bodySha": "a875274e91c8251c2d1aa33bf1018ba9e6fecac75ef2c6fe57bcaa02b6e184ea"
+            }
+          ],
+          "finishedAt": "2026-12-09T15:26:18.406Z"
+        },
+        "oldClosed": "2026-12-09T15:26:18.505Z",
+        "restored": "2026-12-09T15:26:18.642Z",
+        "recovered": {
+          "role": "B",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/messages",
+          "at": "2026-12-09T15:26:19.799Z",
+          "requestAt": "2026-12-09T15:26:19.778Z",
+          "status": 200,
+          "method": "GET",
+          "after": 47,
+          "moreAfter": false,
+          "nextAfter": 48,
+          "rows": [
+            {
+              "seq": 48,
+              "id": "e5feaab3-564e-41bd-9cab-a45f287853dc",
+              "bodySha": "ca2a406df56911bb9e520587b77c4c76183a2b112f5c3464489a9f591f696c96"
+            }
+          ],
+          "finishedAt": "2026-12-09T15:26:19.801Z"
+        },
+        "m3": {
+          "id": "e5feaab3-564e-41bd-9cab-a45f287853dc",
+          "seq": 48,
+          "bodySha": "ca2a406df56911bb9e520587b77c4c76183a2b112f5c3464489a9f591f696c96",
+          "ackAt": "2026-12-09T15:26:18.630Z",
+          "sendId": "68c6f0ac-413a-4809-98f5-3e25bbe96691",
+          "clientMsgId": "824891fb-2285-47fd-b7ba-de3c5f3dd60b"
+        }
+      },
+      "ended": "2026-12-09T15:26:20.074Z"
+    },
+    {
+      "id": "SMK-08",
+      "started": "2026-12-09T15:26:20.076Z",
+      "status": "Passed",
+      "fact": {
+        "before": 1,
+        "after": 0,
+        "privateRead": {
+          "role": "B",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/read",
+          "at": "2026-12-09T15:26:20.289Z",
+          "requestAt": "2026-12-09T15:26:20.266Z",
+          "status": 204,
+          "method": "POST",
+          "empty": true,
+          "seq": 48,
+          "finishedAt": "2026-12-09T15:26:20.301Z"
+        },
+        "publicRead": {
+          "role": "A",
+          "generation": 2,
+          "direction": "received",
+          "at": "2026-12-09T15:26:20.286Z",
+          "type": "message.read",
+          "id": "94bbd565-6513-4058-95d1-7ba3fc66f4d4",
+          "ts": "2026-12-09T15:26:19.935376778Z",
+          "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+          "seq": 48,
+          "user_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1"
+        },
+        "oneRow": true
+      },
+      "ended": "2026-12-09T15:26:20.381Z"
+    },
+    {
+      "id": "SMK-09",
+      "started": "2026-12-09T15:26:20.383Z",
+      "status": "Passed",
+      "fact": {
+        "L": "e9a213ef-0b6a-46b8-94f2-cb0cb8277e0a",
+        "baselineContainsL": false,
+        "saveAt": "2026-12-09T15:26:20.773Z",
+        "activeB": {
+          "native": true,
+          "at": "2026-12-09T15:26:20.813Z",
+          "requestAt": "2026-12-09T15:26:20.785Z",
+          "focusAt": "2026-12-09T15:26:20.780Z",
+          "status": 200,
+          "targetVisible": false,
+          "phase": "while active"
+        },
+        "doneAt": "2026-12-09T15:26:21.308Z",
+        "postB": {
+          "native": true,
+          "at": "2026-12-09T15:26:21.390Z",
+          "requestAt": "2026-12-09T15:26:21.360Z",
+          "focusAt": "2026-12-09T15:26:21.357Z",
+          "status": 200,
+          "targetVisible": false,
+          "phase": "after Done"
+        },
+        "contextTarget": "d2cf598b-bd1c-4c5f-81ea-6dc5d5648843",
+        "delayToActiveRequestMs": 12,
+        "delayToActiveResponseMs": 40,
+        "sameSocket": true,
+        "laterEventsOnB": 0
+      },
+      "ended": "2026-12-09T15:26:21.396Z"
+    },
+    {
+      "id": "SMK-10",
+      "started": "2026-12-09T15:26:21.397Z",
+      "status": "Passed",
+      "fact": {
+        "observations": [
+          {
+            "role": "A",
+            "status": 204,
+            "at": "2026-12-09T15:26:21.580Z",
+            "actionAt": "2026-12-09T15:26:21.400Z",
+            "closedAt": "2026-12-09T15:26:21.555Z",
+            "generation": 2
+          },
+          {
+            "role": "B",
+            "status": 204,
+            "at": "2026-12-09T15:26:21.663Z",
+            "actionAt": "2026-12-09T15:26:21.429Z",
+            "closedAt": "2026-12-09T15:26:21.639Z",
+            "generation": 2
+          }
+        ],
+        "t0": "2026-12-09T15:26:21.667Z",
+        "t1": "2026-12-09T15:26:59.672Z",
+        "elapsedMs": 38005,
+        "before": [
+          {
+            "ticks": 321,
+            "visibility": "visible",
+            "online": true
+          },
+          {
+            "ticks": 423,
+            "visibility": "visible",
+            "online": true
+          }
+        ],
+        "after": [
+          {
+            "ticks": 701,
+            "visibility": "visible",
+            "online": true
+          },
+          {
+            "ticks": 803,
+            "visibility": "visible",
+            "online": true
+          }
+        ],
+        "newWS": 0,
+        "protectedPages": "both require login"
+      },
+      "ended": "2026-12-09T15:26:59.999Z"
+    }
+  ],
+  "frames": [
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:47.794Z",
+      "type": "presence",
+      "id": "c9e05975-5a96-4c58-87cd-d40102492233",
+      "ts": "2026-12-09T15:25:47.44499657Z",
+      "user_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1",
+      "status": "offline",
+      "last_seen_at": "2026-12-09T15:24:04.238Z"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:47.794Z",
+      "type": "presence",
+      "id": "cec940f0-a7c8-4e0c-85c8-8146ace124e4",
+      "ts": "2026-12-09T15:25:47.445218107Z",
+      "user_id": "8c2bd381-da59-4635-98e6-59413118b3a2",
+      "status": "offline",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-09T15:25:47.831Z",
+      "type": "message.delivered",
+      "id": "13b1cd4c-7c0b-4ca2-bb16-902c9998f186",
+      "ts": "2026-12-09T15:25:47.830Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 44
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:47.853Z",
+      "type": "message.delivered",
+      "id": "24b509b3-dbed-427d-81d9-3e8e3be0b122",
+      "ts": "2026-12-09T15:25:47.504275271Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 44,
+      "user_id": "9237aebb-c124-4dcd-b676-1c5f02d4c8eb"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-09T15:25:48.351Z",
+      "type": "message.delivered",
+      "id": "8a5d787a-ac55-4e91-b6c4-ca09b5ff6254",
+      "ts": "2026-12-09T15:25:48.350Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 45
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:48.370Z",
+      "type": "message.delivered",
+      "id": "13fddbef-ca88-48af-8c52-41b5cc54165f",
+      "ts": "2026-12-09T15:25:48.022090811Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 45,
+      "user_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:48.370Z",
+      "type": "message.delivered",
+      "id": "13fddbef-ca88-48af-8c52-41b5cc54165f",
+      "ts": "2026-12-09T15:25:48.022090811Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 45,
+      "user_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-09T15:25:49.082Z",
+      "type": "typing",
+      "id": "c3378f13-9d61-4728-bf56-cff2873c2a56",
+      "ts": "2026-12-09T15:25:49.067Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "is_typing": true
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.091Z",
+      "type": "typing",
+      "id": "12e87506-5a10-408e-a10b-76fb855e5c39",
+      "ts": "2026-12-09T15:25:48.738563Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "user_id": "9237aebb-c124-4dcd-b676-1c5f02d4c8eb",
+      "is_typing": true,
+      "expires_at": "2026-12-09T15:25:53.735000Z"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-09T15:25:49.186Z",
+      "type": "typing",
+      "id": "366fd954-63d1-4b80-b787-e9d90fe90440",
+      "ts": "2026-12-09T15:25:49.171Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "is_typing": false
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-09T15:25:49.186Z",
+      "type": "message.send",
+      "id": "ea936387-c3a8-46bd-a522-8816141b92c5",
+      "ts": "2026-12-09T15:25:49.173Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "client_msg_id": "366d924c-3616-4010-b715-7fb06c8b62a0",
+      "bodySha": "e8d4867583fe354cd0bde26cc3396ef5d874c9e524eae07392e45f029f8524de"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.193Z",
+      "type": "typing",
+      "id": "f5a7605d-0090-44d3-8540-6d7fe86aaa8f",
+      "ts": "2026-12-09T15:25:48.843271Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "user_id": "9237aebb-c124-4dcd-b676-1c5f02d4c8eb",
+      "is_typing": false,
+      "expires_at": "2026-12-09T15:25:48.843271Z"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.198Z",
+      "type": "message.ack",
+      "id": "ea936387-c3a8-46bd-a522-8816141b92c5",
+      "ts": "2026-12-09T15:25:48.846243544Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 46,
+      "message_id": "9da31c90-640e-498b-8bec-8196ba045481",
+      "client_msg_id": "366d924c-3616-4010-b715-7fb06c8b62a0"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.203Z",
+      "type": "message.new",
+      "id": "206f4d44-96a3-406e-a78a-d38700a9252f",
+      "ts": "2026-12-09T15:25:48.846264964Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 46,
+      "message_id": "9da31c90-640e-498b-8bec-8196ba045481",
+      "sender_id": "9237aebb-c124-4dcd-b676-1c5f02d4c8eb",
+      "client_msg_id": "366d924c-3616-4010-b715-7fb06c8b62a0",
+      "bodySha": "e8d4867583fe354cd0bde26cc3396ef5d874c9e524eae07392e45f029f8524de"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-09T15:25:49.204Z",
+      "type": "message.delivered",
+      "id": "dbdf1c57-153c-4d34-81e2-cb39afc1e219",
+      "ts": "2026-12-09T15:25:49.202Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 46
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.208Z",
+      "type": "message.new",
+      "id": "206f4d44-96a3-406e-a78a-d38700a9252f",
+      "ts": "2026-12-09T15:25:48.846264964Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 46,
+      "message_id": "9da31c90-640e-498b-8bec-8196ba045481",
+      "sender_id": "9237aebb-c124-4dcd-b676-1c5f02d4c8eb",
+      "client_msg_id": "366d924c-3616-4010-b715-7fb06c8b62a0",
+      "bodySha": "e8d4867583fe354cd0bde26cc3396ef5d874c9e524eae07392e45f029f8524de"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.224Z",
+      "type": "message.delivered",
+      "id": "645aaf14-8f32-4ef5-a5fb-175723062983",
+      "ts": "2026-12-09T15:25:48.874905966Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 46,
+      "user_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.224Z",
+      "type": "message.delivered",
+      "id": "645aaf14-8f32-4ef5-a5fb-175723062983",
+      "ts": "2026-12-09T15:25:48.874905966Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 46,
+      "user_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-09T15:25:49.268Z",
+      "type": "message.read",
+      "id": "eaa68954-c314-4213-ae25-5cc321e78708",
+      "ts": "2026-12-09T15:25:49.267Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 46
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.297Z",
+      "type": "message.read",
+      "id": "d087ae51-c678-4619-a43b-064d8486da55",
+      "ts": "2026-12-09T15:25:48.943360235Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 46,
+      "user_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-09T15:25:49.311Z",
+      "type": "typing",
+      "id": "613aff1d-992f-4ab5-aae4-67f8302d9875",
+      "ts": "2026-12-09T15:25:49.296Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "is_typing": true
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.311Z",
+      "type": "message.read",
+      "id": "d087ae51-c678-4619-a43b-064d8486da55",
+      "ts": "2026-12-09T15:25:48.943360235Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 46,
+      "user_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.317Z",
+      "type": "typing",
+      "id": "3b38eab5-8797-4463-a77d-43a5745b9b24",
+      "ts": "2026-12-09T15:25:48.968551Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "user_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1",
+      "is_typing": true,
+      "expires_at": "2026-12-09T15:25:53.966000Z"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-09T15:25:49.387Z",
+      "type": "typing",
+      "id": "2e08df5a-64f9-41c6-b597-6ddb7816586e",
+      "ts": "2026-12-09T15:25:49.376Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "is_typing": false
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-09T15:25:49.387Z",
+      "type": "message.send",
+      "id": "d82f4b16-d7b3-489b-b14e-298ed2b93289",
+      "ts": "2026-12-09T15:25:49.378Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "client_msg_id": "830cb481-c9d8-4f14-900f-0a1756bf5a77",
+      "bodySha": "a875274e91c8251c2d1aa33bf1018ba9e6fecac75ef2c6fe57bcaa02b6e184ea"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.403Z",
+      "type": "typing",
+      "id": "e4b9959e-718e-4676-9f5d-4cf4c1cc485c",
+      "ts": "2026-12-09T15:25:49.053621Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "user_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1",
+      "is_typing": false,
+      "expires_at": "2026-12-09T15:25:49.053621Z"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.404Z",
+      "type": "message.ack",
+      "id": "d82f4b16-d7b3-489b-b14e-298ed2b93289",
+      "ts": "2026-12-09T15:25:49.056344641Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 47,
+      "message_id": "d2cf598b-bd1c-4c5f-81ea-6dc5d5648843",
+      "client_msg_id": "830cb481-c9d8-4f14-900f-0a1756bf5a77"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.413Z",
+      "type": "message.new",
+      "id": "b3657c81-bb14-4a13-ad63-bf858ea3c19d",
+      "ts": "2026-12-09T15:25:49.056367542Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 47,
+      "message_id": "d2cf598b-bd1c-4c5f-81ea-6dc5d5648843",
+      "sender_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1",
+      "client_msg_id": "830cb481-c9d8-4f14-900f-0a1756bf5a77",
+      "bodySha": "a875274e91c8251c2d1aa33bf1018ba9e6fecac75ef2c6fe57bcaa02b6e184ea"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-09T15:25:49.413Z",
+      "type": "message.delivered",
+      "id": "05653f68-c151-4d9d-8545-96275bd419ab",
+      "ts": "2026-12-09T15:25:49.412Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 47
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.418Z",
+      "type": "message.new",
+      "id": "b3657c81-bb14-4a13-ad63-bf858ea3c19d",
+      "ts": "2026-12-09T15:25:49.056367542Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 47,
+      "message_id": "d2cf598b-bd1c-4c5f-81ea-6dc5d5648843",
+      "sender_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1",
+      "client_msg_id": "830cb481-c9d8-4f14-900f-0a1756bf5a77",
+      "bodySha": "a875274e91c8251c2d1aa33bf1018ba9e6fecac75ef2c6fe57bcaa02b6e184ea"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.435Z",
+      "type": "message.delivered",
+      "id": "c7488972-1034-4050-8ef7-9527a30b0bdd",
+      "ts": "2026-12-09T15:25:49.086627571Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 47,
+      "user_id": "9237aebb-c124-4dcd-b676-1c5f02d4c8eb"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.437Z",
+      "type": "message.delivered",
+      "id": "c7488972-1034-4050-8ef7-9527a30b0bdd",
+      "ts": "2026-12-09T15:25:49.086627571Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 47,
+      "user_id": "9237aebb-c124-4dcd-b676-1c5f02d4c8eb"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-09T15:25:49.450Z",
+      "type": "message.read",
+      "id": "d090b6e1-21f4-4bdb-9392-301f66b54295",
+      "ts": "2026-12-09T15:25:49.436Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 47
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.469Z",
+      "type": "message.read",
+      "id": "671469c6-4d1e-4ef9-8a7e-943932a32fd2",
+      "ts": "2026-12-09T15:25:49.119123714Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 47,
+      "user_id": "9237aebb-c124-4dcd-b676-1c5f02d4c8eb"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.480Z",
+      "type": "message.read",
+      "id": "671469c6-4d1e-4ef9-8a7e-943932a32fd2",
+      "ts": "2026-12-09T15:25:49.119123714Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 47,
+      "user_id": "9237aebb-c124-4dcd-b676-1c5f02d4c8eb"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.821Z",
+      "type": "presence",
+      "id": "475e52ca-c417-490e-9b43-f83c865a4769",
+      "ts": "2026-12-09T15:25:49.461050342Z",
+      "user_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-09T15:25:49.836Z",
+      "type": "presence",
+      "id": "2025475c-9a43-4080-8f05-ecb0e87fd604",
+      "ts": "2026-12-09T15:25:49.461122903Z",
+      "user_id": "8c2bd381-da59-4635-98e6-59413118b3a2",
+      "status": "offline",
+      "last_seen_at": null
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-09T15:25:52.384Z",
+      "type": "presence",
+      "id": "14a165bd-7054-4bd0-83e9-1d6d75175bd4",
+      "ts": "2026-12-09T15:25:52.035097172Z",
+      "user_id": "9237aebb-c124-4dcd-b676-1c5f02d4c8eb",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-09T15:26:18.569Z",
+      "type": "typing",
+      "id": "753e2928-79b5-4802-aef1-5f9df128d429",
+      "ts": "2026-12-09T15:26:18.555Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "is_typing": true
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-09T15:26:18.621Z",
+      "type": "typing",
+      "id": "76fcb678-2404-4e06-9e1e-366d9fb27089",
+      "ts": "2026-12-09T15:26:18.604Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "is_typing": false
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-09T15:26:18.621Z",
+      "type": "message.send",
+      "id": "68c6f0ac-413a-4809-98f5-3e25bbe96691",
+      "ts": "2026-12-09T15:26:18.606Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "client_msg_id": "824891fb-2285-47fd-b7ba-de3c5f3dd60b",
+      "bodySha": "ca2a406df56911bb9e520587b77c4c76183a2b112f5c3464489a9f591f696c96"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-09T15:26:18.630Z",
+      "type": "message.ack",
+      "id": "68c6f0ac-413a-4809-98f5-3e25bbe96691",
+      "ts": "2026-12-09T15:26:18.277782659Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 48,
+      "message_id": "e5feaab3-564e-41bd-9cab-a45f287853dc",
+      "client_msg_id": "824891fb-2285-47fd-b7ba-de3c5f3dd60b"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-09T15:26:18.641Z",
+      "type": "message.new",
+      "id": "bfb718a3-dd0a-4b9f-93ed-c56212390477",
+      "ts": "2026-12-09T15:26:18.27780307Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 48,
+      "message_id": "e5feaab3-564e-41bd-9cab-a45f287853dc",
+      "sender_id": "9237aebb-c124-4dcd-b676-1c5f02d4c8eb",
+      "client_msg_id": "824891fb-2285-47fd-b7ba-de3c5f3dd60b",
+      "bodySha": "ca2a406df56911bb9e520587b77c4c76183a2b112f5c3464489a9f591f696c96"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-09T15:26:19.600Z",
+      "type": "presence",
+      "id": "653341e1-b1eb-4b4e-905c-b2186fe5290e",
+      "ts": "2026-12-09T15:26:19.249902735Z",
+      "user_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1",
+      "status": "offline",
+      "last_seen_at": "2026-12-09T15:26:12.992Z"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-09T15:26:19.773Z",
+      "type": "presence",
+      "id": "43c1c966-8f5a-4117-919e-215327ac52b2",
+      "ts": "2026-12-09T15:26:19.422328917Z",
+      "user_id": "9237aebb-c124-4dcd-b676-1c5f02d4c8eb",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-09T15:26:19.800Z",
+      "type": "message.delivered",
+      "id": "44cec1b6-0077-4333-95a5-30c03e645303",
+      "ts": "2026-12-09T15:26:19.799Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 48
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-09T15:26:19.820Z",
+      "type": "message.delivered",
+      "id": "34aa0b72-3229-4a9d-90c4-4853113a2916",
+      "ts": "2026-12-09T15:26:19.470034397Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 48,
+      "user_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-09T15:26:19.820Z",
+      "type": "message.delivered",
+      "id": "34aa0b72-3229-4a9d-90c4-4853113a2916",
+      "ts": "2026-12-09T15:26:19.470034397Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 48,
+      "user_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-09T15:26:20.265Z",
+      "type": "message.read",
+      "id": "7ac6bb58-0b03-46fc-8167-2a994bec2217",
+      "ts": "2026-12-09T15:26:20.264Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 48
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-09T15:26:20.286Z",
+      "type": "message.read",
+      "id": "94bbd565-6513-4058-95d1-7ba3fc66f4d4",
+      "ts": "2026-12-09T15:26:19.935376778Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 48,
+      "user_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-09T15:26:20.288Z",
+      "type": "message.read",
+      "id": "94bbd565-6513-4058-95d1-7ba3fc66f4d4",
+      "ts": "2026-12-09T15:26:19.935376778Z",
+      "chat_id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+      "seq": 48,
+      "user_id": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1"
+    }
+  ],
+  "runId": "smoke-1796829937155",
+  "prepared": {
+    "at": "2026-12-09T15:25:38.074Z",
+    "m0": {
+      "id": "8b39a79c-2155-4c4a-b1bd-251bf2793663",
+      "seq": 3,
+      "createdAt": "2026-11-25T17:32:39.749516Z",
+      "bodySha": "135fc044e7b25d935fb4298444b6f6b5ceb6707d8a5456116bc232f8e2a27ffe"
+    },
+    "preferredM0": true,
+    "preDeploymentConfirmed": true,
+    "unread": [
+      0,
+      0
+    ],
+    "latestSeq": 45
+  },
+  "chat": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+  "actors": {
+    "A": "9237aebb-c124-4dcd-b676-1c5f02d4c8eb",
+    "B": "3b3fb785-51e0-4eff-98eb-6cd7f4ed13a1"
+  },
+  "chromium": "158.0.8127.108",
+  "started": "2026-12-09T15:25:39.196Z",
+  "beforeLaterFocus": {
+    "hasFocus": false,
+    "visible": "visible",
+    "initialDefocus": true
+  },
+  "latestActiveLaterObservation": {
+    "saveAt": "2026-12-09T15:26:20.773Z",
+    "activeB": {
+      "native": true,
+      "at": "2026-12-09T15:26:20.813Z",
+      "requestAt": "2026-12-09T15:26:20.785Z",
+      "focusAt": "2026-12-09T15:26:20.780Z",
+      "status": 200,
+      "targetVisible": false,
+      "phase": "while active"
+    },
+    "L": "e9a213ef-0b6a-46b8-94f2-cb0cb8277e0a"
+  },
+  "finishVerification": {
+    "cd": {
+      "run": 48335188141,
+      "job": 148414401195,
+      "at": "2026-12-09T15:22:19.9912692Z",
+      "deploymentId": 8413904288,
+      "atChecked": "2026-12-09T15:27:07.625Z",
+      "sha": "52506026890c6070f46f919f0b89018b0d0ea4f5"
+    },
+    "assets": {
+      "A": {
+        "/app/index.html": {
+          "sha256": "ef280fe663586f5cb6a0ee86d29126e346facc5b9d4741a537cb9e171928d299",
+          "at": "2026-12-09T15:26:59.724Z"
+        },
+        "/app/assets/index-BOnRTsdK.css": {
+          "sha256": "f09f48b010a2959f6eba206714bf70fb59090a81b1d2c8d5e5ef9ec8eda5763a",
+          "at": "2026-12-09T15:26:59.778Z"
+        },
+        "/app/assets/index-D_F460Ud.js": {
+          "sha256": "424dd61915e10c87e6dac53aebdee0d3e47bb28614ee4823c9652284d84c5b38",
+          "at": "2026-12-09T15:26:59.909Z"
+        }
+      },
+      "B": {
+        "/app/index.html": {
+          "sha256": "ef280fe663586f5cb6a0ee86d29126e346facc5b9d4741a537cb9e171928d299",
+          "at": "2026-12-09T15:26:59.731Z"
+        },
+        "/app/assets/index-BOnRTsdK.css": {
+          "sha256": "f09f48b010a2959f6eba206714bf70fb59090a81b1d2c8d5e5ef9ec8eda5763a",
+          "at": "2026-12-09T15:26:59.785Z"
+        },
+        "/app/assets/index-D_F460Ud.js": {
+          "sha256": "424dd61915e10c87e6dac53aebdee0d3e47bb28614ee4823c9652284d84c5b38",
+          "at": "2026-12-09T15:26:59.945Z"
+        }
+      }
+    },
+    "at": "2026-12-09T15:27:07.625Z"
+  },
+  "finished": "2026-12-09T15:27:07.625Z",
+  "durationMs": 88429,
+  "result": "Passed",
+  "clients": {
+    "A": {
+      "handshakes": [
+        {
+          "at": "2026-12-09T15:25:47.791Z",
+          "status": 101,
+          "protocol": "messenger.v1"
+        },
+        {
+          "at": "2026-12-09T15:25:49.793Z",
+          "status": 101,
+          "protocol": "messenger.v1"
+        }
+      ],
+      "sockets": [
+        {
+          "generation": 1,
+          "openedAt": "2026-12-09T15:25:47.755Z",
+          "closedAt": null
+        },
+        {
+          "generation": 2,
+          "openedAt": "2026-12-09T15:25:49.768Z",
+          "closedAt": "2026-12-09T15:26:21.555Z"
+        }
+      ],
+      "http": [
+        {
+          "role": "A",
+          "path": "/auth/refresh",
+          "at": "2026-12-09T15:25:39.582Z",
+          "requestAt": "2026-12-09T15:25:39.552Z",
+          "status": 401,
+          "method": "POST",
+          "finishedAt": "2026-12-09T15:25:39.582Z"
+        },
+        {
+          "role": "A",
+          "path": "/auth/login",
+          "at": "2026-12-09T15:25:47.686Z",
+          "requestAt": "2026-12-09T15:25:47.513Z",
+          "status": 200,
+          "method": "POST",
+          "finishedAt": "2026-12-09T15:25:47.686Z"
+        },
+        {
+          "role": "A",
+          "path": "/me",
+          "at": "2026-12-09T15:25:47.711Z",
+          "requestAt": "2026-12-09T15:25:47.688Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:25:47.711Z"
+        },
+        {
+          "role": "A",
+          "path": "/later",
+          "at": "2026-12-09T15:25:47.747Z",
+          "requestAt": "2026-12-09T15:25:47.718Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:25:47.747Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:47.757Z",
+          "requestAt": "2026-12-09T15:25:47.727Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:47.759Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/messages",
+          "at": "2026-12-09T15:25:47.810Z",
+          "requestAt": "2026-12-09T15:25:47.791Z",
+          "status": 200,
+          "method": "GET",
+          "after": 0,
+          "moreAfter": false,
+          "nextAfter": 45,
+          "rows": [
+            {
+              "seq": 1,
+              "id": "9ec6881a-703d-41d6-832b-8fb839d29b20",
+              "bodySha": "3466c67f9a46f509b76eba9b905bbb6cc39060acabdc9fff0cfde202561cfe8e"
+            },
+            {
+              "seq": 2,
+              "id": "56c2badf-fdff-41fb-99a9-b44762c56556",
+              "bodySha": "a68a5e9635c488b9beb886ce8aeed4eed213196dfe71652d67831182e89a5e30"
+            },
+            {
+              "seq": 3,
+              "id": "8b39a79c-2155-4c4a-b1bd-251bf2793663",
+              "bodySha": "135fc044e7b25d935fb4298444b6f6b5ceb6707d8a5456116bc232f8e2a27ffe"
+            },
+            {
+              "seq": 4,
+              "id": "c2555f15-85e0-4076-94f8-8268289d7f6e",
+              "bodySha": "50c734de4ac708b7c6b8979c7b976fc34bbd1b9918f639415b5e33c8f4bb576e"
+            },
+            {
+              "seq": 5,
+              "id": "02b43132-7d71-43f4-8c57-74aec30cf62f",
+              "bodySha": "3975015d14bb4f03eeb41d6f0633494dbe082c41971525966183ee697cfc8c63"
+            },
+            {
+              "seq": 6,
+              "id": "d5f0ec0f-26ce-4b1b-ba96-8ddc9804da58",
+              "bodySha": "8d4edb2e7345f1146db9824f1f05709f2991c38dab9ed074270aecf53a02d1d3"
+            },
+            {
+              "seq": 7,
+              "id": "20d35fd5-fb7f-4532-b89e-7257f565f758",
+              "bodySha": "442a1298275fb47522f9c6a62ac87bb1a6a85ca71e26a6726a644ae1158e5401"
+            },
+            {
+              "seq": 8,
+              "id": "912536f2-769d-4d8f-82ab-f5e8c619558e",
+              "bodySha": "3d601b6f54cb661ba50c4164611a819015f63efcb20c098d64dccc59c22bc61f"
+            },
+            {
+              "seq": 9,
+              "id": "47e9f1e2-8121-460f-b6b3-03a956a76386",
+              "bodySha": "7d7f4ce4422c4a48481473bae797b3dc981f13e477646fe365ac25ea35262be2"
+            },
+            {
+              "seq": 10,
+              "id": "9cdc10cc-04ab-4d5d-b644-4d8c3408994c",
+              "bodySha": "0939fe92706df9b5b7432529d6993f00fc0d32acd0617307423a52ae905d5126"
+            },
+            {
+              "seq": 11,
+              "id": "c363c0d8-44e7-4cf2-ac19-1148fb618738",
+              "bodySha": "94a27e545a810a284b08bfa8d51c4de4a5b91c96e6c294abb784e93926dc2f46"
+            },
+            {
+              "seq": 12,
+              "id": "889a7cf5-0f07-4243-91f3-8e71b3fd055a",
+              "bodySha": "5d640ed23203295ce1bff89009ec5fd6797b4712af915e9a3b177c1a26935f9c"
+            },
+            {
+              "seq": 13,
+              "id": "a5472760-7f07-4fb1-96d1-2725c8840b7d",
+              "bodySha": "7248fc65c89a0c755b2c82fb9ed8a5da62a43e695511649aa5ba12c7886e59e7"
+            },
+            {
+              "seq": 14,
+              "id": "162c2a14-8f73-43fe-a983-26a547fd6338",
+              "bodySha": "9bd52ea2116fa03daf8fc7b815ed16331ee482ea94146c48305a0c866c5845e7"
+            },
+            {
+              "seq": 15,
+              "id": "59057994-5284-4202-9313-dc92f9ae9d1b",
+              "bodySha": "f17b106cef5f7b8fbc43f998de69706b71355a8c0c81ad3755f539f544f2b3d8"
+            },
+            {
+              "seq": 16,
+              "id": "4f4b7225-a1b8-4364-aff6-4cd96c873aa0",
+              "bodySha": "7f462c3679371a2a51d24462d2e61bbc4e44fc18c2718e5f0daa7b4aa99b1ab8"
+            },
+            {
+              "seq": 17,
+              "id": "e810fe52-2d1e-4e40-98d5-b1371b4256ce",
+              "bodySha": "77a97a371828613c3ea80e4d29ef37f4a30324414142e999628242b29ec9f787"
+            },
+            {
+              "seq": 18,
+              "id": "e08beec0-472b-45e4-bac1-87252fe27d01",
+              "bodySha": "8627645d3f113a083fa574913ac41fd843b8c59bf287ae5bbb65cb0c519e2be0"
+            },
+            {
+              "seq": 19,
+              "id": "b9cb9237-6fda-4c06-a163-5ee61fe3b485",
+              "bodySha": "2e16572702edf53468512d76c40eb9f54bf324b6aea829ebbd84ed601bdc8da5"
+            },
+            {
+              "seq": 20,
+              "id": "138617cd-d406-49fe-ac33-d1068ba4ac11",
+              "bodySha": "caa27856d33a0e4bddeb10d3ff83f28be11945d8929d22d55b1bb24b4a16542b"
+            },
+            {
+              "seq": 21,
+              "id": "cc06f6ba-3aa1-4670-ac9b-6bf7ca53e7dd",
+              "bodySha": "0129cfb71e18bc01d38b2fcd94d5fad40f2c9ea8171334f2f367f9d935c3390f"
+            },
+            {
+              "seq": 22,
+              "id": "c0ef28fc-1f6a-4db8-b347-c57002e0d749",
+              "bodySha": "a0e1ae1426b72f6608d59f9cee53caeea0fc5e21513b7aa470d539097bb758cf"
+            },
+            {
+              "seq": 23,
+              "id": "ee3d5675-8f10-496c-b56d-7fb9bca35e5a",
+              "bodySha": "d19ea10bc4bf9ba1f82c5a1cf119f3864384feb6a241bb63ff450389c8c7d5fb"
+            },
+            {
+              "seq": 24,
+              "id": "bcdcbe03-f497-4607-8442-a3470073989a",
+              "bodySha": "ffe7fcda9906fdec0820f27ef22d3c3ce3a7c87f140dbc4637cbf9e2b45c46f4"
+            },
+            {
+              "seq": 25,
+              "id": "29a5bad6-6a21-4dbb-8dbe-4a70f120840d",
+              "bodySha": "fb0f8cc7ffbde4129512b2df7c033a5e554bf0e9b7a02a9fe17f8ace601fc54d"
+            },
+            {
+              "seq": 26,
+              "id": "12f2a4de-4ce5-4542-876b-03eaae591fe9",
+              "bodySha": "04a82fc746b316120ed8a115c289272c23520370a47e1bb986f90e569323c2ff"
+            },
+            {
+              "seq": 27,
+              "id": "2e9b9d69-f9a7-4859-9c93-07f177e6eed5",
+              "bodySha": "104997b3d137a951f80600fa91bfc3383677f3ef471153fef9031d1681ae5583"
+            },
+            {
+              "seq": 28,
+              "id": "4381972b-c819-438d-a03d-d27c4d8b83c7",
+              "bodySha": "47f11c71d6bf9b61f779c20e5624ba511e14f6713b3ae74ff42bea64bb8b9359"
+            },
+            {
+              "seq": 29,
+              "id": "07115c02-0cc2-4f45-89d1-5ad4a993c3ee",
+              "bodySha": "0df9c3c699db0dee544f98a4fc24a797536d835905b514acc8bfe91b8ef14659"
+            },
+            {
+              "seq": 30,
+              "id": "43038a69-c41d-4c43-81d2-a7cb7356684c",
+              "bodySha": "59d39053e2c2c469c141738c14a0493e50d2e0b8dac51e1357ff223891726885"
+            },
+            {
+              "seq": 31,
+              "id": "329f2e45-501b-4489-8837-6f15f7304a2b",
+              "bodySha": "b68dff4b50f7f917a05c14ec66a6868457e444c3b24bce07a764cb9a01434d65"
+            },
+            {
+              "seq": 32,
+              "id": "0314a692-35b0-4192-8908-bfa0192737d4",
+              "bodySha": "373a43b664ac5201987e929eb364185b81b52a78ce9bb34e8d0685922c8e4fbc"
+            },
+            {
+              "seq": 33,
+              "id": "26347c72-2105-4540-9d6c-bf1cb76245ec",
+              "bodySha": "9fa24ceb8213d60ed929ba45fc03ceb7b88a808b6e3e3132075750d234d0d6a3"
+            },
+            {
+              "seq": 34,
+              "id": "8f30c0d8-7088-4e89-aa3e-629225dc33ba",
+              "bodySha": "f835180c3bc7bbd532e51f6c99ada0cc75054c7791c431bfe7932071ac6bc43d"
+            },
+            {
+              "seq": 35,
+              "id": "280d242b-3b05-4719-8e4d-ff0dbaba7a8a",
+              "bodySha": "14d0b43a00016bdfa9a68651c0182e60dfbb593a96b91d3d4c0b997dcadd1eca"
+            },
+            {
+              "seq": 36,
+              "id": "211d8ae0-6bea-4a3f-98d3-f847ad42e640",
+              "bodySha": "0289084946b61040fa59d0f655b7c283bdd7dec1f4a7fa8a8b0a8822a821666f"
+            },
+            {
+              "seq": 37,
+              "id": "313e8f4a-94af-4da8-a039-7d890e46390e",
+              "bodySha": "b9c750f4baa45433370b98bc0bc46ee5ad94f1b8897cdedc25a2b363574fce3b"
+            },
+            {
+              "seq": 38,
+              "id": "51b2a54d-425e-4317-8191-0331d91241d7",
+              "bodySha": "45c535e1bb987e24747f9df0bd4c35499439270b553af0b6e2fc4b3af5aa95da"
+            },
+            {
+              "seq": 39,
+              "id": "21737430-0ccf-4cce-a4f0-6684bf6134a6",
+              "bodySha": "74efd02e97e9404fdb25caa1310c6d5e378aba6b4c34fefe152abc92875b6cad"
+            },
+            {
+              "seq": 40,
+              "id": "98f4c422-46a5-431d-a4f8-af2f63ba2b98",
+              "bodySha": "bc1ad9e1726f36c1b3be15609e844912b1df47954066ab42965cb46f0937889c"
+            },
+            {
+              "seq": 41,
+              "id": "2841bb32-b983-48e9-8c1f-2454a2b588fc",
+              "bodySha": "c9d4c7307c2c0ac87ac100600b38664d5287d26e160072327d7ff3bddb62d4dc"
+            },
+            {
+              "seq": 42,
+              "id": "931ffb74-0056-4928-8aaf-06b099e4c14d",
+              "bodySha": "c236a24edfb52ea3577e248ebd333471b8a12897ca707eb086e645accea3b00f"
+            },
+            {
+              "seq": 43,
+              "id": "404218f0-31b7-490a-8d07-47f37b8e3cea",
+              "bodySha": "42f284948fbccb29876232c2d3d7d4ec0e6627a15d908615c30e70010588a3cc"
+            },
+            {
+              "seq": 44,
+              "id": "91ff9017-bf9c-404f-9a00-1ea3835e735f",
+              "bodySha": "89707d30aeeb1a5d1c33189dd2bd4eea32cff0a258dedf54fcd46c5783f946c9"
+            },
+            {
+              "seq": 45,
+              "id": "dd347a3e-a36b-41f8-9a3c-2674c1ab15d1",
+              "bodySha": "4903a9e22123525684fbc5f760d2350e3b5258b877b66ce6a1bf5b240a73743a"
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:47.813Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/3deb423a-3613-4e3b-9c18-47970cb19108/messages",
+          "at": "2026-12-09T15:25:47.830Z",
+          "requestAt": "2026-12-09T15:25:47.811Z",
+          "status": 200,
+          "method": "GET",
+          "after": 0,
+          "moreAfter": false,
+          "nextAfter": null,
+          "rows": [],
+          "finishedAt": "2026-12-09T15:25:47.832Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:48.038Z",
+          "requestAt": "2026-12-09T15:25:48.015Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:48.039Z"
+        },
+        {
+          "role": "A",
+          "path": "/users/search",
+          "at": "2026-12-09T15:25:48.886Z",
+          "requestAt": "2026-12-09T15:25:48.864Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:25:48.886Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/personal",
+          "at": "2026-12-09T15:25:48.939Z",
+          "requestAt": "2026-12-09T15:25:48.919Z",
+          "status": 200,
+          "method": "POST",
+          "finishedAt": "2026-12-09T15:25:48.939Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:48.960Z",
+          "requestAt": "2026-12-09T15:25:48.944Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:48.962Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/receipts",
+          "at": "2026-12-09T15:25:48.970Z",
+          "requestAt": "2026-12-09T15:25:48.952Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:25:48.970Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/messages",
+          "at": "2026-12-09T15:25:48.978Z",
+          "requestAt": "2026-12-09T15:25:48.957Z",
+          "status": 200,
+          "method": "GET",
+          "after": null,
+          "moreAfter": false,
+          "nextAfter": 45,
+          "rows": [
+            {
+              "seq": 1,
+              "id": "9ec6881a-703d-41d6-832b-8fb839d29b20",
+              "bodySha": "3466c67f9a46f509b76eba9b905bbb6cc39060acabdc9fff0cfde202561cfe8e"
+            },
+            {
+              "seq": 2,
+              "id": "56c2badf-fdff-41fb-99a9-b44762c56556",
+              "bodySha": "a68a5e9635c488b9beb886ce8aeed4eed213196dfe71652d67831182e89a5e30"
+            },
+            {
+              "seq": 3,
+              "id": "8b39a79c-2155-4c4a-b1bd-251bf2793663",
+              "bodySha": "135fc044e7b25d935fb4298444b6f6b5ceb6707d8a5456116bc232f8e2a27ffe"
+            },
+            {
+              "seq": 4,
+              "id": "c2555f15-85e0-4076-94f8-8268289d7f6e",
+              "bodySha": "50c734de4ac708b7c6b8979c7b976fc34bbd1b9918f639415b5e33c8f4bb576e"
+            },
+            {
+              "seq": 5,
+              "id": "02b43132-7d71-43f4-8c57-74aec30cf62f",
+              "bodySha": "3975015d14bb4f03eeb41d6f0633494dbe082c41971525966183ee697cfc8c63"
+            },
+            {
+              "seq": 6,
+              "id": "d5f0ec0f-26ce-4b1b-ba96-8ddc9804da58",
+              "bodySha": "8d4edb2e7345f1146db9824f1f05709f2991c38dab9ed074270aecf53a02d1d3"
+            },
+            {
+              "seq": 7,
+              "id": "20d35fd5-fb7f-4532-b89e-7257f565f758",
+              "bodySha": "442a1298275fb47522f9c6a62ac87bb1a6a85ca71e26a6726a644ae1158e5401"
+            },
+            {
+              "seq": 8,
+              "id": "912536f2-769d-4d8f-82ab-f5e8c619558e",
+              "bodySha": "3d601b6f54cb661ba50c4164611a819015f63efcb20c098d64dccc59c22bc61f"
+            },
+            {
+              "seq": 9,
+              "id": "47e9f1e2-8121-460f-b6b3-03a956a76386",
+              "bodySha": "7d7f4ce4422c4a48481473bae797b3dc981f13e477646fe365ac25ea35262be2"
+            },
+            {
+              "seq": 10,
+              "id": "9cdc10cc-04ab-4d5d-b644-4d8c3408994c",
+              "bodySha": "0939fe92706df9b5b7432529d6993f00fc0d32acd0617307423a52ae905d5126"
+            },
+            {
+              "seq": 11,
+              "id": "c363c0d8-44e7-4cf2-ac19-1148fb618738",
+              "bodySha": "94a27e545a810a284b08bfa8d51c4de4a5b91c96e6c294abb784e93926dc2f46"
+            },
+            {
+              "seq": 12,
+              "id": "889a7cf5-0f07-4243-91f3-8e71b3fd055a",
+              "bodySha": "5d640ed23203295ce1bff89009ec5fd6797b4712af915e9a3b177c1a26935f9c"
+            },
+            {
+              "seq": 13,
+              "id": "a5472760-7f07-4fb1-96d1-2725c8840b7d",
+              "bodySha": "7248fc65c89a0c755b2c82fb9ed8a5da62a43e695511649aa5ba12c7886e59e7"
+            },
+            {
+              "seq": 14,
+              "id": "162c2a14-8f73-43fe-a983-26a547fd6338",
+              "bodySha": "9bd52ea2116fa03daf8fc7b815ed16331ee482ea94146c48305a0c866c5845e7"
+            },
+            {
+              "seq": 15,
+              "id": "59057994-5284-4202-9313-dc92f9ae9d1b",
+              "bodySha": "f17b106cef5f7b8fbc43f998de69706b71355a8c0c81ad3755f539f544f2b3d8"
+            },
+            {
+              "seq": 16,
+              "id": "4f4b7225-a1b8-4364-aff6-4cd96c873aa0",
+              "bodySha": "7f462c3679371a2a51d24462d2e61bbc4e44fc18c2718e5f0daa7b4aa99b1ab8"
+            },
+            {
+              "seq": 17,
+              "id": "e810fe52-2d1e-4e40-98d5-b1371b4256ce",
+              "bodySha": "77a97a371828613c3ea80e4d29ef37f4a30324414142e999628242b29ec9f787"
+            },
+            {
+              "seq": 18,
+              "id": "e08beec0-472b-45e4-bac1-87252fe27d01",
+              "bodySha": "8627645d3f113a083fa574913ac41fd843b8c59bf287ae5bbb65cb0c519e2be0"
+            },
+            {
+              "seq": 19,
+              "id": "b9cb9237-6fda-4c06-a163-5ee61fe3b485",
+              "bodySha": "2e16572702edf53468512d76c40eb9f54bf324b6aea829ebbd84ed601bdc8da5"
+            },
+            {
+              "seq": 20,
+              "id": "138617cd-d406-49fe-ac33-d1068ba4ac11",
+              "bodySha": "caa27856d33a0e4bddeb10d3ff83f28be11945d8929d22d55b1bb24b4a16542b"
+            },
+            {
+              "seq": 21,
+              "id": "cc06f6ba-3aa1-4670-ac9b-6bf7ca53e7dd",
+              "bodySha": "0129cfb71e18bc01d38b2fcd94d5fad40f2c9ea8171334f2f367f9d935c3390f"
+            },
+            {
+              "seq": 22,
+              "id": "c0ef28fc-1f6a-4db8-b347-c57002e0d749",
+              "bodySha": "a0e1ae1426b72f6608d59f9cee53caeea0fc5e21513b7aa470d539097bb758cf"
+            },
+            {
+              "seq": 23,
+              "id": "ee3d5675-8f10-496c-b56d-7fb9bca35e5a",
+              "bodySha": "d19ea10bc4bf9ba1f82c5a1cf119f3864384feb6a241bb63ff450389c8c7d5fb"
+            },
+            {
+              "seq": 24,
+              "id": "bcdcbe03-f497-4607-8442-a3470073989a",
+              "bodySha": "ffe7fcda9906fdec0820f27ef22d3c3ce3a7c87f140dbc4637cbf9e2b45c46f4"
+            },
+            {
+              "seq": 25,
+              "id": "29a5bad6-6a21-4dbb-8dbe-4a70f120840d",
+              "bodySha": "fb0f8cc7ffbde4129512b2df7c033a5e554bf0e9b7a02a9fe17f8ace601fc54d"
+            },
+            {
+              "seq": 26,
+              "id": "12f2a4de-4ce5-4542-876b-03eaae591fe9",
+              "bodySha": "04a82fc746b316120ed8a115c289272c23520370a47e1bb986f90e569323c2ff"
+            },
+            {
+              "seq": 27,
+              "id": "2e9b9d69-f9a7-4859-9c93-07f177e6eed5",
+              "bodySha": "104997b3d137a951f80600fa91bfc3383677f3ef471153fef9031d1681ae5583"
+            },
+            {
+              "seq": 28,
+              "id": "4381972b-c819-438d-a03d-d27c4d8b83c7",
+              "bodySha": "47f11c71d6bf9b61f779c20e5624ba511e14f6713b3ae74ff42bea64bb8b9359"
+            },
+            {
+              "seq": 29,
+              "id": "07115c02-0cc2-4f45-89d1-5ad4a993c3ee",
+              "bodySha": "0df9c3c699db0dee544f98a4fc24a797536d835905b514acc8bfe91b8ef14659"
+            },
+            {
+              "seq": 30,
+              "id": "43038a69-c41d-4c43-81d2-a7cb7356684c",
+              "bodySha": "59d39053e2c2c469c141738c14a0493e50d2e0b8dac51e1357ff223891726885"
+            },
+            {
+              "seq": 31,
+              "id": "329f2e45-501b-4489-8837-6f15f7304a2b",
+              "bodySha": "b68dff4b50f7f917a05c14ec66a6868457e444c3b24bce07a764cb9a01434d65"
+            },
+            {
+              "seq": 32,
+              "id": "0314a692-35b0-4192-8908-bfa0192737d4",
+              "bodySha": "373a43b664ac5201987e929eb364185b81b52a78ce9bb34e8d0685922c8e4fbc"
+            },
+            {
+              "seq": 33,
+              "id": "26347c72-2105-4540-9d6c-bf1cb76245ec",
+              "bodySha": "9fa24ceb8213d60ed929ba45fc03ceb7b88a808b6e3e3132075750d234d0d6a3"
+            },
+            {
+              "seq": 34,
+              "id": "8f30c0d8-7088-4e89-aa3e-629225dc33ba",
+              "bodySha": "f835180c3bc7bbd532e51f6c99ada0cc75054c7791c431bfe7932071ac6bc43d"
+            },
+            {
+              "seq": 35,
+              "id": "280d242b-3b05-4719-8e4d-ff0dbaba7a8a",
+              "bodySha": "14d0b43a00016bdfa9a68651c0182e60dfbb593a96b91d3d4c0b997dcadd1eca"
+            },
+            {
+              "seq": 36,
+              "id": "211d8ae0-6bea-4a3f-98d3-f847ad42e640",
+              "bodySha": "0289084946b61040fa59d0f655b7c283bdd7dec1f4a7fa8a8b0a8822a821666f"
+            },
+            {
+              "seq": 37,
+              "id": "313e8f4a-94af-4da8-a039-7d890e46390e",
+              "bodySha": "b9c750f4baa45433370b98bc0bc46ee5ad94f1b8897cdedc25a2b363574fce3b"
+            },
+            {
+              "seq": 38,
+              "id": "51b2a54d-425e-4317-8191-0331d91241d7",
+              "bodySha": "45c535e1bb987e24747f9df0bd4c35499439270b553af0b6e2fc4b3af5aa95da"
+            },
+            {
+              "seq": 39,
+              "id": "21737430-0ccf-4cce-a4f0-6684bf6134a6",
+              "bodySha": "74efd02e97e9404fdb25caa1310c6d5e378aba6b4c34fefe152abc92875b6cad"
+            },
+            {
+              "seq": 40,
+              "id": "98f4c422-46a5-431d-a4f8-af2f63ba2b98",
+              "bodySha": "bc1ad9e1726f36c1b3be15609e844912b1df47954066ab42965cb46f0937889c"
+            },
+            {
+              "seq": 41,
+              "id": "2841bb32-b983-48e9-8c1f-2454a2b588fc",
+              "bodySha": "c9d4c7307c2c0ac87ac100600b38664d5287d26e160072327d7ff3bddb62d4dc"
+            },
+            {
+              "seq": 42,
+              "id": "931ffb74-0056-4928-8aaf-06b099e4c14d",
+              "bodySha": "c236a24edfb52ea3577e248ebd333471b8a12897ca707eb086e645accea3b00f"
+            },
+            {
+              "seq": 43,
+              "id": "404218f0-31b7-490a-8d07-47f37b8e3cea",
+              "bodySha": "42f284948fbccb29876232c2d3d7d4ec0e6627a15d908615c30e70010588a3cc"
+            },
+            {
+              "seq": 44,
+              "id": "91ff9017-bf9c-404f-9a00-1ea3835e735f",
+              "bodySha": "89707d30aeeb1a5d1c33189dd2bd4eea32cff0a258dedf54fcd46c5783f946c9"
+            },
+            {
+              "seq": 45,
+              "id": "dd347a3e-a36b-41f8-9a3c-2674c1ab15d1",
+              "bodySha": "4903a9e22123525684fbc5f760d2350e3b5258b877b66ce6a1bf5b240a73743a"
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.001Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:49.013Z",
+          "requestAt": "2026-12-09T15:25:48.973Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.024Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/read",
+          "at": "2026-12-09T15:25:49.064Z",
+          "requestAt": "2026-12-09T15:25:49.042Z",
+          "status": 204,
+          "method": "POST",
+          "empty": true,
+          "seq": 45,
+          "finishedAt": "2026-12-09T15:25:49.066Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:49.092Z",
+          "requestAt": "2026-12-09T15:25:49.064Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.116Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:49.250Z",
+          "requestAt": "2026-12-09T15:25:49.223Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.258Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/read",
+          "at": "2026-12-09T15:25:49.311Z",
+          "requestAt": "2026-12-09T15:25:49.271Z",
+          "status": 204,
+          "method": "POST",
+          "empty": true,
+          "seq": 46,
+          "finishedAt": "2026-12-09T15:25:49.316Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:49.339Z",
+          "requestAt": "2026-12-09T15:25:49.312Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.346Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:49.457Z",
+          "requestAt": "2026-12-09T15:25:49.425Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 1
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.467Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/read",
+          "at": "2026-12-09T15:25:49.478Z",
+          "requestAt": "2026-12-09T15:25:49.450Z",
+          "status": 204,
+          "method": "POST",
+          "observationError": "response.body: Protocol error (Network.getResponseBody): No resource with given identifier found\nResponse body is not available for a response that was navigated away from. Read response.body() before triggering any navigation.",
+          "finishedAt": "2026-12-09T15:25:49.517Z"
+        },
+        {
+          "role": "A",
+          "path": "/auth/refresh",
+          "at": "2026-12-09T15:25:49.696Z",
+          "requestAt": "2026-12-09T15:25:49.668Z",
+          "status": 200,
+          "method": "POST",
+          "finishedAt": "2026-12-09T15:25:49.696Z"
+        },
+        {
+          "role": "A",
+          "path": "/me",
+          "at": "2026-12-09T15:25:49.721Z",
+          "requestAt": "2026-12-09T15:25:49.697Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:25:49.721Z"
+        },
+        {
+          "role": "A",
+          "path": "/later",
+          "at": "2026-12-09T15:25:49.767Z",
+          "requestAt": "2026-12-09T15:25:49.736Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:25:49.767Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/messages",
+          "at": "2026-12-09T15:25:49.777Z",
+          "requestAt": "2026-12-09T15:25:49.736Z",
+          "status": 200,
+          "method": "GET",
+          "after": null,
+          "moreAfter": false,
+          "nextAfter": 47,
+          "rows": [
+            {
+              "seq": 1,
+              "id": "9ec6881a-703d-41d6-832b-8fb839d29b20",
+              "bodySha": "3466c67f9a46f509b76eba9b905bbb6cc39060acabdc9fff0cfde202561cfe8e"
+            },
+            {
+              "seq": 2,
+              "id": "56c2badf-fdff-41fb-99a9-b44762c56556",
+              "bodySha": "a68a5e9635c488b9beb886ce8aeed4eed213196dfe71652d67831182e89a5e30"
+            },
+            {
+              "seq": 3,
+              "id": "8b39a79c-2155-4c4a-b1bd-251bf2793663",
+              "bodySha": "135fc044e7b25d935fb4298444b6f6b5ceb6707d8a5456116bc232f8e2a27ffe"
+            },
+            {
+              "seq": 4,
+              "id": "c2555f15-85e0-4076-94f8-8268289d7f6e",
+              "bodySha": "50c734de4ac708b7c6b8979c7b976fc34bbd1b9918f639415b5e33c8f4bb576e"
+            },
+            {
+              "seq": 5,
+              "id": "02b43132-7d71-43f4-8c57-74aec30cf62f",
+              "bodySha": "3975015d14bb4f03eeb41d6f0633494dbe082c41971525966183ee697cfc8c63"
+            },
+            {
+              "seq": 6,
+              "id": "d5f0ec0f-26ce-4b1b-ba96-8ddc9804da58",
+              "bodySha": "8d4edb2e7345f1146db9824f1f05709f2991c38dab9ed074270aecf53a02d1d3"
+            },
+            {
+              "seq": 7,
+              "id": "20d35fd5-fb7f-4532-b89e-7257f565f758",
+              "bodySha": "442a1298275fb47522f9c6a62ac87bb1a6a85ca71e26a6726a644ae1158e5401"
+            },
+            {
+              "seq": 8,
+              "id": "912536f2-769d-4d8f-82ab-f5e8c619558e",
+              "bodySha": "3d601b6f54cb661ba50c4164611a819015f63efcb20c098d64dccc59c22bc61f"
+            },
+            {
+              "seq": 9,
+              "id": "47e9f1e2-8121-460f-b6b3-03a956a76386",
+              "bodySha": "7d7f4ce4422c4a48481473bae797b3dc981f13e477646fe365ac25ea35262be2"
+            },
+            {
+              "seq": 10,
+              "id": "9cdc10cc-04ab-4d5d-b644-4d8c3408994c",
+              "bodySha": "0939fe92706df9b5b7432529d6993f00fc0d32acd0617307423a52ae905d5126"
+            },
+            {
+              "seq": 11,
+              "id": "c363c0d8-44e7-4cf2-ac19-1148fb618738",
+              "bodySha": "94a27e545a810a284b08bfa8d51c4de4a5b91c96e6c294abb784e93926dc2f46"
+            },
+            {
+              "seq": 12,
+              "id": "889a7cf5-0f07-4243-91f3-8e71b3fd055a",
+              "bodySha": "5d640ed23203295ce1bff89009ec5fd6797b4712af915e9a3b177c1a26935f9c"
+            },
+            {
+              "seq": 13,
+              "id": "a5472760-7f07-4fb1-96d1-2725c8840b7d",
+              "bodySha": "7248fc65c89a0c755b2c82fb9ed8a5da62a43e695511649aa5ba12c7886e59e7"
+            },
+            {
+              "seq": 14,
+              "id": "162c2a14-8f73-43fe-a983-26a547fd6338",
+              "bodySha": "9bd52ea2116fa03daf8fc7b815ed16331ee482ea94146c48305a0c866c5845e7"
+            },
+            {
+              "seq": 15,
+              "id": "59057994-5284-4202-9313-dc92f9ae9d1b",
+              "bodySha": "f17b106cef5f7b8fbc43f998de69706b71355a8c0c81ad3755f539f544f2b3d8"
+            },
+            {
+              "seq": 16,
+              "id": "4f4b7225-a1b8-4364-aff6-4cd96c873aa0",
+              "bodySha": "7f462c3679371a2a51d24462d2e61bbc4e44fc18c2718e5f0daa7b4aa99b1ab8"
+            },
+            {
+              "seq": 17,
+              "id": "e810fe52-2d1e-4e40-98d5-b1371b4256ce",
+              "bodySha": "77a97a371828613c3ea80e4d29ef37f4a30324414142e999628242b29ec9f787"
+            },
+            {
+              "seq": 18,
+              "id": "e08beec0-472b-45e4-bac1-87252fe27d01",
+              "bodySha": "8627645d3f113a083fa574913ac41fd843b8c59bf287ae5bbb65cb0c519e2be0"
+            },
+            {
+              "seq": 19,
+              "id": "b9cb9237-6fda-4c06-a163-5ee61fe3b485",
+              "bodySha": "2e16572702edf53468512d76c40eb9f54bf324b6aea829ebbd84ed601bdc8da5"
+            },
+            {
+              "seq": 20,
+              "id": "138617cd-d406-49fe-ac33-d1068ba4ac11",
+              "bodySha": "caa27856d33a0e4bddeb10d3ff83f28be11945d8929d22d55b1bb24b4a16542b"
+            },
+            {
+              "seq": 21,
+              "id": "cc06f6ba-3aa1-4670-ac9b-6bf7ca53e7dd",
+              "bodySha": "0129cfb71e18bc01d38b2fcd94d5fad40f2c9ea8171334f2f367f9d935c3390f"
+            },
+            {
+              "seq": 22,
+              "id": "c0ef28fc-1f6a-4db8-b347-c57002e0d749",
+              "bodySha": "a0e1ae1426b72f6608d59f9cee53caeea0fc5e21513b7aa470d539097bb758cf"
+            },
+            {
+              "seq": 23,
+              "id": "ee3d5675-8f10-496c-b56d-7fb9bca35e5a",
+              "bodySha": "d19ea10bc4bf9ba1f82c5a1cf119f3864384feb6a241bb63ff450389c8c7d5fb"
+            },
+            {
+              "seq": 24,
+              "id": "bcdcbe03-f497-4607-8442-a3470073989a",
+              "bodySha": "ffe7fcda9906fdec0820f27ef22d3c3ce3a7c87f140dbc4637cbf9e2b45c46f4"
+            },
+            {
+              "seq": 25,
+              "id": "29a5bad6-6a21-4dbb-8dbe-4a70f120840d",
+              "bodySha": "fb0f8cc7ffbde4129512b2df7c033a5e554bf0e9b7a02a9fe17f8ace601fc54d"
+            },
+            {
+              "seq": 26,
+              "id": "12f2a4de-4ce5-4542-876b-03eaae591fe9",
+              "bodySha": "04a82fc746b316120ed8a115c289272c23520370a47e1bb986f90e569323c2ff"
+            },
+            {
+              "seq": 27,
+              "id": "2e9b9d69-f9a7-4859-9c93-07f177e6eed5",
+              "bodySha": "104997b3d137a951f80600fa91bfc3383677f3ef471153fef9031d1681ae5583"
+            },
+            {
+              "seq": 28,
+              "id": "4381972b-c819-438d-a03d-d27c4d8b83c7",
+              "bodySha": "47f11c71d6bf9b61f779c20e5624ba511e14f6713b3ae74ff42bea64bb8b9359"
+            },
+            {
+              "seq": 29,
+              "id": "07115c02-0cc2-4f45-89d1-5ad4a993c3ee",
+              "bodySha": "0df9c3c699db0dee544f98a4fc24a797536d835905b514acc8bfe91b8ef14659"
+            },
+            {
+              "seq": 30,
+              "id": "43038a69-c41d-4c43-81d2-a7cb7356684c",
+              "bodySha": "59d39053e2c2c469c141738c14a0493e50d2e0b8dac51e1357ff223891726885"
+            },
+            {
+              "seq": 31,
+              "id": "329f2e45-501b-4489-8837-6f15f7304a2b",
+              "bodySha": "b68dff4b50f7f917a05c14ec66a6868457e444c3b24bce07a764cb9a01434d65"
+            },
+            {
+              "seq": 32,
+              "id": "0314a692-35b0-4192-8908-bfa0192737d4",
+              "bodySha": "373a43b664ac5201987e929eb364185b81b52a78ce9bb34e8d0685922c8e4fbc"
+            },
+            {
+              "seq": 33,
+              "id": "26347c72-2105-4540-9d6c-bf1cb76245ec",
+              "bodySha": "9fa24ceb8213d60ed929ba45fc03ceb7b88a808b6e3e3132075750d234d0d6a3"
+            },
+            {
+              "seq": 34,
+              "id": "8f30c0d8-7088-4e89-aa3e-629225dc33ba",
+              "bodySha": "f835180c3bc7bbd532e51f6c99ada0cc75054c7791c431bfe7932071ac6bc43d"
+            },
+            {
+              "seq": 35,
+              "id": "280d242b-3b05-4719-8e4d-ff0dbaba7a8a",
+              "bodySha": "14d0b43a00016bdfa9a68651c0182e60dfbb593a96b91d3d4c0b997dcadd1eca"
+            },
+            {
+              "seq": 36,
+              "id": "211d8ae0-6bea-4a3f-98d3-f847ad42e640",
+              "bodySha": "0289084946b61040fa59d0f655b7c283bdd7dec1f4a7fa8a8b0a8822a821666f"
+            },
+            {
+              "seq": 37,
+              "id": "313e8f4a-94af-4da8-a039-7d890e46390e",
+              "bodySha": "b9c750f4baa45433370b98bc0bc46ee5ad94f1b8897cdedc25a2b363574fce3b"
+            },
+            {
+              "seq": 38,
+              "id": "51b2a54d-425e-4317-8191-0331d91241d7",
+              "bodySha": "45c535e1bb987e24747f9df0bd4c35499439270b553af0b6e2fc4b3af5aa95da"
+            },
+            {
+              "seq": 39,
+              "id": "21737430-0ccf-4cce-a4f0-6684bf6134a6",
+              "bodySha": "74efd02e97e9404fdb25caa1310c6d5e378aba6b4c34fefe152abc92875b6cad"
+            },
+            {
+              "seq": 40,
+              "id": "98f4c422-46a5-431d-a4f8-af2f63ba2b98",
+              "bodySha": "bc1ad9e1726f36c1b3be15609e844912b1df47954066ab42965cb46f0937889c"
+            },
+            {
+              "seq": 41,
+              "id": "2841bb32-b983-48e9-8c1f-2454a2b588fc",
+              "bodySha": "c9d4c7307c2c0ac87ac100600b38664d5287d26e160072327d7ff3bddb62d4dc"
+            },
+            {
+              "seq": 42,
+              "id": "931ffb74-0056-4928-8aaf-06b099e4c14d",
+              "bodySha": "c236a24edfb52ea3577e248ebd333471b8a12897ca707eb086e645accea3b00f"
+            },
+            {
+              "seq": 43,
+              "id": "404218f0-31b7-490a-8d07-47f37b8e3cea",
+              "bodySha": "42f284948fbccb29876232c2d3d7d4ec0e6627a15d908615c30e70010588a3cc"
+            },
+            {
+              "seq": 44,
+              "id": "91ff9017-bf9c-404f-9a00-1ea3835e735f",
+              "bodySha": "89707d30aeeb1a5d1c33189dd2bd4eea32cff0a258dedf54fcd46c5783f946c9"
+            },
+            {
+              "seq": 45,
+              "id": "dd347a3e-a36b-41f8-9a3c-2674c1ab15d1",
+              "bodySha": "4903a9e22123525684fbc5f760d2350e3b5258b877b66ce6a1bf5b240a73743a"
+            },
+            {
+              "seq": 46,
+              "id": "9da31c90-640e-498b-8bec-8196ba045481",
+              "bodySha": "e8d4867583fe354cd0bde26cc3396ef5d874c9e524eae07392e45f029f8524de"
+            },
+            {
+              "seq": 47,
+              "id": "d2cf598b-bd1c-4c5f-81ea-6dc5d5648843",
+              "bodySha": "a875274e91c8251c2d1aa33bf1018ba9e6fecac75ef2c6fe57bcaa02b6e184ea"
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.792Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:49.792Z",
+          "requestAt": "2026-12-09T15:25:49.736Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.810Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/receipts",
+          "at": "2026-12-09T15:25:49.793Z",
+          "requestAt": "2026-12-09T15:25:49.740Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:25:49.793Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/messages",
+          "at": "2026-12-09T15:25:49.838Z",
+          "requestAt": "2026-12-09T15:25:49.810Z",
+          "status": 200,
+          "method": "GET",
+          "after": 0,
+          "moreAfter": false,
+          "nextAfter": 47,
+          "rows": [
+            {
+              "seq": 1,
+              "id": "9ec6881a-703d-41d6-832b-8fb839d29b20",
+              "bodySha": "3466c67f9a46f509b76eba9b905bbb6cc39060acabdc9fff0cfde202561cfe8e"
+            },
+            {
+              "seq": 2,
+              "id": "56c2badf-fdff-41fb-99a9-b44762c56556",
+              "bodySha": "a68a5e9635c488b9beb886ce8aeed4eed213196dfe71652d67831182e89a5e30"
+            },
+            {
+              "seq": 3,
+              "id": "8b39a79c-2155-4c4a-b1bd-251bf2793663",
+              "bodySha": "135fc044e7b25d935fb4298444b6f6b5ceb6707d8a5456116bc232f8e2a27ffe"
+            },
+            {
+              "seq": 4,
+              "id": "c2555f15-85e0-4076-94f8-8268289d7f6e",
+              "bodySha": "50c734de4ac708b7c6b8979c7b976fc34bbd1b9918f639415b5e33c8f4bb576e"
+            },
+            {
+              "seq": 5,
+              "id": "02b43132-7d71-43f4-8c57-74aec30cf62f",
+              "bodySha": "3975015d14bb4f03eeb41d6f0633494dbe082c41971525966183ee697cfc8c63"
+            },
+            {
+              "seq": 6,
+              "id": "d5f0ec0f-26ce-4b1b-ba96-8ddc9804da58",
+              "bodySha": "8d4edb2e7345f1146db9824f1f05709f2991c38dab9ed074270aecf53a02d1d3"
+            },
+            {
+              "seq": 7,
+              "id": "20d35fd5-fb7f-4532-b89e-7257f565f758",
+              "bodySha": "442a1298275fb47522f9c6a62ac87bb1a6a85ca71e26a6726a644ae1158e5401"
+            },
+            {
+              "seq": 8,
+              "id": "912536f2-769d-4d8f-82ab-f5e8c619558e",
+              "bodySha": "3d601b6f54cb661ba50c4164611a819015f63efcb20c098d64dccc59c22bc61f"
+            },
+            {
+              "seq": 9,
+              "id": "47e9f1e2-8121-460f-b6b3-03a956a76386",
+              "bodySha": "7d7f4ce4422c4a48481473bae797b3dc981f13e477646fe365ac25ea35262be2"
+            },
+            {
+              "seq": 10,
+              "id": "9cdc10cc-04ab-4d5d-b644-4d8c3408994c",
+              "bodySha": "0939fe92706df9b5b7432529d6993f00fc0d32acd0617307423a52ae905d5126"
+            },
+            {
+              "seq": 11,
+              "id": "c363c0d8-44e7-4cf2-ac19-1148fb618738",
+              "bodySha": "94a27e545a810a284b08bfa8d51c4de4a5b91c96e6c294abb784e93926dc2f46"
+            },
+            {
+              "seq": 12,
+              "id": "889a7cf5-0f07-4243-91f3-8e71b3fd055a",
+              "bodySha": "5d640ed23203295ce1bff89009ec5fd6797b4712af915e9a3b177c1a26935f9c"
+            },
+            {
+              "seq": 13,
+              "id": "a5472760-7f07-4fb1-96d1-2725c8840b7d",
+              "bodySha": "7248fc65c89a0c755b2c82fb9ed8a5da62a43e695511649aa5ba12c7886e59e7"
+            },
+            {
+              "seq": 14,
+              "id": "162c2a14-8f73-43fe-a983-26a547fd6338",
+              "bodySha": "9bd52ea2116fa03daf8fc7b815ed16331ee482ea94146c48305a0c866c5845e7"
+            },
+            {
+              "seq": 15,
+              "id": "59057994-5284-4202-9313-dc92f9ae9d1b",
+              "bodySha": "f17b106cef5f7b8fbc43f998de69706b71355a8c0c81ad3755f539f544f2b3d8"
+            },
+            {
+              "seq": 16,
+              "id": "4f4b7225-a1b8-4364-aff6-4cd96c873aa0",
+              "bodySha": "7f462c3679371a2a51d24462d2e61bbc4e44fc18c2718e5f0daa7b4aa99b1ab8"
+            },
+            {
+              "seq": 17,
+              "id": "e810fe52-2d1e-4e40-98d5-b1371b4256ce",
+              "bodySha": "77a97a371828613c3ea80e4d29ef37f4a30324414142e999628242b29ec9f787"
+            },
+            {
+              "seq": 18,
+              "id": "e08beec0-472b-45e4-bac1-87252fe27d01",
+              "bodySha": "8627645d3f113a083fa574913ac41fd843b8c59bf287ae5bbb65cb0c519e2be0"
+            },
+            {
+              "seq": 19,
+              "id": "b9cb9237-6fda-4c06-a163-5ee61fe3b485",
+              "bodySha": "2e16572702edf53468512d76c40eb9f54bf324b6aea829ebbd84ed601bdc8da5"
+            },
+            {
+              "seq": 20,
+              "id": "138617cd-d406-49fe-ac33-d1068ba4ac11",
+              "bodySha": "caa27856d33a0e4bddeb10d3ff83f28be11945d8929d22d55b1bb24b4a16542b"
+            },
+            {
+              "seq": 21,
+              "id": "cc06f6ba-3aa1-4670-ac9b-6bf7ca53e7dd",
+              "bodySha": "0129cfb71e18bc01d38b2fcd94d5fad40f2c9ea8171334f2f367f9d935c3390f"
+            },
+            {
+              "seq": 22,
+              "id": "c0ef28fc-1f6a-4db8-b347-c57002e0d749",
+              "bodySha": "a0e1ae1426b72f6608d59f9cee53caeea0fc5e21513b7aa470d539097bb758cf"
+            },
+            {
+              "seq": 23,
+              "id": "ee3d5675-8f10-496c-b56d-7fb9bca35e5a",
+              "bodySha": "d19ea10bc4bf9ba1f82c5a1cf119f3864384feb6a241bb63ff450389c8c7d5fb"
+            },
+            {
+              "seq": 24,
+              "id": "bcdcbe03-f497-4607-8442-a3470073989a",
+              "bodySha": "ffe7fcda9906fdec0820f27ef22d3c3ce3a7c87f140dbc4637cbf9e2b45c46f4"
+            },
+            {
+              "seq": 25,
+              "id": "29a5bad6-6a21-4dbb-8dbe-4a70f120840d",
+              "bodySha": "fb0f8cc7ffbde4129512b2df7c033a5e554bf0e9b7a02a9fe17f8ace601fc54d"
+            },
+            {
+              "seq": 26,
+              "id": "12f2a4de-4ce5-4542-876b-03eaae591fe9",
+              "bodySha": "04a82fc746b316120ed8a115c289272c23520370a47e1bb986f90e569323c2ff"
+            },
+            {
+              "seq": 27,
+              "id": "2e9b9d69-f9a7-4859-9c93-07f177e6eed5",
+              "bodySha": "104997b3d137a951f80600fa91bfc3383677f3ef471153fef9031d1681ae5583"
+            },
+            {
+              "seq": 28,
+              "id": "4381972b-c819-438d-a03d-d27c4d8b83c7",
+              "bodySha": "47f11c71d6bf9b61f779c20e5624ba511e14f6713b3ae74ff42bea64bb8b9359"
+            },
+            {
+              "seq": 29,
+              "id": "07115c02-0cc2-4f45-89d1-5ad4a993c3ee",
+              "bodySha": "0df9c3c699db0dee544f98a4fc24a797536d835905b514acc8bfe91b8ef14659"
+            },
+            {
+              "seq": 30,
+              "id": "43038a69-c41d-4c43-81d2-a7cb7356684c",
+              "bodySha": "59d39053e2c2c469c141738c14a0493e50d2e0b8dac51e1357ff223891726885"
+            },
+            {
+              "seq": 31,
+              "id": "329f2e45-501b-4489-8837-6f15f7304a2b",
+              "bodySha": "b68dff4b50f7f917a05c14ec66a6868457e444c3b24bce07a764cb9a01434d65"
+            },
+            {
+              "seq": 32,
+              "id": "0314a692-35b0-4192-8908-bfa0192737d4",
+              "bodySha": "373a43b664ac5201987e929eb364185b81b52a78ce9bb34e8d0685922c8e4fbc"
+            },
+            {
+              "seq": 33,
+              "id": "26347c72-2105-4540-9d6c-bf1cb76245ec",
+              "bodySha": "9fa24ceb8213d60ed929ba45fc03ceb7b88a808b6e3e3132075750d234d0d6a3"
+            },
+            {
+              "seq": 34,
+              "id": "8f30c0d8-7088-4e89-aa3e-629225dc33ba",
+              "bodySha": "f835180c3bc7bbd532e51f6c99ada0cc75054c7791c431bfe7932071ac6bc43d"
+            },
+            {
+              "seq": 35,
+              "id": "280d242b-3b05-4719-8e4d-ff0dbaba7a8a",
+              "bodySha": "14d0b43a00016bdfa9a68651c0182e60dfbb593a96b91d3d4c0b997dcadd1eca"
+            },
+            {
+              "seq": 36,
+              "id": "211d8ae0-6bea-4a3f-98d3-f847ad42e640",
+              "bodySha": "0289084946b61040fa59d0f655b7c283bdd7dec1f4a7fa8a8b0a8822a821666f"
+            },
+            {
+              "seq": 37,
+              "id": "313e8f4a-94af-4da8-a039-7d890e46390e",
+              "bodySha": "b9c750f4baa45433370b98bc0bc46ee5ad94f1b8897cdedc25a2b363574fce3b"
+            },
+            {
+              "seq": 38,
+              "id": "51b2a54d-425e-4317-8191-0331d91241d7",
+              "bodySha": "45c535e1bb987e24747f9df0bd4c35499439270b553af0b6e2fc4b3af5aa95da"
+            },
+            {
+              "seq": 39,
+              "id": "21737430-0ccf-4cce-a4f0-6684bf6134a6",
+              "bodySha": "74efd02e97e9404fdb25caa1310c6d5e378aba6b4c34fefe152abc92875b6cad"
+            },
+            {
+              "seq": 40,
+              "id": "98f4c422-46a5-431d-a4f8-af2f63ba2b98",
+              "bodySha": "bc1ad9e1726f36c1b3be15609e844912b1df47954066ab42965cb46f0937889c"
+            },
+            {
+              "seq": 41,
+              "id": "2841bb32-b983-48e9-8c1f-2454a2b588fc",
+              "bodySha": "c9d4c7307c2c0ac87ac100600b38664d5287d26e160072327d7ff3bddb62d4dc"
+            },
+            {
+              "seq": 42,
+              "id": "931ffb74-0056-4928-8aaf-06b099e4c14d",
+              "bodySha": "c236a24edfb52ea3577e248ebd333471b8a12897ca707eb086e645accea3b00f"
+            },
+            {
+              "seq": 43,
+              "id": "404218f0-31b7-490a-8d07-47f37b8e3cea",
+              "bodySha": "42f284948fbccb29876232c2d3d7d4ec0e6627a15d908615c30e70010588a3cc"
+            },
+            {
+              "seq": 44,
+              "id": "91ff9017-bf9c-404f-9a00-1ea3835e735f",
+              "bodySha": "89707d30aeeb1a5d1c33189dd2bd4eea32cff0a258dedf54fcd46c5783f946c9"
+            },
+            {
+              "seq": 45,
+              "id": "dd347a3e-a36b-41f8-9a3c-2674c1ab15d1",
+              "bodySha": "4903a9e22123525684fbc5f760d2350e3b5258b877b66ce6a1bf5b240a73743a"
+            },
+            {
+              "seq": 46,
+              "id": "9da31c90-640e-498b-8bec-8196ba045481",
+              "bodySha": "e8d4867583fe354cd0bde26cc3396ef5d874c9e524eae07392e45f029f8524de"
+            },
+            {
+              "seq": 47,
+              "id": "d2cf598b-bd1c-4c5f-81ea-6dc5d5648843",
+              "bodySha": "a875274e91c8251c2d1aa33bf1018ba9e6fecac75ef2c6fe57bcaa02b6e184ea"
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.851Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/receipts",
+          "at": "2026-12-09T15:25:49.838Z",
+          "requestAt": "2026-12-09T15:25:49.821Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:25:49.838Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:49.853Z",
+          "requestAt": "2026-12-09T15:25:49.836Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.861Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/3deb423a-3613-4e3b-9c18-47970cb19108/messages",
+          "at": "2026-12-09T15:25:49.868Z",
+          "requestAt": "2026-12-09T15:25:49.850Z",
+          "status": 200,
+          "method": "GET",
+          "after": 0,
+          "moreAfter": false,
+          "nextAfter": null,
+          "rows": [],
+          "finishedAt": "2026-12-09T15:25:49.879Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/read",
+          "at": "2026-12-09T15:25:49.880Z",
+          "requestAt": "2026-12-09T15:25:49.849Z",
+          "status": 204,
+          "method": "POST",
+          "empty": true,
+          "seq": 47,
+          "finishedAt": "2026-12-09T15:25:49.883Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:49.898Z",
+          "requestAt": "2026-12-09T15:25:49.880Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.904Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:26:18.679Z",
+          "requestAt": "2026-12-09T15:26:18.653Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:26:18.688Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/read",
+          "at": "2026-12-09T15:26:18.697Z",
+          "requestAt": "2026-12-09T15:26:18.678Z",
+          "status": 204,
+          "method": "POST",
+          "empty": true,
+          "seq": 48,
+          "finishedAt": "2026-12-09T15:26:18.698Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:26:18.720Z",
+          "requestAt": "2026-12-09T15:26:18.697Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:26:18.729Z"
+        },
+        {
+          "role": "A",
+          "path": "/later",
+          "at": "2026-12-09T15:26:19.301Z",
+          "requestAt": "2026-12-09T15:26:19.279Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:26:19.301Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:26:19.774Z",
+          "requestAt": "2026-12-09T15:26:19.747Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:26:19.782Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/receipts",
+          "at": "2026-12-09T15:26:19.840Z",
+          "requestAt": "2026-12-09T15:26:19.821Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:26:19.840Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:26:19.895Z",
+          "requestAt": "2026-12-09T15:26:19.870Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:26:19.897Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/messages",
+          "at": "2026-12-09T15:26:19.921Z",
+          "requestAt": "2026-12-09T15:26:19.896Z",
+          "status": 200,
+          "method": "GET",
+          "after": 47,
+          "moreAfter": false,
+          "nextAfter": 48,
+          "rows": [
+            {
+              "seq": 48,
+              "id": "e5feaab3-564e-41bd-9cab-a45f287853dc",
+              "bodySha": "ca2a406df56911bb9e520587b77c4c76183a2b112f5c3464489a9f591f696c96"
+            }
+          ],
+          "finishedAt": "2026-12-09T15:26:19.924Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/3deb423a-3613-4e3b-9c18-47970cb19108/messages",
+          "at": "2026-12-09T15:26:19.947Z",
+          "requestAt": "2026-12-09T15:26:19.923Z",
+          "status": 200,
+          "method": "GET",
+          "after": 0,
+          "moreAfter": false,
+          "nextAfter": null,
+          "rows": [],
+          "finishedAt": "2026-12-09T15:26:19.958Z"
+        },
+        {
+          "role": "A",
+          "path": "/later",
+          "at": "2026-12-09T15:26:20.759Z",
+          "requestAt": "2026-12-09T15:26:20.736Z",
+          "status": 201,
+          "method": "POST",
+          "finishedAt": "2026-12-09T15:26:20.759Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:26:20.944Z",
+          "requestAt": "2026-12-09T15:26:20.921Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:26:20.946Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/receipts",
+          "at": "2026-12-09T15:26:21.058Z",
+          "requestAt": "2026-12-09T15:26:21.038Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:26:21.058Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:26:21.064Z",
+          "requestAt": "2026-12-09T15:26:21.038Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:26:21.066Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/messages/d2cf598b-bd1c-4c5f-81ea-6dc5d5648843/context",
+          "at": "2026-12-09T15:26:21.067Z",
+          "requestAt": "2026-12-09T15:26:21.038Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:26:21.067Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/read",
+          "at": "2026-12-09T15:26:21.117Z",
+          "requestAt": "2026-12-09T15:26:21.093Z",
+          "status": 204,
+          "method": "POST",
+          "empty": true,
+          "seq": 48,
+          "finishedAt": "2026-12-09T15:26:21.118Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-09T15:26:21.178Z",
+          "requestAt": "2026-12-09T15:26:21.152Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            },
+            {
+              "id": "3deb423a-3613-4e3b-9c18-47970cb19108",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:26:21.181Z"
+        },
+        {
+          "role": "A",
+          "path": "/later/e9a213ef-0b6a-46b8-94f2-cb0cb8277e0a/done",
+          "at": "2026-12-09T15:26:21.306Z",
+          "requestAt": "2026-12-09T15:26:21.283Z",
+          "status": 204,
+          "method": "POST",
+          "empty": true,
+          "finishedAt": "2026-12-09T15:26:21.308Z"
+        },
+        {
+          "role": "A",
+          "path": "/auth/logout",
+          "at": "2026-12-09T15:26:21.576Z",
+          "requestAt": "2026-12-09T15:26:21.552Z",
+          "status": 204,
+          "method": "POST",
+          "empty": true,
+          "finishedAt": "2026-12-09T15:26:21.577Z"
+        },
+        {
+          "role": "A",
+          "path": "/auth/refresh",
+          "at": "2026-12-09T15:26:59.937Z",
+          "requestAt": "2026-12-09T15:26:59.910Z",
+          "status": 401,
+          "method": "POST",
+          "finishedAt": "2026-12-09T15:26:59.937Z"
+        }
+      ]
+    },
+    "B": {
+      "handshakes": [
+        {
+          "at": "2026-12-09T15:25:48.328Z",
+          "status": 101,
+          "protocol": "messenger.v1"
+        },
+        {
+          "at": "2026-12-09T15:26:19.751Z",
+          "status": 101,
+          "protocol": "messenger.v1"
+        }
+      ],
+      "sockets": [
+        {
+          "generation": 1,
+          "openedAt": "2026-12-09T15:25:48.305Z",
+          "closedAt": "2026-12-09T15:26:18.505Z"
+        },
+        {
+          "generation": 2,
+          "openedAt": "2026-12-09T15:26:19.731Z",
+          "closedAt": "2026-12-09T15:26:21.639Z"
+        }
+      ],
+      "http": [
+        {
+          "role": "B",
+          "path": "/auth/refresh",
+          "at": "2026-12-09T15:25:39.588Z",
+          "requestAt": "2026-12-09T15:25:39.550Z",
+          "status": 401,
+          "method": "POST",
+          "finishedAt": "2026-12-09T15:25:39.588Z"
+        },
+        {
+          "role": "B",
+          "path": "/auth/login",
+          "at": "2026-12-09T15:25:48.235Z",
+          "requestAt": "2026-12-09T15:25:48.078Z",
+          "status": 200,
+          "method": "POST",
+          "finishedAt": "2026-12-09T15:25:48.235Z"
+        },
+        {
+          "role": "B",
+          "path": "/me",
+          "at": "2026-12-09T15:25:48.260Z",
+          "requestAt": "2026-12-09T15:25:48.236Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:25:48.260Z"
+        },
+        {
+          "role": "B",
+          "path": "/later",
+          "at": "2026-12-09T15:25:48.289Z",
+          "requestAt": "2026-12-09T15:25:48.267Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:25:48.289Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:48.298Z",
+          "requestAt": "2026-12-09T15:25:48.276Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:48.300Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/messages",
+          "at": "2026-12-09T15:25:48.349Z",
+          "requestAt": "2026-12-09T15:25:48.328Z",
+          "status": 200,
+          "method": "GET",
+          "after": 0,
+          "moreAfter": false,
+          "nextAfter": 45,
+          "rows": [
+            {
+              "seq": 1,
+              "id": "9ec6881a-703d-41d6-832b-8fb839d29b20",
+              "bodySha": "3466c67f9a46f509b76eba9b905bbb6cc39060acabdc9fff0cfde202561cfe8e"
+            },
+            {
+              "seq": 2,
+              "id": "56c2badf-fdff-41fb-99a9-b44762c56556",
+              "bodySha": "a68a5e9635c488b9beb886ce8aeed4eed213196dfe71652d67831182e89a5e30"
+            },
+            {
+              "seq": 3,
+              "id": "8b39a79c-2155-4c4a-b1bd-251bf2793663",
+              "bodySha": "135fc044e7b25d935fb4298444b6f6b5ceb6707d8a5456116bc232f8e2a27ffe"
+            },
+            {
+              "seq": 4,
+              "id": "c2555f15-85e0-4076-94f8-8268289d7f6e",
+              "bodySha": "50c734de4ac708b7c6b8979c7b976fc34bbd1b9918f639415b5e33c8f4bb576e"
+            },
+            {
+              "seq": 5,
+              "id": "02b43132-7d71-43f4-8c57-74aec30cf62f",
+              "bodySha": "3975015d14bb4f03eeb41d6f0633494dbe082c41971525966183ee697cfc8c63"
+            },
+            {
+              "seq": 6,
+              "id": "d5f0ec0f-26ce-4b1b-ba96-8ddc9804da58",
+              "bodySha": "8d4edb2e7345f1146db9824f1f05709f2991c38dab9ed074270aecf53a02d1d3"
+            },
+            {
+              "seq": 7,
+              "id": "20d35fd5-fb7f-4532-b89e-7257f565f758",
+              "bodySha": "442a1298275fb47522f9c6a62ac87bb1a6a85ca71e26a6726a644ae1158e5401"
+            },
+            {
+              "seq": 8,
+              "id": "912536f2-769d-4d8f-82ab-f5e8c619558e",
+              "bodySha": "3d601b6f54cb661ba50c4164611a819015f63efcb20c098d64dccc59c22bc61f"
+            },
+            {
+              "seq": 9,
+              "id": "47e9f1e2-8121-460f-b6b3-03a956a76386",
+              "bodySha": "7d7f4ce4422c4a48481473bae797b3dc981f13e477646fe365ac25ea35262be2"
+            },
+            {
+              "seq": 10,
+              "id": "9cdc10cc-04ab-4d5d-b644-4d8c3408994c",
+              "bodySha": "0939fe92706df9b5b7432529d6993f00fc0d32acd0617307423a52ae905d5126"
+            },
+            {
+              "seq": 11,
+              "id": "c363c0d8-44e7-4cf2-ac19-1148fb618738",
+              "bodySha": "94a27e545a810a284b08bfa8d51c4de4a5b91c96e6c294abb784e93926dc2f46"
+            },
+            {
+              "seq": 12,
+              "id": "889a7cf5-0f07-4243-91f3-8e71b3fd055a",
+              "bodySha": "5d640ed23203295ce1bff89009ec5fd6797b4712af915e9a3b177c1a26935f9c"
+            },
+            {
+              "seq": 13,
+              "id": "a5472760-7f07-4fb1-96d1-2725c8840b7d",
+              "bodySha": "7248fc65c89a0c755b2c82fb9ed8a5da62a43e695511649aa5ba12c7886e59e7"
+            },
+            {
+              "seq": 14,
+              "id": "162c2a14-8f73-43fe-a983-26a547fd6338",
+              "bodySha": "9bd52ea2116fa03daf8fc7b815ed16331ee482ea94146c48305a0c866c5845e7"
+            },
+            {
+              "seq": 15,
+              "id": "59057994-5284-4202-9313-dc92f9ae9d1b",
+              "bodySha": "f17b106cef5f7b8fbc43f998de69706b71355a8c0c81ad3755f539f544f2b3d8"
+            },
+            {
+              "seq": 16,
+              "id": "4f4b7225-a1b8-4364-aff6-4cd96c873aa0",
+              "bodySha": "7f462c3679371a2a51d24462d2e61bbc4e44fc18c2718e5f0daa7b4aa99b1ab8"
+            },
+            {
+              "seq": 17,
+              "id": "e810fe52-2d1e-4e40-98d5-b1371b4256ce",
+              "bodySha": "77a97a371828613c3ea80e4d29ef37f4a30324414142e999628242b29ec9f787"
+            },
+            {
+              "seq": 18,
+              "id": "e08beec0-472b-45e4-bac1-87252fe27d01",
+              "bodySha": "8627645d3f113a083fa574913ac41fd843b8c59bf287ae5bbb65cb0c519e2be0"
+            },
+            {
+              "seq": 19,
+              "id": "b9cb9237-6fda-4c06-a163-5ee61fe3b485",
+              "bodySha": "2e16572702edf53468512d76c40eb9f54bf324b6aea829ebbd84ed601bdc8da5"
+            },
+            {
+              "seq": 20,
+              "id": "138617cd-d406-49fe-ac33-d1068ba4ac11",
+              "bodySha": "caa27856d33a0e4bddeb10d3ff83f28be11945d8929d22d55b1bb24b4a16542b"
+            },
+            {
+              "seq": 21,
+              "id": "cc06f6ba-3aa1-4670-ac9b-6bf7ca53e7dd",
+              "bodySha": "0129cfb71e18bc01d38b2fcd94d5fad40f2c9ea8171334f2f367f9d935c3390f"
+            },
+            {
+              "seq": 22,
+              "id": "c0ef28fc-1f6a-4db8-b347-c57002e0d749",
+              "bodySha": "a0e1ae1426b72f6608d59f9cee53caeea0fc5e21513b7aa470d539097bb758cf"
+            },
+            {
+              "seq": 23,
+              "id": "ee3d5675-8f10-496c-b56d-7fb9bca35e5a",
+              "bodySha": "d19ea10bc4bf9ba1f82c5a1cf119f3864384feb6a241bb63ff450389c8c7d5fb"
+            },
+            {
+              "seq": 24,
+              "id": "bcdcbe03-f497-4607-8442-a3470073989a",
+              "bodySha": "ffe7fcda9906fdec0820f27ef22d3c3ce3a7c87f140dbc4637cbf9e2b45c46f4"
+            },
+            {
+              "seq": 25,
+              "id": "29a5bad6-6a21-4dbb-8dbe-4a70f120840d",
+              "bodySha": "fb0f8cc7ffbde4129512b2df7c033a5e554bf0e9b7a02a9fe17f8ace601fc54d"
+            },
+            {
+              "seq": 26,
+              "id": "12f2a4de-4ce5-4542-876b-03eaae591fe9",
+              "bodySha": "04a82fc746b316120ed8a115c289272c23520370a47e1bb986f90e569323c2ff"
+            },
+            {
+              "seq": 27,
+              "id": "2e9b9d69-f9a7-4859-9c93-07f177e6eed5",
+              "bodySha": "104997b3d137a951f80600fa91bfc3383677f3ef471153fef9031d1681ae5583"
+            },
+            {
+              "seq": 28,
+              "id": "4381972b-c819-438d-a03d-d27c4d8b83c7",
+              "bodySha": "47f11c71d6bf9b61f779c20e5624ba511e14f6713b3ae74ff42bea64bb8b9359"
+            },
+            {
+              "seq": 29,
+              "id": "07115c02-0cc2-4f45-89d1-5ad4a993c3ee",
+              "bodySha": "0df9c3c699db0dee544f98a4fc24a797536d835905b514acc8bfe91b8ef14659"
+            },
+            {
+              "seq": 30,
+              "id": "43038a69-c41d-4c43-81d2-a7cb7356684c",
+              "bodySha": "59d39053e2c2c469c141738c14a0493e50d2e0b8dac51e1357ff223891726885"
+            },
+            {
+              "seq": 31,
+              "id": "329f2e45-501b-4489-8837-6f15f7304a2b",
+              "bodySha": "b68dff4b50f7f917a05c14ec66a6868457e444c3b24bce07a764cb9a01434d65"
+            },
+            {
+              "seq": 32,
+              "id": "0314a692-35b0-4192-8908-bfa0192737d4",
+              "bodySha": "373a43b664ac5201987e929eb364185b81b52a78ce9bb34e8d0685922c8e4fbc"
+            },
+            {
+              "seq": 33,
+              "id": "26347c72-2105-4540-9d6c-bf1cb76245ec",
+              "bodySha": "9fa24ceb8213d60ed929ba45fc03ceb7b88a808b6e3e3132075750d234d0d6a3"
+            },
+            {
+              "seq": 34,
+              "id": "8f30c0d8-7088-4e89-aa3e-629225dc33ba",
+              "bodySha": "f835180c3bc7bbd532e51f6c99ada0cc75054c7791c431bfe7932071ac6bc43d"
+            },
+            {
+              "seq": 35,
+              "id": "280d242b-3b05-4719-8e4d-ff0dbaba7a8a",
+              "bodySha": "14d0b43a00016bdfa9a68651c0182e60dfbb593a96b91d3d4c0b997dcadd1eca"
+            },
+            {
+              "seq": 36,
+              "id": "211d8ae0-6bea-4a3f-98d3-f847ad42e640",
+              "bodySha": "0289084946b61040fa59d0f655b7c283bdd7dec1f4a7fa8a8b0a8822a821666f"
+            },
+            {
+              "seq": 37,
+              "id": "313e8f4a-94af-4da8-a039-7d890e46390e",
+              "bodySha": "b9c750f4baa45433370b98bc0bc46ee5ad94f1b8897cdedc25a2b363574fce3b"
+            },
+            {
+              "seq": 38,
+              "id": "51b2a54d-425e-4317-8191-0331d91241d7",
+              "bodySha": "45c535e1bb987e24747f9df0bd4c35499439270b553af0b6e2fc4b3af5aa95da"
+            },
+            {
+              "seq": 39,
+              "id": "21737430-0ccf-4cce-a4f0-6684bf6134a6",
+              "bodySha": "74efd02e97e9404fdb25caa1310c6d5e378aba6b4c34fefe152abc92875b6cad"
+            },
+            {
+              "seq": 40,
+              "id": "98f4c422-46a5-431d-a4f8-af2f63ba2b98",
+              "bodySha": "bc1ad9e1726f36c1b3be15609e844912b1df47954066ab42965cb46f0937889c"
+            },
+            {
+              "seq": 41,
+              "id": "2841bb32-b983-48e9-8c1f-2454a2b588fc",
+              "bodySha": "c9d4c7307c2c0ac87ac100600b38664d5287d26e160072327d7ff3bddb62d4dc"
+            },
+            {
+              "seq": 42,
+              "id": "931ffb74-0056-4928-8aaf-06b099e4c14d",
+              "bodySha": "c236a24edfb52ea3577e248ebd333471b8a12897ca707eb086e645accea3b00f"
+            },
+            {
+              "seq": 43,
+              "id": "404218f0-31b7-490a-8d07-47f37b8e3cea",
+              "bodySha": "42f284948fbccb29876232c2d3d7d4ec0e6627a15d908615c30e70010588a3cc"
+            },
+            {
+              "seq": 44,
+              "id": "91ff9017-bf9c-404f-9a00-1ea3835e735f",
+              "bodySha": "89707d30aeeb1a5d1c33189dd2bd4eea32cff0a258dedf54fcd46c5783f946c9"
+            },
+            {
+              "seq": 45,
+              "id": "dd347a3e-a36b-41f8-9a3c-2674c1ab15d1",
+              "bodySha": "4903a9e22123525684fbc5f760d2350e3b5258b877b66ce6a1bf5b240a73743a"
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:48.351Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:48.571Z",
+          "requestAt": "2026-12-09T15:25:48.547Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:48.572Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/receipts",
+          "at": "2026-12-09T15:25:49.021Z",
+          "requestAt": "2026-12-09T15:25:49.002Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:25:49.021Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/messages",
+          "at": "2026-12-09T15:25:49.026Z",
+          "requestAt": "2026-12-09T15:25:49.003Z",
+          "status": 200,
+          "method": "GET",
+          "after": null,
+          "moreAfter": false,
+          "nextAfter": 45,
+          "rows": [
+            {
+              "seq": 1,
+              "id": "9ec6881a-703d-41d6-832b-8fb839d29b20",
+              "bodySha": "3466c67f9a46f509b76eba9b905bbb6cc39060acabdc9fff0cfde202561cfe8e"
+            },
+            {
+              "seq": 2,
+              "id": "56c2badf-fdff-41fb-99a9-b44762c56556",
+              "bodySha": "a68a5e9635c488b9beb886ce8aeed4eed213196dfe71652d67831182e89a5e30"
+            },
+            {
+              "seq": 3,
+              "id": "8b39a79c-2155-4c4a-b1bd-251bf2793663",
+              "bodySha": "135fc044e7b25d935fb4298444b6f6b5ceb6707d8a5456116bc232f8e2a27ffe"
+            },
+            {
+              "seq": 4,
+              "id": "c2555f15-85e0-4076-94f8-8268289d7f6e",
+              "bodySha": "50c734de4ac708b7c6b8979c7b976fc34bbd1b9918f639415b5e33c8f4bb576e"
+            },
+            {
+              "seq": 5,
+              "id": "02b43132-7d71-43f4-8c57-74aec30cf62f",
+              "bodySha": "3975015d14bb4f03eeb41d6f0633494dbe082c41971525966183ee697cfc8c63"
+            },
+            {
+              "seq": 6,
+              "id": "d5f0ec0f-26ce-4b1b-ba96-8ddc9804da58",
+              "bodySha": "8d4edb2e7345f1146db9824f1f05709f2991c38dab9ed074270aecf53a02d1d3"
+            },
+            {
+              "seq": 7,
+              "id": "20d35fd5-fb7f-4532-b89e-7257f565f758",
+              "bodySha": "442a1298275fb47522f9c6a62ac87bb1a6a85ca71e26a6726a644ae1158e5401"
+            },
+            {
+              "seq": 8,
+              "id": "912536f2-769d-4d8f-82ab-f5e8c619558e",
+              "bodySha": "3d601b6f54cb661ba50c4164611a819015f63efcb20c098d64dccc59c22bc61f"
+            },
+            {
+              "seq": 9,
+              "id": "47e9f1e2-8121-460f-b6b3-03a956a76386",
+              "bodySha": "7d7f4ce4422c4a48481473bae797b3dc981f13e477646fe365ac25ea35262be2"
+            },
+            {
+              "seq": 10,
+              "id": "9cdc10cc-04ab-4d5d-b644-4d8c3408994c",
+              "bodySha": "0939fe92706df9b5b7432529d6993f00fc0d32acd0617307423a52ae905d5126"
+            },
+            {
+              "seq": 11,
+              "id": "c363c0d8-44e7-4cf2-ac19-1148fb618738",
+              "bodySha": "94a27e545a810a284b08bfa8d51c4de4a5b91c96e6c294abb784e93926dc2f46"
+            },
+            {
+              "seq": 12,
+              "id": "889a7cf5-0f07-4243-91f3-8e71b3fd055a",
+              "bodySha": "5d640ed23203295ce1bff89009ec5fd6797b4712af915e9a3b177c1a26935f9c"
+            },
+            {
+              "seq": 13,
+              "id": "a5472760-7f07-4fb1-96d1-2725c8840b7d",
+              "bodySha": "7248fc65c89a0c755b2c82fb9ed8a5da62a43e695511649aa5ba12c7886e59e7"
+            },
+            {
+              "seq": 14,
+              "id": "162c2a14-8f73-43fe-a983-26a547fd6338",
+              "bodySha": "9bd52ea2116fa03daf8fc7b815ed16331ee482ea94146c48305a0c866c5845e7"
+            },
+            {
+              "seq": 15,
+              "id": "59057994-5284-4202-9313-dc92f9ae9d1b",
+              "bodySha": "f17b106cef5f7b8fbc43f998de69706b71355a8c0c81ad3755f539f544f2b3d8"
+            },
+            {
+              "seq": 16,
+              "id": "4f4b7225-a1b8-4364-aff6-4cd96c873aa0",
+              "bodySha": "7f462c3679371a2a51d24462d2e61bbc4e44fc18c2718e5f0daa7b4aa99b1ab8"
+            },
+            {
+              "seq": 17,
+              "id": "e810fe52-2d1e-4e40-98d5-b1371b4256ce",
+              "bodySha": "77a97a371828613c3ea80e4d29ef37f4a30324414142e999628242b29ec9f787"
+            },
+            {
+              "seq": 18,
+              "id": "e08beec0-472b-45e4-bac1-87252fe27d01",
+              "bodySha": "8627645d3f113a083fa574913ac41fd843b8c59bf287ae5bbb65cb0c519e2be0"
+            },
+            {
+              "seq": 19,
+              "id": "b9cb9237-6fda-4c06-a163-5ee61fe3b485",
+              "bodySha": "2e16572702edf53468512d76c40eb9f54bf324b6aea829ebbd84ed601bdc8da5"
+            },
+            {
+              "seq": 20,
+              "id": "138617cd-d406-49fe-ac33-d1068ba4ac11",
+              "bodySha": "caa27856d33a0e4bddeb10d3ff83f28be11945d8929d22d55b1bb24b4a16542b"
+            },
+            {
+              "seq": 21,
+              "id": "cc06f6ba-3aa1-4670-ac9b-6bf7ca53e7dd",
+              "bodySha": "0129cfb71e18bc01d38b2fcd94d5fad40f2c9ea8171334f2f367f9d935c3390f"
+            },
+            {
+              "seq": 22,
+              "id": "c0ef28fc-1f6a-4db8-b347-c57002e0d749",
+              "bodySha": "a0e1ae1426b72f6608d59f9cee53caeea0fc5e21513b7aa470d539097bb758cf"
+            },
+            {
+              "seq": 23,
+              "id": "ee3d5675-8f10-496c-b56d-7fb9bca35e5a",
+              "bodySha": "d19ea10bc4bf9ba1f82c5a1cf119f3864384feb6a241bb63ff450389c8c7d5fb"
+            },
+            {
+              "seq": 24,
+              "id": "bcdcbe03-f497-4607-8442-a3470073989a",
+              "bodySha": "ffe7fcda9906fdec0820f27ef22d3c3ce3a7c87f140dbc4637cbf9e2b45c46f4"
+            },
+            {
+              "seq": 25,
+              "id": "29a5bad6-6a21-4dbb-8dbe-4a70f120840d",
+              "bodySha": "fb0f8cc7ffbde4129512b2df7c033a5e554bf0e9b7a02a9fe17f8ace601fc54d"
+            },
+            {
+              "seq": 26,
+              "id": "12f2a4de-4ce5-4542-876b-03eaae591fe9",
+              "bodySha": "04a82fc746b316120ed8a115c289272c23520370a47e1bb986f90e569323c2ff"
+            },
+            {
+              "seq": 27,
+              "id": "2e9b9d69-f9a7-4859-9c93-07f177e6eed5",
+              "bodySha": "104997b3d137a951f80600fa91bfc3383677f3ef471153fef9031d1681ae5583"
+            },
+            {
+              "seq": 28,
+              "id": "4381972b-c819-438d-a03d-d27c4d8b83c7",
+              "bodySha": "47f11c71d6bf9b61f779c20e5624ba511e14f6713b3ae74ff42bea64bb8b9359"
+            },
+            {
+              "seq": 29,
+              "id": "07115c02-0cc2-4f45-89d1-5ad4a993c3ee",
+              "bodySha": "0df9c3c699db0dee544f98a4fc24a797536d835905b514acc8bfe91b8ef14659"
+            },
+            {
+              "seq": 30,
+              "id": "43038a69-c41d-4c43-81d2-a7cb7356684c",
+              "bodySha": "59d39053e2c2c469c141738c14a0493e50d2e0b8dac51e1357ff223891726885"
+            },
+            {
+              "seq": 31,
+              "id": "329f2e45-501b-4489-8837-6f15f7304a2b",
+              "bodySha": "b68dff4b50f7f917a05c14ec66a6868457e444c3b24bce07a764cb9a01434d65"
+            },
+            {
+              "seq": 32,
+              "id": "0314a692-35b0-4192-8908-bfa0192737d4",
+              "bodySha": "373a43b664ac5201987e929eb364185b81b52a78ce9bb34e8d0685922c8e4fbc"
+            },
+            {
+              "seq": 33,
+              "id": "26347c72-2105-4540-9d6c-bf1cb76245ec",
+              "bodySha": "9fa24ceb8213d60ed929ba45fc03ceb7b88a808b6e3e3132075750d234d0d6a3"
+            },
+            {
+              "seq": 34,
+              "id": "8f30c0d8-7088-4e89-aa3e-629225dc33ba",
+              "bodySha": "f835180c3bc7bbd532e51f6c99ada0cc75054c7791c431bfe7932071ac6bc43d"
+            },
+            {
+              "seq": 35,
+              "id": "280d242b-3b05-4719-8e4d-ff0dbaba7a8a",
+              "bodySha": "14d0b43a00016bdfa9a68651c0182e60dfbb593a96b91d3d4c0b997dcadd1eca"
+            },
+            {
+              "seq": 36,
+              "id": "211d8ae0-6bea-4a3f-98d3-f847ad42e640",
+              "bodySha": "0289084946b61040fa59d0f655b7c283bdd7dec1f4a7fa8a8b0a8822a821666f"
+            },
+            {
+              "seq": 37,
+              "id": "313e8f4a-94af-4da8-a039-7d890e46390e",
+              "bodySha": "b9c750f4baa45433370b98bc0bc46ee5ad94f1b8897cdedc25a2b363574fce3b"
+            },
+            {
+              "seq": 38,
+              "id": "51b2a54d-425e-4317-8191-0331d91241d7",
+              "bodySha": "45c535e1bb987e24747f9df0bd4c35499439270b553af0b6e2fc4b3af5aa95da"
+            },
+            {
+              "seq": 39,
+              "id": "21737430-0ccf-4cce-a4f0-6684bf6134a6",
+              "bodySha": "74efd02e97e9404fdb25caa1310c6d5e378aba6b4c34fefe152abc92875b6cad"
+            },
+            {
+              "seq": 40,
+              "id": "98f4c422-46a5-431d-a4f8-af2f63ba2b98",
+              "bodySha": "bc1ad9e1726f36c1b3be15609e844912b1df47954066ab42965cb46f0937889c"
+            },
+            {
+              "seq": 41,
+              "id": "2841bb32-b983-48e9-8c1f-2454a2b588fc",
+              "bodySha": "c9d4c7307c2c0ac87ac100600b38664d5287d26e160072327d7ff3bddb62d4dc"
+            },
+            {
+              "seq": 42,
+              "id": "931ffb74-0056-4928-8aaf-06b099e4c14d",
+              "bodySha": "c236a24edfb52ea3577e248ebd333471b8a12897ca707eb086e645accea3b00f"
+            },
+            {
+              "seq": 43,
+              "id": "404218f0-31b7-490a-8d07-47f37b8e3cea",
+              "bodySha": "42f284948fbccb29876232c2d3d7d4ec0e6627a15d908615c30e70010588a3cc"
+            },
+            {
+              "seq": 44,
+              "id": "91ff9017-bf9c-404f-9a00-1ea3835e735f",
+              "bodySha": "89707d30aeeb1a5d1c33189dd2bd4eea32cff0a258dedf54fcd46c5783f946c9"
+            },
+            {
+              "seq": 45,
+              "id": "dd347a3e-a36b-41f8-9a3c-2674c1ab15d1",
+              "bodySha": "4903a9e22123525684fbc5f760d2350e3b5258b877b66ce6a1bf5b240a73743a"
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.048Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:49.049Z",
+          "requestAt": "2026-12-09T15:25:49.024Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.062Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/read",
+          "at": "2026-12-09T15:25:49.121Z",
+          "requestAt": "2026-12-09T15:25:49.115Z",
+          "status": 204,
+          "method": "POST",
+          "empty": true,
+          "seq": 45,
+          "finishedAt": "2026-12-09T15:25:49.123Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:49.144Z",
+          "requestAt": "2026-12-09T15:25:49.122Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.152Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:49.240Z",
+          "requestAt": "2026-12-09T15:25:49.217Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 1
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.250Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/read",
+          "at": "2026-12-09T15:25:49.314Z",
+          "requestAt": "2026-12-09T15:25:49.269Z",
+          "status": 204,
+          "method": "POST",
+          "empty": true,
+          "seq": 46,
+          "finishedAt": "2026-12-09T15:25:49.332Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:49.338Z",
+          "requestAt": "2026-12-09T15:25:49.314Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.341Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:49.363Z",
+          "requestAt": "2026-12-09T15:25:49.340Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.374Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:49.467Z",
+          "requestAt": "2026-12-09T15:25:49.434Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.480Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/read",
+          "at": "2026-12-09T15:25:49.518Z",
+          "requestAt": "2026-12-09T15:25:49.469Z",
+          "status": 204,
+          "method": "POST",
+          "empty": true,
+          "seq": 47,
+          "finishedAt": "2026-12-09T15:25:49.519Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-09T15:25:49.550Z",
+          "requestAt": "2026-12-09T15:25:49.518Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:25:49.559Z"
+        },
+        {
+          "role": "B",
+          "path": "/later",
+          "at": "2026-12-09T15:26:17.825Z",
+          "requestAt": "2026-12-09T15:26:17.799Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:26:17.825Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-09T15:26:18.381Z",
+          "requestAt": "2026-12-09T15:26:18.357Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:26:18.382Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/messages",
+          "at": "2026-12-09T15:26:18.404Z",
+          "requestAt": "2026-12-09T15:26:18.382Z",
+          "status": 200,
+          "method": "GET",
+          "after": 45,
+          "moreAfter": false,
+          "nextAfter": 47,
+          "rows": [
+            {
+              "seq": 46,
+              "id": "9da31c90-640e-498b-8bec-8196ba045481",
+              "bodySha": "e8d4867583fe354cd0bde26cc3396ef5d874c9e524eae07392e45f029f8524de"
+            },
+            {
+              "seq": 47,
+              "id": "d2cf598b-bd1c-4c5f-81ea-6dc5d5648843",
+              "bodySha": "a875274e91c8251c2d1aa33bf1018ba9e6fecac75ef2c6fe57bcaa02b6e184ea"
+            }
+          ],
+          "finishedAt": "2026-12-09T15:26:18.406Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-09T15:26:19.777Z",
+          "requestAt": "2026-12-09T15:26:19.751Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 1
+            }
+          ],
+          "finishedAt": "2026-12-09T15:26:19.778Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/messages",
+          "at": "2026-12-09T15:26:19.799Z",
+          "requestAt": "2026-12-09T15:26:19.778Z",
+          "status": 200,
+          "method": "GET",
+          "after": 47,
+          "moreAfter": false,
+          "nextAfter": 48,
+          "rows": [
+            {
+              "seq": 48,
+              "id": "e5feaab3-564e-41bd-9cab-a45f287853dc",
+              "bodySha": "ca2a406df56911bb9e520587b77c4c76183a2b112f5c3464489a9f591f696c96"
+            }
+          ],
+          "finishedAt": "2026-12-09T15:26:19.801Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/receipts",
+          "at": "2026-12-09T15:26:20.211Z",
+          "requestAt": "2026-12-09T15:26:20.186Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:26:20.211Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/messages",
+          "at": "2026-12-09T15:26:20.215Z",
+          "requestAt": "2026-12-09T15:26:20.188Z",
+          "status": 200,
+          "method": "GET",
+          "after": null,
+          "moreAfter": false,
+          "nextAfter": 48,
+          "rows": [
+            {
+              "seq": 1,
+              "id": "9ec6881a-703d-41d6-832b-8fb839d29b20",
+              "bodySha": "3466c67f9a46f509b76eba9b905bbb6cc39060acabdc9fff0cfde202561cfe8e"
+            },
+            {
+              "seq": 2,
+              "id": "56c2badf-fdff-41fb-99a9-b44762c56556",
+              "bodySha": "a68a5e9635c488b9beb886ce8aeed4eed213196dfe71652d67831182e89a5e30"
+            },
+            {
+              "seq": 3,
+              "id": "8b39a79c-2155-4c4a-b1bd-251bf2793663",
+              "bodySha": "135fc044e7b25d935fb4298444b6f6b5ceb6707d8a5456116bc232f8e2a27ffe"
+            },
+            {
+              "seq": 4,
+              "id": "c2555f15-85e0-4076-94f8-8268289d7f6e",
+              "bodySha": "50c734de4ac708b7c6b8979c7b976fc34bbd1b9918f639415b5e33c8f4bb576e"
+            },
+            {
+              "seq": 5,
+              "id": "02b43132-7d71-43f4-8c57-74aec30cf62f",
+              "bodySha": "3975015d14bb4f03eeb41d6f0633494dbe082c41971525966183ee697cfc8c63"
+            },
+            {
+              "seq": 6,
+              "id": "d5f0ec0f-26ce-4b1b-ba96-8ddc9804da58",
+              "bodySha": "8d4edb2e7345f1146db9824f1f05709f2991c38dab9ed074270aecf53a02d1d3"
+            },
+            {
+              "seq": 7,
+              "id": "20d35fd5-fb7f-4532-b89e-7257f565f758",
+              "bodySha": "442a1298275fb47522f9c6a62ac87bb1a6a85ca71e26a6726a644ae1158e5401"
+            },
+            {
+              "seq": 8,
+              "id": "912536f2-769d-4d8f-82ab-f5e8c619558e",
+              "bodySha": "3d601b6f54cb661ba50c4164611a819015f63efcb20c098d64dccc59c22bc61f"
+            },
+            {
+              "seq": 9,
+              "id": "47e9f1e2-8121-460f-b6b3-03a956a76386",
+              "bodySha": "7d7f4ce4422c4a48481473bae797b3dc981f13e477646fe365ac25ea35262be2"
+            },
+            {
+              "seq": 10,
+              "id": "9cdc10cc-04ab-4d5d-b644-4d8c3408994c",
+              "bodySha": "0939fe92706df9b5b7432529d6993f00fc0d32acd0617307423a52ae905d5126"
+            },
+            {
+              "seq": 11,
+              "id": "c363c0d8-44e7-4cf2-ac19-1148fb618738",
+              "bodySha": "94a27e545a810a284b08bfa8d51c4de4a5b91c96e6c294abb784e93926dc2f46"
+            },
+            {
+              "seq": 12,
+              "id": "889a7cf5-0f07-4243-91f3-8e71b3fd055a",
+              "bodySha": "5d640ed23203295ce1bff89009ec5fd6797b4712af915e9a3b177c1a26935f9c"
+            },
+            {
+              "seq": 13,
+              "id": "a5472760-7f07-4fb1-96d1-2725c8840b7d",
+              "bodySha": "7248fc65c89a0c755b2c82fb9ed8a5da62a43e695511649aa5ba12c7886e59e7"
+            },
+            {
+              "seq": 14,
+              "id": "162c2a14-8f73-43fe-a983-26a547fd6338",
+              "bodySha": "9bd52ea2116fa03daf8fc7b815ed16331ee482ea94146c48305a0c866c5845e7"
+            },
+            {
+              "seq": 15,
+              "id": "59057994-5284-4202-9313-dc92f9ae9d1b",
+              "bodySha": "f17b106cef5f7b8fbc43f998de69706b71355a8c0c81ad3755f539f544f2b3d8"
+            },
+            {
+              "seq": 16,
+              "id": "4f4b7225-a1b8-4364-aff6-4cd96c873aa0",
+              "bodySha": "7f462c3679371a2a51d24462d2e61bbc4e44fc18c2718e5f0daa7b4aa99b1ab8"
+            },
+            {
+              "seq": 17,
+              "id": "e810fe52-2d1e-4e40-98d5-b1371b4256ce",
+              "bodySha": "77a97a371828613c3ea80e4d29ef37f4a30324414142e999628242b29ec9f787"
+            },
+            {
+              "seq": 18,
+              "id": "e08beec0-472b-45e4-bac1-87252fe27d01",
+              "bodySha": "8627645d3f113a083fa574913ac41fd843b8c59bf287ae5bbb65cb0c519e2be0"
+            },
+            {
+              "seq": 19,
+              "id": "b9cb9237-6fda-4c06-a163-5ee61fe3b485",
+              "bodySha": "2e16572702edf53468512d76c40eb9f54bf324b6aea829ebbd84ed601bdc8da5"
+            },
+            {
+              "seq": 20,
+              "id": "138617cd-d406-49fe-ac33-d1068ba4ac11",
+              "bodySha": "caa27856d33a0e4bddeb10d3ff83f28be11945d8929d22d55b1bb24b4a16542b"
+            },
+            {
+              "seq": 21,
+              "id": "cc06f6ba-3aa1-4670-ac9b-6bf7ca53e7dd",
+              "bodySha": "0129cfb71e18bc01d38b2fcd94d5fad40f2c9ea8171334f2f367f9d935c3390f"
+            },
+            {
+              "seq": 22,
+              "id": "c0ef28fc-1f6a-4db8-b347-c57002e0d749",
+              "bodySha": "a0e1ae1426b72f6608d59f9cee53caeea0fc5e21513b7aa470d539097bb758cf"
+            },
+            {
+              "seq": 23,
+              "id": "ee3d5675-8f10-496c-b56d-7fb9bca35e5a",
+              "bodySha": "d19ea10bc4bf9ba1f82c5a1cf119f3864384feb6a241bb63ff450389c8c7d5fb"
+            },
+            {
+              "seq": 24,
+              "id": "bcdcbe03-f497-4607-8442-a3470073989a",
+              "bodySha": "ffe7fcda9906fdec0820f27ef22d3c3ce3a7c87f140dbc4637cbf9e2b45c46f4"
+            },
+            {
+              "seq": 25,
+              "id": "29a5bad6-6a21-4dbb-8dbe-4a70f120840d",
+              "bodySha": "fb0f8cc7ffbde4129512b2df7c033a5e554bf0e9b7a02a9fe17f8ace601fc54d"
+            },
+            {
+              "seq": 26,
+              "id": "12f2a4de-4ce5-4542-876b-03eaae591fe9",
+              "bodySha": "04a82fc746b316120ed8a115c289272c23520370a47e1bb986f90e569323c2ff"
+            },
+            {
+              "seq": 27,
+              "id": "2e9b9d69-f9a7-4859-9c93-07f177e6eed5",
+              "bodySha": "104997b3d137a951f80600fa91bfc3383677f3ef471153fef9031d1681ae5583"
+            },
+            {
+              "seq": 28,
+              "id": "4381972b-c819-438d-a03d-d27c4d8b83c7",
+              "bodySha": "47f11c71d6bf9b61f779c20e5624ba511e14f6713b3ae74ff42bea64bb8b9359"
+            },
+            {
+              "seq": 29,
+              "id": "07115c02-0cc2-4f45-89d1-5ad4a993c3ee",
+              "bodySha": "0df9c3c699db0dee544f98a4fc24a797536d835905b514acc8bfe91b8ef14659"
+            },
+            {
+              "seq": 30,
+              "id": "43038a69-c41d-4c43-81d2-a7cb7356684c",
+              "bodySha": "59d39053e2c2c469c141738c14a0493e50d2e0b8dac51e1357ff223891726885"
+            },
+            {
+              "seq": 31,
+              "id": "329f2e45-501b-4489-8837-6f15f7304a2b",
+              "bodySha": "b68dff4b50f7f917a05c14ec66a6868457e444c3b24bce07a764cb9a01434d65"
+            },
+            {
+              "seq": 32,
+              "id": "0314a692-35b0-4192-8908-bfa0192737d4",
+              "bodySha": "373a43b664ac5201987e929eb364185b81b52a78ce9bb34e8d0685922c8e4fbc"
+            },
+            {
+              "seq": 33,
+              "id": "26347c72-2105-4540-9d6c-bf1cb76245ec",
+              "bodySha": "9fa24ceb8213d60ed929ba45fc03ceb7b88a808b6e3e3132075750d234d0d6a3"
+            },
+            {
+              "seq": 34,
+              "id": "8f30c0d8-7088-4e89-aa3e-629225dc33ba",
+              "bodySha": "f835180c3bc7bbd532e51f6c99ada0cc75054c7791c431bfe7932071ac6bc43d"
+            },
+            {
+              "seq": 35,
+              "id": "280d242b-3b05-4719-8e4d-ff0dbaba7a8a",
+              "bodySha": "14d0b43a00016bdfa9a68651c0182e60dfbb593a96b91d3d4c0b997dcadd1eca"
+            },
+            {
+              "seq": 36,
+              "id": "211d8ae0-6bea-4a3f-98d3-f847ad42e640",
+              "bodySha": "0289084946b61040fa59d0f655b7c283bdd7dec1f4a7fa8a8b0a8822a821666f"
+            },
+            {
+              "seq": 37,
+              "id": "313e8f4a-94af-4da8-a039-7d890e46390e",
+              "bodySha": "b9c750f4baa45433370b98bc0bc46ee5ad94f1b8897cdedc25a2b363574fce3b"
+            },
+            {
+              "seq": 38,
+              "id": "51b2a54d-425e-4317-8191-0331d91241d7",
+              "bodySha": "45c535e1bb987e24747f9df0bd4c35499439270b553af0b6e2fc4b3af5aa95da"
+            },
+            {
+              "seq": 39,
+              "id": "21737430-0ccf-4cce-a4f0-6684bf6134a6",
+              "bodySha": "74efd02e97e9404fdb25caa1310c6d5e378aba6b4c34fefe152abc92875b6cad"
+            },
+            {
+              "seq": 40,
+              "id": "98f4c422-46a5-431d-a4f8-af2f63ba2b98",
+              "bodySha": "bc1ad9e1726f36c1b3be15609e844912b1df47954066ab42965cb46f0937889c"
+            },
+            {
+              "seq": 41,
+              "id": "2841bb32-b983-48e9-8c1f-2454a2b588fc",
+              "bodySha": "c9d4c7307c2c0ac87ac100600b38664d5287d26e160072327d7ff3bddb62d4dc"
+            },
+            {
+              "seq": 42,
+              "id": "931ffb74-0056-4928-8aaf-06b099e4c14d",
+              "bodySha": "c236a24edfb52ea3577e248ebd333471b8a12897ca707eb086e645accea3b00f"
+            },
+            {
+              "seq": 43,
+              "id": "404218f0-31b7-490a-8d07-47f37b8e3cea",
+              "bodySha": "42f284948fbccb29876232c2d3d7d4ec0e6627a15d908615c30e70010588a3cc"
+            },
+            {
+              "seq": 44,
+              "id": "91ff9017-bf9c-404f-9a00-1ea3835e735f",
+              "bodySha": "89707d30aeeb1a5d1c33189dd2bd4eea32cff0a258dedf54fcd46c5783f946c9"
+            },
+            {
+              "seq": 45,
+              "id": "dd347a3e-a36b-41f8-9a3c-2674c1ab15d1",
+              "bodySha": "4903a9e22123525684fbc5f760d2350e3b5258b877b66ce6a1bf5b240a73743a"
+            },
+            {
+              "seq": 46,
+              "id": "9da31c90-640e-498b-8bec-8196ba045481",
+              "bodySha": "e8d4867583fe354cd0bde26cc3396ef5d874c9e524eae07392e45f029f8524de"
+            },
+            {
+              "seq": 47,
+              "id": "d2cf598b-bd1c-4c5f-81ea-6dc5d5648843",
+              "bodySha": "a875274e91c8251c2d1aa33bf1018ba9e6fecac75ef2c6fe57bcaa02b6e184ea"
+            },
+            {
+              "seq": 48,
+              "id": "e5feaab3-564e-41bd-9cab-a45f287853dc",
+              "bodySha": "ca2a406df56911bb9e520587b77c4c76183a2b112f5c3464489a9f591f696c96"
+            }
+          ],
+          "finishedAt": "2026-12-09T15:26:20.231Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/845dae1a-862f-4bb9-9cc6-030b64280a70/read",
+          "at": "2026-12-09T15:26:20.289Z",
+          "requestAt": "2026-12-09T15:26:20.266Z",
+          "status": 204,
+          "method": "POST",
+          "empty": true,
+          "seq": 48,
+          "finishedAt": "2026-12-09T15:26:20.301Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-09T15:26:20.316Z",
+          "requestAt": "2026-12-09T15:26:20.290Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:26:20.319Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-09T15:26:20.340Z",
+          "requestAt": "2026-12-09T15:26:20.317Z",
+          "status": 200,
+          "method": "GET",
+          "list": [
+            {
+              "id": "845dae1a-862f-4bb9-9cc6-030b64280a70",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-09T15:26:20.350Z"
+        },
+        {
+          "role": "B",
+          "path": "/later",
+          "at": "2026-12-09T15:26:20.805Z",
+          "requestAt": "2026-12-09T15:26:20.785Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:26:20.805Z"
+        },
+        {
+          "role": "B",
+          "path": "/later",
+          "at": "2026-12-09T15:26:21.382Z",
+          "requestAt": "2026-12-09T15:26:21.360Z",
+          "status": 200,
+          "method": "GET",
+          "finishedAt": "2026-12-09T15:26:21.382Z"
+        },
+        {
+          "role": "B",
+          "path": "/auth/logout",
+          "at": "2026-12-09T15:26:21.659Z",
+          "requestAt": "2026-12-09T15:26:21.634Z",
+          "status": 204,
+          "method": "POST",
+          "empty": true,
+          "finishedAt": "2026-12-09T15:26:21.660Z"
+        },
+        {
+          "role": "B",
+          "path": "/auth/refresh",
+          "at": "2026-12-09T15:26:59.968Z",
+          "requestAt": "2026-12-09T15:26:59.946Z",
+          "status": 401,
+          "method": "POST",
+          "finishedAt": "2026-12-09T15:26:59.968Z"
+        }
+      ]
+    }
+  }
+}
