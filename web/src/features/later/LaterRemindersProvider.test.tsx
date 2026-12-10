@@ -231,6 +231,49 @@ describe('LaterRemindersProvider polling', () => {
     expect(listLaterMock).toHaveBeenCalledTimes(2)
   })
 
+  it('retries immediately without backoff when online fires during a failing GET (#152)', async () => {
+    let rejectFirst: (err: unknown) => void = () => undefined
+    listLaterMock
+      .mockReturnValueOnce(new Promise<LaterList>((_res, rej) => (rejectFirst = rej)))
+      .mockResolvedValueOnce(list([entry('fresh')]))
+
+    render(tree(auth(ALICE)))
+    await flush()
+    expect(listLaterMock).toHaveBeenCalledTimes(1)
+
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+    expect(listLaterMock).toHaveBeenCalledTimes(1)
+
+    await act(async () => rejectFirst(new ApiError(0, 'network_error', 'offline')))
+    await flush()
+    expect(listLaterMock).toHaveBeenCalledTimes(2)
+    expect(screen.getByTestId('ids')).toHaveTextContent('fresh')
+    expect(screen.getByTestId('error')).toHaveTextContent('')
+  })
+
+  it('re-reads Later immediately when online fires during a stale in-flight GET (#152)', async () => {
+    let resolveFirst: (value: LaterList) => void = () => undefined
+    listLaterMock
+      .mockReturnValueOnce(new Promise<LaterList>((done) => (resolveFirst = done)))
+      .mockResolvedValueOnce(list([entry('fresh')]))
+
+    render(tree(auth(ALICE)))
+    await flush()
+    expect(listLaterMock).toHaveBeenCalledTimes(1)
+
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+    expect(listLaterMock).toHaveBeenCalledTimes(1)
+
+    await act(async () => resolveFirst(list([entry('stale')])))
+    await flush()
+    expect(listLaterMock).toHaveBeenCalledTimes(2)
+    expect(screen.getByTestId('ids')).toHaveTextContent('fresh')
+  })
+
   it('coalesces concurrent refreshes into a single GET', async () => {
     let resolve: (value: LaterList) => void = () => undefined
     listLaterMock.mockReturnValue(new Promise<LaterList>((done) => (resolve = done)))

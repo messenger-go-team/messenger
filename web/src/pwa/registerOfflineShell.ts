@@ -11,6 +11,25 @@ export function canRegisterOfflineShell(env: OfflineShellEnv = import.meta.env):
   return true
 }
 
+async function unregisterIfSwRemoved(
+  swUrl: string,
+  registration: ServiceWorkerRegistration,
+): Promise<boolean> {
+  try {
+    const res = await fetch(swUrl, { cache: 'no-store' })
+    const contentType = res.headers.get('content-type') ?? ''
+    const removed =
+      res.status === 404 || res.status === 410 || (res.ok && !/javascript/i.test(contentType))
+    if (!removed) return false
+    await clearOfflineShellCaches()
+    await registration.unregister()
+    return true
+  } catch {
+    // Офлайн или сетевой сбой — оставляем SW и кеш оболочки нетронутыми.
+    return false
+  }
+}
+
 /**
  * Регистрирует офлайн-оболочку только в production-сборке без MSW (#152).
  * Scope = BASE_URL (`/app/` на staging).
@@ -22,12 +41,17 @@ export async function registerOfflineShell(
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return undefined
 
   const base = env.BASE_URL
-  const registration = await navigator.serviceWorker.register(`${base}sw.js`, { scope: base })
+  const swUrl = `${base}sw.js`
+  const registration = await navigator.serviceWorker.register(swUrl, { scope: base })
 
   const checkUpdate = () => {
     if (document.hidden) return
-    // Offline visibility: update() rejects — не оставляем unhandled rejection.
-    void registration.update().catch(() => undefined)
+    // Offline visibility или откат на pre-SW релиз: при 404/HTML снимаем SW и чистим кеш.
+    void registration.update().catch(async () => {
+      if (await unregisterIfSwRemoved(swUrl, registration)) {
+        document.removeEventListener('visibilitychange', checkUpdate)
+      }
+    })
   }
   document.addEventListener('visibilitychange', checkUpdate)
 

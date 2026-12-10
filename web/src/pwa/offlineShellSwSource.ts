@@ -66,6 +66,31 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+function isSwRemovedResponse(res) {
+  if (res.status === 404 || res.status === 410) return true;
+  if (!res.ok) return false;
+  const contentType = res.headers.get('content-type') || '';
+  return !/javascript/i.test(contentType);
+}
+
+function removeSelfIfRolledBack() {
+  return fetch(self.location.href, { cache: 'no-store' })
+    .then((res) => {
+      if (!isSwRemovedResponse(res)) return;
+      return caches
+        .keys()
+        .then((keys) =>
+          Promise.all(
+            keys
+              .filter((key) => key.startsWith('tiding-shell-'))
+              .map((key) => caches.delete(key)),
+          ),
+        )
+        .then(() => self.registration.unregister());
+    })
+    .catch(() => undefined);
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
@@ -74,9 +99,12 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(() =>
-        caches.open(CACHE).then((cache) => cache.match(SHELL)),
-      ),
+      fetch(request)
+        .then((response) => {
+          event.waitUntil(removeSelfIfRolledBack());
+          return response;
+        })
+        .catch(() => caches.open(CACHE).then((cache) => cache.match(SHELL))),
     );
     return;
   }
