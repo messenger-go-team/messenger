@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { LogOut } from 'lucide-react'
-import attentionIcon from '@/assets/attention.png'
-import attentionActiveIcon from '@/assets/attention_active.png'
-import chatIcon from '@/assets/chat.png'
-import chatActiveIcon from '@/assets/chat_active.png'
-import contactIcon from '@/assets/contact.png'
-import contactActiveIcon from '@/assets/contact_active.png'
-import userIcon from '@/assets/user.png'
-import userActiveIcon from '@/assets/user_active.png'
+import {
+  BellRing,
+  LogOut,
+  MessagesSquare,
+  UserRound,
+  UsersRound,
+  type LucideIcon,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useOptionalLaterReminders } from '@/features/later/useLaterReminders'
 import { cn } from '@/lib/utils'
 
 export type AppNavActive = 'later' | 'chats' | 'contacts' | 'profile'
@@ -18,7 +18,6 @@ interface AppNavProps {
   active: AppNavActive
   /** «Выйти» только в side rail (md+). На mobile logout в профиле. */
   onLogout?: () => void
-  laterDueCount?: number
   className?: string
 }
 
@@ -28,7 +27,10 @@ interface AppNavProps {
  * - tablet (md…lg): левый rail 68px (Figma Tablet navigation)
  * - desktop (lg+): левый rail 48px
  */
-export function AppNav({ active, onLogout, laterDueCount = 0, className }: AppNavProps) {
+export function AppNav({ active, onLogout, className }: AppNavProps) {
+  const reminders = useOptionalLaterReminders()
+  const laterDueCount = reminders?.entries.filter((entry) => entry.status === 'due').length ?? 0
+
   return (
     <nav
       aria-label="Основная навигация"
@@ -40,7 +42,6 @@ export function AppNav({ active, onLogout, laterDueCount = 0, className }: AppNa
         'md:h-auto md:w-[68px] md:flex-col md:justify-between md:border-t-0 md:border-r md:px-0 md:py-6',
         // Desktop side rail 48px
         'lg:w-12 lg:py-3',
-        (active === 'profile' || active === 'later') && 'lg:bg-card lg:py-4',
         className,
       )}
     >
@@ -49,18 +50,10 @@ export function AppNav({ active, onLogout, laterDueCount = 0, className }: AppNa
           label="Важно"
           to="/later"
           active={active === 'later'}
-          chipIcon
           description={laterDueCount > 0 ? `Пора вернуться: ${laterDueCount}` : undefined}
         >
           <span className="relative inline-flex">
-            <img
-              src={active === 'later' ? attentionActiveIcon : attentionIcon}
-              alt=""
-              width={40}
-              height={40}
-              className="size-10"
-              aria-hidden
-            />
+            <NavIcon icon={BellRing} active={active === 'later'} attention />
             {laterDueCount > 0 ? (
               <span
                 aria-hidden
@@ -71,38 +64,17 @@ export function AppNav({ active, onLogout, laterDueCount = 0, className }: AppNa
             ) : null}
           </span>
         </NavItem>
-        <NavItem label="Чаты" to="/" active={active === 'chats'} chipIcon>
-          <img
-            src={active === 'chats' ? chatActiveIcon : chatIcon}
-            alt=""
-            width={40}
-            height={40}
-            className="size-10"
-            aria-hidden
-          />
+        <NavItem label="Чаты" to="/" active={active === 'chats'}>
+          <NavIcon icon={MessagesSquare} active={active === 'chats'} />
         </NavItem>
-        <NavItem label="Контакты" to="/contacts" active={active === 'contacts'} chipIcon>
-          <img
-            src={active === 'contacts' ? contactActiveIcon : contactIcon}
-            alt=""
-            width={40}
-            height={40}
-            className="size-10"
-            aria-hidden
-          />
+        <NavItem label="Контакты" to="/contacts" active={active === 'contacts'}>
+          <NavIcon icon={UsersRound} active={active === 'contacts'} />
         </NavItem>
       </div>
-      {/* Keep the profile tab aligned on tablets when logout is available only in the profile. */}
-      <div className="contents md:flex md:flex-col md:items-center md:gap-2 md:max-lg:min-h-20">
-        <NavItem label="Профиль" to="/profile" active={active === 'profile'} chipIcon>
-          <img
-            src={active === 'profile' ? userActiveIcon : userIcon}
-            alt=""
-            width={40}
-            height={40}
-            className="size-10"
-            aria-hidden
-          />
+      {/* Reserve the logout slot so the profile tab stays in place across sections. */}
+      <div className="contents md:flex md:min-h-20 md:flex-col md:items-center md:gap-2 lg:min-h-[76px]">
+        <NavItem label="Профиль" to="/profile" active={active === 'profile'}>
+          <NavIcon icon={UserRound} active={active === 'profile'} />
         </NavItem>
         {onLogout ? (
           <Button
@@ -122,30 +94,46 @@ export function AppNav({ active, onLogout, laterDueCount = 0, className }: AppNa
   )
 }
 
+function NavIcon({
+  icon: Icon,
+  active,
+  attention = false,
+}: {
+  icon: LucideIcon
+  active: boolean
+  attention?: boolean
+}) {
+  const size = active && !attention ? 24 : 20
+
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'inline-flex size-10 items-center justify-center rounded-[8px]',
+        active ? (attention ? 'bg-[#e0f7f9]' : 'bg-[#e2e8f0]') : 'bg-[#f8fafc]',
+        attention ? 'text-[#38bdf8]' : 'text-[#64748b]',
+      )}
+    >
+      <Icon size={size} strokeWidth={1.5} absoluteStrokeWidth />
+    </span>
+  )
+}
+
 function NavItem({
   children,
   label,
   to,
   active,
-  chipIcon = false,
   description,
 }: {
   children: ReactNode
   label: string
   to: string
   active: boolean
-  /** Иконка уже с подложкой (Figma chip) — не красим bg-accent повторно. */
-  chipIcon?: boolean
   description?: string
 }) {
-  const className = cn(
-    // Figma tablet hit 44×44; mobile tabs slightly larger
-    // Figma 415:8407 — soft accent chip behind active icon
-    'inline-flex size-11 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent md:size-11 lg:size-10',
-    active && !chipIcon && 'bg-accent text-foreground',
-    // Chip-иконки: без hover-подложки поверх PNG
-    chipIcon && 'hover:bg-transparent',
-  )
+  // Figma tablet hit target 44×44; desktop 40×40.
+  const className = 'inline-flex size-11 items-center justify-center rounded-xl lg:size-10'
 
   if (active) {
     return (

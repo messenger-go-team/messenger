@@ -293,6 +293,31 @@ describe('MessageLaterMenu', () => {
     expect(screen.queryByRole('menu', { name: 'Вернуться позже' })).not.toBeInTheDocument()
   })
 
+  it('dismisses the menu on an outside click without taking focus from its target', async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <button type="button">Другое действие</button>
+        <MessageLaterMenu
+          accessToken="test-token"
+          chatId={INITIAL_CHAT_ID}
+          messageId="20000000-0000-4000-8000-000000000005"
+        />
+      </>,
+    )
+    const trigger = screen.getByRole('button', { name: 'Действия с сообщением' })
+    const outside = screen.getByRole('button', { name: 'Другое действие' })
+
+    await user.click(trigger)
+    await user.click(screen.getByText('Вернуться позже'))
+    expect(screen.getByRole('menu', { name: 'Вернуться позже' })).toBeVisible()
+
+    await user.click(outside)
+    expect(screen.queryByRole('menu', { name: 'Вернуться позже' })).not.toBeInTheDocument()
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(outside).toHaveFocus()
+  })
+
   it('focuses the date field and returns to the same trigger on Escape', async () => {
     const session = await login({ username: 'alice_1', password: 'correct-horse-battery' })
     const user = userEvent.setup()

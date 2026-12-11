@@ -1,4 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { Dialog } from '@base-ui/react/dialog'
 import { Bookmark, Calendar, Clock, MoreVertical, Moon } from 'lucide-react'
@@ -18,10 +26,11 @@ import { cn } from '@/lib/utils'
 type Panel = 'closed' | 'menu' | 'picker'
 const PANEL_GAP = 8
 const PANEL_WIDTH = 216
+const MOBILE_MENU_WIDTH = 244
 
-/** Hover/focus ряда: Figma 426:22967 — серо-голубой muted, не cyan accent. */
+/** Hover ряда: Figma 426:22967 — серо-голубой muted, не cyan accent. */
 const menuItemClass =
-  'mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted focus:bg-muted focus:outline-none'
+  'mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring max-md:mx-0 max-md:h-9 max-md:w-full'
 
 type MenuCloser = (returnFocus: boolean) => void
 
@@ -119,12 +128,12 @@ export function MessageLaterMenu({
   const dateId = useId()
   const timeId = useId()
 
-  function closePanel(returnFocus: boolean) {
+  const closePanel = useCallback((returnFocus: boolean) => {
     panelId.current = null
     setPanel('closed')
     releaseLaterMenu(instanceId.current)
     if (returnFocus) triggerRef.current?.focus()
-  }
+  }, [])
 
   function openPanel(next: Panel) {
     claimLaterMenu(instanceId.current, closePanel)
@@ -137,13 +146,15 @@ export function MessageLaterMenu({
     const update = () => {
       const rect = triggerRef.current?.getBoundingClientRect()
       if (!rect) return
+      const isMobile = window.matchMedia?.(`(width < ${BREAKPOINTS.tablet}px)`).matches
+      const menuWidth =
+        (isMobile ?? window.innerWidth < BREAKPOINTS.tablet) ? MOBILE_MENU_WIDTH : PANEL_WIDTH
       placePanel(
         rect,
         floating,
-        PANEL_WIDTH,
+        panel === 'menu' ? menuWidth : PANEL_WIDTH,
         panel === 'picker' &&
-          (window.matchMedia?.(`(max-width: ${BREAKPOINTS.tablet - 1}px)`).matches ??
-            (viewport?.width ?? window.innerWidth) < BREAKPOINTS.tablet),
+          (isMobile ?? (viewport?.width ?? window.innerWidth) < BREAKPOINTS.tablet),
       )
     }
     const viewport = window.visualViewport
@@ -168,6 +179,20 @@ export function MessageLaterMenu({
       menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
     }
   }, [panel])
+
+  useEffect(() => {
+    if (panel !== 'menu' || !floating) return
+
+    function onOutsideClick(event: MouseEvent) {
+      const target = event.target
+      if (!(target instanceof Node)) return
+      if (floating?.contains(target) || triggerRef.current?.contains(target)) return
+      closePanel(false)
+    }
+
+    document.addEventListener('click', onOutsideClick, true)
+    return () => document.removeEventListener('click', onOutsideClick, true)
+  }, [panel, floating, closePanel])
 
   useEffect(() => {
     const id = instanceId.current
@@ -272,10 +297,10 @@ export function MessageLaterMenu({
               ref={menuRef}
               role="menu"
               aria-label="Вернуться позже"
-              className="py-1"
+              className="py-1 max-md:p-[3px]"
               onKeyDown={onMenuKeyDown}
             >
-              <p className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">
+              <p className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground max-md:flex max-md:h-9 max-md:items-center">
                 Вернуться позже
               </p>
               <button
@@ -311,7 +336,6 @@ export function MessageLaterMenu({
                 </span>
                 <span className="text-xs text-muted-foreground">{eveningHint()}</span>
               </button>
-              <div className="my-1 border-t border-border" role="separator" />
               <button
                 type="button"
                 role="menuitem"

@@ -302,7 +302,6 @@ function LaterList({
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
       <AppNav
         active="later"
-        laterDueCount={groups[0]?.items.length ?? 0}
         className={cn('order-last md:order-first', selectedChat && 'max-lg:hidden')}
       />
 
@@ -312,8 +311,8 @@ function LaterList({
           selectedChat && 'max-lg:hidden',
         )}
       >
-        <header className="h-[152px] shrink-0 border-b border-border px-4 pt-[72px] md:h-[132px] md:px-6 md:pt-[52px] lg:h-[108px] lg:px-4 lg:pt-7">
-          <h1 ref={headingRef} tabIndex={-1} className="text-lg/6 font-semibold">
+        <header className="h-[100px] shrink-0 border-b border-border px-4 pt-5 lg:h-[108px]">
+          <h1 ref={headingRef} tabIndex={-1} className="text-xl/7 font-semibold tracking-tight">
             Требует внимания
           </h1>
           <p className="mt-3 text-sm/5 text-slate-500">Видно только вам</p>
