@@ -371,7 +371,7 @@ export function ChatSearchPanel({
           </p>
         ) : null}
 
-        {showResults && status === 'ready' && results.length > 0 ? (
+        {showResults && (status === 'ready' || status === 'error') && results.length > 0 ? (
           <div
             className="absolute inset-x-0 top-full hidden max-h-[min(60vh,15rem)] overflow-y-auto overscroll-contain border-b border-border bg-card md:block"
             data-testid="chat-search-results"
@@ -426,7 +426,7 @@ export function ChatSearchPanel({
           </div>
         ) : null}
       </div>
-      {status !== 'idle' && status !== 'error' ? (
+      {status !== 'idle' && (status !== 'error' || results.length > 0) ? (
         <div
           data-slot="chat-search-navigation"
           className="peer/search-navigation order-last flex h-[60px] shrink-0 items-center justify-between border-t border-border bg-card px-4 md:hidden"

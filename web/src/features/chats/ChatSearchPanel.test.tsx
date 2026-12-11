@@ -30,6 +30,55 @@ function resultPage(body: string) {
 describe('ChatSearchPanel', () => {
   afterEach(() => {
     vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('retains mobile navigation and retries the same cursor after a page fails', async () => {
+    const user = userEvent.setup()
+    const onOpenMessage = vi.fn()
+    const cursors: (string | null)[] = []
+    const secondId = '20000000-0000-4000-8000-000000000102'
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    server.use(
+      http.get('/chats/:chatId/messages/search', ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get('after_seq')
+        cursors.push(cursor)
+        if (!cursor) return HttpResponse.json({ ...resultPage('Первое'), has_more: true })
+        if (cursors.length === 2) return new HttpResponse(null, { status: 503 })
+        const page = resultPage('Второе')
+        return HttpResponse.json({
+          ...page,
+          messages: [{ ...page.messages[0], id: secondId, seq: 13 }],
+          next_after_seq: 13,
+        })
+      }),
+    )
+    render(
+      <ChatSearchPanel
+        chatId={FIRST_CHAT_ID}
+        accessToken="test-token"
+        currentUserId="00000000-0000-4000-8000-000000000001"
+        currentUsername="alice_1"
+        peerUsername="bob_2"
+        onOpenMessage={onOpenMessage}
+        onAccessDenied={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+    await user.type(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }), 'текст')
+    const count = await screen.findByTestId('chat-search-mobile-count')
+    await waitFor(() => expect(count).toHaveTextContent('Найдено 1/1+'))
+    const navigation = count.parentElement as HTMLElement
+    const next = within(navigation).getByRole('button', { name: 'Следующее совпадение' })
+    await user.click(next)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ошибка поиска. Обновите страницу')
+    expect(count).toHaveTextContent('Найдено 1/1+')
+    expect(next).toBeEnabled()
+    await user.click(next)
+    await waitFor(() => expect(onOpenMessage).toHaveBeenLastCalledWith(secondId))
+    expect(count).toHaveTextContent('Найдено 2/2')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(cursors).toEqual([null, '12', '12'])
   })
 
   it('opens a search result through the supplied message callback', async () => {
