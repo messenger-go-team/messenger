@@ -1,19 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import {
-  AlertCircle,
-  ChevronDown,
-  ChevronUp,
-  Delete,
-  LoaderCircle,
-  RotateCcw,
-  Search,
-  X,
-} from 'lucide-react'
+import { AlertCircle, ChevronDown, ChevronUp, Delete, LoaderCircle, Search, X } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { searchChatMessages, type Message } from '@/api/history'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 import { BREAKPOINTS } from '@/lib/breakpoints'
 import { cn } from '@/lib/utils'
 
@@ -22,11 +12,11 @@ const SEARCH_PAGE_SIZE = 100
 const MAX_QUERY_LENGTH = 256
 const searchButtonClass =
   'inline-flex shrink-0 items-center justify-center rounded-[8px] text-muted-foreground enabled:hover:bg-background enabled:active:bg-border disabled:opacity-40 dark:enabled:hover:bg-muted'
-const searchResultDateFormat = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric',
-  month: 'numeric',
-  year: 'numeric',
-})
+
+function formatSearchResultDate(createdAt: string): string {
+  const date = new Date(createdAt)
+  return `${date.getDate()}.${date.getMonth() + 1}.${date.getFullYear()}`
+}
 
 type SearchStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'error'
 
@@ -60,7 +50,6 @@ export function ChatSearchPanel({
   const [showResults, setShowResults] = useState(true)
   const [hasMore, setHasMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   const requestIdRef = useRef(0)
   const controllerRef = useRef<AbortController | null>(null)
@@ -91,7 +80,6 @@ export function ChatSearchPanel({
 
       if (append) setLoadingMore(true)
       else setStatus('loading')
-      setError(null)
 
       try {
         const page = await searchChatMessages(chatId, trimmed, token, {
@@ -138,11 +126,6 @@ export function ChatSearchPanel({
           if (mountedRef.current) onAccessDenied()
           return
         }
-        if (err instanceof ApiError && err.code === 'network_error') {
-          setError(loadErrorMessage(err, 'Ошибка поиска. Обновите страницу.'))
-        } else {
-          setError('Ошибка поиска. Обновите страницу.')
-        }
         setStatus('error')
       } finally {
         if (requestId === requestIdRef.current) {
@@ -169,7 +152,6 @@ export function ChatSearchPanel({
       setHasMore(false)
       setLoadingMore(false)
       cursorRef.current = null
-      setError(null)
 
       if (!bounded.trim()) {
         setStatus('idle')
@@ -188,10 +170,6 @@ export function ChatSearchPanel({
     onQueryChange('')
     inputRef.current?.focus()
   }, [onQueryChange])
-
-  const retry = useCallback(() => {
-    void runSearch(query, false)
-  }, [query, runSearch])
 
   const selectResult = useCallback(
     (index: number) => {
@@ -246,7 +224,6 @@ export function ChatSearchPanel({
     setHasMore(false)
     setLoadingMore(false)
     cursorRef.current = null
-    setError(null)
     setStatus(nextStatus)
   }, [])
 
@@ -380,11 +357,7 @@ export function ChatSearchPanel({
             role="alert"
           >
             <AlertCircle className="size-4 shrink-0 text-destructive" aria-hidden />
-            <span className="flex-1">{error ?? 'Ошибка поиска. Обновите страницу.'}</span>
-            <Button type="button" variant="ghost" size="sm" onClick={retry}>
-              <RotateCcw className="size-3.5" aria-hidden />
-              Повторить
-            </Button>
+            <span>Ошибка поиска. Обновите страницу</span>
           </div>
         ) : null}
 
@@ -432,7 +405,7 @@ export function ChatSearchPanel({
                     dateTime={message.created_at}
                     className="shrink-0 text-sm text-muted-foreground"
                   >
-                    {searchResultDateFormat.format(new Date(message.created_at))}
+                    {formatSearchResultDate(message.created_at)}
                   </time>
                 </button>
               )

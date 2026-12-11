@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,7 @@ import { server } from '../../../mocks/server'
 const FIRST_CHAT_ID = '00000000-0000-4000-8000-000000000101'
 const SECOND_CHAT_ID = '00000000-0000-4000-8000-000000000102'
 const MESSAGE_ID = '20000000-0000-4000-8000-000000000101'
+const MESSAGE_CREATED_AT = new Date(2026, 11, 7, 12).toISOString()
 
 function resultPage(body: string) {
   return {
@@ -18,7 +19,7 @@ function resultPage(body: string) {
         seq: 12,
         sender_id: '00000000-0000-4000-8000-000000000001',
         body,
-        created_at: '2026-11-02T10:00:00Z',
+        created_at: MESSAGE_CREATED_AT,
       },
     ],
     next_after_seq: 12,
@@ -54,7 +55,9 @@ describe('ChatSearchPanel', () => {
     )
 
     await user.type(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }), 'сообщение')
-    await user.click(await screen.findByRole('option', { name: /Найденное сообщение/ }))
+    const result = await screen.findByRole('option', { name: /Найденное сообщение/ })
+    expect(within(result).getByText('7.12.2026')).toHaveAttribute('datetime', MESSAGE_CREATED_AT)
+    await user.click(result)
 
     expect(onOpenMessage).toHaveBeenCalledWith(MESSAGE_ID)
   })
@@ -98,12 +101,19 @@ describe('ChatSearchPanel', () => {
     expect(await screen.findByTestId('chat-search-empty')).toBeInTheDocument()
   })
 
-  it('shows an error and allows retrying the search', async () => {
+  it('shows the search error without a retry button and clears it on a new query', async () => {
     const user = userEvent.setup()
-    const request = vi.fn(() =>
-      HttpResponse.json({ code: 'history_unavailable', message: 'Unavailable' }, { status: 503 }),
+    server.use(
+      http.get('/chats/:chatId/messages/search', ({ request }) => {
+        const query = new URL(request.url).searchParams.get('q')
+        return query === 'попробуй'
+          ? HttpResponse.json(
+              { code: 'history_unavailable', message: 'Unavailable' },
+              { status: 503 },
+            )
+          : HttpResponse.json(resultPage('Найденное сообщение'))
+      }),
     )
-    server.use(http.get('/chats/:chatId/messages/search', request))
     render(
       <ChatSearchPanel
         chatId={FIRST_CHAT_ID}
@@ -117,12 +127,16 @@ describe('ChatSearchPanel', () => {
       />,
     )
 
-    await user.type(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }), 'попробуй')
-    expect(await screen.findByTestId('chat-search-error')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Повторить' }))
+    const input = screen.getByRole('textbox', { name: 'Поиск по сообщениям' })
+    await user.type(input, 'попробуй')
+    const error = await screen.findByRole('alert')
+    expect(error).toHaveTextContent(/^Ошибка поиска\. Обновите страницу$/)
+    expect(within(error).queryByRole('button')).not.toBeInTheDocument()
 
-    await waitFor(() => expect(request).toHaveBeenCalledTimes(2))
-    expect(screen.getByTestId('chat-search-error')).toBeInTheDocument()
+    await user.clear(input)
+    await user.type(input, 'сообщение')
+    expect(await screen.findByRole('option', { name: /Найденное сообщение/ })).toBeInTheDocument()
+    expect(error).not.toBeInTheDocument()
   })
 
   it('discards an in-flight result after the chat changes', async () => {
