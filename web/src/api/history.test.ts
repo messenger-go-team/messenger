@@ -12,6 +12,7 @@ import {
   getChatReceipts,
   listChats,
   markChatRead,
+  searchChatMessages,
 } from './history'
 
 const ALICE_ID = '00000000-0000-4000-8000-000000000001'
@@ -528,6 +529,112 @@ describe('History API', () => {
   })
 
   // Read endpoint проверяет monotonic cursor, membership и влияние cursor на unread_count.
+  describe('GET /chats/{chat_id}/messages/search', () => {
+    it('returns case-insensitive matches in seq order with a null cursor by default', async () => {
+      addMockHistoryMessage({
+        id: '30000000-0000-4000-8000-000000000010',
+        chat_id: INITIAL_CHAT_ID,
+        seq: 7,
+        sender_id: ALICE_ID,
+        body: 'Hello again',
+        created_at: '2026-11-02T10:07:00Z',
+      })
+
+      const page = await searchChatMessages(INITIAL_CHAT_ID, 'HELLO', await aliceToken(), {
+        limit: 50,
+      })
+
+      expect(page).toEqual({
+        messages: [
+          {
+            id: '30000000-0000-4000-8000-000000000010',
+            chat_id: INITIAL_CHAT_ID,
+            seq: 7,
+            sender_id: ALICE_ID,
+            body: 'Hello again',
+            created_at: '2026-11-02T10:07:00Z',
+          },
+        ],
+        next_after_seq: 7,
+        has_more: false,
+      })
+    })
+
+    it('pages forward with an exclusive after_seq cursor', async () => {
+      const bodies = ['needle one', 'needle two', 'needle three']
+      bodies.forEach((body, index) => {
+        addMockHistoryMessage({
+          id: `30000000-0000-4000-8000-00000000002${index}`,
+          chat_id: INITIAL_CHAT_ID,
+          seq: 7 + index,
+          sender_id: ALICE_ID,
+          body,
+          created_at: `2026-11-02T10:00:${String(10 + index).padStart(2, '0')}Z`,
+        })
+      })
+      const token = await aliceToken()
+
+      const first = await searchChatMessages(INITIAL_CHAT_ID, 'needle', token, { limit: 2 })
+
+      expect(first.messages.map((message) => message.seq)).toEqual([7, 8])
+      expect(first).toMatchObject({ next_after_seq: 8, has_more: true })
+
+      const second = await searchChatMessages(INITIAL_CHAT_ID, 'needle', token, {
+        afterSeq: first.next_after_seq ?? 0,
+        limit: 2,
+      })
+
+      expect(second.messages.map((message) => message.seq)).toEqual([9])
+      expect(second).toMatchObject({ next_after_seq: 9, has_more: false })
+    })
+
+    it('returns an empty page with a null cursor when nothing matches', async () => {
+      const page = await searchChatMessages(INITIAL_CHAT_ID, 'no-such-text', await aliceToken())
+
+      expect(page).toEqual({ messages: [], next_after_seq: null, has_more: false })
+    })
+
+    it('returns 403 for a non-member without leaking the chat', async () => {
+      const charlieToken = await addCharlieAndCreateToken()
+
+      await expect(
+        searchChatMessages(INITIAL_CHAT_ID, 'message', charlieToken),
+      ).rejects.toMatchObject({ status: 403 })
+    })
+
+    it('returns 404 for an unknown chat and 401 for an invalid token', async () => {
+      await expect(
+        searchChatMessages(UNKNOWN_ID, 'message', await aliceToken()),
+      ).rejects.toMatchObject({ status: 404 })
+
+      await expect(
+        searchChatMessages(INITIAL_CHAT_ID, 'message', 'bad-token'),
+      ).rejects.toMatchObject({ status: 401 })
+    })
+
+    it.each([
+      ['empty q', `/chats/${INITIAL_CHAT_ID}/messages/search?q=`],
+      ['whitespace q', `/chats/${INITIAL_CHAT_ID}/messages/search?q=%20%20`],
+      [
+        'q over 256 code points',
+        `/chats/${INITIAL_CHAT_ID}/messages/search?q=${'%D0%BE'.repeat(257)}`,
+      ],
+      ['missing q', `/chats/${INITIAL_CHAT_ID}/messages/search`],
+      ['after_seq below 0', `/chats/${INITIAL_CHAT_ID}/messages/search?q=a&after_seq=-1`],
+      ['limit zero', `/chats/${INITIAL_CHAT_ID}/messages/search?q=a&limit=0`],
+      ['limit above 100', `/chats/${INITIAL_CHAT_ID}/messages/search?q=a&limit=101`],
+      ['repeated q', `/chats/${INITIAL_CHAT_ID}/messages/search?q=a&q=b`],
+      ['unknown parameter', `/chats/${INITIAL_CHAT_ID}/messages/search?q=a&before_seq=3`],
+    ])('returns 422 for %s', async (_name, path) => {
+      const response = await fetch(path, {
+        headers: { Authorization: `Bearer ${await aliceToken()}` },
+      })
+
+      expect(response.status).toBe(422)
+      expect(await response.json()).toMatchObject({ code: 'validation_error' })
+    })
+  })
+
   describe('POST /chats/{chat_id}/read', () => {
     it('advances only the current member cursor and returns an empty 204', async () => {
       const response = await fetch(`/chats/${INITIAL_CHAT_ID}/read`, {

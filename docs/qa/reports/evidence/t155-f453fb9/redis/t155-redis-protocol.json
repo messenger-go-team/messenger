@@ -1,0 +1,760 @@
+{
+  "status": "Passed",
+  "case": "T155 / Redis restart with two Chat replicas",
+  "startedAt": "2026-12-09T04:03:15.086Z",
+  "revision": "f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+  "origin": "http://127.0.0.1:19364",
+  "project": "messenger-qa-staging-t155f2",
+  "redisImage": "redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483",
+  "node": "v24.16.0",
+  "checks": [
+    {
+      "at": "2026-12-09T04:03:15.172Z",
+      "name": "Gateway matches exact CI revision",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:15.766Z",
+      "name": "Two distinct Chat containers at the same revision",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:15.767Z",
+      "name": "Dedicated Redis from pinned staging image",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:15.767Z",
+      "name": "History matches CI revision",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:16.629Z",
+      "name": "Redis answers before restart",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:17.926Z",
+      "name": "Temporary Redis key exists before restart",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:20.939Z",
+      "name": "Two synthetic accounts authenticated via Auth",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:21.012Z",
+      "name": "Complete History page at baseline",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:21.013Z",
+      "name": "Fresh History is empty",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:21.037Z",
+      "name": "HTTP 101 on different replicas, verified by real upstream addresses",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:21.321Z",
+      "name": "Control message acknowledged by Chat A and delivered to B on Chat B",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:21.366Z",
+      "name": "First attempt committed and first two confirmations deliberately withheld from A",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:21.381Z",
+      "name": "Complete History page at beforeRestart",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:21.381Z",
+      "name": "History contains both exact rows before stopping Redis",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:22.388Z",
+      "name": "Redis container was actually stopped",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:22.413Z",
+      "name": "Complete History page at redisStopped",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:22.413Z",
+      "name": "Both stored rows unchanged while Redis was stopped",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:23.428Z",
+      "name": "Both replicas reject a new WS handshake with HTTP 503 while Redis is down",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:26.880Z",
+      "name": "Redis recovered and the transient key was cleared",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:27.367Z",
+      "name": "Redis container StartedAt proves a full restart",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:27.368Z",
+      "name": "Neither Chat replica, History nor PostgreSQL restarted",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:27.381Z",
+      "name": "Complete History page at redisRestartedBeforeRetry",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:27.381Z",
+      "name": "History still contains the original rows before retry",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:27.390Z",
+      "name": "Sender reconnects to the other Chat instance",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:27.440Z",
+      "name": "Cross-replica retry retains original server ID, seq, created_at and idempotency key",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:27.449Z",
+      "name": "Complete History page at afterRetry",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:27.449Z",
+      "name": "Exactly one unchanged History row for the replayed message",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:27.520Z",
+      "name": "Receiver reconnect is routed to Chat A for cross-replica fanout control",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:27.672Z",
+      "name": "A fresh message after Redis recovery is acknowledged and reaches the other replica",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:29.876Z",
+      "name": "Exactly one retry and no duplicate live message.new",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:29.887Z",
+      "name": "Complete History page at final",
+      "passed": true
+    },
+    {
+      "at": "2026-12-09T04:03:29.887Z",
+      "name": "Final History contains seq 1, 2 and 3 once each",
+      "passed": true
+    }
+  ],
+  "topology": {
+    "before": {
+      "a": {
+        "id": "56d82e83cc58",
+        "image": "messenger-qa-chat:f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+        "startedAt": "2026-12-09T04:03:11.354388498Z",
+        "status": "running",
+        "ip": "192.168.96.7"
+      },
+      "b": {
+        "id": "687cfa60122d",
+        "image": "messenger-qa-chat:f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+        "startedAt": "2026-12-09T04:03:10.606236673Z",
+        "status": "running",
+        "ip": "192.168.96.6"
+      },
+      "redis": {
+        "id": "ba6ee3bab76d",
+        "image": "redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483",
+        "startedAt": "2026-12-09T04:02:52.197718406Z",
+        "status": "running",
+        "ip": ""
+      },
+      "history": {
+        "id": "aef96222a588",
+        "image": "messenger-qa-history:f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+        "startedAt": "2026-12-09T04:03:09.196601031Z",
+        "status": "running",
+        "ip": "192.168.96.4"
+      },
+      "postgres": {
+        "id": "b278d0362431",
+        "image": "messenger-qa-postgres:f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+        "startedAt": "2026-12-09T04:02:51.57645669Z",
+        "status": "running",
+        "ip": "192.168.96.2"
+      }
+    },
+    "after": {
+      "a": {
+        "id": "56d82e83cc58",
+        "image": "messenger-qa-chat:f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+        "startedAt": "2026-12-09T04:03:11.354388498Z",
+        "status": "running",
+        "ip": "192.168.96.7"
+      },
+      "b": {
+        "id": "687cfa60122d",
+        "image": "messenger-qa-chat:f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+        "startedAt": "2026-12-09T04:03:10.606236673Z",
+        "status": "running",
+        "ip": "192.168.96.6"
+      },
+      "redis": {
+        "id": "ba6ee3bab76d",
+        "image": "redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483",
+        "startedAt": "2026-12-09T04:03:23.663225093Z",
+        "status": "running",
+        "ip": ""
+      },
+      "history": {
+        "id": "aef96222a588",
+        "image": "messenger-qa-history:f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+        "startedAt": "2026-12-09T04:03:09.196601031Z",
+        "status": "running",
+        "ip": "192.168.96.4"
+      },
+      "postgres": {
+        "id": "b278d0362431",
+        "image": "messenger-qa-postgres:f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+        "startedAt": "2026-12-09T04:02:51.57645669Z",
+        "status": "running",
+        "ip": "192.168.96.2"
+      }
+    }
+  },
+  "connections": [
+    {
+      "name": "A-before",
+      "account": "A",
+      "replica": "a",
+      "attemptAt": "2026-12-09T04:03:21.014Z",
+      "upgrade": {
+        "at": "2026-12-09T04:03:21.034Z",
+        "http": 101,
+        "upstream": "192.168.96.7:8080",
+        "subprotocol": "messenger.v1"
+      },
+      "closed": {
+        "at": "2026-12-09T04:03:23.434Z",
+        "code": 1000
+      }
+    },
+    {
+      "name": "B-before",
+      "account": "B",
+      "replica": "b",
+      "attemptAt": "2026-12-09T04:03:21.021Z",
+      "upgrade": {
+        "at": "2026-12-09T04:03:21.036Z",
+        "http": 101,
+        "upstream": "192.168.96.6:8080",
+        "subprotocol": "messenger.v1"
+      },
+      "closed": {
+        "at": "2026-12-09T04:03:27.453Z",
+        "code": 1000
+      }
+    },
+    {
+      "name": "A-outage-probe",
+      "account": "A",
+      "replica": "a",
+      "attemptAt": "2026-12-09T04:03:22.413Z",
+      "upgrade": {
+        "at": "2026-12-09T04:03:23.424Z",
+        "http": 503,
+        "upstream": "192.168.96.7:8080"
+      },
+      "closed": {
+        "at": "2026-12-09T04:03:23.426Z",
+        "code": 1006
+      }
+    },
+    {
+      "name": "B-outage-probe",
+      "account": "B",
+      "replica": "b",
+      "attemptAt": "2026-12-09T04:03:22.414Z",
+      "upgrade": {
+        "at": "2026-12-09T04:03:23.427Z",
+        "http": 503,
+        "upstream": "192.168.96.6:8080"
+      },
+      "closed": {
+        "at": "2026-12-09T04:03:23.427Z",
+        "code": 1006
+      }
+    },
+    {
+      "name": "A-retry",
+      "account": "A",
+      "replica": "b",
+      "attemptAt": "2026-12-09T04:03:27.381Z",
+      "upgrade": {
+        "at": "2026-12-09T04:03:27.390Z",
+        "http": 101,
+        "upstream": "192.168.96.6:8080",
+        "subprotocol": "messenger.v1"
+      },
+      "closed": {
+        "at": "2026-12-09T04:03:29.891Z",
+        "code": 1000
+      }
+    },
+    {
+      "name": "B-after",
+      "account": "B",
+      "replica": "a",
+      "attemptAt": "2026-12-09T04:03:27.503Z",
+      "upgrade": {
+        "at": "2026-12-09T04:03:27.519Z",
+        "http": 101,
+        "upstream": "192.168.96.7:8080",
+        "subprotocol": "messenger.v1"
+      },
+      "closed": {
+        "at": "2026-12-09T04:03:29.892Z",
+        "code": 1000
+      }
+    }
+  ],
+  "history": {
+    "baseline": {
+      "at": "2026-12-09T04:03:21.012Z",
+      "account": "B",
+      "http": 200,
+      "path": "/chats/11cf76bf-90af-4d58-97f4-e9b2e936cbe2/messages?after_seq=0&limit=100",
+      "rows": [],
+      "next_after_seq": null,
+      "has_more_after": false
+    },
+    "beforeRestart": {
+      "at": "2026-12-09T04:03:21.381Z",
+      "account": "B",
+      "http": 200,
+      "path": "/chats/11cf76bf-90af-4d58-97f4-e9b2e936cbe2/messages?after_seq=0&limit=100",
+      "rows": [
+        {
+          "id": "8ef1b6ef-5ffd-4bde-aaaf-15c881739ea7",
+          "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+          "seq": 1,
+          "sender_id": "e9b6434e-8909-406b-bdd8-677a443f4a83",
+          "body": "T155 Redis: confirmed before restart",
+          "created_at": "2026-12-09T04:03:21.233629Z"
+        },
+        {
+          "id": "953a3cb1-647c-4fe3-9efb-23020b5801e0",
+          "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+          "seq": 2,
+          "sender_id": "e9b6434e-8909-406b-bdd8-677a443f4a83",
+          "body": "T155 Redis: retry after restart",
+          "created_at": "2026-12-09T04:03:21.328657Z"
+        }
+      ],
+      "next_after_seq": 2,
+      "has_more_after": false
+    },
+    "redisStopped": {
+      "at": "2026-12-09T04:03:22.413Z",
+      "account": "B",
+      "http": 200,
+      "path": "/chats/11cf76bf-90af-4d58-97f4-e9b2e936cbe2/messages?after_seq=0&limit=100",
+      "rows": [
+        {
+          "id": "8ef1b6ef-5ffd-4bde-aaaf-15c881739ea7",
+          "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+          "seq": 1,
+          "sender_id": "e9b6434e-8909-406b-bdd8-677a443f4a83",
+          "body": "T155 Redis: confirmed before restart",
+          "created_at": "2026-12-09T04:03:21.233629Z"
+        },
+        {
+          "id": "953a3cb1-647c-4fe3-9efb-23020b5801e0",
+          "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+          "seq": 2,
+          "sender_id": "e9b6434e-8909-406b-bdd8-677a443f4a83",
+          "body": "T155 Redis: retry after restart",
+          "created_at": "2026-12-09T04:03:21.328657Z"
+        }
+      ],
+      "next_after_seq": 2,
+      "has_more_after": false
+    },
+    "redisRestartedBeforeRetry": {
+      "at": "2026-12-09T04:03:27.381Z",
+      "account": "A",
+      "http": 200,
+      "path": "/chats/11cf76bf-90af-4d58-97f4-e9b2e936cbe2/messages?after_seq=0&limit=100",
+      "rows": [
+        {
+          "id": "8ef1b6ef-5ffd-4bde-aaaf-15c881739ea7",
+          "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+          "seq": 1,
+          "sender_id": "e9b6434e-8909-406b-bdd8-677a443f4a83",
+          "body": "T155 Redis: confirmed before restart",
+          "created_at": "2026-12-09T04:03:21.233629Z"
+        },
+        {
+          "id": "953a3cb1-647c-4fe3-9efb-23020b5801e0",
+          "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+          "seq": 2,
+          "sender_id": "e9b6434e-8909-406b-bdd8-677a443f4a83",
+          "body": "T155 Redis: retry after restart",
+          "created_at": "2026-12-09T04:03:21.328657Z"
+        }
+      ],
+      "next_after_seq": 2,
+      "has_more_after": false
+    },
+    "afterRetry": {
+      "at": "2026-12-09T04:03:27.449Z",
+      "account": "B",
+      "http": 200,
+      "path": "/chats/11cf76bf-90af-4d58-97f4-e9b2e936cbe2/messages?after_seq=0&limit=100",
+      "rows": [
+        {
+          "id": "8ef1b6ef-5ffd-4bde-aaaf-15c881739ea7",
+          "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+          "seq": 1,
+          "sender_id": "e9b6434e-8909-406b-bdd8-677a443f4a83",
+          "body": "T155 Redis: confirmed before restart",
+          "created_at": "2026-12-09T04:03:21.233629Z"
+        },
+        {
+          "id": "953a3cb1-647c-4fe3-9efb-23020b5801e0",
+          "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+          "seq": 2,
+          "sender_id": "e9b6434e-8909-406b-bdd8-677a443f4a83",
+          "body": "T155 Redis: retry after restart",
+          "created_at": "2026-12-09T04:03:21.328657Z"
+        }
+      ],
+      "next_after_seq": 2,
+      "has_more_after": false
+    },
+    "final": {
+      "at": "2026-12-09T04:03:29.887Z",
+      "account": "A",
+      "http": 200,
+      "path": "/chats/11cf76bf-90af-4d58-97f4-e9b2e936cbe2/messages?after_seq=0&limit=100",
+      "rows": [
+        {
+          "id": "8ef1b6ef-5ffd-4bde-aaaf-15c881739ea7",
+          "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+          "seq": 1,
+          "sender_id": "e9b6434e-8909-406b-bdd8-677a443f4a83",
+          "body": "T155 Redis: confirmed before restart",
+          "created_at": "2026-12-09T04:03:21.233629Z"
+        },
+        {
+          "id": "953a3cb1-647c-4fe3-9efb-23020b5801e0",
+          "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+          "seq": 2,
+          "sender_id": "e9b6434e-8909-406b-bdd8-677a443f4a83",
+          "body": "T155 Redis: retry after restart",
+          "created_at": "2026-12-09T04:03:21.328657Z"
+        },
+        {
+          "id": "90fa6dc2-8f0c-4057-87b5-9daed11c2635",
+          "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+          "seq": 3,
+          "sender_id": "bd96db70-ce38-4737-bc94-146fee79c6e5",
+          "body": "T155 Redis: new cross-replica message after restart",
+          "created_at": "2026-12-09T04:03:27.544139Z"
+        }
+      ],
+      "next_after_seq": 3,
+      "has_more_after": false
+    }
+  },
+  "redis": {
+    "readyBefore": {
+      "at": "2026-12-09T04:03:15.787Z",
+      "a": 200,
+      "b": 200
+    },
+    "stopRequestedAt": "2026-12-09T04:03:21.381Z",
+    "stopReturnedAt": "2026-12-09T04:03:22.081Z",
+    "stopped": {
+      "id": "ba6ee3bab76d",
+      "image": "redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483",
+      "startedAt": "2026-12-09T04:02:52.197718406Z",
+      "status": "exited",
+      "ip": ""
+    },
+    "readyDuring": {
+      "at": "2026-12-09T04:03:22.400Z",
+      "a": 503,
+      "b": 503
+    },
+    "existingSocketsWhileDown": {
+      "at": "2026-12-09T04:03:23.428Z",
+      "a": 1,
+      "b": 1
+    },
+    "senderTestCloseAt": "2026-12-09T04:03:23.428Z",
+    "startRequestedAt": "2026-12-09T04:03:23.473Z",
+    "startReturnedAt": "2026-12-09T04:03:24.298Z",
+    "readyAfter": {
+      "at": "2026-12-09T04:03:25.551Z",
+      "a": 200,
+      "b": 200
+    }
+  },
+  "ws": [
+    {
+      "at": "2026-12-09T04:03:21.218Z",
+      "session": "A-before",
+      "replica": "a",
+      "direction": "out",
+      "delivery": "sent",
+      "type": "message.send",
+      "id": "7afb050e-7978-41d8-9bcc-9aa0ab21280d",
+      "payload": {
+        "client_msg_id": "0b3a205c-2adb-471f-b0fe-7893015a89d8",
+        "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+        "body": "T155 Redis: confirmed before restart"
+      }
+    },
+    {
+      "at": "2026-12-09T04:03:21.266Z",
+      "session": "A-before",
+      "replica": "a",
+      "direction": "in",
+      "delivery": "delivered",
+      "type": "message.ack",
+      "id": "7afb050e-7978-41d8-9bcc-9aa0ab21280d",
+      "payload": {
+        "client_msg_id": "0b3a205c-2adb-471f-b0fe-7893015a89d8",
+        "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+        "seq": 1,
+        "message_id": "8ef1b6ef-5ffd-4bde-aaaf-15c881739ea7",
+        "created_at": "2026-12-09T04:03:21.233629Z"
+      }
+    },
+    {
+      "at": "2026-12-09T04:03:21.273Z",
+      "session": "A-before",
+      "replica": "a",
+      "direction": "in",
+      "delivery": "delivered",
+      "type": "message.new",
+      "id": "8d950106-3215-4777-b74d-d47757c6afdb",
+      "payload": {
+        "client_msg_id": "0b3a205c-2adb-471f-b0fe-7893015a89d8",
+        "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+        "seq": 1,
+        "message_id": "8ef1b6ef-5ffd-4bde-aaaf-15c881739ea7",
+        "body": "T155 Redis: confirmed before restart",
+        "created_at": "2026-12-09T04:03:21.233629Z",
+        "sender_id": "e9b6434e-8909-406b-bdd8-677a443f4a83"
+      }
+    },
+    {
+      "at": "2026-12-09T04:03:21.274Z",
+      "session": "B-before",
+      "replica": "b",
+      "direction": "in",
+      "delivery": "delivered",
+      "type": "message.new",
+      "id": "8d950106-3215-4777-b74d-d47757c6afdb",
+      "payload": {
+        "client_msg_id": "0b3a205c-2adb-471f-b0fe-7893015a89d8",
+        "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+        "seq": 1,
+        "message_id": "8ef1b6ef-5ffd-4bde-aaaf-15c881739ea7",
+        "body": "T155 Redis: confirmed before restart",
+        "created_at": "2026-12-09T04:03:21.233629Z",
+        "sender_id": "e9b6434e-8909-406b-bdd8-677a443f4a83"
+      }
+    },
+    {
+      "at": "2026-12-09T04:03:21.321Z",
+      "session": "A-before",
+      "replica": "a",
+      "direction": "out",
+      "delivery": "sent",
+      "type": "message.send",
+      "id": "dff9a085-0f8f-4be8-9d96-69f727deb2a1",
+      "payload": {
+        "client_msg_id": "2dc50534-9194-411c-b252-d831510e2bb5",
+        "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+        "body": "T155 Redis: retry after restart"
+      }
+    },
+    {
+      "at": "2026-12-09T04:03:21.339Z",
+      "session": "A-before",
+      "replica": "a",
+      "direction": "in",
+      "delivery": "withheld_from_test_sender",
+      "type": "message.ack",
+      "id": "dff9a085-0f8f-4be8-9d96-69f727deb2a1",
+      "payload": {
+        "client_msg_id": "2dc50534-9194-411c-b252-d831510e2bb5",
+        "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+        "seq": 2,
+        "message_id": "953a3cb1-647c-4fe3-9efb-23020b5801e0",
+        "created_at": "2026-12-09T04:03:21.328657Z"
+      }
+    },
+    {
+      "at": "2026-12-09T04:03:21.343Z",
+      "session": "A-before",
+      "replica": "a",
+      "direction": "in",
+      "delivery": "withheld_from_test_sender",
+      "type": "message.new",
+      "id": "f79f2e95-111e-4717-b00f-0682450a90dc",
+      "payload": {
+        "client_msg_id": "2dc50534-9194-411c-b252-d831510e2bb5",
+        "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+        "seq": 2,
+        "message_id": "953a3cb1-647c-4fe3-9efb-23020b5801e0",
+        "body": "T155 Redis: retry after restart",
+        "created_at": "2026-12-09T04:03:21.328657Z",
+        "sender_id": "e9b6434e-8909-406b-bdd8-677a443f4a83"
+      }
+    },
+    {
+      "at": "2026-12-09T04:03:21.344Z",
+      "session": "B-before",
+      "replica": "b",
+      "direction": "in",
+      "delivery": "delivered",
+      "type": "message.new",
+      "id": "f79f2e95-111e-4717-b00f-0682450a90dc",
+      "payload": {
+        "client_msg_id": "2dc50534-9194-411c-b252-d831510e2bb5",
+        "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+        "seq": 2,
+        "message_id": "953a3cb1-647c-4fe3-9efb-23020b5801e0",
+        "body": "T155 Redis: retry after restart",
+        "created_at": "2026-12-09T04:03:21.328657Z",
+        "sender_id": "e9b6434e-8909-406b-bdd8-677a443f4a83"
+      }
+    },
+    {
+      "at": "2026-12-09T04:03:27.390Z",
+      "session": "A-retry",
+      "replica": "b",
+      "direction": "out",
+      "delivery": "sent",
+      "type": "message.send",
+      "id": "fcb35390-daec-432d-8dc5-57c36cd9677b",
+      "payload": {
+        "client_msg_id": "2dc50534-9194-411c-b252-d831510e2bb5",
+        "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+        "body": "T155 Redis: retry after restart"
+      }
+    },
+    {
+      "at": "2026-12-09T04:03:27.406Z",
+      "session": "A-retry",
+      "replica": "b",
+      "direction": "in",
+      "delivery": "delivered",
+      "type": "message.ack",
+      "id": "fcb35390-daec-432d-8dc5-57c36cd9677b",
+      "payload": {
+        "client_msg_id": "2dc50534-9194-411c-b252-d831510e2bb5",
+        "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+        "seq": 2,
+        "message_id": "953a3cb1-647c-4fe3-9efb-23020b5801e0",
+        "created_at": "2026-12-09T04:03:21.328657Z"
+      }
+    },
+    {
+      "at": "2026-12-09T04:03:27.532Z",
+      "session": "B-after",
+      "replica": "a",
+      "direction": "out",
+      "delivery": "sent",
+      "type": "message.send",
+      "id": "e0378822-26d5-4081-9957-b67b932897f7",
+      "payload": {
+        "client_msg_id": "0bcb66fe-a567-418f-b16b-7fcc8d9ee35d",
+        "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+        "body": "T155 Redis: new cross-replica message after restart"
+      }
+    },
+    {
+      "at": "2026-12-09T04:03:27.563Z",
+      "session": "B-after",
+      "replica": "a",
+      "direction": "in",
+      "delivery": "delivered",
+      "type": "message.ack",
+      "id": "e0378822-26d5-4081-9957-b67b932897f7",
+      "payload": {
+        "client_msg_id": "0bcb66fe-a567-418f-b16b-7fcc8d9ee35d",
+        "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+        "seq": 3,
+        "message_id": "90fa6dc2-8f0c-4057-87b5-9daed11c2635",
+        "created_at": "2026-12-09T04:03:27.544139Z"
+      }
+    },
+    {
+      "at": "2026-12-09T04:03:27.628Z",
+      "session": "A-retry",
+      "replica": "b",
+      "direction": "in",
+      "delivery": "delivered",
+      "type": "message.new",
+      "id": "7583e10b-3123-42b0-af05-10a72d2086ee",
+      "payload": {
+        "client_msg_id": "0bcb66fe-a567-418f-b16b-7fcc8d9ee35d",
+        "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+        "seq": 3,
+        "message_id": "90fa6dc2-8f0c-4057-87b5-9daed11c2635",
+        "body": "T155 Redis: new cross-replica message after restart",
+        "created_at": "2026-12-09T04:03:27.544139Z",
+        "sender_id": "bd96db70-ce38-4737-bc94-146fee79c6e5"
+      }
+    },
+    {
+      "at": "2026-12-09T04:03:27.628Z",
+      "session": "B-after",
+      "replica": "a",
+      "direction": "in",
+      "delivery": "delivered",
+      "type": "message.new",
+      "id": "7583e10b-3123-42b0-af05-10a72d2086ee",
+      "payload": {
+        "client_msg_id": "0bcb66fe-a567-418f-b16b-7fcc8d9ee35d",
+        "chat_id": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+        "seq": 3,
+        "message_id": "90fa6dc2-8f0c-4057-87b5-9daed11c2635",
+        "body": "T155 Redis: new cross-replica message after restart",
+        "created_at": "2026-12-09T04:03:27.544139Z",
+        "sender_id": "bd96db70-ce38-4737-bc94-146fee79c6e5"
+      }
+    }
+  ],
+  "chatId": "11cf76bf-90af-4d58-97f4-e9b2e936cbe2",
+  "duplicateObservationMs": 2204,
+  "endedAt": "2026-12-09T04:03:29.938Z"
+}

@@ -1,0 +1,289 @@
+{
+  "case": "T155 / restart Chat while SaveMessage waits on a lock before commit",
+  "result": "Passed",
+  "build": "f453fb92b11e89d9a3d9c65b023053e9ea0e062c",
+  "origin": "http://127.0.0.1:19368",
+  "project": "messenger-qa-staging-t155pre",
+  "sourceArtifact": {
+    "id": 16218836232,
+    "sha256": "1d3144116089093b976a88087abe146359768d1388470f5e529c6db654801466"
+  },
+  "startedAt": "2026-12-09T15:34:45.767Z",
+  "checks": [
+    {
+      "at": "2026-12-09T15:34:45.806Z",
+      "label": "Loopback gateway revision equals CI artifact",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:48.211Z",
+      "label": "Synthetic account a registered",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:49.405Z",
+      "label": "Synthetic account b registered",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:52.450Z",
+      "label": "Two independent live WS sessions",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:52.755Z",
+      "label": "New AB chat has empty History",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:53.054Z",
+      "label": "Fixture acquired PostgreSQL chat row lock",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:53.242Z",
+      "label": "No uncommitted row is visible in History and sender has no confirmation",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:53.247Z",
+      "label": "One pending message before stop",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:53.522Z",
+      "label": "Browser received graceful close 1001 before Chat starts again",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:53.637Z",
+      "label": "Original database wait cleared while fixture lock still held",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:53.681Z",
+      "label": "History still has zero rows and browser has not repeated the send before Chat restarts",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:54.194Z",
+      "label": "The exact Chat container started again",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:54.195Z",
+      "label": "History and PostgreSQL continued running",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:54.477Z",
+      "label": "Automatic retry preserves key, chat and body with a new envelope id",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:54.509Z",
+      "label": "Ack confirms the newly saved first sequence on the restarted socket",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:54.509Z",
+      "label": "Original socket never confirmed the first send",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:54.539Z",
+      "label": "History returns precisely one row matching the retry ack",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:54.658Z",
+      "label": "PostgreSQL has exactly one row for the original idempotency key",
+      "pass": true
+    },
+    {
+      "at": "2026-12-09T15:34:54.794Z",
+      "label": "Reload preserves a single message and sends no third attempt",
+      "pass": true
+    }
+  ],
+  "sender": {
+    "sockets": [
+      {
+        "generation": 1,
+        "opened": "2026-12-09T15:34:52.444Z"
+      },
+      {
+        "generation": 2,
+        "opened": "2026-12-09T15:34:52.639Z",
+        "closed": "2026-12-09T15:34:53.321Z"
+      },
+      {
+        "generation": 3,
+        "opened": "2026-12-09T15:34:54.450Z"
+      },
+      {
+        "generation": 4,
+        "opened": "2026-12-09T15:34:54.718Z"
+      }
+    ],
+    "frames": [
+      {
+        "at": "2026-12-09T15:34:53.111Z",
+        "generation": 2,
+        "direction": "out",
+        "type": "message.send",
+        "id": "59b40ba7-bbb8-462e-afac-458e58a4efba",
+        "chat_id": "c235ecf4-4871-462c-9905-fb8b4ce5d18d",
+        "client_msg_id": "f9ffeab3-eecb-41d6-94b8-3d9221b3d7c6",
+        "body": "T155 restart f453fb9 held before History commit"
+      },
+      {
+        "at": "2026-12-09T15:34:54.465Z",
+        "generation": 3,
+        "direction": "out",
+        "type": "message.send",
+        "id": "60917ff3-bb77-4953-8cf1-e7d131373b80",
+        "chat_id": "c235ecf4-4871-462c-9905-fb8b4ce5d18d",
+        "client_msg_id": "f9ffeab3-eecb-41d6-94b8-3d9221b3d7c6",
+        "body": "T155 restart f453fb9 held before History commit"
+      },
+      {
+        "at": "2026-12-09T15:34:54.477Z",
+        "generation": 3,
+        "direction": "in",
+        "type": "message.ack",
+        "id": "60917ff3-bb77-4953-8cf1-e7d131373b80",
+        "chat_id": "c235ecf4-4871-462c-9905-fb8b4ce5d18d",
+        "client_msg_id": "f9ffeab3-eecb-41d6-94b8-3d9221b3d7c6",
+        "message_id": "8522ce94-1786-4fc0-b7b3-73dc24532461",
+        "seq": 1,
+        "created_at": "2026-12-09T15:34:54.470865Z"
+      },
+      {
+        "at": "2026-12-09T15:34:54.483Z",
+        "generation": 3,
+        "direction": "in",
+        "type": "message.new",
+        "id": "881c3855-9fb7-4bdc-96fb-7c34cc210b14",
+        "chat_id": "c235ecf4-4871-462c-9905-fb8b4ce5d18d",
+        "client_msg_id": "f9ffeab3-eecb-41d6-94b8-3d9221b3d7c6",
+        "message_id": "8522ce94-1786-4fc0-b7b3-73dc24532461",
+        "seq": 1,
+        "created_at": "2026-12-09T15:34:54.470865Z",
+        "body": "T155 restart f453fb9 held before History commit"
+      }
+    ],
+    "closeEvents": [
+      {
+        "at": "2026-12-09T15:34:53.317Z",
+        "code": 1001,
+        "clean": true
+      }
+    ]
+  },
+  "receiver": {
+    "sockets": [
+      {
+        "generation": 1,
+        "opened": "2026-12-09T15:34:52.442Z"
+      },
+      {
+        "generation": 2,
+        "opened": "2026-12-09T15:34:52.640Z",
+        "closed": "2026-12-09T15:34:53.320Z"
+      },
+      {
+        "generation": 3,
+        "opened": "2026-12-09T15:34:54.313Z"
+      }
+    ],
+    "frames": [
+      {
+        "at": "2026-12-09T15:34:54.479Z",
+        "generation": 3,
+        "direction": "in",
+        "type": "message.new",
+        "id": "881c3855-9fb7-4bdc-96fb-7c34cc210b14",
+        "chat_id": "c235ecf4-4871-462c-9905-fb8b4ce5d18d",
+        "client_msg_id": "f9ffeab3-eecb-41d6-94b8-3d9221b3d7c6",
+        "message_id": "8522ce94-1786-4fc0-b7b3-73dc24532461",
+        "seq": 1,
+        "created_at": "2026-12-09T15:34:54.470865Z",
+        "body": "T155 restart f453fb9 held before History commit"
+      }
+    ]
+  },
+  "chromium": "159.0.8154.6",
+  "chatId": "c235ecf4-4871-462c-9905-fb8b4ce5d18d",
+  "initialRows": 0,
+  "before": {
+    "chat": {
+      "id": "9a0ba31168a2",
+      "startedAt": "2026-12-09T15:33:56.780634164Z",
+      "image": "messenger-qa-chat:f453fb92b11e89d9a3d9c65b023053e9ea0e062c"
+    },
+    "history": {
+      "id": "8b6747d0fadb",
+      "startedAt": "2026-12-09T15:33:56.537303172Z",
+      "image": "messenger-qa-history:f453fb92b11e89d9a3d9c65b023053e9ea0e062c"
+    },
+    "postgres": {
+      "id": "b6908a284e0a",
+      "startedAt": "2026-12-09T15:33:47.993694232Z",
+      "image": "messenger-qa-postgres:f453fb92b11e89d9a3d9c65b023053e9ea0e062c"
+    }
+  },
+  "saveTransaction": {
+    "blockerPid": 308,
+    "waiterPid": 301,
+    "state": "blocked before update and commit",
+    "observedAt": "2026-12-09T15:34:53.237Z",
+    "waitClearedAt": "2026-12-09T15:34:53.637Z"
+  },
+  "historyBeforeStop": {
+    "at": "2026-12-09T15:34:53.241Z",
+    "rows": [],
+    "has_more_after": false
+  },
+  "stopRequestedAt": "2026-12-09T15:34:53.247Z",
+  "stoppedAt": "2026-12-09T15:34:53.519Z",
+  "lockReleasedAt": "2026-12-09T15:34:53.673Z",
+  "historyWhileStopped": {
+    "at": "2026-12-09T15:34:53.681Z",
+    "rows": [],
+    "has_more_after": false
+  },
+  "startRequestedAt": "2026-12-09T15:34:53.681Z",
+  "after": {
+    "chat": {
+      "id": "9a0ba31168a2",
+      "startedAt": "2026-12-09T15:34:53.755439321Z",
+      "image": "messenger-qa-chat:f453fb92b11e89d9a3d9c65b023053e9ea0e062c"
+    },
+    "history": {
+      "id": "8b6747d0fadb",
+      "startedAt": "2026-12-09T15:33:56.537303172Z",
+      "image": "messenger-qa-history:f453fb92b11e89d9a3d9c65b023053e9ea0e062c"
+    },
+    "postgres": {
+      "id": "b6908a284e0a",
+      "startedAt": "2026-12-09T15:33:47.993694232Z",
+      "image": "messenger-qa-postgres:f453fb92b11e89d9a3d9c65b023053e9ea0e062c"
+    }
+  },
+  "historyAfterRetry": {
+    "at": "2026-12-09T15:34:54.539Z",
+    "rows": [
+      {
+        "id": "8522ce94-1786-4fc0-b7b3-73dc24532461",
+        "chat_id": "c235ecf4-4871-462c-9905-fb8b4ce5d18d",
+        "seq": 1,
+        "sender_id": "b8450085-6f70-40f6-9190-c1635477812f",
+        "body": "T155 restart f453fb9 held before History commit",
+        "created_at": "2026-12-09T15:34:54.470865Z"
+      }
+    ],
+    "has_more_after": false
+  },
+  "endedAt": "2026-12-09T15:34:54.870Z"
+}
