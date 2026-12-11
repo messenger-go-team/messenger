@@ -1,5 +1,8 @@
 import { SharedArray } from "k6/data";
 
+const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+const NAMESPACE = /^[a-z0-9][a-z0-9_]{2,15}$/;
+
 export const fixturePairs = new SharedArray("messenger fixture pairs", () => {
   const file = __ENV.K6_FIXTURE_FILE;
   const baseUrl = __ENV.BASE_URL;
@@ -19,6 +22,9 @@ export const fixturePairs = new SharedArray("messenger fixture pairs", () => {
   if (manifest?.version !== 1 || manifest.baseUrl !== baseUrl) {
     throw new Error("Fixture manifest version or target origin does not match");
   }
+  if (typeof manifest.namespace !== "string" || !NAMESPACE.test(manifest.namespace)) {
+    throw new Error("Fixture manifest namespace must match [a-z0-9][a-z0-9_]{2,15}");
+  }
   const validAfter = Date.now() + minimumTtl * 1000;
   if (!Number.isSafeInteger(manifest.expiresAt) || manifest.expiresAt <= validAfter) {
     throw new Error("Fixture access tokens are expired or have insufficient TTL. Prepare fixtures again.");
@@ -31,6 +37,17 @@ export const fixturePairs = new SharedArray("messenger fixture pairs", () => {
         ),
       )) {
     throw new Error("Incomplete fixture pairs or insufficient access-token TTL");
+  }
+  for (const [index, pair] of manifest.pairs.entries()) {
+    if (!Number.isSafeInteger(pair.lastSeq) || pair.lastSeq < 0) {
+      throw new Error(`Fixture pair ${index + 1}: lastSeq must be a nonnegative safe integer`);
+    }
+    for (const side of ["a", "b"]) {
+      const id = pair[side].id;
+      if (typeof id !== "string" || !UUID.test(id)) {
+        throw new Error(`Fixture pair ${index + 1}: account ${side} id must be a UUID`);
+      }
+    }
   }
   return manifest.pairs;
 });

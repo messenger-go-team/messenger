@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const { faker } = require("@faker-js/faker");
+const { load } = require("cheerio");
 const { parse } = require("csv-parse/sync");
 const { globSync } = require("glob");
 const { minimatch } = require("minimatch");
@@ -17,6 +18,8 @@ const form = new (require("form-data"))();
 form.append("probe", "ok");
 assert.match(form.getBuffer().toString(), /name="probe"/);
 assert.equal(typeof require("axios").create().get, "function");
+const $ = load('<main><p data-probe="ready">ok</p></main>');
+assert.equal($('main > p[data-probe="ready"]').text(), "ok");
 console.log(
   "Dependency API compatibility controls passed (HTTP collection scope)",
 );

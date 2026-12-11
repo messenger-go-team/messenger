@@ -1,0 +1,28 @@
+{
+  "chatLifecycle": [
+    {
+      "time": "2026-12-09T04:03:29.479698037Z",
+      "level": "INFO",
+      "msg": "shutdown started",
+      "service": "chat"
+    },
+    {
+      "time": "2026-12-09T04:03:29.480293699Z",
+      "level": "INFO",
+      "msg": "server stopped",
+      "service": "chat"
+    },
+    {
+      "time": "2026-12-09T04:03:30.453730403Z",
+      "level": "INFO",
+      "msg": "server listening",
+      "service": "chat",
+      "addr": "[::]:8080"
+    }
+  ],
+  "redisLifecycle": [
+    "1:signal-handler (1796789001) Received SIGTERM scheduling shutdown...",
+    "1:M 09 Dec 2026 04:03:21.603 * User requested shutdown...",
+    "1:M 09 Dec 2026 04:03:24.727 * Ready to accept connections tcp"
+  ]
+}

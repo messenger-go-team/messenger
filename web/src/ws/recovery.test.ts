@@ -1212,3 +1212,282 @@ describe('active tab history synchronization', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 })
+
+interface ServerHistoryOptions {
+  /** Server-side page size; when smaller than the client's limit, History spans several pages. */
+  pageLimit?: number
+  /** Rows written by other members; mutate the array to simulate messages that arrive offline. */
+  extraRows?: HistoryMessage[]
+  /** Holds the page requested with this afterSeq until the returned promise settles. */
+  gate?: (afterSeq: number) => Promise<void> | undefined
+}
+
+/** History backed by the mock server store: REST rows carry no client_msg_id. */
+function serverHistory(
+  server: MockWebSocketServer,
+  calls: string[] = [],
+  { pageLimit = Number.POSITIVE_INFINITY, extraRows = [], gate }: ServerHistoryOptions = {},
+) {
+  const listChats = vi.fn(async (_token: string, mode?: 'initial' | 'reconnect') => {
+    calls.push(`list:${mode ?? 'sync'}`)
+    return [{ id: CHAT_ID }]
+  })
+  const getMessages = vi.fn(
+    async (chatId: string, _token: string, options: { afterSeq: number; limit: number }) => {
+      calls.push(`page:${options.afterSeq}:sent=${server.received.length}`)
+      await gate?.(options.afterSeq)
+      const remaining = [
+        ...server.storedMessages.map((stored) => ({
+          id: stored.messageId,
+          chat_id: stored.chatId,
+          seq: stored.seq,
+          sender_id: stored.senderId,
+          body: stored.body,
+          created_at: stored.createdAt,
+        })),
+        ...extraRows,
+      ]
+        .filter((row) => row.chat_id === chatId && row.seq > options.afterSeq)
+        .sort((left, right) => left.seq - right.seq)
+      const rows = remaining.slice(0, Math.min(options.limit, pageLimit))
+      return {
+        messages: rows,
+        next_after_seq: rows.at(-1)?.seq ?? null,
+        has_more_after: remaining.length > rows.length,
+      } satisfies HistoryPage
+    },
+  )
+  return { listChats, getMessages } satisfies HistoryAdapter
+}
+
+function ownNewEvent(stored: MockWebSocketServer['storedMessages'][number]): MessageNewEvent {
+  return {
+    type: 'message.new',
+    id: '50000000-0000-4000-8000-0000000000ff',
+    ts: stored.createdAt,
+    payload: {
+      chat_id: stored.chatId,
+      client_msg_id: stored.clientMsgId,
+      message_id: stored.messageId,
+      sender_id: stored.senderId,
+      seq: stored.seq,
+      body: stored.body,
+      created_at: stored.createdAt,
+    },
+  }
+}
+
+describe('send recovery against an idempotent backend (#149)', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.clearAllTimers()
+    vi.useRealTimers()
+  })
+
+  it('catches up History before retrying a send dropped before ack and keeps one record', async () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    const server = new MockWebSocketServer({ senderId: USER_ID, dropAcks: 1, newDelayMs: 60_000 })
+    const calls: string[] = []
+    const client = new MessengerWebSocketClient({
+      wsOrigin: 'ws://localhost',
+      accessToken: 'access',
+      currentUserId: USER_ID,
+      webSocketFactory: server.webSocketFactory,
+      history: serverHistory(server, calls),
+      random: () => 0.5,
+    })
+    client.start()
+    await flushMicrotasks()
+    expect(client.getSnapshot().history).toBe('ready')
+
+    client.sendMessage(CHAT_ID, 'saved before drop', CLIENT_ID)
+    const stored = server.storedMessages[0]
+    if (!stored) throw new Error('Expected the first attempt to be stored')
+    expect(server.received).toHaveLength(1)
+    expect(client.getSnapshot().pending[0]?.status).toBe('pending')
+
+    calls.length = 0
+    server.disconnectAll(1001, 'server restart')
+    expect(client.getSnapshot().pending[0]?.status).toBe('pending')
+    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(calls).toEqual(['list:reconnect', 'page:0:sent=1'])
+    expect(server.received).toHaveLength(2)
+    expect(server.received[1]?.payload).toEqual(server.received[0]?.payload)
+    expect(server.received[1]?.id).not.toBe(server.received[0]?.id)
+    expect(server.storedMessages).toHaveLength(1)
+    expect(client.getSnapshot().pending).toMatchObject([
+      { status: 'sent', clientMsgId: CLIENT_ID, messageId: stored.messageId, seq: stored.seq },
+    ])
+    expect(client.getSnapshot().messages.map((item) => item.id)).toEqual([stored.messageId])
+    expect(client.getSyncedCursor(CHAT_ID)).toBe(stored.seq)
+
+    // The first attempt's fan-out lands late on the replacement socket.
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(client.getSnapshot().messages.map((item) => item.id)).toEqual([stored.messageId])
+    expect(client.getSnapshot().pending).toMatchObject([{ status: 'sent' }])
+    expect(server.received).toHaveLength(2)
+    client.stop()
+  })
+
+  it('pages History through next_after_seq on reconnect and retries a dropped send only after the last page', async () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    const server = new MockWebSocketServer({ senderId: USER_ID, dropAcks: 1, newDelayMs: 60_000 })
+    // Seq 1–2 belong to another member and only become visible in History while we are offline.
+    server.ensureSequenceAtLeast(CHAT_ID, 2)
+    const offlineRows: HistoryMessage[] = []
+    const secondPage = deferred<void>()
+    const calls: string[] = []
+    const history = serverHistory(server, calls, {
+      pageLimit: 2,
+      extraRows: offlineRows,
+      gate: (afterSeq) => (afterSeq === 2 ? secondPage.promise : undefined),
+    })
+    const client = new MessengerWebSocketClient({
+      wsOrigin: 'ws://localhost',
+      accessToken: 'access',
+      currentUserId: USER_ID,
+      webSocketFactory: server.webSocketFactory,
+      history,
+      random: () => 0.5,
+    })
+    client.start()
+    await flushMicrotasks()
+    expect(client.getSnapshot().history).toBe('ready')
+    expect(client.getSyncedCursor(CHAT_ID)).toBe(0)
+
+    client.sendMessage(CHAT_ID, 'saved before drop', CLIENT_ID)
+    const stored = server.storedMessages[0]
+    if (!stored) throw new Error('Expected the first attempt to be stored')
+    expect(stored.seq).toBe(3)
+    expect(server.received).toHaveLength(1)
+
+    calls.length = 0
+    history.getMessages.mockClear()
+    server.disconnectAll(1001, 'server restart')
+    offlineRows.push(message(1), message(2))
+    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.advanceTimersByTimeAsync(1)
+
+    // First page is merged, second page is in flight: the send must still wait.
+    expect(calls).toEqual(['list:reconnect', 'page:0:sent=1', 'page:2:sent=1'])
+    expect(history.getMessages).toHaveBeenNthCalledWith(1, CHAT_ID, 'access', {
+      afterSeq: 0,
+      limit: 100,
+    })
+    expect(history.getMessages).toHaveBeenNthCalledWith(2, CHAT_ID, 'access', {
+      afterSeq: 2,
+      limit: 100,
+    })
+    expect(client.getSnapshot().history).toBe('syncing')
+    expect(server.received).toHaveLength(1)
+    expect(client.getSnapshot().pending).toMatchObject([
+      { status: 'pending', clientMsgId: CLIENT_ID },
+    ])
+    expect(client.getSyncedCursor(CHAT_ID)).toBe(0)
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(server.received).toHaveLength(1)
+
+    secondPage.resolve()
+    await flushMicrotasks()
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(history.getMessages).toHaveBeenCalledTimes(2)
+    expect(client.getSnapshot().history).toBe('ready')
+    expect(client.getSyncedCursor(CHAT_ID)).toBe(stored.seq)
+    expect(server.received).toHaveLength(2)
+    expect(server.received[1]?.payload).toEqual(server.received[0]?.payload)
+    expect(server.storedMessages).toHaveLength(1)
+    expect(client.getSnapshot().pending).toMatchObject([
+      { status: 'sent', clientMsgId: CLIENT_ID, messageId: stored.messageId, seq: stored.seq },
+    ])
+    const expectedIds = [message(1).id, message(2).id, stored.messageId]
+    expect(client.getSnapshot().messages.map((item) => item.id)).toEqual(expectedIds)
+
+    // The first attempt's fan-out lands late on the replacement socket.
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(client.getSnapshot().messages.map((item) => item.id)).toEqual(expectedIds)
+    expect(server.received).toHaveLength(2)
+    client.stop()
+  })
+
+  it('confirms a send by its own message.new when the ack never arrives', async () => {
+    const server = new MockWebSocketServer({ senderId: USER_ID, dropAcks: 1 })
+    const client = new MessengerWebSocketClient({
+      wsOrigin: 'ws://localhost',
+      accessToken: 'access',
+      currentUserId: USER_ID,
+      webSocketFactory: server.webSocketFactory,
+      history: serverHistory(server),
+      ackTimeoutMs: 1_000,
+      random: () => 0.5,
+    })
+    client.start()
+    await flushMicrotasks()
+    const socket = Array.from(server.connections)[0]
+    if (!socket) throw new Error('Expected a connection')
+    const close = vi.spyOn(socket, 'close')
+
+    client.sendMessage(CHAT_ID, 'confirmed by new', CLIENT_ID)
+    await vi.advanceTimersByTimeAsync(0)
+    const stored = server.storedMessages[0]
+    if (!stored) throw new Error('Expected a stored message')
+    expect(client.getSnapshot().pending).toMatchObject([
+      { status: 'sent', messageId: stored.messageId, seq: stored.seq },
+    ])
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(close).not.toHaveBeenCalled()
+    expect(client.getSnapshot().transport).toBe('connected')
+    expect(server.received).toHaveLength(1)
+    expect(client.getSnapshot().messages.map((item) => item.id)).toEqual([stored.messageId])
+    client.stop()
+  })
+
+  it('does not resend when its own message.new arrives while reconnect recovery is buffering', async () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    const server = new MockWebSocketServer({ senderId: USER_ID, dropAcks: 1, newDelayMs: 60_000 })
+    const history = serverHistory(server)
+    const reconnectChats = deferred<{ id: string }[]>()
+    history.listChats.mockResolvedValueOnce([{ id: CHAT_ID }])
+    history.listChats.mockReturnValueOnce(reconnectChats.promise)
+    const client = new MessengerWebSocketClient({
+      wsOrigin: 'ws://localhost',
+      accessToken: 'access',
+      currentUserId: USER_ID,
+      webSocketFactory: server.webSocketFactory,
+      history,
+      random: () => 0.5,
+    })
+    client.start()
+    await flushMicrotasks()
+
+    client.sendMessage(CHAT_ID, 'fan-out during recovery', CLIENT_ID)
+    const stored = server.storedMessages[0]
+    if (!stored) throw new Error('Expected a stored message')
+    server.disconnectAll(1001, 'server restart')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(client.getSnapshot().history).toBe('syncing')
+
+    const replacement = Array.from(server.connections).at(-1)
+    if (!replacement) throw new Error('Expected a replacement connection')
+    replacement.serverMessage(JSON.stringify(ownNewEvent(stored)))
+    expect(client.getSnapshot().pending).toMatchObject([
+      { status: 'sent', messageId: stored.messageId },
+    ])
+    expect(client.getSyncedCursor(CHAT_ID)).toBe(0)
+
+    reconnectChats.resolve([{ id: CHAT_ID }])
+    await flushMicrotasks()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(client.getSnapshot().history).toBe('ready')
+    expect(server.received).toHaveLength(1)
+    expect(client.getSnapshot().messages.map((item) => item.id)).toEqual([stored.messageId])
+    expect(client.getSyncedCursor(CHAT_ID)).toBe(stored.seq)
+    client.stop()
+  })
+})
