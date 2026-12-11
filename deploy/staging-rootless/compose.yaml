@@ -56,6 +56,10 @@ services:
 
   ingress:
     image: nginx:alpine
+    ulimits:
+      nofile:
+        soft: 32768
+        hard: 32768
     container_name: messenger36-ingress
     ports:
       - '127.0.0.1:18080:8080'
