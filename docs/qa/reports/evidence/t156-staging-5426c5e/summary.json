@@ -1,0 +1,553 @@
+{
+  "origin": "https://staging.tidingm.ru",
+  "revision": "5426c5e1ee9f0046a43f817b6dcb6a25f8565dba",
+  "generator": {
+    "system": "Compik / Windows",
+    "k6": "2.4.0",
+    "logicalCpu": 12,
+    "memoryGiB": 15.4
+  },
+  "staging": {
+    "vcpu": 1,
+    "memoryGiB": 1.92
+  },
+  "windows": [
+    {
+      "window": 1,
+      "openedAt": "2026-12-11T20:16:45.389Z",
+      "restoredAt": "2026-12-11T20:20:32.6829672Z",
+      "expiry": "2026-12-12T00:16:41.000Z",
+      "restored": true,
+      "https": 200,
+      "wssAfterFinish": "Passed",
+      "safety": [
+        {
+          "utc": "2026-12-11T20:18:53.270Z",
+          "reason": "SSH operation failed: 255 "
+        }
+      ]
+    },
+    {
+      "window": 2,
+      "openedAt": "2026-12-11T20:21:51.344Z",
+      "restoredAt": "2026-12-11T20:22:11.565Z",
+      "expiry": "2026-12-12T00:21:47.000Z",
+      "restored": true,
+      "https": 200,
+      "wssAfterFinish": "Not run",
+      "safety": [
+        {
+          "utc": "2026-12-11T20:21:57.410Z",
+          "reason": "SSH operation failed: 255 Connection timed out during banner exchange Connection to [VPS] port 22 timed out"
+        }
+      ]
+    },
+    {
+      "window": 3,
+      "openedAt": "2026-12-11T20:24:20.426Z",
+      "restoredAt": "2026-12-11T20:32:26.240Z",
+      "expiry": "2026-12-12T00:24:18.000Z",
+      "restored": true,
+      "https": 200,
+      "wssAfterFinish": "Passed",
+      "safety": []
+    },
+    {
+      "window": 4,
+      "openedAt": "2026-12-11T20:34:27.666Z",
+      "restoredAt": "2026-12-11T20:38:53.964Z",
+      "expiry": "2026-12-12T00:34:26.000Z",
+      "restored": true,
+      "https": 200,
+      "wssAfterFinish": "Passed",
+      "safety": []
+    }
+  ],
+  "stages": [
+    {
+      "window": 1,
+      "stage": "pilot",
+      "replicas": 1,
+      "status": "Passed",
+      "reason": null,
+      "targetSockets": 20,
+      "targetRate": 2,
+      "start": "2026-12-11T20:17:10.997Z",
+      "end": "2026-12-11T20:18:33.147Z",
+      "steadyFromUtc": "2026-12-11T20:17:28.082Z",
+      "steadyToUtc": "2026-12-11T20:18:28.081Z",
+      "steadySeconds": 59.999,
+      "observedRate": 2,
+      "client": {
+        "opened": 20,
+        "held": 20,
+        "sent": 120,
+        "acked": 120,
+        "delivered": 120,
+        "errors": 0,
+        "ackTimeouts": 0,
+        "deliveryTimeouts": 0,
+        "deliveryP50": 21,
+        "deliveryP95": 36.1,
+        "deliveryP99": 75.43,
+        "ackP95": 35.05
+      },
+      "auth": {
+        "count": 20,
+        "durationMs": 3615,
+        "minimumRemainingS": 895
+      },
+      "resources": {
+        "minRamMiB": 478.59,
+        "minDiskGiB": 5.06,
+        "maxCPU": 42.17,
+        "samples": 8
+      },
+      "resourcesSteady": {
+        "samples": 4,
+        "maxCpuPercent": 17.01,
+        "minAvailableRamMiB": 478.59,
+        "minFreeDiskGiB": 5.0628
+      },
+      "generatorSteady": {
+        "samples": 1,
+        "maxK6CpuPercentOneCore": null,
+        "maxK6WorkingSetMiB": 54.6,
+        "minHostAvailableMemoryMiB": 2623.7
+      },
+      "wss": [
+        {
+          "replica": "chat-1",
+          "min": 23,
+          "max": 25,
+          "samples": 5
+        }
+      ],
+      "history": {
+        "ok": true,
+        "confirmed": 120
+      },
+      "postgres": {
+        "samples": 8,
+        "inWindow": 4,
+        "waitsSeenInSamples": {
+          "Activity/AutovacuumMain": 4,
+          "Activity/BgwriterHibernate": 4,
+          "Activity/CheckpointerMain": 4,
+          "Activity/IoWorkerMain": 4,
+          "Activity/LogicalLauncherMain": 4,
+          "Activity/WalWriterMain": 4,
+          "Client/ClientRead": 4,
+          "none/none": 4
+        }
+      },
+      "redis": {
+        "calls": 430,
+        "usec": 1804,
+        "rejected": 0,
+        "failed": 0
+      },
+      "prometheusError": null
+    },
+    {
+      "window": 1,
+      "stage": "10",
+      "replicas": 1,
+      "status": "Stopped",
+      "reason": "SSH operation failed: 255 ",
+      "targetSockets": 200,
+      "targetRate": 20,
+      "start": null,
+      "end": null,
+      "steadyFromUtc": null,
+      "steadyToUtc": null,
+      "steadySeconds": null,
+      "observedRate": null,
+      "auth": null,
+      "resources": null,
+      "resourcesSteady": null,
+      "generatorSteady": null,
+      "history": null,
+      "postgres": {
+        "samples": 0,
+        "inWindow": 0,
+        "waitsSeenInSamples": {}
+      },
+      "redis": null,
+      "prometheusError": null
+    },
+    {
+      "window": 3,
+      "stage": "pilot",
+      "replicas": 1,
+      "status": "Passed",
+      "reason": null,
+      "targetSockets": 20,
+      "targetRate": 2,
+      "start": "2026-12-11T20:24:32.746Z",
+      "end": "2026-12-11T20:25:54.902Z",
+      "steadyFromUtc": "2026-12-11T20:24:49.833Z",
+      "steadyToUtc": "2026-12-11T20:25:49.831Z",
+      "steadySeconds": 59.998,
+      "observedRate": 2,
+      "client": {
+        "opened": 20,
+        "held": 20,
+        "sent": 120,
+        "acked": 120,
+        "delivered": 120,
+        "errors": 0,
+        "ackTimeouts": 0,
+        "deliveryTimeouts": 0,
+        "deliveryP50": 22,
+        "deliveryP95": 36.05,
+        "deliveryP99": 52.05,
+        "ackP95": 32.05
+      },
+      "auth": {
+        "count": 20,
+        "durationMs": 3561,
+        "minimumRemainingS": 895
+      },
+      "resources": {
+        "minRamMiB": 290.93,
+        "minDiskGiB": 5.06,
+        "maxCPU": 49.11,
+        "samples": 7
+      },
+      "resourcesSteady": {
+        "samples": 4,
+        "maxCpuPercent": 17.73,
+        "minAvailableRamMiB": 296.45,
+        "minFreeDiskGiB": 5.0605
+      },
+      "generatorSteady": {
+        "samples": 4,
+        "maxK6CpuPercentOneCore": 0.71,
+        "maxK6WorkingSetMiB": 54.1,
+        "minHostAvailableMemoryMiB": 2621.3
+      },
+      "wss": [
+        {
+          "replica": "chat-1",
+          "min": 25,
+          "max": 25,
+          "samples": 5
+        }
+      ],
+      "history": {
+        "ok": true,
+        "confirmed": 120
+      },
+      "postgres": {
+        "samples": 7,
+        "inWindow": 4,
+        "waitsSeenInSamples": {
+          "Activity/AutovacuumMain": 4,
+          "Activity/BgwriterHibernate": 4,
+          "Activity/CheckpointerMain": 4,
+          "Activity/IoWorkerMain": 4,
+          "Activity/LogicalLauncherMain": 4,
+          "Activity/WalWriterMain": 4,
+          "Client/ClientRead": 4,
+          "none/none": 4
+        }
+      },
+      "redis": {
+        "calls": 423,
+        "usec": 2088,
+        "rejected": 0,
+        "failed": 0
+      },
+      "prometheusError": null
+    },
+    {
+      "window": 3,
+      "stage": "10",
+      "replicas": 1,
+      "status": "Passed",
+      "reason": null,
+      "targetSockets": 200,
+      "targetRate": 20,
+      "start": "2026-12-11T20:26:40.940Z",
+      "end": "2026-12-11T20:28:45.325Z",
+      "steadyFromUtc": "2026-12-11T20:27:10.044Z",
+      "steadyToUtc": "2026-12-11T20:28:40.043Z",
+      "steadySeconds": 89.999,
+      "observedRate": 20,
+      "client": {
+        "opened": 200,
+        "held": 200,
+        "sent": 1800,
+        "acked": 1800,
+        "delivered": 1800,
+        "errors": 0,
+        "ackTimeouts": 0,
+        "deliveryTimeouts": 0,
+        "deliveryP50": 22,
+        "deliveryP95": 36,
+        "deliveryP99": 56.01,
+        "ackP95": 32
+      },
+      "auth": {
+        "count": 200,
+        "durationMs": 33274,
+        "minimumRemainingS": 866
+      },
+      "resources": {
+        "minRamMiB": 247.56,
+        "minDiskGiB": 5.06,
+        "maxCPU": 99.73,
+        "samples": 12
+      },
+      "resourcesSteady": {
+        "samples": 6,
+        "maxCpuPercent": 37.36,
+        "minAvailableRamMiB": 247.56,
+        "minFreeDiskGiB": 5.0582
+      },
+      "generatorSteady": {
+        "samples": 6,
+        "maxK6CpuPercentOneCore": 3.55,
+        "maxK6WorkingSetMiB": 102.1,
+        "minHostAvailableMemoryMiB": 2329.6
+      },
+      "wss": [
+        {
+          "replica": "chat-1",
+          "min": 205,
+          "max": 205,
+          "samples": 7
+        }
+      ],
+      "history": {
+        "ok": true,
+        "confirmed": 1800
+      },
+      "postgres": {
+        "samples": 12,
+        "inWindow": 6,
+        "waitsSeenInSamples": {
+          "Activity/AutovacuumMain": 6,
+          "Activity/BgwriterHibernate": 5,
+          "Activity/CheckpointerMain": 6,
+          "Activity/IoWorkerMain": 6,
+          "Activity/LogicalLauncherMain": 6,
+          "Activity/WalWriterMain": 6,
+          "Client/ClientRead": 6,
+          "none/none": 6,
+          "Activity/BgwriterMain": 1
+        }
+      },
+      "redis": {
+        "calls": 3926,
+        "usec": 19033,
+        "rejected": 0,
+        "failed": 0
+      },
+      "prometheusError": null
+    },
+    {
+      "window": 3,
+      "stage": "25",
+      "replicas": 1,
+      "status": "Stopped",
+      "reason": "Stage did not sustain the agreed WSS and messaging profile",
+      "targetSockets": 500,
+      "targetRate": 50,
+      "start": "2026-12-11T20:31:51.129Z",
+      "end": "2026-12-11T20:32:07.995Z",
+      "steadyFromUtc": null,
+      "steadyToUtc": null,
+      "steadySeconds": null,
+      "observedRate": null,
+      "client": {
+        "opened": 245,
+        "held": 0,
+        "sent": 0,
+        "acked": 0,
+        "delivered": 0,
+        "errors": 1,
+        "ackTimeouts": 0,
+        "deliveryTimeouts": 0,
+        "deliveryP50": null,
+        "deliveryP95": null,
+        "deliveryP99": null,
+        "ackP95": null
+      },
+      "auth": {
+        "count": 500,
+        "durationMs": 82935,
+        "minimumRemainingS": 815
+      },
+      "resources": {
+        "minRamMiB": 283.11,
+        "minDiskGiB": 5.06,
+        "maxCPU": 99.93,
+        "samples": 14
+      },
+      "resourcesSteady": null,
+      "generatorSteady": null,
+      "history": null,
+      "postgres": {
+        "samples": 14,
+        "inWindow": 0,
+        "waitsSeenInSamples": {}
+      },
+      "redis": {
+        "calls": 384,
+        "usec": 1567,
+        "rejected": 0,
+        "failed": 0
+      },
+      "prometheusError": null
+    },
+    {
+      "window": 4,
+      "stage": "pilot",
+      "replicas": 2,
+      "status": "Passed",
+      "reason": null,
+      "targetSockets": 40,
+      "targetRate": 2,
+      "start": "2026-12-11T20:34:48.245Z",
+      "end": "2026-12-11T20:36:11.434Z",
+      "steadyFromUtc": "2026-12-11T20:35:06.333Z",
+      "steadyToUtc": "2026-12-11T20:36:06.332Z",
+      "steadySeconds": 59.999,
+      "observedRate": 2,
+      "client": {
+        "opened": 40,
+        "held": 40,
+        "sent": 120,
+        "acked": 120,
+        "delivered": 120,
+        "errors": 0,
+        "ackTimeouts": 0,
+        "deliveryTimeouts": 0,
+        "deliveryP50": 21,
+        "deliveryP95": 31.05,
+        "deliveryP99": 39.86,
+        "ackP95": 27.1
+      },
+      "auth": {
+        "count": 40,
+        "durationMs": 7589,
+        "minimumRemainingS": 891
+      },
+      "resources": {
+        "minRamMiB": 292.92,
+        "minDiskGiB": 5.05,
+        "maxCPU": 81.25,
+        "samples": 8
+      },
+      "resourcesSteady": {
+        "samples": 4,
+        "maxCpuPercent": 19.55,
+        "minAvailableRamMiB": 352.81,
+        "minFreeDiskGiB": 5.0546
+      },
+      "generatorSteady": {
+        "samples": 4,
+        "maxK6CpuPercentOneCore": 3.56,
+        "maxK6WorkingSetMiB": 59.4,
+        "minHostAvailableMemoryMiB": 2565.8
+      },
+      "wss": [
+        {
+          "replica": "chat-1",
+          "min": 22,
+          "max": 23,
+          "samples": 5
+        },
+        {
+          "replica": "chat-2",
+          "min": 22,
+          "max": 23,
+          "samples": 5
+        }
+      ],
+      "history": {
+        "ok": true,
+        "confirmed": 120
+      },
+      "postgres": {
+        "samples": 8,
+        "inWindow": 4,
+        "waitsSeenInSamples": {
+          "Activity/AutovacuumMain": 4,
+          "Activity/BgwriterHibernate": 4,
+          "Activity/IoWorkerMain": 4,
+          "Activity/LogicalLauncherMain": 4,
+          "Activity/WalWriterMain": 4,
+          "Client/ClientRead": 4,
+          "Timeout/CheckpointWriteDelay": 2,
+          "none/none": 4,
+          "Activity/CheckpointerMain": 2
+        }
+      },
+      "redis": {
+        "calls": 658,
+        "usec": 2896,
+        "rejected": 0,
+        "failed": 0
+      },
+      "prometheusError": null
+    },
+    {
+      "window": 4,
+      "stage": "10",
+      "replicas": 2,
+      "status": "Stopped",
+      "reason": "Stage did not sustain the agreed WSS and messaging profile",
+      "targetSockets": 400,
+      "targetRate": 20,
+      "start": "2026-12-11T20:38:27.076Z",
+      "end": "2026-12-11T20:38:43.989Z",
+      "steadyFromUtc": null,
+      "steadyToUtc": null,
+      "steadySeconds": null,
+      "observedRate": null,
+      "client": {
+        "opened": 245,
+        "held": 0,
+        "sent": 0,
+        "acked": 0,
+        "delivered": 0,
+        "errors": 2,
+        "ackTimeouts": 0,
+        "deliveryTimeouts": 0,
+        "deliveryP50": null,
+        "deliveryP95": null,
+        "deliveryP99": null,
+        "ackP95": null
+      },
+      "auth": {
+        "count": 400,
+        "durationMs": 69579,
+        "minimumRemainingS": 829
+      },
+      "resources": {
+        "minRamMiB": 267.16,
+        "minDiskGiB": 5.05,
+        "maxCPU": 99.93,
+        "samples": 10
+      },
+      "resourcesSteady": null,
+      "generatorSteady": null,
+      "history": null,
+      "postgres": {
+        "samples": 10,
+        "inWindow": 0,
+        "waitsSeenInSamples": {}
+      },
+      "redis": {
+        "calls": 577,
+        "usec": 2604,
+        "rejected": 0,
+        "failed": 0
+      },
+      "prometheusError": null
+    }
+  ]
+}
