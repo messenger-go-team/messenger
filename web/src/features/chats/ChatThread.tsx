@@ -58,7 +58,7 @@ import { ChatSearchPanel } from '@/features/chats/ChatSearchPanel'
 
 const HISTORY_PAGE_SIZE = 50
 const MAX_BODY_LENGTH = 4096
-/** Сколько держать подсветку после scrollIntoView; снятие анимируется CSS ~1s. */
+/** Сколько держать подсветку после scrollIntoView. */
 const HIGHLIGHT_MS = 2250
 const RECEIPT_SYNC_INTERVAL_MS = 30_000
 const MESSAGE_UNAVAILABLE_NOTICE = 'Сообщение недоступно'
@@ -71,6 +71,7 @@ const lastSeenFormat = new Intl.DateTimeFormat('ru-RU', {
 type HistoryStatus = 'loading' | 'ready' | 'error' | 'empty'
 /** apply — страницу можно применить; stale — окно сменилось; superseded — после старта был новый отказ. */
 type AccessConfirmation = 'apply' | 'stale' | 'superseded'
+type MessageJump = { messageId: string; source: 'later' | 'search' }
 
 interface ChatThreadProps {
   chatId: string
@@ -110,9 +111,9 @@ export function ChatThread({
   const messageNodeRefs = useRef(new Map<number, Element>())
   const messageElByIdRef = useRef(new Map<string, HTMLElement>())
   /** Сообщение, к которому ещё нужно перейти; сохраняется при временной ошибке для retry. */
-  const jumpTargetRef = useRef<string | null>(null)
-  /** id, который нужно прокрутить и подсветить, когда строка появится в DOM. */
-  const pendingScrollRef = useRef<string | null>(null)
+  const jumpTargetRef = useRef<MessageJump | null>(null)
+  /** Цель прокрутки и подсветки после появления строки в DOM. */
+  const pendingScrollRef = useRef<MessageJump | null>(null)
   const initialLoadStartedRef = useRef(false)
   /** Пока грузится новое окно, before/after-пагинация старого окна запрещена. */
   const historyLoadingRef = useRef(false)
@@ -160,7 +161,7 @@ export function ChatThread({
   const [hasMoreAfter, setHasMoreAfter] = useState(false)
   const [loadingOlder, setLoadingOlder] = useState(false)
   const [loadingNewer, setLoadingNewer] = useState(false)
-  const [highlightedId, setHighlightedId] = useState<string | null>(null)
+  const [highlightedMessage, setHighlightedMessage] = useState<MessageJump | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   /** Панель поиска по истории открытого чата (#215). */
   const [searchState, setSearchState] = useState({ identity: searchIdentity, open: false })
@@ -297,7 +298,7 @@ export function ChatThread({
       if (target) {
         const contextDenialGen = getChatDenialGeneration(userId, sessionEpoch, chatId)
         try {
-          const context = await getMessageContext(chatId, target, accessToken, {
+          const context = await getMessageContext(chatId, target.messageId, accessToken, {
             limit: HISTORY_PAGE_SIZE,
           })
           if (requestId !== historyRequestRef.current) {
@@ -307,7 +308,7 @@ export function ChatThread({
           }
           // Подтверждаем доступ даже если окно уже сменилось; страницу применяем только к актуальному.
           jumpTargetRef.current = null
-          pendingScrollRef.current = context.target_message_id
+          pendingScrollRef.current = { ...target, messageId: context.target_message_id }
           applyPage(
             context.messages,
             context.has_more_before,
@@ -323,7 +324,7 @@ export function ChatThread({
             denyHistoryAccess()
             if (!stale) {
               jumpTargetRef.current = null
-              reportUnavailableTarget(target)
+              reportUnavailableTarget(target.messageId)
             }
             return
           }
@@ -338,7 +339,7 @@ export function ChatThread({
           }
           // 404: сообщение недоступно — убираем запись Later и пробуем обычную ленту.
           jumpTargetRef.current = null
-          reportUnavailableTarget(target)
+          reportUnavailableTarget(target.messageId)
         }
       }
 
@@ -382,7 +383,7 @@ export function ChatThread({
   // До mount-загрузки: запоминаем цель. Для уже открытого чата — сразу грузим её контекст.
   useEffect(() => {
     if (!focusMessageId) return
-    jumpTargetRef.current = focusMessageId
+    jumpTargetRef.current = { messageId: focusMessageId, source: 'later' }
     onFocusConsumedRef.current?.()
     if (initialLoadStartedRef.current) void loadInitial()
   }, [focusMessageId, loadInitial])
@@ -627,10 +628,10 @@ export function ChatThread({
   }, [layoutTick, messages])
 
   useEffect(() => {
-    if (!highlightedId) return
-    const timer = window.setTimeout(() => setHighlightedId(null), HIGHLIGHT_MS)
+    if (!highlightedMessage) return
+    const timer = window.setTimeout(() => setHighlightedMessage(null), HIGHLIGHT_MS)
     return () => window.clearTimeout(timer)
-  }, [highlightedId])
+  }, [highlightedMessage])
 
   useEffect(() => {
     if (!notice) return
@@ -789,11 +790,12 @@ export function ChatThread({
     if (message.id) {
       if (node) messageElByIdRef.current.set(message.id, node)
       else messageElByIdRef.current.delete(message.id)
-      if (node && pendingScrollRef.current === message.id) {
+      const target = pendingScrollRef.current
+      if (node && target?.messageId === message.id) {
         // Строка цели уже в DOM: прокрутить к центру и подсветить.
         pendingScrollRef.current = null
         node.scrollIntoView?.({ block: 'center' })
-        setHighlightedId(message.id)
+        setHighlightedMessage(target)
       }
     }
   }
@@ -849,7 +851,12 @@ export function ChatThread({
       className="relative flex h-full min-h-0 w-full flex-col bg-background"
       aria-label={`Чат с ${title}`}
     >
-      <header className="flex items-center gap-3 border-b border-border px-3 py-3 md:px-5 lg:pl-10 lg:pr-6 lg:py-4">
+      <header
+        className={cn(
+          'flex min-h-[72px] shrink-0 items-center gap-3 border-b border-border bg-card px-3 py-3 md:px-5 lg:pr-6 lg:pl-10',
+          searchOpen && 'max-md:hidden',
+        )}
+      >
         <Link
           to={backTo ? '/' + backTo : '/'}
           replace={Boolean(backTo)}
@@ -873,7 +880,7 @@ export function ChatThread({
         >
           {letter}
           {peerPresence?.status === 'online' && (
-            <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-background bg-green-500" />
+            <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-card bg-green-500" />
           )}
         </span>
         <div className="min-w-0 flex-1">
@@ -908,8 +915,10 @@ export function ChatThread({
             aria-label={searchOpen ? 'Закрыть поиск' : 'Поиск по сообщениям'}
             aria-pressed={searchOpen}
             className={cn(
-              'inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent',
-              searchOpen && 'bg-accent text-foreground',
+              'inline-flex size-8 shrink-0 items-center justify-center rounded-[8px] active:bg-border',
+              searchOpen
+                ? 'bg-border text-foreground'
+                : 'text-muted-foreground hover:bg-background hover:text-foreground dark:hover:bg-muted',
             )}
           >
             <Search className="size-5" />
@@ -928,7 +937,7 @@ export function ChatThread({
           onAccessDenied={denySearchAccess}
           onOpenMessage={(messageId) => {
             // Переход к результату через существующий маршрут окна контекста History.
-            jumpTargetRef.current = messageId
+            jumpTargetRef.current = { messageId, source: 'search' }
             pendingScrollRef.current = null
             void loadInitial()
           }}
@@ -952,7 +961,6 @@ export function ChatThread({
           (backTo === 'contacts' ||
             (!showFeed && (viewStatus === 'loading' || viewStatus === 'error'))) &&
             'bg-muted/40',
-          searchOpen && 'pb-20 md:pb-4',
         )}
         onScroll={onScroll}
         data-testid="chat-thread-scroll"
@@ -1029,76 +1037,88 @@ export function ChatThread({
           {/* После revoke (accessBlocked) ленту не рисуем; при временной ошибке уже открытый чат оставляем. */}
           {showFeed &&
             viewStatus !== 'loading' &&
-            messages.map((message, index) => (
-              <li
-                key={message.key}
-                ref={(node) => bindMessageNode(message, node)}
-                data-seq={message.seq}
-                data-message-id={message.id}
-                data-highlighted={message.id && message.id === highlightedId ? 'true' : undefined}
-                className={cn(
-                  'group/bubble flex items-end gap-1',
-                  message.mine ? 'justify-end' : 'justify-start',
-                  message.mine &&
-                    message.status === 'sending' &&
-                    'animate-in fade-in slide-in-from-bottom-1 duration-200',
-                )}
-              >
-                {!message.mine && message.id && accessToken ? (
-                  <MessageLaterMenu
-                    accessToken={accessToken}
-                    chatId={chatId}
-                    messageId={message.id}
-                    align="start"
-                  />
-                ) : null}
-                <div
+            messages.map((message, index) => {
+              const highlight =
+                highlightedMessage && message.id === highlightedMessage.messageId
+                  ? highlightedMessage.source
+                  : null
+              return (
+                <li
+                  key={message.key}
+                  ref={(node) => bindMessageNode(message, node)}
+                  data-seq={message.seq}
+                  data-message-id={message.id}
+                  data-highlighted={highlight ? 'true' : undefined}
                   className={cn(
-                    // Figma Message / Bubble: top 12, sides 16, bottom 4, gap 8, max 480
-                    'flex max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-1 pl-4 text-sm',
-                    getBubbleCornerClasses(messages, index),
-                    'transition-[box-shadow] duration-1000 ease-out',
-                    message.mine
-                      ? // bubbles out: thin cyan stroke, pale fill, alignment-specific corners
-                        'border border-[#A5E8F0] bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4] text-foreground shadow-[0_4px_12px_rgba(56,189,248,0.15)]'
-                      : // bubbles in: thin neutral stroke, white fill
-                        'border border-border bg-card text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
-                    message.status === 'failed' && 'ring-2 ring-destructive/60',
-                    message.status === 'sending' && 'opacity-80',
-                    message.id && message.id === highlightedId && 'ring-2 ring-primary',
+                    'group/bubble flex items-end gap-1',
+                    message.mine ? 'justify-end' : 'justify-start',
+                    message.mine &&
+                      message.status === 'sending' &&
+                      'animate-in fade-in slide-in-from-bottom-1 duration-200',
                   )}
                 >
-                  <p className="whitespace-pre-wrap break-words">{message.body}</p>
-                  <div className="flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
-                    {message.createdAt && message.status !== 'sending' ? (
-                      <time dateTime={message.createdAt}>
-                        {formatChatListTime(message.createdAt)}
-                      </time>
-                    ) : null}
-                    {message.mine ? <StatusLabel status={message.status} /> : null}
-                    {message.status === 'failed' ? (
-                      <button
-                        type="button"
-                        className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
-                        onClick={() => retry(message)}
-                        aria-label="Повторить отправку"
-                      >
-                        <RotateCcw className="size-3" />
-                        Повторить
-                      </button>
-                    ) : null}
+                  {!message.mine && message.id && accessToken ? (
+                    <MessageLaterMenu
+                      accessToken={accessToken}
+                      chatId={chatId}
+                      messageId={message.id}
+                      align="start"
+                    />
+                  ) : null}
+                  <div
+                    className={cn(
+                      // Figma Message / Bubble: top 12, sides 16, bottom 4, gap 8, max 480
+                      'flex max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-1 pl-4 text-sm',
+                      getBubbleCornerClasses(messages, index),
+                      'transition-[box-shadow] duration-1000 ease-out motion-reduce:transition-none',
+                      message.mine
+                        ? [
+                            'border border-[#A5E8F0] text-foreground shadow-[0_4px_12px_rgba(56,189,248,0.15)]',
+                            highlight === 'search'
+                              ? 'bg-[#B2E8EC] dark:text-slate-900'
+                              : 'bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4]',
+                          ]
+                        : [
+                            'border border-border text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
+                            highlight === 'search' ? 'bg-border' : 'bg-card',
+                          ],
+                      message.status === 'failed' && 'ring-2 ring-destructive/60',
+                      message.status === 'sending' && 'opacity-80',
+                      highlight === 'later' && 'ring-2 ring-primary',
+                    )}
+                  >
+                    <p className="whitespace-pre-wrap break-words">{message.body}</p>
+                    <div className="flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
+                      {message.createdAt && message.status !== 'sending' ? (
+                        <time dateTime={message.createdAt}>
+                          {formatChatListTime(message.createdAt)}
+                        </time>
+                      ) : null}
+                      {message.mine ? <StatusLabel status={message.status} /> : null}
+                      {message.status === 'failed' ? (
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
+                          onClick={() => retry(message)}
+                          aria-label="Повторить отправку"
+                        >
+                          <RotateCcw className="size-3" />
+                          Повторить
+                        </button>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-                {message.mine && message.id && accessToken ? (
-                  <MessageLaterMenu
-                    accessToken={accessToken}
-                    chatId={chatId}
-                    messageId={message.id}
-                    align="end"
-                  />
-                ) : null}
-              </li>
-            ))}
+                  {message.mine && message.id && accessToken ? (
+                    <MessageLaterMenu
+                      accessToken={accessToken}
+                      chatId={chatId}
+                      messageId={message.id}
+                      align="end"
+                    />
+                  ) : null}
+                </li>
+              )
+            })}
         </ul>
 
         {loadingNewer ? (
@@ -1120,7 +1140,7 @@ export function ChatThread({
       <form
         onSubmit={send}
         // Figma Composer ~72 hug: input 40 + вертикальные отступы
-        className="flex items-center gap-2 border-t border-border bg-card px-3 py-4 md:px-5 lg:px-6"
+        className="flex shrink-0 items-center gap-2 border-t border-border bg-card px-3 py-4 max-md:peer-data-[slot=chat-search-navigation]/search-navigation:hidden md:px-5 lg:px-6"
       >
         <label htmlFor={composerId} className="sr-only">
           Сообщение
