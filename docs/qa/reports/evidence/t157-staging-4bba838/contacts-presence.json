@@ -1,0 +1,280 @@
+{
+  "revision": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+  "origin": "https://staging.tidingm.ru",
+  "task": 157,
+  "started": "2026-12-12T21:07:53.741Z",
+  "cases": [
+    {
+      "id": "T157-CONTACT-RECOVERY",
+      "start": "2026-12-12T21:08:02.127Z",
+      "fact": {
+        "filterPreserved": true,
+        "contacts": 1,
+        "added": 204,
+        "injectedInBrowser": "net::ERR_INTERNET_DISCONNECTED",
+        "retry": 200,
+        "duplicates": 0,
+        "chatCreated": 201,
+        "chat": "item-154"
+      },
+      "status": "PASS",
+      "end": "2026-12-12T21:08:03.502Z"
+    },
+    {
+      "id": "T157-PRESENCE-TWO-TABS",
+      "start": "2026-12-12T21:08:03.547Z",
+      "fact": {
+        "closed": "2026-12-12T21:08:05.208Z",
+        "oneOfTwoClosed": true,
+        "secondTabTypingThenOnline": true,
+        "falseOfflineEvents": 0
+      },
+      "status": "PASS",
+      "end": "2026-12-12T21:08:05.389Z"
+    },
+    {
+      "id": "T157-PRESENCE-LOSS-RESTORE",
+      "start": "2026-12-12T21:08:05.389Z",
+      "fact": {
+        "method": "B2 only, Playwright offline and client WebSocket close(4000)",
+        "closed": 1,
+        "off": {
+          "role": "A",
+          "generation": 2,
+          "direction": "received",
+          "at": "2026-12-12T21:08:10.619Z",
+          "type": "presence",
+          "id": "item-155",
+          "ts": "2026-12-12T21:08:10.05539638Z",
+          "user_id": "item-156",
+          "status": "offline",
+          "last_seen_at": "2026-12-12T21:08:04.807Z"
+        },
+        "on": {
+          "role": "A",
+          "generation": 2,
+          "direction": "received",
+          "at": "2026-12-12T21:08:17.211Z",
+          "type": "presence",
+          "id": "item-157",
+          "ts": "2026-12-12T21:08:16.647888372Z",
+          "user_id": "item-156",
+          "status": "online",
+          "last_seen_at": null
+        },
+        "reconnected": {
+          "at": "2026-12-12T21:08:11.651Z",
+          "status": 101,
+          "requestId": "6WMSNBE4YZ6AQNKU2EC2NLS5VF",
+          "protocol": "messenger.v1"
+        },
+        "unchangedHistory": true,
+        "unread": 0
+      },
+      "status": "PASS",
+      "end": "2026-12-12T21:08:17.283Z"
+    }
+  ],
+  "frames": [
+    {
+      "role": "B1",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:08:04.308Z",
+      "type": "presence",
+      "id": "item-158",
+      "ts": "2026-12-12T21:08:03.745449952Z",
+      "user_id": "item-159",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "B2",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:08:04.719Z",
+      "type": "presence",
+      "id": "item-160",
+      "ts": "2026-12-12T21:08:04.158440955Z",
+      "user_id": "item-159",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:08:05.140Z",
+      "type": "presence",
+      "id": "item-161",
+      "ts": "2026-12-12T21:08:04.578051146Z",
+      "user_id": "item-156",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "B2",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-12T21:08:05.306Z",
+      "type": "typing",
+      "id": "item-162",
+      "ts": "2026-12-12T21:08:05.302Z",
+      "chat_id": "item-154",
+      "is_typing": true
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:08:05.323Z",
+      "type": "typing",
+      "id": "item-163",
+      "ts": "2026-12-12T21:08:04.760854Z",
+      "chat_id": "item-154",
+      "user_id": "item-156",
+      "is_typing": true,
+      "expires_at": "2026-12-12T21:08:09.759000Z"
+    },
+    {
+      "role": "B2",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-12T21:08:05.354Z",
+      "type": "typing",
+      "id": "item-164",
+      "ts": "2026-12-12T21:08:05.352Z",
+      "chat_id": "item-154",
+      "is_typing": false
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:08:05.370Z",
+      "type": "typing",
+      "id": "item-165",
+      "ts": "2026-12-12T21:08:04.809689Z",
+      "chat_id": "item-154",
+      "user_id": "item-156",
+      "is_typing": false,
+      "expires_at": "2026-12-12T21:08:04.809689Z"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:08:10.619Z",
+      "type": "presence",
+      "id": "item-155",
+      "ts": "2026-12-12T21:08:10.05539638Z",
+      "user_id": "item-156",
+      "status": "offline",
+      "last_seen_at": "2026-12-12T21:08:04.807Z"
+    },
+    {
+      "role": "B2",
+      "generation": 4,
+      "direction": "received",
+      "at": "2026-12-12T21:08:11.670Z",
+      "type": "presence",
+      "id": "item-166",
+      "ts": "2026-12-12T21:08:11.108016774Z",
+      "user_id": "item-159",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:08:17.211Z",
+      "type": "presence",
+      "id": "item-157",
+      "ts": "2026-12-12T21:08:16.647888372Z",
+      "user_id": "item-156",
+      "status": "online",
+      "last_seen_at": null
+    }
+  ],
+  "before": {
+    "run": 49023225058,
+    "job": 150789611232,
+    "at": "2026-12-12T20:37:21Z",
+    "deploymentId": 8501699081,
+    "atChecked": "2026-12-12T21:08:00.223Z",
+    "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee"
+  },
+  "browser": "159.0.8154.58",
+  "assets": {
+    "/app/index.html": {
+      "sha256": "96fd89c230fda2abfcfbd10462899414293c457159821572b62dc487f738099e",
+      "at": "2026-12-12T21:08:04.855Z"
+    },
+    "/app/assets/index-bJCHT_ow.css": {
+      "sha256": "6f8cbbb12b43e4757bfa6aa68eec29b32eabac2b7ce62023a628d702b00a4a42",
+      "at": "2026-12-12T21:08:04.907Z"
+    },
+    "/app/assets/index-DjRQUyNA.js": {
+      "sha256": "e899d37160f751fd8cc27be1f7177e1c621e1e26ac950c0786cc6c0eec78983f",
+      "at": "2026-12-12T21:08:04.995Z"
+    }
+  },
+  "after": {
+    "run": 49023225058,
+    "job": 150789611232,
+    "at": "2026-12-12T20:37:21Z",
+    "deploymentId": 8501699081,
+    "atChecked": "2026-12-12T21:08:20.222Z",
+    "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee"
+  },
+  "status": "PASS",
+  "connections": [
+    {
+      "role": "A",
+      "handshakes": [
+        {
+          "at": "2026-12-12T21:08:02.186Z",
+          "status": 101,
+          "requestId": "F5T7RCJXEP45B2IYTFOCJUCRXL",
+          "protocol": "messenger.v1"
+        },
+        {
+          "at": "2026-12-12T21:08:05.116Z",
+          "status": 101,
+          "requestId": "ND2ENGCLIXI3AAQIEPYCOV3JZI",
+          "protocol": "messenger.v1"
+        }
+      ]
+    },
+    {
+      "role": "B1",
+      "handshakes": [
+        {
+          "at": "2026-12-12T21:08:04.292Z",
+          "status": 101,
+          "requestId": "N4UBW42DLNHMNVMYLLXGYCAXAG",
+          "protocol": "messenger.v1"
+        }
+      ]
+    },
+    {
+      "role": "B2",
+      "handshakes": [
+        {
+          "at": "2026-12-12T21:08:04.697Z",
+          "status": 101,
+          "requestId": "DGJOADPPFH22CLIRRUUNUTT2HF",
+          "protocol": "messenger.v1"
+        },
+        {
+          "at": "2026-12-12T21:08:11.651Z",
+          "status": 101,
+          "requestId": "6WMSNBE4YZ6AQNKU2EC2NLS5VF",
+          "protocol": "messenger.v1"
+        }
+      ]
+    }
+  ],
+  "finished": "2026-12-12T21:08:20.379Z"
+}
