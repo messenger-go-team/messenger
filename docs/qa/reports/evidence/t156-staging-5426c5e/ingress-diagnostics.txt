@@ -1,0 +1,14 @@
+--- NGiNX STAGING INGRESS LIMITS ---
+--- FD LIMIT ---
+Max open files            1048576              1048576              files
+--- RUN A 20:31:50–20:32:15 UTC ---
+2026/12/11 20:32:07 [alert] 470#470: *19347 512 worker_connections are not enough while connecting to upstream, client: [ip], server: , request: "GET /ws HTTP/1.1", upstream: "http://[ip]:8080/ws", host: "staging.tidingm.ru"
+--- RUN B 20:38:26–20:38:49 UTC ---
+2026/12/11 20:38:43 [alert] 470#470: *21048 512 worker_connections are not enough while connecting to upstream, client: [ip], server: , request: "GET /ws HTTP/1.1", upstream: "http://[ip]:8080/ws", host: "staging.tidingm.ru"
+2026/12/11 20:38:43 [alert] 470#470: *21049 512 worker_connections are not enough while connecting to upstream, client: [ip], server: , request: "GET /ws HTTP/1.1", upstream: "http://[ip]:8080/ws", host: "staging.tidingm.ru"
+--- WebSocket status counts 2026-12-11T20:32:06Z–2026-12-11T20:32:10Z ---
+    246 status=101
+      1 status=500
+--- WebSocket status counts 2026-12-11T20:38:42Z–2026-12-11T20:38:47Z ---
+    245 status=101
+      2 status=500

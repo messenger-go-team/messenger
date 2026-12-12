@@ -1,0 +1,11 @@
+replicas,stage,plannedWSS,plannedRate,rampS,holdS,inspected,status,heldWSS,msgPerS,p95ms,errors,historyVerified,avgHostCPUPercent,minHoldRAMMiB,reason
+1,pilot40,40,2,18,60,True,Passed,40,2.0,29.05,0,120,20.8,374.25,
+1,step10,100,20,22,90,True,Passed,100,20.0,30,0,1800,28.413,475.52,
+1,step25,250,50,32,90,True,Stopped,250,50.0,36,2,4500,48.942,334.9,"k6 aborted on WSS error during close after hold, exit 108. History reconciliation passed. Incomplete close counters."
+1,step50,500,100,49,120,True,NOT RUN,,,,,,,,stopped after r1-step25
+1,retest-1000,1000,200,300,300,True,NOT RUN,,,,,,,,stopped after r1-step25
+2,pilot40,40,2,18,60,True,NOT RUN,,,,,,,,stopped after r1-step25
+2,step10,100,20,22,90,True,NOT RUN,,,,,,,,stopped after r1-step25
+2,step25,250,50,32,90,True,NOT RUN,,,,,,,,stopped after r1-step25
+2,step50,500,100,49,120,True,NOT RUN,,,,,,,,stopped after r1-step25
+2,retest-1000,1000,200,300,300,True,NOT RUN,,,,,,,,stopped after r1-step25

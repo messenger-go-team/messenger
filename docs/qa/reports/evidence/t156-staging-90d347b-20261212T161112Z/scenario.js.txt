@@ -1,0 +1,249 @@
+import { WebSocket } from "k6/websockets";
+import { setTimeout } from "k6/timers";
+import { randomBytes } from "k6/crypto";
+import encoding from "k6/encoding";
+import exec from "k6/execution";
+import { Counter, Trend } from "k6/metrics";
+import { fixturePairs } from "../../../fixtures.js";
+import { connectionsPerSecond, drainSeconds, origin, profile, socketUrl } from "./profile.js";
+
+const { totalSockets, rampSeconds, steadySeconds, minimumTtl, rate: messagesPerSecond, pairsWithTraffic: activePairs } = profile(
+  Number(__ENV.T156_REPLICAS), __ENV.T156_STEADY_SECONDS === undefined ? undefined : Number(__ENV.T156_STEADY_SECONDS),
+  __ENV.T156_STAGE ?? "retest-1000",
+);
+if (__ENV.BASE_URL !== origin || Number(__ENV.K6_MIN_TOKEN_TTL_SECONDS) !== minimumTtl) {
+  throw new Error("T156 requires the approved staging origin and the calculated TTL floor");
+}
+
+const uuidPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const runId = __ENV.T156_RUN_ID ?? "";
+const requiredPairs = totalSockets / 2;
+if (fixturePairs.length !== requiredPairs) throw new Error(`Expected exactly ${requiredPairs} fixture pairs`);
+
+const idleWorkers = Math.min(40, totalSockets - activePairs * 2);
+const planned = messagesPerSecond * steadySeconds;
+const maxDuration = `${rampSeconds + steadySeconds + drainSeconds + 15}s`;
+const opened = new Counter("t156_opened");
+const held = new Counter("t156_held");
+const sent = new Counter("t156_sent");
+const acked = new Counter("t156_acked");
+const delivered = new Counter("t156_delivered");
+const ackTimeouts = new Counter("t156_ack_timeouts");
+const deliveryTimeouts = new Counter("t156_delivery_timeouts");
+const errors = new Counter("t156_errors");
+const incomingPing = new Counter("t156_ping");
+const closed = new Counter("t156_closed");
+const ackLatency = new Trend("t156_ack_ms", true);
+const deliveryLatency = new Trend("t156_delivery_ms", true);
+
+export const options = {
+  scenarios: {
+    idle: { executor: "per-vu-iterations", vus: idleWorkers, iterations: 1, exec: "idle", maxDuration },
+    traffic: { executor: "per-vu-iterations", vus: activePairs, iterations: 1, exec: "traffic", maxDuration },
+  },
+  thresholds: {
+    t156_opened: [`count==${totalSockets}`],
+    t156_held: [`count==${totalSockets}`],
+    t156_sent: [`count==${planned}`],
+    t156_acked: [`count==${planned}`],
+    t156_delivered: [`count==${planned}`],
+    t156_ack_timeouts: ["count==0"],
+    t156_delivery_timeouts: ["count==0"],
+    t156_errors: ["count==0"],
+    t156_delivery_ms: ["p(95)<=300"],
+  },
+  summaryTrendStats: ["avg", "med", "max", "p(95)", "p(99)"],
+};
+
+export function setup() {
+  ensureRunAuthorized();
+  if (!/^t156-[a-z0-9-]{6,48}$/.test(runId)) exec.test.abort("A unique T156 run ID is required");
+  const users = new Set();
+  const chats = new Set();
+  const cutoff = Date.now() + minimumTtl * 1000;
+  for (const pair of fixturePairs) {
+    if (!uuidPattern.test(pair.chatId) || chats.has(pair.chatId.toLowerCase())) {
+      exec.test.abort("Fixture chat IDs must be unique UUIDs");
+    }
+    chats.add(pair.chatId.toLowerCase());
+    for (const account of [pair.a, pair.b]) {
+      let claims;
+      try {
+        claims = JSON.parse(encoding.b64decode(account.accessToken.split(".")[1], "rawurl", "s"));
+      } catch {
+        exec.test.abort("Fixture access token must contain valid JWT claims");
+      }
+      if (users.has(account.id.toLowerCase()) || claims.sub !== account.id || !Number.isSafeInteger(claims.exp) ||
+          claims.exp * 1000 !== account.expiresAt || account.expiresAt <= cutoff) {
+        exec.test.abort("Fixture subjects must be unique and actual JWT exp must cover the entire run");
+      }
+      users.add(account.id.toLowerCase());
+    }
+  }
+}
+
+function ensureRunAuthorized() {
+  if (__ENV.T156_RUN_AUTHORIZED !== origin) exec.test.abort("T156 staging run is not enabled");
+}
+
+function uuid() {
+  const bytes = new Uint8Array(randomBytes(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function phases() {
+  ensureRunAuthorized();
+  const start = exec.scenario.startTime;
+  const steadyStart = start + rampSeconds * 1000;
+  const steadyEnd = steadyStart + steadySeconds * 1000;
+  return { start, steadyStart, steadyEnd, stop: steadyEnd + drainSeconds * 1000 };
+}
+
+function at(time, callback) {
+  setTimeout(callback, Math.max(0, time - Date.now()));
+}
+
+function openSocket(index, account, phase, ready) {
+  const due = phase.start + Math.floor(index * 1000 / connectionsPerSecond);
+  at(due, () => {
+    if (Date.now() > due + 1000) exec.test.abort("Generator is late during WSS ramp; stop instead of catching up");
+    const socket = new WebSocket(socketUrl, null, { headers: {
+      Origin: origin, "Sec-WebSocket-Protocol": `messenger.v1, bearer.${account.accessToken}`,
+    } });
+    let openedAt = 0;
+    socket.onopen = () => { openedAt = Date.now(); opened.add(1); console.info(JSON.stringify({kind:"opened",index,utc:openedAt,begin:phase.start})); };
+    try { socket.addEventListener("ping", () => incomingPing.add(1)); } catch (_) { /* client API may not expose ping */ }
+    socket.onerror = (event) => {
+      errors.add(1);
+      const error = event?.error ?? event;
+      const detail = String(error?.message ?? error ?? "unknown").replaceAll(account.accessToken, "[redacted]")
+        .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, "[redacted]")
+        .slice(0, 260);
+      exec.test.abort(`WSS error on socket ${index}: ${detail}`);
+    };
+    socket.onclose = (event) => {
+      const code = Number.isSafeInteger(event?.code) ? String(event.code) : "unreported";
+      console.info(JSON.stringify({kind:"closed",index,code,early:Date.now()<phase.stop,utc:Date.now()}));
+      closed.add(1, { code, phase: Date.now() < phase.stop ? "early" : "end" });
+      if (Date.now() < phase.stop) {
+        errors.add(1);
+        exec.test.abort("WSS closed early; stop instead of reconnecting");
+      }
+    };
+    at(phase.steadyStart, () => {
+      if (socket.readyState !== WebSocket.OPEN) exec.test.abort("A WSS connection missed the steady phase");
+    });
+    at(phase.stop, () => {
+      if (socket.readyState === WebSocket.OPEN && openedAt <= phase.steadyStart) {
+        held.add(1);
+        socket.close();
+      }
+    });
+    if (ready) ready(socket);
+  });
+}
+
+export function idle() {
+  const phase = phases();
+  for (let index = activePairs * 2 + exec.scenario.iterationInTest; index < totalSockets; index += idleWorkers) {
+    const pair = fixturePairs[Math.floor(index / 2)];
+    openSocket(index, index % 2 ? pair.b : pair.a, phase);
+  }
+}
+
+export function traffic() {
+  const phase = phases();
+  const index = exec.scenario.iterationInTest;
+  const pair = fixturePairs[index];
+  const sockets = [];
+  const pending = new Map();
+  let slot = index;
+
+  function observe(event, side) {
+    const receivedAt = Date.now();
+    let frame;
+    try {
+      frame = JSON.parse(event.data);
+    } catch {
+      errors.add(1);
+      return;
+    }
+    const payload = frame.payload ?? {};
+    if (frame.type === "error") {
+      errors.add(1); console.info(JSON.stringify({kind:"chat-error",code:payload.code}));
+      if (payload.code === "rate_limited" || payload.code === "service_unavailable") {
+        exec.test.abort(`Chat returned ${payload.code}`);
+      }
+      return;
+    }
+    const item = pending.get(payload.client_msg_id);
+    const kind = side === 0 && frame.type === "message.ack" ? "ack" :
+      side === 1 && frame.type === "message.new" ? "delivery" : null;
+    if (!item || !kind) return;
+    const valid = payload.chat_id === pair.chatId && uuidPattern.test(payload.message_id) &&
+      Number.isSafeInteger(payload.seq) && payload.seq > pair.lastSeq &&
+      (kind === "ack" ? frame.id === item.frameId : payload.sender_id === pair.a.id && payload.body === item.body);
+    if (!valid || item[kind]) { errors.add(1); return; }
+    if (receivedAt - item.sentAt > drainSeconds * 1000) return;
+    item[kind] = { id: payload.message_id, seq: payload.seq, receivedAt };
+    const [counter, latency] = kind === "ack" ? [acked, ackLatency] : [delivered, deliveryLatency];
+    if(kind==="ack") console.info(JSON.stringify({kind:"journal",index,id:payload.message_id,seq:payload.seq,clientId:payload.client_msg_id,body:item.body}));
+    counter.add(1);
+    latency.add(receivedAt - item.sentAt);
+    if (item.ack && item.delivery && (item.ack.id !== item.delivery.id || item.ack.seq !== item.delivery.seq)) {
+      errors.add(1);
+    }
+  }
+
+  for (const [side, account] of [pair.a, pair.b].entries()) {
+    openSocket(index * 2 + side, account, phase, (socket) => {
+      sockets[side] = socket;
+      socket.onmessage = (event) => observe(event, side);
+    });
+  }
+
+  function scheduleSend() {
+    if (slot >= planned) return;
+    const due = phase.steadyStart + Math.floor(slot * 1000 / messagesPerSecond);
+    at(due, () => {
+      if (Date.now() >= phase.steadyEnd || Date.now() > due + 250 ||
+          sockets[0]?.readyState !== WebSocket.OPEN || sockets[1]?.readyState !== WebSocket.OPEN) {
+        exec.test.abort("Generator missed a scheduled message or a socket is unavailable");
+      }
+      const frame = {
+        type: "message.send", id: uuid(), ts: new Date().toISOString(),
+        payload: { chat_id: pair.chatId, client_msg_id: uuid(), body: `${runId} sample ${slot}` },
+      };
+      pending.set(frame.payload.client_msg_id, { frameId: frame.id, body: frame.payload.body, sentAt: Date.now() });
+      sockets[0].send(JSON.stringify(frame));
+      sent.add(1);
+      slot += activePairs;
+      scheduleSend();
+    });
+  }
+
+  errors.add(0);
+  if (index === 0) {
+    at(phase.steadyStart, () => console.info(JSON.stringify({ kind: "steady-start", utc: new Date().toISOString() })));
+    at(phase.steadyEnd, () => console.info(JSON.stringify({ kind: "steady-end", utc: new Date().toISOString() })));
+  }
+  scheduleSend();
+  at(phase.stop, () => {
+    let missingAck = 0;
+    let missingNew = 0;
+    for (const item of pending.values()) {
+      if (!item.ack) missingAck++;
+      if (!item.delivery) missingNew++;
+    }
+    ackTimeouts.add(missingAck);
+    deliveryTimeouts.add(missingNew);
+    console.info(JSON.stringify({ kind: "history-evidence", runId, chatId: pair.chatId, afterSeq: pair.lastSeq,
+      messages: [...pending.entries()].filter(([, item]) => item.ack).map(([clientId, item]) => ({
+        id: item.ack.id, seq: item.ack.seq, clientId, body: item.body,
+      })),
+    }));
+  });
+}

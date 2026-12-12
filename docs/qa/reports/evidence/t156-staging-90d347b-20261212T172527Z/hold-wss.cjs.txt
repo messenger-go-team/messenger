@@ -1,0 +1,31 @@
+"use strict";
+
+// Both the runner and the offline check consume one saved Prometheus response.
+function holdWss(wss, stage) {
+  const start = Date.parse(stage.steadyStart);
+  const end = Date.parse(stage.steadyEnd);
+  if (!(end > start) || ![1, 2].includes(stage.replicas)) throw Error("Invalid hold");
+  const expected = ["chat-1", "chat-2"].slice(0, stage.replicas);
+  const samples = new Map();
+  for (const { metric, values } of wss ?? []) {
+    const rows = values.filter(([t]) => start <= t * 1000 && t * 1000 < end);
+    if (!rows.length) continue; // Ignore points from preparation and cleanup.
+    if (!expected.includes(metric.instance) || samples.has(metric.instance))
+      throw Error("Unexpected or duplicate series in hold");
+    const valuesByTime = new Map();
+    for (const [t, v] of rows) {
+      if (valuesByTime.has(t) || !Number.isSafeInteger(+v) || +v <= 0)
+        throw Error("Invalid WSS sample in hold");
+      valuesByTime.set(t, +v);
+    }
+    samples.set(metric.instance, valuesByTime);
+  }
+  if (!expected.every(name => samples.has(name))) throw Error("Missing WSS in hold");
+  const times = new Set([...samples.values()].flatMap(rows => [...rows.keys()]));
+  for (const t of times) {
+    if (!expected.every(name => samples.get(name).has(t))) throw Error("Nonconcurrent WSS samples");
+  }
+  return expected.map(name => ({ name, hold: [...samples.get(name).values()] }));
+}
+
+module.exports = { holdWss };
