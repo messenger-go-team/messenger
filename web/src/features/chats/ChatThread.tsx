@@ -575,6 +575,9 @@ export function ChatThread({
     }
   }, [accessToken, chatId, client, snapshot.recoveryVersion, snapshot.transport, user])
 
+  const showFeed = !accessBlocked && messages.length > 0
+  const feedOverlapsComposer = showFeed && viewStatus !== 'loading'
+
   // WS snapshots can rebuild the same rows when only the header or receipts change.
   const messageRowOrder = useMemo(() => messages.map(({ key }) => key).join('\n'), [messages])
   useEffect(() => {
@@ -784,9 +787,20 @@ export function ChatThread({
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [])
 
+  useEffect(() => {
+    const list = listRef.current
+    if (!list || !feedOverlapsComposer || typeof ResizeObserver === 'undefined') return
+
+    const observer = new ResizeObserver(() => {
+      setComposerOverFeed(getScrollDistanceFromBottom(list) > 1)
+    })
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [feedOverlapsComposer])
+
   const onScroll = (event: UIEvent<HTMLDivElement>) => {
     const target = event.currentTarget
-    const distanceFromBottom = target.scrollHeight - target.scrollTop - target.clientHeight
+    const distanceFromBottom = getScrollDistanceFromBottom(target)
     setComposerOverFeed(distanceFromBottom > 1)
     const atBottom = distanceFromBottom < 80
     // В окне контекста низ ленты — не конец чата: к нему не «прилипаем».
@@ -849,7 +863,6 @@ export function ChatThread({
 
   const title = peerUsername?.trim() || 'Чат'
   const letter = title.charAt(0).toUpperCase() || '?'
-  const showFeed = !accessBlocked && messages.length > 0
   const canSend = Boolean(draft.trim() && client && !accessBlocked)
   const peerPresence = accessBlocked
     ? undefined
@@ -971,7 +984,9 @@ export function ChatThread({
       <div
         ref={listRef}
         className={cn(
-          'relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-4 md:px-5 lg:mb-[calc(-1*var(--chat-composer-height))] lg:scroll-pb-(--chat-composer-height) lg:px-6 lg:pb-[calc(1rem+var(--chat-composer-height))]',
+          'relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-4 md:px-5 lg:px-6',
+          feedOverlapsComposer &&
+            'lg:mb-[calc(-1*var(--chat-composer-height))] lg:scroll-pb-(--chat-composer-height) lg:pb-[calc(1rem+var(--chat-composer-height))]',
           (backTo === 'contacts' ||
             (!showFeed && (viewStatus === 'loading' || viewStatus === 'error'))) &&
             'max-lg:bg-muted/40',
@@ -1164,7 +1179,7 @@ export function ChatThread({
         // Figma Composer ~72 hug: input 40 + вертикальные отступы
         className={cn(
           'flex shrink-0 items-center gap-2 border-t border-border bg-card px-3 py-4 max-md:peer-data-[slot=chat-search-navigation]/search-navigation:hidden md:px-5 lg:relative lg:z-10 lg:h-(--chat-composer-height) lg:border-t-0 lg:bg-background lg:px-6',
-          showFeed &&
+          feedOverlapsComposer &&
             composerOverFeed &&
             'lg:bg-background/70 lg:backdrop-blur-md lg:backdrop-saturate-50',
         )}
@@ -1212,6 +1227,10 @@ export function ChatThread({
       ) : null}
     </section>
   )
+}
+
+function getScrollDistanceFromBottom(list: HTMLDivElement): number {
+  return list.scrollHeight - list.scrollTop - list.clientHeight
 }
 
 function getComposerOverlap(list: HTMLDivElement): number {

@@ -71,8 +71,8 @@ export function LaterDateTimeFields({
           <div
             className={cn(
               fieldClass,
-              'has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-foreground/60',
-              dateSelected && 'bg-muted',
+              'has-focus-visible:border-[#94A3B8] has-focus-visible:shadow-[0_2px_6px_rgba(15,23,42,0.16)]',
+              (month || dateSelected) && 'border-[#94A3B8] bg-[#E2E8F0] dark:bg-slate-700',
             )}
           >
             <Popover.Trigger
