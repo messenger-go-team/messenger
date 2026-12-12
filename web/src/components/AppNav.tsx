@@ -41,7 +41,7 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
         // Tablet side rail 68px
         'md:h-auto md:w-[68px] md:flex-col md:justify-between md:border-t-0 md:border-r md:px-0 md:py-6',
         // Desktop side rail 48px
-        'lg:w-12 lg:py-3',
+        'lg:w-12 lg:py-4',
         className,
       )}
     >
@@ -72,23 +72,23 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
         </NavItem>
       </div>
       {/* Reserve the logout slot so the profile tab stays in place across sections. */}
-      <div className="contents md:flex md:min-h-20 md:flex-col md:items-center md:gap-2 lg:min-h-[76px]">
+      <div className="contents md:flex md:flex-col md:items-center md:gap-2">
         <NavItem label="Профиль" to="/profile" active={active === 'profile'}>
           <NavIcon icon={UserRound} active={active === 'profile'} />
         </NavItem>
-        {onLogout ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Выйти"
-            title="Выйти"
-            className="hidden md:inline-flex"
-            onClick={onLogout}
-          >
-            <LogOut className="size-4" />
-          </Button>
-        ) : null}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Выйти"
+          title="Выйти"
+          className={cn('hidden md:inline-flex', !onLogout && 'invisible')}
+          aria-hidden={!onLogout || undefined}
+          tabIndex={onLogout ? undefined : -1}
+          onClick={onLogout}
+        >
+          <LogOut className="size-4" />
+        </Button>
       </div>
     </nav>
   )

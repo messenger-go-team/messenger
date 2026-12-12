@@ -367,7 +367,9 @@ export function ChatListPage() {
         )}
       >
         <header className="flex items-center justify-between gap-3 px-4 pt-5 pb-3 lg:pt-3 lg:pb-2">
-          <h1 className="self-start text-xl font-semibold tracking-tight lg:mt-2">Чаты</h1>
+          <h1 className="self-start text-xl font-semibold tracking-tight lg:mt-[5px] lg:font-auth lg:text-lg/6 lg:tracking-normal">
+            Чаты
+          </h1>
           <Button
             type="button"
             size="icon"

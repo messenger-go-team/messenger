@@ -35,4 +35,18 @@ describe('AppNav', () => {
     expect(logout.className).toMatch(/hidden/)
     expect(logout.className).toMatch(/md:inline-flex/)
   })
+  it('reserves an inaccessible logout slot when no handler is provided', () => {
+    render(
+      <MemoryRouter>
+        <AppNav active="profile" />
+      </MemoryRouter>,
+    )
+
+    const nav = screen.getByRole('navigation', { name: 'Основная навигация' })
+    const logout = nav.querySelector('button[title="Выйти"]')
+    expect(logout).toHaveAttribute('aria-hidden', 'true')
+    expect(logout).toHaveAttribute('tabindex', '-1')
+    expect(logout).toHaveClass('invisible')
+    expect(screen.queryByRole('button', { name: 'Выйти' })).not.toBeInTheDocument()
+  })
 })
