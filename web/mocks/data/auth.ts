@@ -146,6 +146,11 @@ export function setAvatar(
   return version
 }
 
+/** Удаляет аватар; `true`, если запись была. */
+export function clearAvatar(userId: string): boolean {
+  return avatars.delete(userId)
+}
+
 function buffersEqual(left: ArrayBuffer, right: ArrayBuffer): boolean {
   if (left.byteLength !== right.byteLength) return false
   const a = new Uint8Array(left)

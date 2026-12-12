@@ -1,7 +1,15 @@
 import { ApiError } from '@/api/client'
 
-/** Русский текст ошибки загрузки аватара для role=alert. */
-export function messageFromAvatarError(error: unknown): string {
+/** Русский текст ошибки загрузки/удаления аватара для role=alert. */
+export function messageFromAvatarError(
+  error: unknown,
+  kind: 'upload' | 'delete' = 'upload',
+): string {
+  const fallback =
+    kind === 'delete'
+      ? 'Не удалось удалить фото. Попробуйте ещё раз.'
+      : 'Не удалось загрузить фото. Попробуйте ещё раз.'
+
   if (error instanceof ApiError) {
     switch (error.code) {
       case 'payload_too_large':
@@ -15,9 +23,9 @@ export function messageFromAvatarError(error: unknown): string {
       case 'network_error':
         return 'Нет соединения. Проверьте сеть и повторите.'
       default:
-        return error.message.trim() || 'Не удалось загрузить фото. Попробуйте ещё раз.'
+        return error.message.trim() || fallback
     }
   }
 
-  return 'Не удалось загрузить фото. Попробуйте ещё раз.'
+  return fallback
 }

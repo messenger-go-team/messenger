@@ -11,6 +11,7 @@ import {
   getContacts,
   addContact,
   putMyAvatar,
+  deleteMyAvatar,
   getUserAvatar,
   validateAvatarFile,
   AVATAR_MAX_BYTES,
@@ -885,6 +886,36 @@ describe('Auth API', () => {
     })
   })
 
+  it('deletes an avatar and clears avatar_version on /me', async () => {
+    const { access_token } = await login({
+      username: 'alice_1',
+      password: 'correct-horse-battery',
+    })
+    const png = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' })
+    await putMyAvatar(png, access_token)
+
+    await deleteMyAvatar(access_token)
+    const me = await getMe(access_token)
+    expect(me.avatar_version).toBeNull()
+
+    await expect(getUserAvatar(ALICE_ID, access_token)).rejects.toMatchObject({
+      status: 404,
+      code: 'avatar_not_found',
+    })
+  })
+
+  it('returns avatar_not_found when deleting without a photo', async () => {
+    const { access_token } = await login({
+      username: 'alice_1',
+      password: 'correct-horse-battery',
+    })
+
+    await expect(deleteMyAvatar(access_token)).rejects.toMatchObject({
+      status: 404,
+      code: 'avatar_not_found',
+    })
+  })
+
   it('rejects oversized avatars with payload_too_large', async () => {
     const { access_token } = await login({
       username: 'alice_1',
@@ -899,11 +930,16 @@ describe('Auth API', () => {
   })
 
   it('validates avatar type and size on the client', () => {
-    expect(validateAvatarFile(new Blob([new Uint8Array([1])], { type: 'image/gif' })).ok).toBe(false)
+    expect(validateAvatarFile(new Blob([new Uint8Array([1])], { type: 'image/gif' })).ok).toBe(
+      false,
+    )
     expect(
-      validateAvatarFile(new Blob([new Uint8Array(AVATAR_MAX_BYTES + 1)], { type: 'image/png' })).ok,
+      validateAvatarFile(new Blob([new Uint8Array(AVATAR_MAX_BYTES + 1)], { type: 'image/png' }))
+        .ok,
     ).toBe(false)
-    expect(validateAvatarFile(new Blob([new Uint8Array([1])], { type: 'image/jpeg' })).ok).toBe(true)
+    expect(validateAvatarFile(new Blob([new Uint8Array([1])], { type: 'image/jpeg' })).ok).toBe(
+      true,
+    )
   })
 })
 

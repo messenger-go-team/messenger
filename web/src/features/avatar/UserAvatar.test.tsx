@@ -54,11 +54,7 @@ describe('UserAvatar', () => {
     const uploaded = await putMyAvatar(PNG, auth.accessToken!)
     render(
       <AuthContext.Provider value={auth}>
-        <UserAvatar
-          userId={ALICE.id}
-          username="alice_1"
-          avatarVersion={uploaded.avatar_version}
-        />
+        <UserAvatar userId={ALICE.id} username="alice_1" avatarVersion={uploaded.avatar_version} />
       </AuthContext.Provider>,
     )
     await waitFor(() => {
@@ -70,10 +66,7 @@ describe('UserAvatar', () => {
     const auth = await authWithToken()
     server.use(
       http.get('/users/:userId/avatar', () =>
-        HttpResponse.json(
-          { code: 'avatar_not_found', message: 'missing' },
-          { status: 404 },
-        ),
+        HttpResponse.json({ code: 'avatar_not_found', message: 'missing' }, { status: 404 }),
       ),
     )
     render(

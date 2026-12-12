@@ -10,6 +10,7 @@ import {
   listContacts,
   addContact,
   removeContact,
+  clearAvatar,
   getAvatar,
   setAvatar,
   toPublicUser,
@@ -323,7 +324,10 @@ export const authHandlers = [
       )
     }
 
-    const contentType = (request.headers.get('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase()
+    const contentType = (request.headers.get('Content-Type') ?? '')
+      .split(';')[0]
+      ?.trim()
+      .toLowerCase()
 
     if (contentType !== 'image/jpeg' && contentType !== 'image/png') {
       return HttpResponse.json(
@@ -360,6 +364,57 @@ export const authHandlers = [
     const avatar_version = setAvatar(user.id, bytes, contentType)
 
     return HttpResponse.json({ avatar_version }, { status: 200 })
+  }),
+
+  http.delete('/me/avatar', async ({ request }) => {
+    const authorization = request.headers.get('Authorization')
+
+    if (!authorization?.startsWith('Bearer ')) {
+      return HttpResponse.json(
+        {
+          code: 'unauthorized',
+          message: 'Authorization token is required',
+        },
+        { status: 401 },
+      )
+    }
+
+    const token = authorization.slice('Bearer '.length)
+    const userId = await verifyAccessToken(token)
+
+    if (!userId) {
+      return HttpResponse.json(
+        {
+          code: 'unauthorized',
+          message: 'Invalid or expired access token',
+        },
+        { status: 401 },
+      )
+    }
+
+    const user = findUserById(userId)
+
+    if (!user) {
+      return HttpResponse.json(
+        {
+          code: 'unauthorized',
+          message: 'User not found',
+        },
+        { status: 401 },
+      )
+    }
+
+    if (!clearAvatar(user.id)) {
+      return HttpResponse.json(
+        {
+          code: 'avatar_not_found',
+          message: 'User or avatar not found',
+        },
+        { status: 404 },
+      )
+    }
+
+    return new HttpResponse(null, { status: 204 })
   }),
 
   http.get('/users/:userId/avatar', async ({ request, params }) => {

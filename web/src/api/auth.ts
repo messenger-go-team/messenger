@@ -17,7 +17,9 @@ export interface UserAvatarResult {
 }
 
 /** Клиентская проверка типа и размера до PUT (EXIF-ориентация — отдельный шаг, см. findings). */
-export function validateAvatarFile(file: Blob): { ok: true } | { ok: false; code: string; message: string } {
+export function validateAvatarFile(
+  file: Blob,
+): { ok: true } | { ok: false; code: string; message: string } {
   if (!AVATAR_CONTENT_TYPES.has(file.type)) {
     return {
       ok: false,
@@ -47,20 +49,27 @@ export function putMyAvatar(file: Blob, accessToken: string): Promise<AvatarUplo
   })
 }
 
+/** Удаляет собственное фото профиля (204; 404 avatar_not_found если фото нет). */
+export function deleteMyAvatar(accessToken: string): Promise<void> {
+  return apiRequest<void>('/me/avatar', {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  })
+}
+
 /** Авторизованно скачивает фото пользователя; 404 → ApiError avatar_not_found. */
 export async function getUserAvatar(
   userId: string,
   accessToken: string,
 ): Promise<UserAvatarResult> {
-  const { blob, headers } = await apiRequestBlob(
-    `/users/${encodeURIComponent(userId)}/avatar`,
-    {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
+  const { blob, headers } = await apiRequestBlob(`/users/${encodeURIComponent(userId)}/avatar`, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
     },
-  )
+  })
 
   return {
     blob,

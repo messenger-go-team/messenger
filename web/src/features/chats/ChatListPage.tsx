@@ -347,9 +347,7 @@ export function ChatListPage() {
   const selectedPeerId = selectedPeerMember?.id.toLowerCase()
   const selectedPeerAvatarVersion = selectedPeerMember?.avatar_version ?? null
   const showListPlaceholder = !searching && (listStatus === 'loading' || listStatus === 'error')
-  const selectedPeer = chatId
-    ? (selectedPeerMember?.username ?? null) || peerFromState
-    : null
+  const selectedPeer = chatId ? (selectedPeerMember?.username ?? null) || peerFromState : null
 
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
@@ -704,4 +702,3 @@ function ChatNotSelectedPanel() {
     </div>
   )
 }
-

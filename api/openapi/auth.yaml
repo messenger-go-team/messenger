@@ -214,6 +214,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiError'
+    delete:
+      tags: [Profile]
+      operationId: deleteMyAvatar
+      summary: Удалить собственное фото профиля
+      description: >-
+        Владелец определяется по access JWT. Успешный ответ очищает сохранённое
+        фото и делает avatar_version равным null в /me и UserSummary. Повторный
+        DELETE при отсутствии фото возвращает 404 с кодом avatar_not_found.
+      security:
+        - accessToken: []
+      responses:
+        '204':
+          description: Фото удалено.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Фото отсутствует; код avatar_not_found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          description: Внутренняя ошибка Auth.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
 
   /users/search:
     get:

@@ -20,8 +20,25 @@ const ALICE: User = {
 
 const PNG = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' })
 
+function stubDesktopMatchMedia(matchesDesktop: boolean) {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: matchesDesktop && query.includes('1080'),
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  )
+}
+
 afterEach(() => {
   __avatarCacheTestReset()
+  vi.unstubAllGlobals()
 })
 
 function ProfileHarness({
@@ -73,6 +90,22 @@ async function renderProfile(
       <ProfileHarness initialUser={user} accessToken={session.access_token} logout={logout} />,
     ),
   }
+}
+
+async function renderProfileWithPhoto() {
+  const session = await login({ username: 'alice_1', password: 'correct-horse-battery' })
+  const uploaded = await putMyAvatar(PNG, session.access_token)
+  const harness = await renderProfile(
+    vi.fn(async () => undefined),
+    {
+      ...ALICE,
+      avatar_version: uploaded.avatar_version,
+    },
+  )
+  await waitFor(() => {
+    expect(screen.getByLabelText('Фото профиля').querySelector('img.object-cover')).toBeTruthy()
+  })
+  return { ...harness, uploaded }
 }
 
 describe('ProfilePage', () => {
@@ -148,10 +181,11 @@ describe('ProfilePage', () => {
     expect(await screen.findByRole('heading', { name: 'Смена пароля' })).toBeInTheDocument()
   })
 
-  it('shows initials when the user has no avatar_version', async () => {
+  it('shows initials and camera upload when the user has no avatar_version', async () => {
     await renderProfile()
-    const avatar = screen.getByLabelText('Загрузить фото профиля').previousElementSibling
-      ?.previousElementSibling as HTMLElement
+    const camera = screen.getByLabelText('Загрузить фото профиля')
+    expect(screen.queryByLabelText('Фото профиля')).not.toBeInTheDocument()
+    const avatar = camera.previousElementSibling?.previousElementSibling as HTMLElement
     expect(avatar).toHaveTextContent('A')
     expect(avatar.querySelector('img')).toBeNull()
   })
@@ -167,31 +201,124 @@ describe('ProfilePage', () => {
     await user.upload(input, file)
 
     await waitFor(() => {
-      expect(input.parentElement?.querySelector('img.object-cover')).toBeTruthy()
+      expect(screen.getByLabelText('Фото профиля').querySelector('img.object-cover')).toBeTruthy()
+    })
+    expect(screen.queryByLabelText('Загрузить фото профиля')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('opens replace/delete menu from the avatar when a photo exists (desktop)', async () => {
+    stubDesktopMatchMedia(true)
+    const { user } = await renderProfileWithPhoto()
+
+    expect(screen.queryByLabelText('Загрузить фото профиля')).not.toBeInTheDocument()
+    await user.click(screen.getByLabelText('Фото профиля'))
+    expect(await screen.findByRole('menuitem', { name: 'Заменить фото' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Удалить фото' })).toBeInTheDocument()
+  })
+
+  it('opens bottom action sheet with Figma button styles on compact widths', async () => {
+    stubDesktopMatchMedia(false)
+    const { user } = await renderProfileWithPhoto()
+
+    const trigger = screen.getByLabelText('Фото профиля')
+    expect(trigger.querySelector('svg')).toBeTruthy()
+    await user.click(trigger)
+
+    const sheet = await screen.findByRole('dialog', { name: 'Действия с фото' })
+    const replace = within(sheet).getByRole('button', { name: 'Заменить фото' })
+    const remove = within(sheet).getByRole('button', { name: 'Удалить фото' })
+    expect(replace.className).toMatch(/border-primary/)
+    expect(replace.className).toMatch(/h-11/)
+    expect(remove.className).toMatch(/bg-destructive/)
+    expect(remove.className).toMatch(/text-white/)
+    expect(screen.queryByRole('menuitem')).not.toBeInTheDocument()
+  })
+
+  it('replaces the photo via the menu action', async () => {
+    stubDesktopMatchMedia(true)
+    const { user } = await renderProfileWithPhoto()
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    const clickSpy = vi.spyOn(input, 'click')
+
+    await user.click(screen.getByLabelText('Фото профиля'))
+    await user.click(await screen.findByRole('menuitem', { name: 'Заменить фото' }))
+    expect(clickSpy).toHaveBeenCalled()
+
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], 'next.jpg', {
+      type: 'image/jpeg',
+    })
+    await user.upload(input, file)
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Фото профиля').querySelector('img.object-cover')).toBeTruthy()
     })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('keeps the previous photo when upload fails', async () => {
-    const session = await login({ username: 'alice_1', password: 'correct-horse-battery' })
-    const uploaded = await putMyAvatar(PNG, session.access_token)
-    const { user } = await renderProfile(vi.fn(async () => undefined), {
-      ...ALICE,
-      avatar_version: uploaded.avatar_version,
-    })
+  it('deletes the photo after confirmation and shows initials again', async () => {
+    stubDesktopMatchMedia(true)
+    const { user } = await renderProfileWithPhoto()
 
-    const avatarRoot = screen.getByLabelText('Загрузить фото профиля').parentElement
+    await user.click(screen.getByLabelText('Фото профиля'))
+    await user.click(await screen.findByRole('menuitem', { name: 'Удалить фото' }))
+
+    const dialog = await screen.findByRole('alertdialog', { name: 'Удалить фотографию' })
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
     await waitFor(() => {
-      expect(avatarRoot?.querySelector('img.object-cover')).toBeTruthy()
+      expect(screen.getByLabelText('Загрузить фото профиля')).toBeInTheDocument()
     })
-    const previousSrc = avatarRoot?.querySelector('img.object-cover')?.getAttribute('src')
+    expect(screen.queryByLabelText('Фото профиля')).not.toBeInTheDocument()
+    const camera = screen.getByLabelText('Загрузить фото профиля')
+    const avatar = camera.previousElementSibling?.previousElementSibling as HTMLElement
+    expect(avatar).toHaveTextContent('A')
+    expect(avatar.querySelector('img')).toBeNull()
+  })
+
+  it('deletes via compact sheet then confirmation dialog', async () => {
+    stubDesktopMatchMedia(false)
+    const { user } = await renderProfileWithPhoto()
+
+    await user.click(screen.getByLabelText('Фото профиля'))
+    await user.click(
+      within(await screen.findByRole('dialog', { name: 'Действия с фото' })).getByRole('button', {
+        name: 'Удалить фото',
+      }),
+    )
+
+    const dialog = await screen.findByRole('alertdialog', { name: 'Удалить фотографию' })
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Загрузить фото профиля')).toBeInTheDocument()
+    })
+  })
+
+  it('keeps the photo when delete is cancelled', async () => {
+    stubDesktopMatchMedia(true)
+    const { user } = await renderProfileWithPhoto()
+
+    await user.click(screen.getByLabelText('Фото профиля'))
+    await user.click(await screen.findByRole('menuitem', { name: 'Удалить фото' }))
+
+    const dialog = await screen.findByRole('alertdialog', { name: 'Удалить фотографию' })
+    await user.click(within(dialog).getByRole('button', { name: 'Отмена' }))
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(screen.getByLabelText('Фото профиля').querySelector('img.object-cover')).toBeTruthy()
+    expect(screen.queryByLabelText('Загрузить фото профиля')).not.toBeInTheDocument()
+  })
+
+  it('keeps the previous photo when upload fails', async () => {
+    const { user } = await renderProfileWithPhoto()
+
+    const avatarRoot = screen.getByLabelText('Фото профиля')
+    const previousSrc = avatarRoot.querySelector('img.object-cover')?.getAttribute('src')
 
     server.use(
       http.put('/me/avatar', () =>
-        HttpResponse.json(
-          { code: 'avatar_upload_busy', message: 'busy' },
-          { status: 503 },
-        ),
+        HttpResponse.json({ code: 'avatar_upload_busy', message: 'busy' }, { status: 503 }),
       ),
     )
 
@@ -205,7 +332,7 @@ describe('ProfilePage', () => {
       'Сервер занят загрузкой. Попробуйте чуть позже.',
     )
     await waitFor(() => {
-      expect(avatarRoot?.querySelector('img.object-cover')?.getAttribute('src')).toBe(previousSrc)
+      expect(avatarRoot.querySelector('img.object-cover')?.getAttribute('src')).toBe(previousSrc)
     })
   })
 
