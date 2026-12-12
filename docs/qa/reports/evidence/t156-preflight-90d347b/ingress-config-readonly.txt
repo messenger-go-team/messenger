@@ -1,0 +1,8 @@
+2026-12-12T04:00:12Z
+T156 inactive | CD allowed | Nginx staging defaults
+nginx version: nginx/1.31.9
+/etc/nginx/nginx.conf:1:events {}
+/etc/nginx/nginx.conf:4:    include /etc/nginx/messenger/snippets/backends.conf;
+/etc/nginx/nginx.conf:33:        include /etc/nginx/messenger/snippets/public-locations.conf;
+/etc/nginx/nginx.conf:39:        include /etc/nginx/messenger/snippets/release-marker.conf;
+/etc/nginx/conf.d/default.conf:35:    #    include        fastcgi_params;

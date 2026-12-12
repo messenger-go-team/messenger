@@ -1,0 +1,844 @@
+[
+  {
+    "replicas": 1,
+    "stage": "pilot40",
+    "runId": "t156-20261212161817-1-pilot40-e98947",
+    "prepStart": "2026-12-12T16:18:17.016Z",
+    "totalSockets": 40,
+    "rampSeconds": 18,
+    "steadySeconds": 60,
+    "rate": 2,
+    "pairsWithTraffic": 1,
+    "minimumTtl": 635,
+    "authAttempts": [
+      {
+        "start": "2026-12-12T16:18:25.861Z",
+        "end": "2026-12-12T16:18:32.311Z",
+        "count": 40,
+        "errors": 0,
+        "durationMs": 6450,
+        "loginRate": 6.2015503875969,
+        "initialMinS": 892,
+        "remainingBeforeK6": 885
+      }
+    ],
+    "baseline": {
+      "start": "2026-12-12T16:18:32.311Z",
+      "end": "2026-12-12T16:18:32.872Z",
+      "pairs": 20,
+      "checkedMembers": 40,
+      "checkedMe": 0,
+      "nonempty": 10,
+      "totalSeq": 2160,
+      "maxSeq": 540
+    },
+    "wss": {
+      "utc": "2026-12-12T16:18:32.951Z",
+      "https": 200,
+      "wss": 101,
+      "subprotocol": "messenger.v1"
+    },
+    "auth": {
+      "start": "2026-12-12T16:18:25.861Z",
+      "end": "2026-12-12T16:18:32.311Z",
+      "count": 40,
+      "errors": 0,
+      "durationMs": 6450,
+      "loginRate": 6.2015503875969,
+      "initialMinS": 892,
+      "remainingBeforeK6": 885
+    },
+    "start": "2026-12-12T16:18:39.227Z",
+    "end": "2026-12-12T16:20:02.458Z",
+    "k6Code": 0,
+    "steadyStart": "2026-12-12T16:18:57.335Z",
+    "steadyEnd": "2026-12-12T16:19:57.334Z",
+    "rampStart": "2026-12-12T16:18:39.334Z",
+    "firstOpen": "2026-12-12T16:18:39.460Z",
+    "lastOpen": "2026-12-12T16:18:41.999Z",
+    "closeCodes": {
+      "1000": 40
+    },
+    "earlyClose": 0,
+    "k6": {
+      "opened": 40,
+      "held": 40,
+      "closed": 40,
+      "pings": 120,
+      "sent": 120,
+      "acked": 120,
+      "delivered": 120,
+      "errors": 0,
+      "ackTimeouts": 0,
+      "deliveryTimeouts": 0,
+      "delivery": {
+        "p50": 22,
+        "p95": 29.049999999999997,
+        "p99": 53.860000000000014,
+        "max": 72
+      },
+      "ack": {
+        "p50": 20,
+        "p95": 27.049999999999997,
+        "p99": 52.10000000000002,
+        "max": 71
+      },
+      "wsSessions": 40,
+      "holdMetricCountsMatch": true
+    },
+    "history": {
+      "start": "2026-12-12T16:20:09.866Z",
+      "end": "2026-12-12T16:20:10.285Z",
+      "confirmed": 120,
+      "unique": 120,
+      "groups": 1,
+      "journal": 120,
+      "uniqueClient": 120,
+      "discrepancies": 0,
+      "aRows": 120,
+      "bRows": 120,
+      "aPages": 2,
+      "bPages": 2,
+      "aOtherRows": 0,
+      "bOtherRows": 0,
+      "ok": true,
+      "withoutAck": 0,
+      "duplicates": 0,
+      "missing": 0
+    },
+    "wssSeries": [
+      {
+        "replica": "chat-1",
+        "points": 8,
+        "max": 41
+      },
+      {
+        "replica": "chat-2",
+        "points": 1,
+        "max": 1
+      }
+    ],
+    "status": "Passed",
+    "done": "2026-12-12T16:20:12.916Z",
+    "sampleCount": 8,
+    "resources": {
+      "n": 8,
+      "vpsMinAvailMiB": 373.4,
+      "minDiskGiB": 4.908,
+      "oomDelta": 0,
+      "minCompikMiB": 2902,
+      "maxWatchGapS": 15.461,
+      "steadySamples": 4,
+      "cpuAvg": 20.8,
+      "cpuMax": 24.532,
+      "minAvailMiB": 374.25,
+      "generatorAvgCpu": 7.907,
+      "steadyMinCompikMiB": 2915,
+      "containers": {
+        "auth-1": {
+          "meanCpu": 0.0,
+          "maxMiB": 398.7
+        },
+        "chat-1": {
+          "meanCpu": 4.018,
+          "maxMiB": 22.9
+        },
+        "history-1": {
+          "meanCpu": 0.633,
+          "maxMiB": 13.58
+        },
+        "ingress": {
+          "meanCpu": 0.065,
+          "maxMiB": 10.75
+        },
+        "postgres-1": {
+          "meanCpu": 2.05,
+          "maxMiB": 70.02
+        },
+        "redis-1": {
+          "meanCpu": 1.633,
+          "maxMiB": 10.04
+        }
+      },
+      "redis": {
+        "firstUtc": "2026-12-12T16:19:01.000Z",
+        "lastUtc": "2026-12-12T16:19:46.000Z",
+        "publishCalls": 270,
+        "usec": 1563,
+        "avgUs": 5.789,
+        "rejected": 0,
+        "failed": 0
+      },
+      "pgThrottledDelta": 0,
+      "sampledPgWaitCounts": {}
+    },
+    "monitoring": {
+      "poolInUsePeak": 0.0,
+      "poolMax": 16.0,
+      "waitsDelta": 0.0,
+      "waitSecondsDelta": 0.0,
+      "errorsDelta": {
+        "history_errors": 0.0,
+        "redis_errors": 0.0,
+        "overload": 0.0,
+        "rejected": 0.0,
+        "dropped": 0.0,
+        "chat_save_errors": 0.0,
+        "chat_failures": 0.0
+      },
+      "chat-1": {
+        "min": 41.0,
+        "max": 41.0,
+        "last": 41.0,
+        "n": 4
+      },
+      "chat-2": {
+        "min": null,
+        "max": null,
+        "last": null,
+        "n": 0
+      },
+      "deltaScope": "first to last sample within hold only, see counterSpan for ramp and entry into hold",
+      "counterSpan": {
+        "pool_waits": {
+          "startUtc": "2026-12-12T16:18:09.000Z",
+          "endUtc": "2026-12-12T16:19:54.000Z",
+          "delta": 0.0
+        },
+        "pool_wait_seconds": {
+          "startUtc": "2026-12-12T16:18:09.000Z",
+          "endUtc": "2026-12-12T16:19:54.000Z",
+          "delta": 0.0
+        },
+        "redis_errors": {
+          "startUtc": "2026-12-12T16:18:09.000Z",
+          "endUtc": "2026-12-12T16:19:54.000Z",
+          "delta": 0.0
+        },
+        "chat_save_errors": {
+          "startUtc": "2026-12-12T16:18:09.000Z",
+          "endUtc": "2026-12-12T16:19:54.000Z",
+          "delta": 0.0
+        },
+        "chat_failures": {
+          "startUtc": "2026-12-12T16:18:09.000Z",
+          "endUtc": "2026-12-12T16:19:54.000Z",
+          "delta": 0.0
+        },
+        "history_errors": {
+          "startUtc": "2026-12-12T16:18:09.000Z",
+          "endUtc": "2026-12-12T16:19:54.000Z",
+          "delta": 0.0
+        },
+        "overload": {
+          "startUtc": "2026-12-12T16:18:09.000Z",
+          "endUtc": "2026-12-12T16:19:54.000Z",
+          "delta": 0.0
+        },
+        "rejected": {
+          "startUtc": "2026-12-12T16:18:09.000Z",
+          "endUtc": "2026-12-12T16:19:54.000Z",
+          "delta": 0.0
+        },
+        "dropped": {
+          "startUtc": "2026-12-12T16:18:09.000Z",
+          "endUtc": "2026-12-12T16:19:54.000Z",
+          "delta": 0.0
+        }
+      },
+      "brokerOperationWithPositiveIncrease1m": [],
+      "grafana": {
+        "ack": {
+          "count": 3,
+          "min": 8.275,
+          "max": 9.25,
+          "unit": "ms (p95 rolling 5 min)"
+        },
+        "save": {
+          "count": 3,
+          "min": 7.536,
+          "max": 9.25,
+          "unit": "ms (p95 rolling 5 min)"
+        },
+        "broker": {
+          "count": 3,
+          "min": 4.797,
+          "max": 4.8,
+          "unit": "ms (p95 rolling 5 min)"
+        },
+        "wss": {
+          "count": 4,
+          "min": 41.0,
+          "max": 41.0,
+          "unit": "connections"
+        }
+      }
+    },
+    "actualHoldSeconds": 59.999,
+    "actualRampSeconds": 18.001,
+    "actualMsgPerSecond": 2.0
+  },
+  {
+    "replicas": 1,
+    "stage": "step10",
+    "runId": "t156-20261212162012-1-step10-875ed7",
+    "prepStart": "2026-12-12T16:20:12.919Z",
+    "totalSockets": 100,
+    "rampSeconds": 22,
+    "steadySeconds": 90,
+    "rate": 20,
+    "pairsWithTraffic": 10,
+    "minimumTtl": 635,
+    "authAttempts": [
+      {
+        "start": "2026-12-12T16:20:22.379Z",
+        "end": "2026-12-12T16:20:40.151Z",
+        "count": 100,
+        "errors": 0,
+        "durationMs": 17772,
+        "loginRate": 5.626828719333783,
+        "initialMinS": 881,
+        "remainingBeforeK6": 876
+      }
+    ],
+    "baseline": {
+      "start": "2026-12-12T16:20:40.151Z",
+      "end": "2026-12-12T16:20:41.675Z",
+      "pairs": 50,
+      "checkedMembers": 100,
+      "checkedMe": 0,
+      "nonempty": 10,
+      "totalSeq": 2280,
+      "maxSeq": 660
+    },
+    "wss": {
+      "utc": "2026-12-12T16:20:41.749Z",
+      "https": 200,
+      "wss": 101,
+      "subprotocol": "messenger.v1"
+    },
+    "auth": {
+      "start": "2026-12-12T16:20:22.379Z",
+      "end": "2026-12-12T16:20:40.151Z",
+      "count": 100,
+      "errors": 0,
+      "durationMs": 17772,
+      "loginRate": 5.626828719333783,
+      "initialMinS": 881,
+      "remainingBeforeK6": 876
+    },
+    "start": "2026-12-12T16:20:45.277Z",
+    "end": "2026-12-12T16:22:42.532Z",
+    "k6Code": 0,
+    "steadyStart": "2026-12-12T16:21:07.376Z",
+    "steadyEnd": "2026-12-12T16:22:37.376Z",
+    "rampStart": "2026-12-12T16:20:45.375Z",
+    "firstOpen": "2026-12-12T16:20:45.488Z",
+    "lastOpen": "2026-12-12T16:20:52.031Z",
+    "closeCodes": {
+      "1000": 100
+    },
+    "earlyClose": 0,
+    "k6": {
+      "opened": 100,
+      "held": 100,
+      "closed": 100,
+      "pings": 400,
+      "sent": 1800,
+      "acked": 1800,
+      "delivered": 1800,
+      "errors": 0,
+      "ackTimeouts": 0,
+      "deliveryTimeouts": 0,
+      "delivery": {
+        "p50": 22,
+        "p95": 30,
+        "p99": 42,
+        "max": 59
+      },
+      "ack": {
+        "p50": 21,
+        "p95": 27,
+        "p99": 38.00999999999999,
+        "max": 53
+      },
+      "wsSessions": 100,
+      "holdMetricCountsMatch": true
+    },
+    "history": {
+      "start": "2026-12-12T16:22:47.091Z",
+      "end": "2026-12-12T16:22:47.615Z",
+      "confirmed": 1800,
+      "unique": 1800,
+      "groups": 10,
+      "journal": 1800,
+      "uniqueClient": 1800,
+      "discrepancies": 0,
+      "aRows": 1800,
+      "bRows": 1800,
+      "aPages": 20,
+      "bPages": 20,
+      "aOtherRows": 0,
+      "bOtherRows": 0,
+      "ok": true,
+      "withoutAck": 0,
+      "duplicates": 0,
+      "missing": 0
+    },
+    "wssSeries": [
+      {
+        "replica": "chat-1",
+        "points": 10,
+        "max": 101
+      }
+    ],
+    "status": "Passed",
+    "done": "2026-12-12T16:22:52.760Z",
+    "sampleCount": 11,
+    "resources": {
+      "n": 11,
+      "vpsMinAvailMiB": 287.8,
+      "minDiskGiB": 4.905,
+      "oomDelta": 0,
+      "minCompikMiB": 2829,
+      "maxWatchGapS": 18.947,
+      "steadySamples": 6,
+      "cpuAvg": 28.413,
+      "cpuMax": 30.054,
+      "minAvailMiB": 475.52,
+      "generatorAvgCpu": 8.828,
+      "steadyMinCompikMiB": 2829,
+      "containers": {
+        "auth-1": {
+          "meanCpu": 0.0,
+          "maxMiB": 295.9
+        },
+        "chat-1": {
+          "meanCpu": 3.748,
+          "maxMiB": 30.73
+        },
+        "history-1": {
+          "meanCpu": 3.602,
+          "maxMiB": 19.35
+        },
+        "ingress": {
+          "meanCpu": 0.395,
+          "maxMiB": 13.42
+        },
+        "postgres-1": {
+          "meanCpu": 5.1,
+          "maxMiB": 73.37
+        },
+        "redis-1": {
+          "meanCpu": 0.863,
+          "maxMiB": 10.28
+        }
+      },
+      "redis": {
+        "firstUtc": "2026-12-12T16:21:12.000Z",
+        "lastUtc": "2026-12-12T16:22:27.000Z",
+        "publishCalls": 3150,
+        "usec": 17929,
+        "avgUs": 5.692,
+        "rejected": 0,
+        "failed": 0
+      },
+      "pgThrottledDelta": 0,
+      "sampledPgWaitCounts": {}
+    },
+    "monitoring": {
+      "poolInUsePeak": 1.0,
+      "poolMax": 16.0,
+      "waitsDelta": 0.0,
+      "waitSecondsDelta": 0.0,
+      "errorsDelta": {
+        "history_errors": 0.0,
+        "redis_errors": 0.0,
+        "overload": 0.0,
+        "rejected": 0.0,
+        "dropped": 0.0,
+        "chat_save_errors": 0.0,
+        "chat_failures": 0.0
+      },
+      "chat-1": {
+        "min": 101.0,
+        "max": 101.0,
+        "last": 101.0,
+        "n": 6
+      },
+      "chat-2": {
+        "min": null,
+        "max": null,
+        "last": null,
+        "n": 0
+      },
+      "deltaScope": "first to last sample within hold only, see counterSpan for ramp and entry into hold",
+      "counterSpan": {
+        "pool_waits": {
+          "startUtc": "2026-12-12T16:20:15.000Z",
+          "endUtc": "2026-12-12T16:22:30.000Z",
+          "delta": 0.0
+        },
+        "pool_wait_seconds": {
+          "startUtc": "2026-12-12T16:20:15.000Z",
+          "endUtc": "2026-12-12T16:22:30.000Z",
+          "delta": 0.0
+        },
+        "redis_errors": {
+          "startUtc": "2026-12-12T16:20:15.000Z",
+          "endUtc": "2026-12-12T16:22:30.000Z",
+          "delta": 0.0
+        },
+        "chat_save_errors": {
+          "startUtc": "2026-12-12T16:20:15.000Z",
+          "endUtc": "2026-12-12T16:22:30.000Z",
+          "delta": 0.0
+        },
+        "chat_failures": {
+          "startUtc": "2026-12-12T16:20:15.000Z",
+          "endUtc": "2026-12-12T16:22:30.000Z",
+          "delta": 0.0
+        },
+        "history_errors": {
+          "startUtc": "2026-12-12T16:20:15.000Z",
+          "endUtc": "2026-12-12T16:22:30.000Z",
+          "delta": 0.0
+        },
+        "overload": {
+          "startUtc": "2026-12-12T16:20:15.000Z",
+          "endUtc": "2026-12-12T16:22:30.000Z",
+          "delta": 0.0
+        },
+        "rejected": {
+          "startUtc": "2026-12-12T16:20:15.000Z",
+          "endUtc": "2026-12-12T16:22:30.000Z",
+          "delta": 0.0
+        },
+        "dropped": {
+          "startUtc": "2026-12-12T16:20:15.000Z",
+          "endUtc": "2026-12-12T16:22:30.000Z",
+          "delta": 0.0
+        }
+      },
+      "brokerOperationWithPositiveIncrease1m": [],
+      "grafana": {
+        "ack": {
+          "count": 6,
+          "min": 7.897,
+          "max": 8.611,
+          "unit": "ms (p95 rolling 5 min)"
+        },
+        "save": {
+          "count": 6,
+          "min": 7.436,
+          "max": 8.236,
+          "unit": "ms (p95 rolling 5 min)"
+        },
+        "broker": {
+          "count": 6,
+          "min": 4.809,
+          "max": 4.831,
+          "unit": "ms (p95 rolling 5 min)"
+        },
+        "wss": {
+          "count": 6,
+          "min": 101.0,
+          "max": 101.0,
+          "unit": "connections"
+        }
+      }
+    },
+    "actualHoldSeconds": 90.0,
+    "actualRampSeconds": 22.001,
+    "actualMsgPerSecond": 20.0
+  },
+  {
+    "replicas": 1,
+    "stage": "step25",
+    "runId": "t156-20261212162252-1-step25-1171bf",
+    "prepStart": "2026-12-12T16:22:52.763Z",
+    "totalSockets": 250,
+    "rampSeconds": 32,
+    "steadySeconds": 90,
+    "rate": 50,
+    "pairsWithTraffic": 25,
+    "minimumTtl": 635,
+    "authAttempts": [
+      {
+        "start": "2026-12-12T16:23:00.937Z",
+        "end": "2026-12-12T16:23:46.426Z",
+        "count": 250,
+        "errors": 0,
+        "durationMs": 45488,
+        "loginRate": 5.495954977136828,
+        "initialMinS": 853,
+        "remainingBeforeK6": 847
+      }
+    ],
+    "baseline": {
+      "start": "2026-12-12T16:23:46.426Z",
+      "end": "2026-12-12T16:23:49.069Z",
+      "pairs": 125,
+      "checkedMembers": 250,
+      "checkedMe": 0,
+      "nonempty": 10,
+      "totalSeq": 4080,
+      "maxSeq": 840
+    },
+    "wss": {
+      "utc": "2026-12-12T16:23:49.154Z",
+      "https": 200,
+      "wss": 101,
+      "subprotocol": "messenger.v1"
+    },
+    "auth": {
+      "start": "2026-12-12T16:23:00.937Z",
+      "end": "2026-12-12T16:23:46.426Z",
+      "count": 250,
+      "errors": 0,
+      "durationMs": 45488,
+      "loginRate": 5.495954977136828,
+      "initialMinS": 853,
+      "remainingBeforeK6": 847
+    },
+    "start": "2026-12-12T16:23:52.444Z",
+    "end": "2026-12-12T16:25:59.889Z",
+    "k6Code": 108,
+    "steadyStart": "2026-12-12T16:24:24.549Z",
+    "steadyEnd": "2026-12-12T16:25:54.549Z",
+    "rampStart": "2026-12-12T16:23:52.548Z",
+    "firstOpen": "2026-12-12T16:23:52.660Z",
+    "lastOpen": "2026-12-12T16:24:09.215Z",
+    "closeCodes": {
+      "1000": 209
+    },
+    "earlyClose": 0,
+    "k6": {
+      "opened": 250,
+      "held": 250,
+      "closed": 179,
+      "pings": 1029,
+      "sent": 4500,
+      "acked": 4500,
+      "delivered": 4500,
+      "errors": 2,
+      "ackTimeouts": 0,
+      "deliveryTimeouts": 0,
+      "delivery": {
+        "p50": 21,
+        "p95": 36,
+        "p99": 90.01000000000022,
+        "max": 661
+      },
+      "ack": {
+        "p50": 19,
+        "p95": 32,
+        "p99": 81,
+        "max": 615
+      },
+      "wsSessions": 250,
+      "holdMetricCountsMatch": true
+    },
+    "history": {
+      "start": "2026-12-12T16:26:04.923Z",
+      "end": "2026-12-12T16:26:05.728Z",
+      "confirmed": 4500,
+      "unique": 4500,
+      "groups": 25,
+      "journal": 4500,
+      "uniqueClient": 4500,
+      "discrepancies": 0,
+      "aRows": 4500,
+      "bRows": 4500,
+      "aPages": 50,
+      "bPages": 50,
+      "aOtherRows": 0,
+      "bOtherRows": 0,
+      "ok": true,
+      "withoutAck": 0,
+      "duplicates": 0,
+      "missing": 0
+    },
+    "wssSeries": [
+      {
+        "replica": "chat-1",
+        "points": 11,
+        "max": 251
+      }
+    ],
+    "status": "Stopped",
+    "reason": "k6 aborted on WSS error during close after hold, exit 108. History reconciliation passed. Incomplete close counters.",
+    "done": "2026-12-12T16:26:12.825Z",
+    "sampleCount": 14,
+    "resources": {
+      "n": 14,
+      "vpsMinAvailMiB": 302.2,
+      "minDiskGiB": 4.899,
+      "oomDelta": 0,
+      "minCompikMiB": 2838,
+      "maxWatchGapS": 16.876,
+      "steadySamples": 6,
+      "cpuAvg": 48.942,
+      "cpuMax": 51.016,
+      "minAvailMiB": 334.9,
+      "generatorAvgCpu": 11.03,
+      "steadyMinCompikMiB": 2838,
+      "containers": {
+        "auth-1": {
+          "meanCpu": 0.0,
+          "maxMiB": 400.4
+        },
+        "chat-1": {
+          "meanCpu": 9.443,
+          "maxMiB": 46.54
+        },
+        "history-1": {
+          "meanCpu": 7.095,
+          "maxMiB": 12.13
+        },
+        "ingress": {
+          "meanCpu": 0.725,
+          "maxMiB": 17.14
+        },
+        "postgres-1": {
+          "meanCpu": 10.637,
+          "maxMiB": 74.0
+        },
+        "redis-1": {
+          "meanCpu": 2.423,
+          "maxMiB": 11.52
+        }
+      },
+      "redis": {
+        "firstUtc": "2026-12-12T16:24:37.000Z",
+        "lastUtc": "2026-12-12T16:25:52.000Z",
+        "publishCalls": 7449,
+        "usec": 36130,
+        "avgUs": 4.85,
+        "rejected": 0,
+        "failed": 0
+      },
+      "pgThrottledDelta": 0,
+      "sampledPgWaitCounts": {
+        "Timeout/CheckpointWriteDelay": 2
+      }
+    },
+    "monitoring": {
+      "poolInUsePeak": 0.0,
+      "poolMax": 16.0,
+      "waitsDelta": 0.0,
+      "waitSecondsDelta": 0.0,
+      "errorsDelta": {
+        "history_errors": 0.0,
+        "redis_errors": 0.0,
+        "overload": 0.0,
+        "rejected": 0.0,
+        "dropped": 0.0,
+        "chat_save_errors": 0.0,
+        "chat_failures": 0.0
+      },
+      "chat-1": {
+        "min": 251.0,
+        "max": 251.0,
+        "last": 251.0,
+        "n": 6
+      },
+      "chat-2": {
+        "min": null,
+        "max": null,
+        "last": null,
+        "n": 0
+      },
+      "deltaScope": "first to last sample within hold only, see counterSpan for ramp and entry into hold",
+      "counterSpan": {
+        "pool_waits": {
+          "startUtc": "2026-12-12T16:23:22.000Z",
+          "endUtc": "2026-12-12T16:25:52.000Z",
+          "delta": 15.0
+        },
+        "pool_wait_seconds": {
+          "startUtc": "2026-12-12T16:23:22.000Z",
+          "endUtc": "2026-12-12T16:25:52.000Z",
+          "delta": 0.155942491
+        },
+        "redis_errors": {
+          "startUtc": "2026-12-12T16:23:22.000Z",
+          "endUtc": "2026-12-12T16:25:52.000Z",
+          "delta": 4.0
+        },
+        "chat_save_errors": {
+          "startUtc": "2026-12-12T16:23:22.000Z",
+          "endUtc": "2026-12-12T16:25:52.000Z",
+          "delta": 0.0
+        },
+        "chat_failures": {
+          "startUtc": "2026-12-12T16:23:22.000Z",
+          "endUtc": "2026-12-12T16:25:52.000Z",
+          "delta": 0.0
+        },
+        "history_errors": {
+          "startUtc": "2026-12-12T16:23:22.000Z",
+          "endUtc": "2026-12-12T16:25:52.000Z",
+          "delta": 0.0
+        },
+        "overload": {
+          "startUtc": "2026-12-12T16:23:22.000Z",
+          "endUtc": "2026-12-12T16:25:52.000Z",
+          "delta": 0.0
+        },
+        "rejected": {
+          "startUtc": "2026-12-12T16:23:22.000Z",
+          "endUtc": "2026-12-12T16:25:52.000Z",
+          "delta": 0.0
+        },
+        "dropped": {
+          "startUtc": "2026-12-12T16:23:22.000Z",
+          "endUtc": "2026-12-12T16:25:52.000Z",
+          "delta": 0.0
+        }
+      },
+      "brokerOperationWithPositiveIncrease1m": [
+        "presence_snapshot"
+      ],
+      "grafana": {
+        "ack": {
+          "count": 6,
+          "min": 8.143,
+          "max": 9.622,
+          "unit": "ms (p95 rolling 5 min)"
+        },
+        "save": {
+          "count": 6,
+          "min": 7.747,
+          "max": 9.424,
+          "unit": "ms (p95 rolling 5 min)"
+        },
+        "broker": {
+          "count": 6,
+          "min": 4.815,
+          "max": 4.87,
+          "unit": "ms (p95 rolling 5 min)"
+        },
+        "wss": {
+          "count": 6,
+          "min": 251.0,
+          "max": 251.0,
+          "unit": "connections"
+        }
+      }
+    },
+    "actualHoldSeconds": 90.0,
+    "actualRampSeconds": 32.001,
+    "actualMsgPerSecond": 50.0,
+    "stopDetail": {
+      "abortUtcSecond": "2026-12-12T16:25:59.000Z",
+      "abortPrecision": "seconds",
+      "k6Error": "websocket: close sent",
+      "socketIndex": 29,
+      "closeEventUtc": "2026-12-12T16:25:59.762Z",
+      "code": "1000",
+      "early": false,
+      "unattributedErrorCount": 1
+    }
+  }
+]

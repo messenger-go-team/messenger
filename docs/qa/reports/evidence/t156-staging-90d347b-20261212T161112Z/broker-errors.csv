@@ -1,0 +1,12 @@
+stage,utc,instance,operation,increase1m
+r1-step25,2026-12-12T16:23:22.000Z,chat-1,presence_snapshot,0
+r1-step25,2026-12-12T16:23:37.000Z,chat-1,presence_snapshot,0
+r1-step25,2026-12-12T16:23:52.000Z,chat-1,presence_snapshot,0
+r1-step25,2026-12-12T16:24:07.000Z,chat-1,presence_snapshot,0
+r1-step25,2026-12-12T16:24:22.000Z,chat-1,presence_snapshot,2.2683555555555555
+r1-step25,2026-12-12T16:24:37.000Z,chat-1,presence_snapshot,4.536711111111111
+r1-step25,2026-12-12T16:24:52.000Z,chat-1,presence_snapshot,4.536711111111111
+r1-step25,2026-12-12T16:25:07.000Z,chat-1,presence_snapshot,2.6666666666666665
+r1-step25,2026-12-12T16:25:22.000Z,chat-1,presence_snapshot,0
+r1-step25,2026-12-12T16:25:37.000Z,chat-1,presence_snapshot,0
+r1-step25,2026-12-12T16:25:52.000Z,chat-1,presence_snapshot,0

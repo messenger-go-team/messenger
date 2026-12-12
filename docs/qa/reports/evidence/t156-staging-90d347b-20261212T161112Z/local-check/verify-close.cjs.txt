@@ -1,0 +1,35 @@
+const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict')
+const src=fs.readFileSync('candidate.js','utf8')
+const fn=src.slice(src.indexOf('function openSocket'),src.indexOf('export function idle'))
+const tests=[]
+function replay(label,script,expected) {
+ let socket,now=1000,queue=[],counts={errors:0,held:0,closed:0,closeSent:0,abort:0},events=[];
+ class Fake{static OPEN=1;constructor(){socket=this;this.readyState=1}addEventListener(){} close(code){assert.equal(code,1000);this.readyState=2}}
+ const ctx={origin:'simulated',socketUrl:'simulated',WebSocket:Fake,connectionsPerSecond:15,console:{info:x=>events.push(JSON.parse(x))},Date:{now:()=>now},exec:{test:{abort:()=>{counts.abort++;throw Error('abort')}}},at:(t,cb)=>queue.push({t,cb}),opened:{add(){}}}
+ for(const n of ['errors','closed','held','closeSent'])ctx[n]={add:x=>counts[n]+=x}
+ const open=vm.runInNewContext(fn+';openSocket',ctx)
+ open(0,{},{start:1000,steadyStart:1100,stop:1500})
+ function tick(){const e=queue.shift();now=e.t;e.cb()}
+ tick();socket.onopen();tick()
+ try{for (const [i,action] of script.entries()) {
+    if(action==='close'){tick();tick()}
+    if(action==='clean')socket.onclose({code:1000})
+    if(action==='bad')socket.onclose({code:1006})
+    if(action==='race')socket.onerror({error:{message:'websocket: close sent'}})
+    if(action==='other')socket.onerror({error:{message:'other'}})
+ }}catch(e){if(e.message!=='abort')throw e}
+ const outcome=counts.abort?'abort':counts.errors||counts.closed!==1||counts.held!==1?'failed':'complete'
+ assert.equal(outcome,expected,label)
+ tests.push({label,expected,outcome,...counts})
+}
+replay('normal',['close','clean'],'complete')
+replay('close sent then code 1000',['close','race','clean'],'complete')
+replay('code 1000 then close sent',['close','clean','race'],'complete')
+replay('early close sent',['race'],'abort')
+replay('early normal close',['clean'],'abort')
+replay('missing close event',['close','race'],'failed')
+replay('abnormal close code',['close','race','bad'],'failed')
+replay('unknown late error',['close','other','clean'],'failed')
+replay('duplicate error',['close','race','race','clean'],'failed')
+replay('duplicate close event',['close','clean','clean'],'failed')
+fs.writeFileSync('close-cases.json',JSON.stringify(tests));console.log('Close controls:',tests.length)

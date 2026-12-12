@@ -1,0 +1,28 @@
+export const origin = "https://staging.tidingm.ru";
+export const socketUrl = "wss://staging.tidingm.ru/ws";
+export const connectionsPerSecond = 15;
+export const drainSeconds = 5;
+
+const stages = {
+  "pilot40": { sockets: 40, rate: 2, steady: 60 },
+  "step10": { sockets: 100, rate: 20, steady: 90 },
+  "step25": { sockets: 250, rate: 50, steady: 90 },
+  "step50": { sockets: 500, rate: 100, steady: 120 },
+  "retest-1000": { sockets: 1000, rate: 200, steady: 300 },
+};
+
+export function profile(replicas, steadyOverride, stage = "retest-1000") {
+  const config = Object.hasOwn(stages, stage) ? stages[stage] : undefined;
+  if (![1, 2].includes(replicas) || !config || (steadyOverride !== undefined && steadyOverride !== config.steady)) {
+    throw new Error("Expected a T156 stage within the agreed ceiling, one or two replicas and the declared hold");
+  }
+  return {
+    stage,
+    totalSockets: config.sockets,
+    rampSeconds: stage === "retest-1000" ? 300 : Math.ceil(config.sockets / connectionsPerSecond) + 15,
+    steadySeconds: config.steady,
+    rate: config.rate,
+    pairsWithTraffic: config.rate / 2,
+    minimumTtl: 635,
+  };
+}
