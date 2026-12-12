@@ -1,118 +1,71 @@
-# Messenger
+# Tiding
 
-Командный проект для портфолио: веб-мессенджер на Go с личными чатами,
-историей сообщений и доставкой в реальном времени по WebSocket.
+Tiding - командный веб-мессенджер на Go и React для личной переписки. Сообщения доставляются в реальном времени по WebSocket, а история сохраняется в PostgreSQL.
 
-Дата показа руководителю практики: **7 декабря 2026 года**.
+**Показ руководителю практики - 15 декабря 2026 года.** Публичный адрес показа - [tidingm.ru](https://tidingm.ru/).
 
-Требования, границы этапов и принятые решения описаны в [SPEC](docs/SPEC.md).
-Групповые чаты запланированы после показа.
+На 13 декабря публичный адрес отвечает HTTP 503. Финальное решение QA и SHA первого публичного релиза ожидаются. [Приёмка релизной сборки (#219)](https://github.com/messenger-go-team/messenger/issues/219) · [Публичный выкат (#220)](https://github.com/messenger-go-team/messenger/issues/220)
 
-## Первый результат: MVP
+## Сценарий показа
 
-- Регистрация и вход по username и паролю.
-- Поиск пользователей и создание личного чата.
-- Обмен текстовыми сообщениями в реальном времени.
-- Сохранение истории и курсорная пагинация.
-- Подтверждение сохранения сообщения, защита от дублей и переподключение.
-- Адаптивный веб-клиент для мобильной, планшетной и десктопной ширины.
+1. Войти в двух браузерных сессиях, найти собеседника и открыть личный чат.
+2. Обменяться сообщениями и показать, как меняются статусы доставки и прочтения.
+3. Сохранить сообщение через «Вернуться позже», открыть его из списка «Требует внимания» и завершить запись.
+4. На одном клиенте кратко отключить сеть, отправить сообщение со второго и после переподключения показать, как первый клиент догружает историю.
 
-Критерий готовности MVP: два пользователя регистрируются, входят и
-переписываются на staging; история сохраняется и доступна после перезагрузки.
+Поиск по сообщениям и фото профиля входят в сценарий после приёмки на выбранном SHA. Сценарий на двух аккаунтах и резервная запись ведутся в задачах #218 и #222. Ссылка на запись пока не опубликована в задаче. [Сценарий (#218)](https://github.com/messenger-go-team/messenger/issues/218) · [Репетиция и видео (#222)](https://github.com/messenger-go-team/messenger/issues/222)
 
-## Архитектура
+## Архитектура показа
 
-Браузер обращается к сервисам через Nginx по HTTPS и WSS.
+Схема соответствует подготовленному production Compose и маршруту публичного Nginx. Compose задаёт по одному контейнеру Auth, Chat, History, PostgreSQL и Redis. Число работающих контейнеров и SHA сборки предстоит подтвердить при публичной приёмке. [Production Compose](deploy/production/compose.yaml) · [Маршрут Nginx](deploy/production/edge-route.conf) · [Выкат (#220)](https://github.com/messenger-go-team/messenger/issues/220)
 
-| Компонент | Ответственность |
+```mermaid
+flowchart LR
+    Browser["Браузер"] -->|"HTTPS и WSS"| Edge["Внешний Nginx · TLS"]
+    Edge -->|"/app/"| Web["Веб-клиент"]
+    Edge -->|"REST и WebSocket"| Ingress["Внутренний Nginx"]
+    Ingress -->|"/auth/*, /me, /users/search, /contacts, фото"| Auth["Auth"]
+    Ingress -->|"/ws"| Chat["Chat"]
+    Ingress -->|"/chats, /later"| History["History"]
+    Chat -->|"gRPC"| History
+    History -->|"Внутренний HTTP · пользователи"| Auth
+    Auth -->|"SQL"| Postgres[("PostgreSQL")]
+    History -->|"SQL"| Postgres
+    Chat <-->|"События, присутствие и набор текста"| Redis[("Redis")]
+```
+
+Auth ведёт учётные записи, сессии и контакты. Chat держит WebSocket-соединения и рассылает события. History сохраняет чаты, сообщения, позиции чтения и отложенные записи. На staging работа двух реплик Chat с общим Redis подтверждена отдельно. [Приёмка staging (#143)](https://github.com/messenger-go-team/messenger/issues/143#issuecomment-7325101322) · [Восстановление staging после k6](docs/load-report.md#условия-и-восстановление)
+
+## Локальный запуск
+
+Для личного чата с реальными Auth, History и Chat нужен Docker с Compose v2 и Linux-контейнерами. Склонируйте репозиторий и из его корня соберите изолированный стенд Playwright.
+
+```bash
+docker compose -p tiding-local-e2e -f qa/e2e/compose.yaml up -d --build --wait --wait-timeout 120
+docker compose -p tiding-local-e2e -f qa/e2e/compose.yaml port gateway 8080
+```
+
+Вторая команда выведет адрес вида `127.0.0.1:49153`. Откройте `http://<адрес>/app/` в двух отдельных профилях браузера, зарегистрируйте два аккаунта и обменяйтесь сообщениями. Стенд использует временную PostgreSQL и одну реплику Chat. Чтобы завершить работу, выполните из корня репозитория `docker compose -p tiding-local-e2e -f qa/e2e/compose.yaml down`. [Стенд Playwright](docs/qa/playwright-ci.md#локальный-прогон)
+
+Для разработки интерфейса с Vite и моками используйте инструкцию веб-клиента. Для настройки PostgreSQL и Redis отдельно от приложения используйте корневой Compose. [Веб-клиент](web/README.md#локальный-запуск) · [Локальная инфраструктура](deploy/README.md)
+
+## QA и нагрузка
+
+| Проверка | Результат |
 | --- | --- |
-| auth | Пользователи, access/refresh-токены и контакты |
-| chat | WebSocket-соединения и доставка событий участникам чата |
-| history | Чаты, участники, сохранение сообщений, назначение seq и история |
-| PostgreSQL | Постоянное хранение данных, источник истины |
-| Redis | Обмен событиями между инстансами chat и presence на последующих этапах |
-| Nginx | TLS, раздача фронтенда, маршрутизация и балансировка |
+| [Приёмка MVP (#50)](docs/qa/reports/2026-11-29-t50-later-21/mvp-report.md) | 91 из 91 кейсов по сводке прогонов, включая «Вернуться позже». |
+| [Приёмка этапа 2 (#140)](docs/qa/reports/2026-12-09-t140-staging-f453fb9.md) | На `f453fb9` пройдены smoke и 18 из 18 проверок доставки, прочтения, присутствия и набора текста на трёх ширинах. |
+| [Восстановление после отказов (#155)](docs/qa/reports/2026-12-09-t155-reliability.md) | 116 из 116 проверок на изолированном Compose `f453fb9`, браузерный smoke 10 из 10 на staging `5250602`. |
+| [Нагрузочный отчёт k6 (#156)](docs/load-report.md) | На staging `90d347b` последняя пройденная ступень на одной реплике - 250 WSS, 50 сообщений/с, p95 доставки 30 мс. На 500 WSS и 100 сообщениях/с p95 вырос до 905,05 мс, серия остановлена. Цели 2 000 WSS на реплику и p95 ≤ 300 мс при ~200 сообщениях/с остаются неподтверждёнными. |
+| [Надёжность и регрессия (#157)](https://github.com/messenger-go-team/messenger/issues/157) | Сводная приёмка этапа 3 открыта. |
+| [Поиск по сообщениям (#216)](https://github.com/messenger-go-team/messenger/issues/216) | [Отчёт в PR #236](https://github.com/messenger-go-team/messenger/pull/236) подтверждает 11 из 12 сценариев на `0c7d451`. Переключение чата при активном запросе ждёт ретеста. |
+| [Фото профиля (#212)](https://github.com/messenger-go-team/messenger/issues/212) | Веб-реализация и приёмка открыты. [Задача веб-клиента (#211)](https://github.com/messenger-go-team/messenger/issues/211) |
+| [Финальная приёмка (#219)](https://github.com/messenger-go-team/messenger/issues/219) | Решение QA по конкретному кандидату в релиз ожидается. |
 
-Внешние контракты: REST/JSON и WebSocket. Вызовы chat → history: gRPC.
-Веб-клиент: React, TypeScript, Tailwind CSS и shadcn/ui.
-Деплой: Docker Compose на VPS.
+## Документация проекта
 
-## Структура репозитория
-
-```text
-api/          REST, WebSocket и gRPC-контракты
-deploy/       Окружения Docker Compose и конфигурация Nginx
-docs/         SPEC и документация проекта
-services/     Go-сервисы auth, chat и history
-web/          Веб-клиент
-LICENSE       Лицензия MIT
-```
-
-Назначение каталогов подробнее описано в [api](api/README.md),
-[deploy](deploy/README.md), [services](services/README.md) и [web](web/README.md).
-
-## Подготовка к разработке и запуск
-
-Склонируйте репозиторий:
-
-```bash
-git clone https://github.com/messenger-go-team/messenger.git
-cd messenger
-```
-
-Для локального окружения нужны запущенный Docker Engine или Docker Desktop
-и Docker Compose 2.20.3+.
-
-При первом запуске создайте локальные настройки:
-
-```bash
-cp .env.example .env
-```
-
-Задайте в `.env` собственные локальные пароли PostgreSQL и Redis.
-Затем запускайте окружение из корня репозитория:
-
-```bash
-docker compose up
-```
-
-Для запуска в фоне и проверки готовности:
-
-```bash
-docker compose up -d --wait
-docker compose ps
-```
-
-По умолчанию PostgreSQL доступен на `127.0.0.1:15432`, Redis -
-на `127.0.0.1:16379`. Данные PostgreSQL хранятся в именованном volume.
-Команды подключения, остановки и сброса описаны в [deploy/README.md](deploy/README.md).
-
-Compose пока запускает PostgreSQL и Redis. Шаблон Go-сервиса собирается
-командой `make build` и запускается отдельно: [инструкция](services/_template/README.md).
-Запуск Auth и его integration-тестов: [services/auth](services/auth/README.md).
-Веб-клиент добавляется в [T17](https://github.com/messenger-go-team/messenger/issues/17).
-
-Файлы `.env` и `.env.*` с локальными настройками не коммитим.
-Шаблон `.env.example` содержит только примеры.
-
-## Проверки Go
-
-Go-проект использует один корневой модуль и версию из `go.mod`.
-На каждом PR в `main` запускаются **Go lint** и **Go test** с race detector.
-Команды локальной проверки и настройки CI описаны в [docs/ci.md](docs/ci.md).
-
-Результаты замеров на одной и двух репликах описаны в [нагрузочном отчёте T156](docs/load-report.md).
-
-## Работа с задачами
-
-Задачи и критерии приёмки находятся в
-[GitHub Issues](https://github.com/messenger-go-team/messenger/issues).
-Изменения готовим в отдельной ветке и отправляем pull request в `main`.
-В PR указываем связанную задачу, например `Closes #2`.
-Правила веток, ревью, squash merge и Definition of Done описаны в
-[CONTRIBUTING.md](CONTRIBUTING.md).
-Состав команды и распределение ревью - в [docs/team.md](docs/team.md).
-
-## Лицензия
-
-[MIT](LICENSE).
+- Требования и этапы работы. [SPEC](docs/SPEC.md)
+- Серверные и клиентские контракты. [REST, WebSocket и gRPC](api/README.md)
+- Сервисы Go и веб-клиент. [Backend](services/README.md) · [Frontend](web/README.md)
+- Подготовка окружений, проверки и работа над изменениями. [Деплой](deploy/README.md) · [CI](docs/ci.md) · [Правила участия](CONTRIBUTING.md) · [Команда](docs/team.md)
+- Лицензия. [MIT](LICENSE)
