@@ -1,0 +1,1 @@
+PASS loopback: two shards, pacing, origin/duplicate rejection, 429/503 stop, 634 seconds, 901 seconds, wrong subject, expires_in mismatch, max 20/s and total pairs

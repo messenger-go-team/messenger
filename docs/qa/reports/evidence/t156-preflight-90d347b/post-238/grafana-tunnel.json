@@ -1,0 +1,17 @@
+{
+  "checkedAt": "2026-12-12T17:04:57.9441021+03:00",
+  "listener": "loopback:13000",
+  "process": "ssh",
+  "localHealthStatus": 200,
+  "database": "ok",
+  "grafanaVersion": "13.3.2",
+  "dashboard": "Messenger staging",
+  "range": "Last 1 hour UTC",
+  "panelsWithSeries": 13,
+  "wssSeries": [
+    "chat-1",
+    "chat-2"
+  ],
+  "wssInspectorHasData": true,
+  "downloadCsvControlEnabled": true
+}

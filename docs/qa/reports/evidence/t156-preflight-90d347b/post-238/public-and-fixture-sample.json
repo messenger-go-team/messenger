@@ -1,0 +1,141 @@
+{
+  "startedAt": "2026-12-12T13:48:45.920Z",
+  "staging": "https://staging.tidingm.ru",
+  "wire": [
+    {
+      "utc": "2026-12-12T13:48:45.955Z",
+      "operation": "/me",
+      "status": 401
+    },
+    {
+      "utc": "2026-12-12T13:48:46.097Z",
+      "operation": "/app/",
+      "status": 200
+    },
+    {
+      "utc": "2026-12-12T13:48:46.152Z",
+      "operation": "/app/sw.js",
+      "status": 200
+    },
+    {
+      "utc": "2026-12-12T13:48:46.170Z",
+      "operation": "/app/manifest.webmanifest",
+      "status": 200
+    },
+    {
+      "utc": "2026-12-12T13:48:46.187Z",
+      "operation": "/app/assets/index-DjRQUyNA.js",
+      "status": 200
+    },
+    {
+      "utc": "2026-12-12T13:48:46.323Z",
+      "operation": "/app/assets/index-bJCHT_ow.css",
+      "status": 200
+    },
+    {
+      "utc": "2026-12-12T13:48:46.368Z",
+      "operation": "QA sample login",
+      "status": 200
+    },
+    {
+      "utc": "2026-12-12T13:48:46.590Z",
+      "operation": "QA sample profile",
+      "status": 200
+    },
+    {
+      "utc": "2026-12-12T13:48:46.609Z",
+      "operation": "/chats",
+      "status": 200
+    },
+    {
+      "utc": "2026-12-12T13:48:46.631Z",
+      "operation": "QA sample History latest",
+      "status": 200
+    },
+    {
+      "utc": "2026-12-12T13:48:46.651Z",
+      "operation": "WSS /ws",
+      "status": 101,
+      "serverSelectedMessengerV1": true
+    },
+    {
+      "utc": "2026-12-12T13:48:46.714Z",
+      "operation": "QA sample login",
+      "status": 200
+    },
+    {
+      "utc": "2026-12-12T13:48:46.955Z",
+      "operation": "QA sample profile",
+      "status": 200
+    },
+    {
+      "utc": "2026-12-12T13:48:46.975Z",
+      "operation": "/chats",
+      "status": 200
+    },
+    {
+      "utc": "2026-12-12T13:48:46.995Z",
+      "operation": "QA sample History latest",
+      "status": 200
+    },
+    {
+      "utc": "2026-12-12T13:48:47.015Z",
+      "operation": "QA sample login",
+      "status": 200
+    },
+    {
+      "utc": "2026-12-12T13:48:47.176Z",
+      "operation": "QA sample profile",
+      "status": 200
+    },
+    {
+      "utc": "2026-12-12T13:48:47.195Z",
+      "operation": "/chats",
+      "status": 200
+    },
+    {
+      "utc": "2026-12-12T13:48:47.217Z",
+      "operation": "QA sample History latest",
+      "status": 200
+    }
+  ],
+  "samples": [
+    {
+      "group": 1,
+      "side": "a",
+      "profileMatch": true,
+      "twoExpectedMembers": true,
+      "storedSeq": 540,
+      "liveSeq": 540,
+      "tokenTtl": 900,
+      "remainingTtl": 899
+    },
+    {
+      "group": 1,
+      "side": "b",
+      "profileMatch": true,
+      "twoExpectedMembers": true,
+      "storedSeq": 540,
+      "liveSeq": 540,
+      "tokenTtl": 900,
+      "remainingTtl": 898
+    },
+    {
+      "group": 2,
+      "side": "a",
+      "profileMatch": true,
+      "twoExpectedMembers": true,
+      "storedSeq": 0,
+      "liveSeq": 0,
+      "tokenTtl": 900,
+      "remainingTtl": 899
+    }
+  ],
+  "frontend": {
+    "sha": "90d347b89d1070a9921d9d67355e4fc9b0357b52",
+    "matchedAssets": 5,
+    "source": "HTTPS hash comparison with staging deployment artifact"
+  },
+  "status": "PASS",
+  "finishedAt": "2026-12-12T13:48:47.236Z"
+}

@@ -1,0 +1,25 @@
+2026-12-12T03:58:26Z
+T156 inactive | CD allowed | Nginx staging defaults
+--- Frontend REVISION ---
+90d347b89d1070a9921d9d67355e4fc9b0357b52
+--- Active services ---
+messenger36-stage-chat-1 | 90d347b89d1070a9921d9d67355e4fc9b0357b52 | Up 6 hours (healthy)
+messenger36-stage-auth-1 | 90d347b89d1070a9921d9d67355e4fc9b0357b52 | Up 6 hours
+messenger36-stage-chat-2 | 90d347b89d1070a9921d9d67355e4fc9b0357b52 | Up 6 hours (healthy)
+messenger36-stage-history-1 | 90d347b89d1070a9921d9d67355e4fc9b0357b52 | Up 6 hours
+messenger36-stage-redis-1 |  | Up 2 days (healthy)
+messenger36-ingress |  | Up 2 days
+messenger36-stage-postgres-1 |  | Up 2 days (healthy)
+--- Ingress container ulimits and lifecycle ---
+Status=running StartedAt=2026-12-09T18:44:09.676440849Z Ulimits=null
+--- Mounted directives, live nginx processes and process limits ---
+1 nginx: master process nginx -g daemon off;
+Max open files            1048576              1048576              files
+633 nginx: worker process
+Max open files            1048576              1048576              files
+live_worker_count=1
+--- Filesystem and memory ---
+/dev/sda1         25734220 19493632   5165368      80% /
+MemAvailable:     797624 kB
+--- External edge configuration visibility ---
+External nginx.conf unavailable to messenger-stage.

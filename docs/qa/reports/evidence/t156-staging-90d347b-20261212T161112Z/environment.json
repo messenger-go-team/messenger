@@ -1,0 +1,304 @@
+{
+  "utc": "2026-12-12T16:11:12.154Z",
+  "revision": "90d347b89d1070a9921d9d67355e4fc9b0357b52",
+  "deploy": "https://github.com/messenger-go-team/messenger/actions/runs/48886800292",
+  "allowedProgram": "https://github.com/messenger-go-team/messenger/pull/235#issuecomment-7654200776",
+  "matchedWebFiles": 5,
+  "activeServices": {
+    "web": "90d347b89d1070a9921d9d67355e4fc9b0357b52",
+    "auth-1": "90d347b89d1070a9921d9d67355e4fc9b0357b52",
+    "history-1": "90d347b89d1070a9921d9d67355e4fc9b0357b52",
+    "chat-1": "90d347b89d1070a9921d9d67355e4fc9b0357b52",
+    "chat-2": "90d347b89d1070a9921d9d67355e4fc9b0357b52"
+  },
+  "publicCheck": {
+    "utc": "2026-12-12T16:11:12.572Z",
+    "kind": "health",
+    "suffix": "preflight",
+    "https": 200,
+    "wss": 101,
+    "subprotocol": "messenger.v1"
+  },
+  "initial": "T156 inactive | CD allowed | Nginx staging defaults",
+  "healthyChatReplicas": 2,
+  "environment": "Shared staging VPS, QA generator on Compik, no production target",
+  "generator": {
+    "utc": "2026-12-12T16:11:11.803Z",
+    "cpu": "AMD Ryzen 5 PRO 5675U with Radeon Graphics",
+    "threads": 12,
+    "totalMiB": 15772,
+    "freeMiB": 6116,
+    "cpuPct": null,
+    "diskMiB": 29203
+  },
+  "vps": {
+    "vCPU": 1,
+    "cpu": "AMD EPYC 7763",
+    "memTotalKiB": 2015184,
+    "availableKiB": 834956,
+    "freeDiskKiB": 5154756,
+    "swapKiB": 0,
+    "containers": {
+      "ingress": {
+        "nanoCPUs": 0,
+        "cpuQuota": 0,
+        "memBytes": 0,
+        "OOMKilled": false
+      },
+      "chat-1": {
+        "nanoCPUs": 0,
+        "cpuQuota": 0,
+        "memBytes": 0,
+        "OOMKilled": false
+      },
+      "auth-1": {
+        "nanoCPUs": 0,
+        "cpuQuota": 0,
+        "memBytes": 0,
+        "OOMKilled": false
+      },
+      "chat-2": {
+        "nanoCPUs": 0,
+        "cpuQuota": 0,
+        "memBytes": 0,
+        "OOMKilled": false
+      },
+      "history-1": {
+        "nanoCPUs": 0,
+        "cpuQuota": 0,
+        "memBytes": 0,
+        "OOMKilled": false
+      },
+      "redis-1": {
+        "nanoCPUs": 0,
+        "cpuQuota": 0,
+        "memBytes": 0,
+        "OOMKilled": false
+      },
+      "postgres-1": {
+        "nanoCPUs": 0,
+        "cpuQuota": 0,
+        "memBytes": 0,
+        "OOMKilled": false
+      }
+    },
+    "background": "processes 206 runnable 1",
+    "loadBefore": "0.50 0.48 0.38"
+  },
+  "ingress": {
+    "source": "QA via SSH",
+    "workers": 1,
+    "worker_connections": 16384,
+    "worker_rlimit_nofile": 32768,
+    "nofile": [
+      32768,
+      32768
+    ],
+    "nginxTest": true
+  },
+  "external": {
+    "source": "administrator, comment 7654200776",
+    "worker_connections": 4096,
+    "worker_rlimit_nofile": 8192,
+    "nofile": [
+      8192,
+      8192
+    ],
+    "activeWorkerFDs": null,
+    "addressMatchedByTimeAndRoute": true
+  },
+  "window": {
+    "startUtc": "2026-12-12T16:11:12.000Z",
+    "observedUtc": "2026-12-12T16:11:14.035Z",
+    "expiresUtc": "2026-12-12T20:11:12+00:00",
+    "cd": "paused",
+    "generatorAllowed": true
+  },
+  "k6": {
+    "version": "2.4.0 windows/amd64 dd9395906d",
+    "target": "https://staging.tidingm.ru",
+    "stopTestMs": 1520,
+    "maxNewWSSPerSecond": 15,
+    "drainSeconds": 5,
+    "expectedLifetime": 900,
+    "minResidualSeconds": 635,
+    "hashes": {
+      "staging.js": "490dde4a4899ae30dc5443600bd6c681775577b98f9ad1be1bd9778254c6457b",
+      "profile.js": "1bf0ec698f3e554b76bf3fb09471145c37947105ec796851811b387003f66d4c",
+      "verify-retest.cjs": "43ce9402b42da2b6d6033253f0bd45baffe9bcb20a75c512c78dc7c28fc2a5bb",
+      "fixtures.js": "91deb23ebe27b26b0a35c5b67bb1f14d3954430ce84d7da3f00952ae7db446be"
+    },
+    "inspect": [
+      {
+        "replicas": 1,
+        "stage": "pilot40",
+        "totalSockets": 40,
+        "rampSeconds": 18,
+        "steadySeconds": 60,
+        "rate": 2,
+        "pairsWithTraffic": 1,
+        "minimumTtl": 635,
+        "inspected": true
+      },
+      {
+        "replicas": 1,
+        "stage": "step10",
+        "totalSockets": 100,
+        "rampSeconds": 22,
+        "steadySeconds": 90,
+        "rate": 20,
+        "pairsWithTraffic": 10,
+        "minimumTtl": 635,
+        "inspected": true
+      },
+      {
+        "replicas": 1,
+        "stage": "step25",
+        "totalSockets": 250,
+        "rampSeconds": 32,
+        "steadySeconds": 90,
+        "rate": 50,
+        "pairsWithTraffic": 25,
+        "minimumTtl": 635,
+        "inspected": true
+      },
+      {
+        "replicas": 1,
+        "stage": "step50",
+        "totalSockets": 500,
+        "rampSeconds": 49,
+        "steadySeconds": 120,
+        "rate": 100,
+        "pairsWithTraffic": 50,
+        "minimumTtl": 635,
+        "inspected": true
+      },
+      {
+        "replicas": 1,
+        "stage": "retest-1000",
+        "totalSockets": 1000,
+        "rampSeconds": 300,
+        "steadySeconds": 300,
+        "rate": 200,
+        "pairsWithTraffic": 100,
+        "minimumTtl": 635,
+        "inspected": true
+      },
+      {
+        "replicas": 2,
+        "stage": "pilot40",
+        "totalSockets": 40,
+        "rampSeconds": 18,
+        "steadySeconds": 60,
+        "rate": 2,
+        "pairsWithTraffic": 1,
+        "minimumTtl": 635,
+        "inspected": true
+      },
+      {
+        "replicas": 2,
+        "stage": "step10",
+        "totalSockets": 100,
+        "rampSeconds": 22,
+        "steadySeconds": 90,
+        "rate": 20,
+        "pairsWithTraffic": 10,
+        "minimumTtl": 635,
+        "inspected": true
+      },
+      {
+        "replicas": 2,
+        "stage": "step25",
+        "totalSockets": 250,
+        "rampSeconds": 32,
+        "steadySeconds": 90,
+        "rate": 50,
+        "pairsWithTraffic": 25,
+        "minimumTtl": 635,
+        "inspected": true
+      },
+      {
+        "replicas": 2,
+        "stage": "step50",
+        "totalSockets": 500,
+        "rampSeconds": 49,
+        "steadySeconds": 120,
+        "rate": 100,
+        "pairsWithTraffic": 50,
+        "minimumTtl": 635,
+        "inspected": true
+      },
+      {
+        "replicas": 2,
+        "stage": "retest-1000",
+        "totalSockets": 1000,
+        "rampSeconds": 300,
+        "steadySeconds": 300,
+        "rate": 200,
+        "pairsWithTraffic": 100,
+        "minimumTtl": 635,
+        "inspected": true
+      }
+    ],
+    "snapshotSha256": {
+      "scenario.js.txt": "6b3c0b7dd1145c8e2c400de46ff9ec4250e4c0c6f8a607691208aa08d7ccb08b",
+      "profile.js.txt": "1bf0ec698f3e554b76bf3fb09471145c37947105ec796851811b387003f66d4c",
+      "history.cjs.txt": "13238721c78b26100ba5e1b3e523a77a89c8f38f1809b6d49cf83fd9743b8011"
+    }
+  },
+  "existing": {
+    "utc": "2026-12-12T16:13:29.665Z",
+    "kind": "pool-validated",
+    "auth": {
+      "start": "2026-12-12T16:11:17.415Z",
+      "end": "2026-12-12T16:13:19.469Z",
+      "count": 700,
+      "errors": 0,
+      "durationMs": 122052,
+      "loginRate": 5.735260380821289,
+      "initialMinS": 777
+    },
+    "existing": {
+      "start": "2026-12-12T16:13:19.470Z",
+      "end": "2026-12-12T16:13:29.665Z",
+      "pairs": 350,
+      "checkedMembers": 700,
+      "checkedMe": 700,
+      "nonempty": 10,
+      "totalSeq": 2160,
+      "maxSeq": 540
+    }
+  },
+  "completePool": {
+    "utc": "2026-12-12T16:18:11.846Z",
+    "kind": "pool-ready",
+    "start": "2026-12-12T16:13:29.676Z",
+    "added": {
+      "users": 300,
+      "chats": 150
+    },
+    "count": {
+      "users": 1000,
+      "chats": 500
+    },
+    "auth": {
+      "start": "2026-12-12T16:14:59.289Z",
+      "end": "2026-12-12T16:17:57.008Z",
+      "count": 1000,
+      "errors": 0,
+      "durationMs": 177717,
+      "loginRate": 5.62692370454149,
+      "initialMinS": 721
+    },
+    "baseline": {
+      "start": "2026-12-12T16:17:57.008Z",
+      "end": "2026-12-12T16:18:11.846Z",
+      "pairs": 500,
+      "checkedMembers": 1000,
+      "checkedMe": 1000,
+      "nonempty": 10,
+      "totalSeq": 2160,
+      "maxSeq": 540
+    }
+  }
+}
