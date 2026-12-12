@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it } from 'vitest'
 import { login, putMyAvatar, type User } from '@/api/auth'
@@ -93,7 +93,9 @@ describe('UserAvatar', () => {
       expect(node).toBeTruthy()
       return node as HTMLImageElement
     })
-    image.dispatchEvent(new Event('error'))
+    await act(async () => {
+      image.dispatchEvent(new Event('error'))
+    })
     await waitFor(() => {
       expect(screen.getByText('A')).toBeInTheDocument()
     })

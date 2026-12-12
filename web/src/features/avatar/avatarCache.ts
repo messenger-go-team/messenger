@@ -115,8 +115,7 @@ export async function getAvatarObjectUrl(
       if (cached) return cached.objectUrl
 
       const { blob } = await getUserAvatar(userId, accessToken)
-      assertGeneration(generation)
-
+      // create → check generation: revoke late URL if logout cleared the cache mid-fetch.
       const objectUrl = URL.createObjectURL(blob)
       if (generation !== cacheGeneration) {
         URL.revokeObjectURL(objectUrl)
