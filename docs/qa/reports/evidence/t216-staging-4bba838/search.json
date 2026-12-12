@@ -1,0 +1,501 @@
+{
+  "staging": "https://staging.tidingm.ru/app/",
+  "shaWebAndServices": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+  "artifact": {
+    "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+    "artifact": "16637082102",
+    "files": {
+      "/app/index.html": "96fd89c230fda2abfcfbd10462899414293c457159821572b62dc487f738099e",
+      "/app/assets/index-DjRQUyNA.js": "e899d37160f751fd8cc27be1f7177e1c621e1e26ac950c0786cc6c0eec78983f",
+      "/app/assets/index-bJCHT_ow.css": "6f8cbbb12b43e4757bfa6aa68eec29b32eabac2b7ce62023a628d702b00a4a42"
+    },
+    "sha256": "0a74ea34ce1f37b5682a722e0e680bbf9845234383ffe4f1288468311a6833d2"
+  },
+  "browser": "159.0.8154.58",
+  "timeZone": "UTC",
+  "idPolicy": "Stable pseudonyms across the series. No original IDs.",
+  "series": [
+    {
+      "started": "2026-12-12T21:00:23.920Z",
+      "ended": "2026-12-12T21:02:08.189Z",
+      "releaseStart": {
+        "run": 49023225058,
+        "job": 150789611232,
+        "at": "2026-12-12T20:37:21Z",
+        "deploymentId": 8501699081,
+        "atChecked": "2026-12-12T21:00:29.730Z",
+        "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee"
+      },
+      "releaseEnd": {
+        "run": 49023225058,
+        "job": 150789611232,
+        "at": "2026-12-12T20:37:21Z",
+        "deploymentId": 8501699081,
+        "atChecked": "2026-12-12T21:02:07.703Z",
+        "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee"
+      },
+      "series": 1,
+      "checks": [
+        {
+          "id": "SEARCH-08",
+          "started": "2026-12-12T21:01:47.742Z",
+          "status": "BLOCKED",
+          "ended": "2026-12-12T21:01:47.895Z",
+          "reason": "Earlier response body unavailable after page navigation."
+        },
+        {
+          "id": "SEARCH-01",
+          "started": "2026-12-12T21:01:47.900Z",
+          "fact": [
+            {
+              "width": 360,
+              "min": 54,
+              "target": {
+                "id": "item-1",
+                "seq": 1
+              },
+              "resultIds": [
+                "item-1"
+              ],
+              "contextIds": [
+                "item-1",
+                "item-2",
+                "item-3",
+                "item-4",
+                "item-5",
+                "item-6",
+                "item-7",
+                "item-8",
+                "item-9",
+                "item-10",
+                "item-11",
+                "item-12",
+                "item-13",
+                "item-14",
+                "item-15",
+                "item-16",
+                "item-17",
+                "item-18",
+                "item-19",
+                "item-20",
+                "item-21",
+                "item-22",
+                "item-23",
+                "item-24",
+                "item-25",
+                "item-26"
+              ],
+              "lastContextSeq": 26,
+              "requestId": "R2ZLOIMCMBFFMZOPQ7VJAVWE5M"
+            },
+            {
+              "width": 1440,
+              "min": 54,
+              "target": {
+                "id": "item-1",
+                "seq": 1
+              },
+              "resultIds": [
+                "item-1"
+              ],
+              "contextIds": [
+                "item-1",
+                "item-2",
+                "item-3",
+                "item-4",
+                "item-5",
+                "item-6",
+                "item-7",
+                "item-8",
+                "item-9",
+                "item-10",
+                "item-11",
+                "item-12",
+                "item-13",
+                "item-14",
+                "item-15",
+                "item-16",
+                "item-17",
+                "item-18",
+                "item-19",
+                "item-20",
+                "item-21",
+                "item-22",
+                "item-23",
+                "item-24",
+                "item-25",
+                "item-26"
+              ],
+              "lastContextSeq": 26,
+              "requestId": "ANURZKW427Y66LG77NTUU2BZE6"
+            }
+          ],
+          "status": "PASS",
+          "ended": "2026-12-12T21:01:50.368Z"
+        },
+        {
+          "id": "SEARCH-02",
+          "started": "2026-12-12T21:01:50.370Z",
+          "status": "BLOCKED",
+          "ended": "2026-12-12T21:01:50.483Z",
+          "reason": "One page was not enough for seq 103. Retested on 56 rows."
+        },
+        {
+          "id": "SEARCH-03/04/05",
+          "started": "2026-12-12T21:01:50.485Z",
+          "fact": {
+            "caseInsensitiveTarget": "item-1",
+            "empty": true,
+            "queries": [
+              "риве",
+              "ПРИВЕТ",
+              "привет"
+            ],
+            "emptyMessages": 0,
+            "hasMore": false,
+            "nextAfter": null
+          },
+          "status": "PASS",
+          "ended": "2026-12-12T21:01:52.246Z"
+        },
+        {
+          "id": "SEARCH-06",
+          "started": "2026-12-12T21:01:52.248Z",
+          "fact": {
+            "count": 103,
+            "nextCursors": [
+              100
+            ],
+            "unique": true,
+            "counter": "1/103",
+            "sameQuery": true
+          },
+          "status": "PASS",
+          "ended": "2026-12-12T21:01:53.144Z"
+        },
+        {
+          "id": "SEARCH-07",
+          "started": "2026-12-12T21:01:53.146Z",
+          "fact": {
+            "Bprofile": "200, correct target",
+            "members": [
+              200,
+              200
+            ],
+            "outsiderSearch": 403,
+            "outsiderContext": 404,
+            "outsiderCannotList": true
+          },
+          "status": "PASS",
+          "ended": "2026-12-12T21:01:56.026Z"
+        },
+        {
+          "id": "SEARCH-09",
+          "started": "2026-12-12T21:01:56.031Z",
+          "fact": {
+            "newSeq": 104,
+            "unreadBefore": 1,
+            "unreadAfter": 1,
+            "readSeq": [],
+            "windowStart": "2026-12-12T21:01:57.362Z",
+            "windowEnd": "2026-12-12T21:01:58.205Z"
+          },
+          "status": "PASS",
+          "ended": "2026-12-12T21:01:58.205Z"
+        },
+        {
+          "id": "SEARCH-11",
+          "started": "2026-12-12T21:01:58.208Z",
+          "fact": {
+            "intentionalBrowserFaults": 1,
+            "uiError": "2026-12-12T21:01:59.401Z",
+            "errorText": "Ошибка поиска. Обновите страницу",
+            "recovered": "item-1",
+            "status": 200,
+            "count": "1/1"
+          },
+          "status": "PASS",
+          "ended": "2026-12-12T21:02:00.575Z"
+        },
+        {
+          "id": "SEARCH-12",
+          "started": "2026-12-12T21:02:00.577Z",
+          "fact": {
+            "invalidStatuses": [
+              422,
+              422,
+              422
+            ],
+            "literalMatch": "item-27",
+            "maxInput": 256,
+            "whitespaceNetworkRequests": 0
+          },
+          "status": "PASS",
+          "ended": "2026-12-12T21:02:02.145Z"
+        },
+        {
+          "id": "SEARCH-10",
+          "started": "2026-12-12T21:02:02.148Z",
+          "fact": {
+            "simulatedClockAdvanceSeconds": 841,
+            "realRefresh": 200,
+            "refreshCookieRotated": true,
+            "realRepeat": 200,
+            "newAccessUsed": true,
+            "target": "item-1",
+            "queryPreserved": true,
+            "refreshRequestId": "RQR4VS7GACS5HJNBYLLUZHYANP"
+          },
+          "status": "PASS",
+          "ended": "2026-12-12T21:02:04.418Z"
+        }
+      ]
+    },
+    {
+      "started": "2026-12-12T21:02:28.575Z",
+      "ended": "2026-12-12T21:03:40.772Z",
+      "releaseStart": {
+        "run": 49023225058,
+        "job": 150789611232,
+        "at": "2026-12-12T20:37:21Z",
+        "deploymentId": 8501699081,
+        "atChecked": "2026-12-12T21:02:34.214Z",
+        "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee"
+      },
+      "releaseEnd": {
+        "run": 49023225058,
+        "job": 150789611232,
+        "at": "2026-12-12T20:37:21Z",
+        "deploymentId": 8501699081,
+        "atChecked": "2026-12-12T21:03:40.628Z",
+        "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee"
+      },
+      "series": 2,
+      "checks": [
+        {
+          "id": "SEARCH-08",
+          "started": "2026-12-12T21:03:18.159Z",
+          "status": "BLOCKED",
+          "ended": "2026-12-12T21:03:29.888Z",
+          "reason": "Test route.fetch timed out before handoff."
+        },
+        {
+          "id": "SEARCH-01",
+          "started": "2026-12-12T21:03:29.889Z",
+          "fact": [
+            {
+              "width": 360,
+              "min": 7,
+              "target": {
+                "id": "item-28",
+                "seq": 1
+              },
+              "resultIds": [
+                "item-28"
+              ],
+              "contextIds": [
+                "item-28",
+                "item-29",
+                "item-30",
+                "item-31",
+                "item-32",
+                "item-33",
+                "item-34",
+                "item-35",
+                "item-36",
+                "item-37",
+                "item-38",
+                "item-39",
+                "item-40",
+                "item-41",
+                "item-42",
+                "item-43",
+                "item-44",
+                "item-45",
+                "item-46",
+                "item-47",
+                "item-48",
+                "item-49",
+                "item-50",
+                "item-51",
+                "item-52",
+                "item-53"
+              ],
+              "lastContextSeq": 26,
+              "requestId": "2S4ASSIUN5T5OMS72YUS4Z7HKH"
+            },
+            {
+              "width": 1440,
+              "min": 7,
+              "target": {
+                "id": "item-28",
+                "seq": 1
+              },
+              "resultIds": [
+                "item-28"
+              ],
+              "contextIds": [
+                "item-28",
+                "item-29",
+                "item-30",
+                "item-31",
+                "item-32",
+                "item-33",
+                "item-34",
+                "item-35",
+                "item-36",
+                "item-37",
+                "item-38",
+                "item-39",
+                "item-40",
+                "item-41",
+                "item-42",
+                "item-43",
+                "item-44",
+                "item-45",
+                "item-46",
+                "item-47",
+                "item-48",
+                "item-49",
+                "item-50",
+                "item-51",
+                "item-52",
+                "item-53"
+              ],
+              "lastContextSeq": 26,
+              "requestId": "JMNG2CHM2SJETOMVAT3PZTHQP2"
+            }
+          ],
+          "status": "PASS",
+          "ended": "2026-12-12T21:03:33.099Z"
+        },
+        {
+          "id": "SEARCH-02",
+          "started": "2026-12-12T21:03:33.101Z",
+          "fact": {
+            "oldTargetRowsInContext": 1,
+            "returnedToLatest": {
+              "id": "item-54",
+              "seq": 56
+            },
+            "expectedCursor": 26,
+            "afterSeq": 26,
+            "firstContinuedSeq": 27
+          },
+          "status": "PASS",
+          "ended": "2026-12-12T21:03:33.272Z"
+        }
+      ]
+    },
+    {
+      "started": "2026-12-12T21:04:18.230Z",
+      "ended": "2026-12-12T21:04:45.869Z",
+      "releaseStart": {
+        "run": 49023225058,
+        "job": 150789611232,
+        "at": "2026-12-12T20:37:21Z",
+        "deploymentId": 8501699081,
+        "atChecked": "2026-12-12T21:04:22.077Z",
+        "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee"
+      },
+      "releaseEnd": {
+        "run": 49023225058,
+        "job": 150789611232,
+        "at": "2026-12-12T20:37:21Z",
+        "deploymentId": 8501699081,
+        "atChecked": "2026-12-12T21:04:45.738Z",
+        "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee"
+      },
+      "series": 3,
+      "checks": [
+        {
+          "id": "SEARCH-08",
+          "started": "2026-12-12T21:04:26.942Z",
+          "status": "BLOCKED",
+          "ended": "2026-12-12T21:04:40.687Z",
+          "reason": "Compact header hides back link. Used browser Back in final test."
+        }
+      ]
+    },
+    {
+      "started": "2026-12-12T21:05:04.588Z",
+      "ended": "2026-12-12T21:05:23.937Z",
+      "releaseStart": {
+        "run": 49023225058,
+        "job": 150789611232,
+        "at": "2026-12-12T20:37:21Z",
+        "deploymentId": 8501699081,
+        "atChecked": "2026-12-12T21:05:10.885Z",
+        "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee"
+      },
+      "releaseEnd": {
+        "run": 49023225058,
+        "job": 150789611232,
+        "at": "2026-12-12T20:37:21Z",
+        "deploymentId": 8501699081,
+        "atChecked": "2026-12-12T21:05:23.810Z",
+        "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee"
+      },
+      "series": 4,
+      "checks": [
+        {
+          "id": "SEARCH-08",
+          "started": "2026-12-12T21:05:15.904Z",
+          "fact": [
+            [
+              360,
+              "PASS",
+              "app-AbortSignal-and-late-return-ignored"
+            ],
+            [
+              1440,
+              "PASS",
+              "app-AbortSignal-and-late-return-ignored"
+            ]
+          ],
+          "status": "PASS",
+          "ended": "2026-12-12T21:05:18.638Z"
+        }
+      ]
+    }
+  ],
+  "accepted": {
+    "SEARCH-01": [
+      1,
+      2
+    ],
+    "SEARCH-03": [
+      1
+    ],
+    "SEARCH-04": [
+      1
+    ],
+    "SEARCH-05": [
+      1
+    ],
+    "SEARCH-06": [
+      1
+    ],
+    "SEARCH-07": [
+      1
+    ],
+    "SEARCH-09": [
+      1
+    ],
+    "SEARCH-11": [
+      1
+    ],
+    "SEARCH-12": [
+      1
+    ],
+    "SEARCH-10": [
+      1
+    ],
+    "SEARCH-02": [
+      2
+    ],
+    "SEARCH-08": [
+      4
+    ]
+  }
+}
