@@ -652,7 +652,7 @@ describe('ChatThread', () => {
     mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, 6)
     renderThread(auth, mockWs)
 
-    expect(await screen.findByText('Да, договорились.')).toBeInTheDocument()
+    const latestMessage = await screen.findByText('Да, договорились.')
     expect(screen.queryByText('Привет, Боб!')).not.toBeInTheDocument()
 
     const scroller = screen.getByTestId('chat-thread-scroll')
@@ -664,6 +664,7 @@ describe('ChatThread', () => {
     })
 
     expect(await screen.findByText('Привет, Боб!')).toBeInTheDocument()
+    expect(screen.getByText('Да, договорились.')).toBe(latestMessage)
   })
 
   it('marks the highest visible confirmed seq as read and notifies the list', async () => {

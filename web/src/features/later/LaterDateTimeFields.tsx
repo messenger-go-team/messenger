@@ -14,7 +14,6 @@ import { cn } from '@/lib/utils'
 const monthLabel = new Intl.DateTimeFormat('ru-RU', { month: 'long' })
 const dayLabel = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'full' })
 const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
-const fieldClass = 'mt-1 flex h-9 items-center rounded-lg border border-border'
 const inputClass =
   'h-full min-w-0 rounded-md border-0 bg-transparent px-1 py-0 text-xs tabular-nums shadow-none focus-visible:ring-0 md:text-xs dark:bg-transparent'
 const timeInputClass = cn(inputClass, 'text-center focus-visible:bg-muted')
@@ -26,6 +25,7 @@ export function LaterDateTimeFields({
   time,
   dateRef,
   disabled,
+  compactOnDesktop,
   onClearDate,
   onCancel,
   onDateChange,
@@ -37,6 +37,7 @@ export function LaterDateTimeFields({
   time: string
   dateRef?: Ref<HTMLInputElement>
   disabled?: boolean
+  compactOnDesktop?: boolean
   onClearDate?: () => void
   onCancel?: () => void
   onDateChange: (value: string) => void
@@ -45,6 +46,10 @@ export function LaterDateTimeFields({
   const [dateDraft, setDateDraft] = useState<string | null>(null)
   const [dateSelected, setDateSelected] = useState(false)
   const [month, setMonth] = useState<Date | null>(null)
+  const fieldClass = cn(
+    'mt-1 flex h-9 items-center rounded-lg border border-border',
+    compactOnDesktop && 'lg:h-8',
+  )
   const today = localDateInputValue()
   const [hours = '', minutes = ''] = time.split(':')
   const offset = month ? (month.getDay() + 6) % 7 : 0

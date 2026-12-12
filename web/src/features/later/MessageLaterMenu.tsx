@@ -63,15 +63,21 @@ function placePanel(
   element: HTMLDivElement,
   preferredWidth: number,
   center = false,
+  pane?: DOMRect,
 ) {
   const viewport = window.visualViewport
   const viewportWidth = viewport?.width ?? window.innerWidth
   const viewportHeight = viewport?.height ?? window.innerHeight
   const insetX = Math.min(PANEL_GAP, viewportWidth / 2)
   const insetY = Math.min(PANEL_GAP, viewportHeight / 2)
-  const left = (viewport?.offsetLeft ?? 0) + insetX
+  const viewportLeft = (viewport?.offsetLeft ?? 0) + insetX
+  const viewportRight = viewportLeft + viewportWidth - insetX * 2
+  const paneLeft = pane ? Math.max(viewportLeft, pane.left + PANEL_GAP) : viewportLeft
+  const paneRight = pane ? Math.min(viewportRight, pane.right - PANEL_GAP) : viewportRight
+  const usePane = pane !== undefined && paneRight - paneLeft >= preferredWidth
+  const left = usePane ? paneLeft : viewportLeft
+  const maxWidth = (usePane ? paneRight : viewportRight) - left
   const top = (viewport?.offsetTop ?? 0) + insetY
-  const maxWidth = viewportWidth - insetX * 2
   const maxHeight = viewportHeight - insetY * 2
   const width = Math.min(maxWidth, preferredWidth)
   const bottom = top + maxHeight
@@ -94,7 +100,10 @@ function placePanel(
 
   // If neither side fits, overlap the anchor and keep every control in the visible viewport.
   element.style.top = `${Math.min(Math.max(placeBelow ? below : above - height, top), bottom - height)}px`
-  element.style.left = `${Math.min(Math.max(trigger.left + (trigger.width - width) / 2, left), left + maxWidth - width)}px`
+  const anchorLeft = usePane
+    ? trigger.right + PANEL_GAP
+    : trigger.left + (trigger.width - width) / 2
+  element.style.left = `${Math.min(Math.max(anchorLeft, left), left + maxWidth - width)}px`
   element.dataset.placement = placeBelow ? 'below' : 'above'
 }
 
@@ -104,6 +113,7 @@ export function MessageLaterMenu({
   chatId,
   messageId,
   disabled,
+  align,
 }: {
   accessToken: string
   chatId: string
@@ -144,8 +154,16 @@ export function MessageLaterMenu({
   useLayoutEffect(() => {
     if (panel === 'closed' || !floating) return
     const update = () => {
-      const rect = triggerRef.current?.getBoundingClientRect()
-      if (!rect) return
+      const trigger = triggerRef.current
+      if (!trigger) return
+      const rect = trigger.getBoundingClientRect()
+      const isDesktop =
+        window.matchMedia?.(`(min-width: ${BREAKPOINTS.desktop}px)`).matches ??
+        window.innerWidth >= BREAKPOINTS.desktop
+      const pane =
+        isDesktop && panel === 'menu' && align === 'start'
+          ? trigger.closest('[data-slot="chat-thread"]')?.getBoundingClientRect()
+          : undefined
       const isMobile = window.matchMedia?.(`(width < ${BREAKPOINTS.tablet}px)`).matches
       const menuWidth =
         (isMobile ?? window.innerWidth < BREAKPOINTS.tablet) ? MOBILE_MENU_WIDTH : PANEL_WIDTH
@@ -155,6 +173,7 @@ export function MessageLaterMenu({
         panel === 'menu' ? menuWidth : PANEL_WIDTH,
         panel === 'picker' &&
           (isMobile ?? (viewport?.width ?? window.innerWidth) < BREAKPOINTS.tablet),
+        pane,
       )
     }
     const viewport = window.visualViewport
@@ -172,7 +191,7 @@ export function MessageLaterMenu({
       viewport?.removeEventListener('resize', update)
       viewport?.removeEventListener('scroll', update)
     }
-  }, [panel, floating])
+  }, [align, panel, floating])
 
   useLayoutEffect(() => {
     if (panel === 'menu') {
@@ -300,7 +319,12 @@ export function MessageLaterMenu({
               className="py-1 max-md:p-[3px]"
               onKeyDown={onMenuKeyDown}
             >
-              <p className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground max-md:flex max-md:h-9 max-md:items-center">
+              <p
+                className={cn(
+                  'border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground max-md:flex max-md:h-9 max-md:items-center',
+                  align === 'start' && 'lg:text-sm lg:text-foreground',
+                )}
+              >
                 Вернуться позже
               </p>
               <button

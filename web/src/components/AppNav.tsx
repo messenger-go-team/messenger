@@ -41,7 +41,7 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
         // Tablet side rail 68px
         'md:h-auto md:w-[68px] md:flex-col md:justify-between md:border-t-0 md:border-r md:px-0 md:py-6',
         // Desktop side rail 48px
-        'lg:w-12 lg:py-4',
+        'lg:w-12 lg:bg-card lg:py-4',
         className,
       )}
     >

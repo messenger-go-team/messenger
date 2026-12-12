@@ -45,7 +45,11 @@ import {
 import { broadcastReadCommitted } from '@/features/chats/chatReadSync'
 import { connectionStatusLabel } from '@/features/chats/connectionStatus'
 import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
-import { formatChatListTime } from '@/features/chats/formatChatListTime'
+import {
+  formatChatDay,
+  formatChatListTime,
+  formatChatMessageTime,
+} from '@/features/chats/formatChatListTime'
 import { resolveMarkReadSeq } from '@/features/chats/markReadSeq'
 import { resolvePublicReadSeq } from '@/features/chats/publicReceiptBoundary'
 import { mergeThreadMessages, type ThreadMessage } from '@/features/chats/mergeThreadMessages'
@@ -577,6 +581,10 @@ export function ChatThread({
 
   const showFeed = !accessBlocked && messages.length > 0
   const feedOverlapsComposer = showFeed && viewStatus !== 'loading'
+  const today = new Date()
+  const yesterday = new Date(today)
+  yesterday.setDate(today.getDate() - 1)
+  let previousDay = ''
 
   // WS snapshots can rebuild the same rows when only the header or receipts change.
   const messageRowOrder = useMemo(() => messages.map(({ key }) => key).join('\n'), [messages])
@@ -877,6 +885,7 @@ export function ChatThread({
     <section
       className="relative flex h-full min-h-0 w-full flex-col bg-background lg:[--chat-composer-height:4.5rem]"
       aria-label={`Чат с ${title}`}
+      data-slot="chat-thread"
     >
       <header
         className={cn(
@@ -1066,12 +1075,24 @@ export function ChatThread({
           {/* После revoke (accessBlocked) ленту не рисуем; при временной ошибке уже открытый чат оставляем. */}
           {showFeed &&
             viewStatus !== 'loading' &&
-            messages.map((message, index) => {
+            messages.flatMap((message, index) => {
+              const day = formatChatDay(message.createdAt, today, yesterday)
+              const startsDay = day !== '' && day !== previousDay
+              if (day) previousDay = day
+              const clock = formatChatMessageTime(message.createdAt)
+              const listTime = formatChatListTime(message.createdAt, today)
               const highlight =
                 highlightedMessage && message.id === highlightedMessage.messageId
                   ? highlightedMessage.source
                   : null
-              return (
+              return [
+                startsDay && (
+                  <li key={`day:${message.key}`} className="my-1 hidden justify-center lg:flex">
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                      {day}
+                    </span>
+                  </li>
+                ),
                 <li
                   key={message.key}
                   ref={(node) => bindMessageNode(message, node)}
@@ -1099,6 +1120,7 @@ export function ChatThread({
                       // Figma Message / Bubble: top 12, sides 16, bottom 4, gap 8, max 480
                       'flex max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-1 pl-4 text-sm',
                       getBubbleCornerClasses(messages, index),
+                      startsDay && (message.mine ? 'lg:rounded-tr-[16px]' : 'lg:rounded-tl-[16px]'),
                       message.mine ? 'lg:rounded-br-[2px]' : 'lg:rounded-bl-[2px]',
                       'transition-[box-shadow] duration-1000 ease-out motion-reduce:transition-none',
                       highlight !== 'search' &&
@@ -1128,7 +1150,14 @@ export function ChatThread({
                     >
                       {message.createdAt && message.status !== 'sending' ? (
                         <time dateTime={message.createdAt}>
-                          {formatChatListTime(message.createdAt)}
+                          {listTime === clock ? (
+                            clock
+                          ) : (
+                            <>
+                              <span className="lg:hidden">{listTime}</span>
+                              <span className="hidden lg:inline">{clock}</span>
+                            </>
+                          )}
                         </time>
                       ) : null}
                       {message.mine ? <StatusLabel status={message.status} /> : null}
@@ -1153,8 +1182,8 @@ export function ChatThread({
                       align="end"
                     />
                   ) : null}
-                </li>
-              )
+                </li>,
+              ]
             })}
         </ul>
 

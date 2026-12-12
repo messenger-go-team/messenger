@@ -408,7 +408,7 @@ function LaterList({
 
       <main
         className={cn(
-          'min-h-0 min-w-0 flex-1 bg-muted/20',
+          'min-h-0 min-w-0 flex-1 bg-muted/20 lg:bg-background',
           selectedChat ? 'flex' : 'hidden items-center justify-center lg:flex',
         )}
       >
@@ -513,6 +513,7 @@ function LaterList({
                 dateId={dateId}
                 dateRef={dateRef}
                 disabled={rescheduleBusy}
+                compactOnDesktop
                 onClearDate={() => void submitReschedule(null)}
                 onCancel={() => {
                   setReschedulingId(null)
@@ -535,7 +536,7 @@ function LaterList({
               <Button
                 type="button"
                 variant="outline"
-                className="h-9 w-20"
+                className="h-9 w-20 lg:h-8"
                 disabled={rescheduleBusy}
                 onClick={submitPicker}
               >
