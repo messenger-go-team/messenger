@@ -1,11 +1,11 @@
 meta {
-  name: HISTORY-SEARCH-422
+  name: AVATAR-DELETE
   type: http
-  seq: 350
+  seq: 346
 }
 
-get {
-  url: {{baseUrl}}/chats/{{chatAB}}/messages/search?q=
+delete {
+  url: {{baseUrl}}/me/avatar
   body: none
   auth: none
 }
@@ -16,10 +16,10 @@ settings {
 
 script:pre-request {
   const { prepare } = require("./support.cjs");
-  await prepare("HISTORY-SEARCH-422", bru, req);
+  await prepare("AVATAR-DELETE", bru, req);
 }
 
 tests {
   const { verify } = require("./support.cjs");
-  verify("HISTORY-SEARCH-422", bru, req, res, test, expect);
+  verify("AVATAR-DELETE", bru, req, res, test, expect);
 }

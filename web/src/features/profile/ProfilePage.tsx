@@ -60,19 +60,17 @@ export function ProfilePage() {
 
   const hasPhoto = Boolean(user?.avatar_version?.trim())
   const compact = !isDesktop
+  // Derived: closing on desktop without setState-in-effect (eslint react-hooks).
+  const showCompactSheet = compact && compactSheetOpen
 
   useEffect(() => {
-    if (!compactSheetOpen) return
+    if (!showCompactSheet) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setCompactSheetOpen(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [compactSheetOpen])
-
-  useEffect(() => {
-    if (isDesktop) setCompactSheetOpen(false)
-  }, [isDesktop])
+  }, [showCompactSheet])
 
   const openPicker = () => {
     setUploadError(null)
@@ -195,7 +193,7 @@ export function ProfilePage() {
                   type="button"
                   disabled={uploading || deleting || !accessToken}
                   aria-label="Фото профиля"
-                  aria-expanded={compactSheetOpen}
+                  aria-expanded={showCompactSheet}
                   aria-haspopup="dialog"
                   onClick={() => {
                     setUploadError(null)
@@ -324,7 +322,7 @@ export function ProfilePage() {
       </main>
 
       {/* Figma mobile/tablet: затемнение + нижний sheet. На tablet центрируем в колонке контента (без rail 68px). */}
-      {compact && compactSheetOpen ? (
+      {showCompactSheet ? (
         <div className="fixed inset-0 z-[55] lg:hidden md:left-[68px]" role="presentation">
           <button
             type="button"

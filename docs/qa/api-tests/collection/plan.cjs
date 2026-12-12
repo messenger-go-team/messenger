@@ -1114,6 +1114,14 @@ a("AVATAR-READ-ENCODED-SLASH", avatarRead, "get", "/users/x%2Fy/avatar", 422, {
   check: ({ b, e }) => e(b.details[0].field).equal("user_id"),
 });
 
+a("AVATAR-DELETE", avatar, "delete", avatar, 204);
+a("AVATAR-DELETE-UNAUTHORIZED", avatar, "delete", avatar, 401, {
+  auth: "none",
+});
+a("AVATAR-DELETE-MISSING", avatar, "delete", avatar, 404, {
+  check: ({ b, e }) => e(b.code).equal("avatar_not_found"),
+});
+
 const search = "/chats/{chat_id}/messages/search";
 const searchAB = "/chats/{{chatAB}}/messages/search";
 const searchOldest = searchAB + "?q=t49%20message%20001&limit=1";
