@@ -21,7 +21,7 @@
 
 ## Grafana
 
-[Графики](comparison.png) построены по выгрузкам и снимкам двух хостов. Выбран интервал 16:11:12–16:27:02 UTC. Grafana выровняла временную сетку по 15 с, первая метка 16:11:00, последняя 16:27:00. В CSV объединены ряды по времени без форматирования значений. `Time` в миллисекундах Unix, `undefined` и `NaN` означают отсутствие значения. [Запросы панелей этой сборки](https://github.com/messenger-go-team/messenger/blob/90d347b89d1070a9921d9d67355e4fc9b0357b52/deploy/staging-rootless/monitoring/grafana/dashboards/messenger-staging.json)
+[Графики ресурсов и задержки](comparison.png) построены по выгрузкам и снимкам двух хостов. [График ошибок и ожиданий](errors.png) показывает время изменения счётчиков на ступени 250 WSS. Выбран интервал 16:11:12–16:27:02 UTC. Grafana выровняла временную сетку по 15 с, первая метка 16:11:00, последняя 16:27:00. В CSV объединены ряды по времени без форматирования значений. `Time` в миллисекундах Unix, `undefined` и `NaN` означают отсутствие значения. [Запросы панелей этой сборки](https://github.com/messenger-go-team/messenger/blob/90d347b89d1070a9921d9d67355e4fc9b0357b52/deploy/staging-rootless/monitoring/grafana/dashboards/messenger-staging.json)
 
 - [WSS](grafana/wss.csv), [трафик Chat](grafana/traffic.csv), [перегрузка](grafana/overload.csv), [ошибки History](grafana/history-errors.csv) и [ошибки Redis](grafana/redis-errors.csv).
 - [ACK в очереди](grafana/ack.csv), [сохранение в History](grafana/save.csv), [Broker](grafana/broker.csv), [CPU процессов](grafana/cpu.csv) и [RSS в байтах](grafana/rss.csv).
@@ -32,11 +32,10 @@
 
 Сохранены [сценарий](scenario.js.txt), [профили](profile.js.txt) и [сверка History](history.cjs.txt) с именами исходников `staging.js`, `profile.js` и `verify-retest.cjs`. В `environment.json` поле `hashes` относится к запущенным оригиналам, `snapshotSha256` — к опубликованным файлам с одним LF в конце. Сценарий использовал [загрузчик фикстур](../../../../../qa/k6/fixtures.js) на три уровня выше каталога сценария. Данные каждого прогона, токены и необработанные журналы остаются вне Git.
 
-Зафиксированные аргументы k6 2.4.0 на Compik, с заменой имён локальных файлов на условные значения.
+QA запустил k6 2.4.0 на Compik со следующими аргументами. Имена приватных файлов заменены условными обозначениями.
 
 ```text
-k6 run --quiet --no-color --log-format json --dns ttl=5m,select=first,policy=onlyIPv4
-       --console-output <private-log> --summary-export <private-summary> staging.js
+k6 run --quiet --no-color --log-format json --dns ttl=5m,select=first,policy=onlyIPv4 --console-output <private-log> --summary-export <private-summary> staging.js
 ```
 
 `BASE_URL` и `T156_RUN_AUTHORIZED` соответствовали согласованному HTTPS origin staging. У каждой попытки свой `T156_RUN_ID`, `K6_FIXTURE_FILE` и `T156_STAGE`. `T156_REPLICAS=1`, `K6_MIN_TOKEN_TTL_SECONDS=635`, `K6_NO_USAGE_REPORT=true`. Все соединения, включая активные пары и фоновые сокеты генератора, входят в заданный профиль. До 15 новых подключений/с. В каждой паре с трафиком отправлялись два сообщения/с. После выдержки отведено 5 с на ответы. Сверка для каждой активной пары читала страницы по 100 строк от исходного курсора. Учитывались только сообщения с маркером своей попытки. Отдельно проверены уникальность ACK всего набора, хеши и сохранение исходных курсоров между ступенями.
