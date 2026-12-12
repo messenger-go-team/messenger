@@ -1,0 +1,279 @@
+{
+  "revision": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+  "release": {
+    "run": 49023225058,
+    "job": 150789611232,
+    "at": "2026-12-12T20:37:21Z",
+    "deploymentId": 8501699081,
+    "atChecked": "2026-12-12T21:05:10.885Z",
+    "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee"
+  },
+  "started": "2026-12-12T21:05:15.904Z",
+  "browser": "159.0.8154.58",
+  "environment": "https://staging.tidingm.ru",
+  "probes": [
+    {
+      "width": 360,
+      "height": 810,
+      "status": "PASS",
+      "events": [
+        {
+          "at": "2026-12-12T21:05:16.635Z",
+          "type": "AB.browser.request",
+          "q": "первая s216s7c7380e4",
+          "method": "GET"
+        },
+        {
+          "at": "2026-12-12T21:05:16.655Z",
+          "type": "AB.realResponse.held",
+          "status": 200,
+          "requestId": "UKLLILUWOGLADYYGMVV4Y33JME",
+          "marker": "ПрИвЕт первая s216s7c7380e4",
+          "matchedID": true,
+          "count": 1,
+          "seq": 1
+        },
+        {
+          "at": "2026-12-12T21:05:16.675Z",
+          "type": "switch.requested",
+          "from": "AB",
+          "to": "AC"
+        },
+        {
+          "at": "2026-12-12T21:05:16.680Z",
+          "type": "mobile.backToList"
+        },
+        {
+          "at": "2026-12-12T21:05:16.681Z",
+          "type": "AB.browser.appAbortSignal"
+        },
+        {
+          "at": "2026-12-12T21:05:16.735Z",
+          "type": "AC.chatVisible"
+        },
+        {
+          "at": "2026-12-12T21:05:17.100Z",
+          "type": "AC.browser.request",
+          "q": "Маяк s216s7c7380e4"
+        },
+        {
+          "at": "2026-12-12T21:05:17.126Z",
+          "type": "AC.response",
+          "status": 200,
+          "requestId": "NW6QFZXGQEWJ3MXDWXDBI4WMQT",
+          "marker": "Маяк s216s7c7380e4",
+          "count": 1,
+          "seq": 1
+        },
+        {
+          "at": "2026-12-12T21:05:17.226Z",
+          "type": "AC.before",
+          "chat": "AC",
+          "query": "Маяк s216s7c7380e4",
+          "counter": "1/1",
+          "result": "Маяк s216s7c7380e4",
+          "verifiedId": true,
+          "foreignHits": 0
+        },
+        {
+          "at": "2026-12-12T21:05:17.226Z",
+          "type": "AB.releaseOriginal"
+        },
+        {
+          "at": "2026-12-12T21:05:17.227Z",
+          "type": "AB.originalDeliveredToFetchCaller",
+          "original": true
+        },
+        {
+          "at": "2026-12-12T21:05:17.311Z",
+          "type": "AC.after",
+          "chat": "AC",
+          "query": "Маяк s216s7c7380e4",
+          "counter": "1/1",
+          "result": "Маяк s216s7c7380e4",
+          "verifiedId": true,
+          "foreignHits": 0
+        }
+      ],
+      "branch": "app-AbortSignal-and-late-return-ignored",
+      "before": {
+        "image": "switch-360-before.png",
+        "sha256": "2781c1d0ca760a74b2b2d6eef0f79694fc68d704335926144873fc846ea04f9b"
+      },
+      "after": {
+        "image": "switch-360-after.png",
+        "sha256": "2781c1d0ca760a74b2b2d6eef0f79694fc68d704335926144873fc846ea04f9b"
+      }
+    },
+    {
+      "width": 1440,
+      "height": 810,
+      "status": "PASS",
+      "events": [
+        {
+          "at": "2026-12-12T21:05:18.000Z",
+          "type": "AB.browser.request",
+          "q": "первая s216s7c7380e4",
+          "method": "GET"
+        },
+        {
+          "at": "2026-12-12T21:05:18.020Z",
+          "type": "AB.realResponse.held",
+          "status": 200,
+          "requestId": "AQFHS4VXSS44CKZM4FAHB5RUOW",
+          "marker": "ПрИвЕт первая s216s7c7380e4",
+          "matchedID": true,
+          "count": 1,
+          "seq": 1
+        },
+        {
+          "at": "2026-12-12T21:05:18.035Z",
+          "type": "switch.requested",
+          "from": "AB",
+          "to": "AC"
+        },
+        {
+          "at": "2026-12-12T21:05:18.077Z",
+          "type": "AC.chatVisible"
+        },
+        {
+          "at": "2026-12-12T21:05:18.085Z",
+          "type": "AB.browser.appAbortSignal"
+        },
+        {
+          "at": "2026-12-12T21:05:18.450Z",
+          "type": "AC.browser.request",
+          "q": "Маяк s216s7c7380e4"
+        },
+        {
+          "at": "2026-12-12T21:05:18.475Z",
+          "type": "AC.response",
+          "status": 200,
+          "requestId": "ZS6IXLBPIVTPWYZCSM7BXBLDFP",
+          "marker": "Маяк s216s7c7380e4",
+          "count": 1,
+          "seq": 1
+        },
+        {
+          "at": "2026-12-12T21:05:18.538Z",
+          "type": "AC.before",
+          "chat": "AC",
+          "query": "Маяк s216s7c7380e4",
+          "counter": "1/1",
+          "result": "Маяк s216s7c7380e4",
+          "verifiedId": true,
+          "foreignHits": 0
+        },
+        {
+          "at": "2026-12-12T21:05:18.538Z",
+          "type": "AB.releaseOriginal"
+        },
+        {
+          "at": "2026-12-12T21:05:18.539Z",
+          "type": "AB.originalDeliveredToFetchCaller",
+          "original": true
+        },
+        {
+          "at": "2026-12-12T21:05:18.635Z",
+          "type": "AC.after",
+          "chat": "AC",
+          "query": "Маяк s216s7c7380e4",
+          "counter": "1/1",
+          "result": "Маяк s216s7c7380e4",
+          "verifiedId": true,
+          "foreignHits": 0
+        }
+      ],
+      "branch": "app-AbortSignal-and-late-return-ignored",
+      "before": {
+        "image": "switch-1440-before.png",
+        "sha256": "a356e8692545d736b37afa8a15704be07fa728ba84ff1cbe73ad33492e8c862b"
+      },
+      "after": {
+        "image": "switch-1440-after.png",
+        "sha256": "a356e8692545d736b37afa8a15704be07fa728ba84ff1cbe73ad33492e8c862b"
+      }
+    }
+  ],
+  "assets": {
+    "/app/index.html": {
+      "sha256": "96fd89c230fda2abfcfbd10462899414293c457159821572b62dc487f738099e",
+      "at": "2026-12-12T21:05:17.377Z"
+    },
+    "/app/assets/index-DjRQUyNA.js": {
+      "sha256": "e899d37160f751fd8cc27be1f7177e1c621e1e26ac950c0786cc6c0eec78983f",
+      "at": "2026-12-12T21:05:17.398Z"
+    },
+    "/app/assets/index-bJCHT_ow.css": {
+      "sha256": "6f8cbbb12b43e4757bfa6aa68eec29b32eabac2b7ce62023a628d702b00a4a42",
+      "at": "2026-12-12T21:05:17.399Z"
+    }
+  },
+  "finished": "2026-12-12T21:05:18.637Z",
+  "serverVersion": {
+    "before": {
+      "utc": "2026-12-12T20:58:48Z",
+      "control": "T156 inactive | CD allowed | Nginx staging defaults",
+      "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+      "services": {
+        "chat-1": {
+          "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+          "state": "Up 21 minutes (healthy)"
+        },
+        "auth-1": {
+          "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+          "state": "Up 21 minutes"
+        },
+        "chat-2": {
+          "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+          "state": "Up 21 minutes (healthy)"
+        },
+        "history-1": {
+          "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+          "state": "Up 21 minutes"
+        }
+      },
+      "up": {
+        "auth": 1,
+        "chat-1": 1,
+        "prometheus": 1,
+        "history": 1,
+        "chat-2": 1,
+        "grafana": 1
+      }
+    },
+    "after": {
+      "utc": "2026-12-12T21:05:34Z",
+      "control": "T156 inactive | CD allowed | Nginx staging defaults",
+      "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+      "services": {
+        "chat-1": {
+          "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+          "state": "Up 28 minutes (healthy)"
+        },
+        "auth-1": {
+          "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+          "state": "Up 28 minutes"
+        },
+        "chat-2": {
+          "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+          "state": "Up 28 minutes (healthy)"
+        },
+        "history-1": {
+          "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+          "state": "Up 28 minutes"
+        }
+      },
+      "up": {
+        "auth": 1,
+        "chat-1": 1,
+        "prometheus": 1,
+        "history": 1,
+        "chat-2": 1,
+        "grafana": 1
+      }
+    }
+  },
+  "route": "GET /chats/{AB|AC}/messages/search?q=…",
+  "method": "Hold only the native fetch result for AB after the real HTTP response. Observe the app signal. Return the same Response object after AC has rendered. No test abort or response injection."
+}
