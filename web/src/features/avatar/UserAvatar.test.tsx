@@ -80,6 +80,26 @@ describe('UserAvatar', () => {
     expect(document.querySelector('img')).toBeNull()
   })
 
+  it('falls back to initials when the img element fails to decode', async () => {
+    const auth = await authWithToken()
+    const uploaded = await putMyAvatar(PNG, auth.accessToken!)
+    render(
+      <AuthContext.Provider value={auth}>
+        <UserAvatar userId={ALICE.id} username="alice_1" avatarVersion={uploaded.avatar_version} />
+      </AuthContext.Provider>,
+    )
+    const image = await waitFor(() => {
+      const node = document.querySelector('img')
+      expect(node).toBeTruthy()
+      return node as HTMLImageElement
+    })
+    image.dispatchEvent(new Event('error'))
+    await waitFor(() => {
+      expect(screen.getByText('A')).toBeInTheDocument()
+    })
+    expect(document.querySelector('img')).toBeNull()
+  })
+
   it('shows a loading spinner while uploading', async () => {
     const auth = await authWithToken()
     render(

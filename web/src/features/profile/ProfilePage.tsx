@@ -47,6 +47,8 @@ export function ProfilePage() {
   const actionsRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const fileInputId = useId()
+  const userRef = useRef(user)
+  const accessTokenRef = useRef(accessToken)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -64,6 +66,11 @@ export function ProfilePage() {
   const showCompactSheet = compact && compactSheetOpen
 
   useEffect(() => {
+    userRef.current = user
+    accessTokenRef.current = accessToken
+  }, [user, accessToken])
+
+  useEffect(() => {
     if (!showCompactSheet) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setCompactSheetOpen(false)
@@ -71,6 +78,9 @@ export function ProfilePage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [showCompactSheet])
+
+  const sameSession = (userId: string, token: string) =>
+    userRef.current?.id === userId && accessTokenRef.current === token
 
   const openPicker = () => {
     setUploadError(null)
@@ -89,33 +99,42 @@ export function ProfilePage() {
       return
     }
 
+    const startedUserId = user.id
+    const startedToken = accessToken
     setUploading(true)
     setUploadError(null)
     try {
-      const { avatar_version } = await putMyAvatar(file, accessToken)
-      invalidateAvatarCache(user.id)
-      updateUser({ avatar_version })
+      const { avatar_version } = await putMyAvatar(file, startedToken)
+      // Поздний ответ после logout/смены аккаунта не трогает чужой профиль.
+      if (!sameSession(startedUserId, startedToken)) return
+      invalidateAvatarCache(startedUserId)
+      updateUser({ avatar_version }, { expectUserId: startedUserId })
     } catch (error) {
+      if (!sameSession(startedUserId, startedToken)) return
       setUploadError(messageFromAvatarError(error))
     } finally {
-      setUploading(false)
+      if (sameSession(startedUserId, startedToken)) setUploading(false)
     }
   }
 
   const onConfirmDelete = async () => {
     if (!user || !accessToken || deleting) return
+    const startedUserId = user.id
+    const startedToken = accessToken
     setDeleting(true)
     setUploadError(null)
     try {
-      await deleteMyAvatar(accessToken)
-      invalidateAvatarCache(user.id)
-      updateUser({ avatar_version: null })
+      await deleteMyAvatar(startedToken)
+      if (!sameSession(startedUserId, startedToken)) return
+      invalidateAvatarCache(startedUserId)
+      updateUser({ avatar_version: null }, { expectUserId: startedUserId })
       setDeleteOpen(false)
     } catch (error) {
+      if (!sameSession(startedUserId, startedToken)) return
       setUploadError(messageFromAvatarError(error, 'delete'))
       setDeleteOpen(false)
     } finally {
-      setDeleting(false)
+      if (sameSession(startedUserId, startedToken)) setDeleting(false)
     }
   }
 
@@ -147,9 +166,6 @@ export function ProfilePage() {
                       'relative inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring',
                       'disabled:pointer-events-none disabled:opacity-40',
                     )}
-                    openOnHover
-                    delay={100}
-                    closeDelay={100}
                   >
                     <UserAvatar
                       userId={user?.id}

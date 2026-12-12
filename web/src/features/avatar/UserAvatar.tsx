@@ -77,7 +77,14 @@ export function UserAvatar({
       )}
     >
       {showImage ? (
-        <img src={src!} alt="" className="size-full object-cover" />
+        <img
+          src={src!}
+          alt=""
+          className="size-full object-cover"
+          onError={() => {
+            if (version) setResolved({ version, src: null })
+          }}
+        />
       ) : showLoading ? null : (
         letter
       )}

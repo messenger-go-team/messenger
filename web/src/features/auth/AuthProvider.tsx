@@ -119,8 +119,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
     clearAvatarCache()
   }, [clearRefreshTimer])
 
-  const updateUser = useCallback((partial: Partial<User>) => {
-    setUser((current) => (current ? { ...current, ...partial } : current))
+  const updateUser = useCallback((partial: Partial<User>, options?: { expectUserId?: string }) => {
+    setUser((current) => {
+      if (!current) return current
+      if (options?.expectUserId && current.id !== options.expectUserId) return current
+      return { ...current, ...partial }
+    })
   }, [])
 
   /** Инвалидация с другой вкладки / final failure: гасим bootstrap и in-flight acceptSession. */

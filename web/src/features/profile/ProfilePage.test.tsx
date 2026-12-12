@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { login, putMyAvatar, type User } from '@/api/auth'
@@ -41,16 +41,35 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const BOB: User = {
+  id: '00000000-0000-4000-8000-000000000002',
+  username: 'bob_2',
+  created_at: '2026-01-01T00:00:00Z',
+  avatar_version: null,
+}
+
 function ProfileHarness({
   initialUser,
-  accessToken,
+  accessToken: initialAccessToken,
   logout = vi.fn(async () => undefined),
+  sessionRef,
 }: {
   initialUser: User
   accessToken: string
   logout?: AuthContextValue['logout']
+  sessionRef?: { current: { setSession: (next: { user: User; accessToken: string }) => void } }
 }) {
   const [user, setUser] = useState(initialUser)
+  const [accessToken, setAccessToken] = useState(initialAccessToken)
+  useEffect(() => {
+    if (!sessionRef) return
+    sessionRef.current = {
+      setSession: ({ user: nextUser, accessToken: nextToken }) => {
+        setUser(nextUser)
+        setAccessToken(nextToken)
+      },
+    }
+  }, [sessionRef])
   const auth: AuthContextValue = {
     user,
     accessToken,
@@ -63,7 +82,12 @@ function ProfileHarness({
     login: async () => undefined,
     register: async () => undefined,
     logout,
-    updateUser: (partial) => setUser((current) => ({ ...current, ...partial })),
+    updateUser: (partial, options) =>
+      setUser((current) => {
+        if (!current) return current
+        if (options?.expectUserId && current.id !== options.expectUserId) return current
+        return { ...current, ...partial }
+      }),
   }
   return (
     <AuthContext.Provider value={auth}>
@@ -342,5 +366,98 @@ describe('ProfilePage', () => {
     const file = new File([new Uint8Array([1, 2, 3])], 'x.gif', { type: 'image/gif' })
     fireEvent.change(input, { target: { files: [file] } })
     expect(await screen.findByRole('alert')).toHaveTextContent('Нужен JPEG или PNG.')
+  })
+
+  it('ignores a delayed upload result after the account switches', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const lateVersion = crypto.randomUUID()
+    server.use(
+      http.put('/me/avatar', async () => {
+        await gate
+        return HttpResponse.json({ avatar_version: lateVersion })
+      }),
+    )
+
+    const aliceSession = await login({ username: 'alice_1', password: 'correct-horse-battery' })
+    const bobSession = await login({ username: 'bob_2', password: 'correct-horse-battery' })
+    const sessionRef: {
+      current: { setSession: (next: { user: User; accessToken: string }) => void }
+    } = {
+      current: { setSession: () => undefined },
+    }
+    const user = userEvent.setup()
+    render(
+      <ProfileHarness
+        initialUser={ALICE}
+        accessToken={aliceSession.access_token}
+        sessionRef={sessionRef}
+      />,
+    )
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'avatar.png', {
+      type: 'image/png',
+    })
+    await user.upload(input, file)
+    sessionRef.current.setSession({ user: BOB, accessToken: bobSession.access_token })
+    release()
+
+    await waitFor(() => {
+      expect(screen.getByText('bob_2')).toBeInTheDocument()
+    })
+    expect(screen.queryByLabelText('Фото профиля')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Загрузить фото профиля')).toBeInTheDocument()
+  })
+
+  it('ignores a delayed delete result after the account switches', async () => {
+    stubDesktopMatchMedia(true)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.delete('/me/avatar', async () => {
+        await gate
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+
+    const aliceSession = await login({ username: 'alice_1', password: 'correct-horse-battery' })
+    const uploaded = await putMyAvatar(PNG, aliceSession.access_token)
+    const bobSession = await login({ username: 'bob_2', password: 'correct-horse-battery' })
+    const bobWithPhoto: User = {
+      ...BOB,
+      avatar_version: crypto.randomUUID(),
+    }
+    const sessionRef: {
+      current: { setSession: (next: { user: User; accessToken: string }) => void }
+    } = {
+      current: { setSession: () => undefined },
+    }
+    const user = userEvent.setup()
+    render(
+      <ProfileHarness
+        initialUser={{ ...ALICE, avatar_version: uploaded.avatar_version }}
+        accessToken={aliceSession.access_token}
+        sessionRef={sessionRef}
+      />,
+    )
+
+    await user.click(await screen.findByLabelText('Фото профиля'))
+    await user.click(await screen.findByRole('menuitem', { name: 'Удалить фото' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Удалить фотографию' })
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    sessionRef.current.setSession({ user: bobWithPhoto, accessToken: bobSession.access_token })
+    release()
+
+    await waitFor(() => {
+      expect(screen.getByText('bob_2')).toBeInTheDocument()
+    })
+    expect(screen.getByLabelText('Фото профиля')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Загрузить фото профиля')).not.toBeInTheDocument()
   })
 })
