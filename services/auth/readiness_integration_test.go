@@ -102,7 +102,8 @@ func TestAuthReadinessIntegration(t *testing.T) {
 			{`GRANT DELETE ON auth.contacts TO ` + role, http.StatusServiceUnavailable},
 			{`GRANT SELECT, INSERT ON auth.user_avatars TO ` + role, http.StatusServiceUnavailable},
 			{`GRANT UPDATE (content_type, content) ON auth.user_avatars TO ` + role, http.StatusServiceUnavailable},
-			{`GRANT UPDATE (version) ON auth.user_avatars TO ` + role, http.StatusOK},
+			{`GRANT UPDATE (version) ON auth.user_avatars TO ` + role, http.StatusServiceUnavailable},
+			{`GRANT DELETE ON auth.user_avatars TO ` + role, http.StatusOK},
 			{`REVOKE SELECT ON auth.users FROM ` + role, http.StatusServiceUnavailable},
 			{`GRANT SELECT ON auth.users TO ` + role, http.StatusOK},
 		} {

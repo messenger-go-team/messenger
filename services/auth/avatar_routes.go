@@ -15,6 +15,7 @@ import (
 
 type avatarRepository interface {
 	ReplaceAvatar(context.Context, string, auth.Avatar) (string, error)
+	DeleteAvatar(context.Context, string) error
 }
 
 type avatarAPI struct {
@@ -27,12 +28,18 @@ func registerAvatarRoutes(mux *http.ServeMux, verifier *jwtauth.Verifier, repo i
 	avatarReader
 }) {
 	mux.Handle("PUT /me/avatar", verifier.Middleware(newAvatarHandler(repo)))
+	mux.Handle("DELETE /me/avatar", verifier.Middleware(newAvatarDeleteHandler(repo)))
 	mux.Handle("GET /users/{user_id}/avatar", verifier.Middleware(newAvatarReadHandler(repo)))
 }
 
 func newAvatarHandler(repo avatarRepository) http.Handler {
 	api := avatarAPI{repo: repo, slots: make(chan struct{}, 4)}
 	return http.HandlerFunc(api.replace)
+}
+
+func newAvatarDeleteHandler(repo avatarRepository) http.Handler {
+	api := avatarAPI{repo: repo}
+	return http.HandlerFunc(api.remove)
 }
 
 func (api avatarAPI) replace(w http.ResponseWriter, r *http.Request) {
@@ -81,6 +88,19 @@ func (api avatarAPI) replace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, r, http.StatusOK, map[string]string{"avatar_version": version})
+}
+
+func (api avatarAPI) remove(w http.ResponseWriter, r *http.Request) {
+	err := api.repo.DeleteAvatar(r.Context(), identityID(r))
+	if errors.Is(err, auth.ErrAvatarNotFound) {
+		writeAvatarError(w, r, http.StatusNotFound, "avatar_not_found", "Фото пользователя не найдено.")
+		return
+	}
+	if err != nil {
+		writeAuthError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func writeAvatarTooLarge(w http.ResponseWriter, r *http.Request) {
