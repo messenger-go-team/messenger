@@ -68,7 +68,13 @@ export function LaterDateTimeFields({
           <label htmlFor={dateId} className="block text-sm/5">
             Дата
           </label>
-          <div className={cn(fieldClass, dateSelected && 'bg-muted')}>
+          <div
+            className={cn(
+              fieldClass,
+              'has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-foreground/60',
+              dateSelected && 'bg-muted',
+            )}
+          >
             <Popover.Trigger
               nativeButton={false}
               disabled={disabled}

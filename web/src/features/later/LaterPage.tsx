@@ -103,7 +103,7 @@ function LaterList({
   status: LaterRemindersStatus
   loadError: string | null
 }) {
-  const { user } = useAuth()
+  const { user, logout } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const { chatList } = useWs()
@@ -302,6 +302,7 @@ function LaterList({
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
       <AppNav
         active="later"
+        onLogout={() => void logout()}
         className={cn('order-last md:order-first', selectedChat && 'max-lg:hidden')}
       />
 
