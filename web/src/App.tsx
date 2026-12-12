@@ -1,4 +1,5 @@
 import { AppRouter } from '@/app/AppRouter'
+import { NetworkStatusBanner } from '@/components/NetworkStatusBanner'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
 import { WsProvider } from '@/features/ws/WsProvider'
@@ -13,7 +14,13 @@ function App() {
     <AuthProvider>
       <WsProvider>
         <LaterRemindersProvider>
-          <AppRouter />
+          {/* Баннер сети на всех экранах, включая login (#152 offline shell). */}
+          <div className="flex h-full min-h-0 flex-col">
+            <NetworkStatusBanner />
+            <div className="flex min-h-0 flex-1 flex-col">
+              <AppRouter />
+            </div>
+          </div>
         </LaterRemindersProvider>
       </WsProvider>
     </AuthProvider>

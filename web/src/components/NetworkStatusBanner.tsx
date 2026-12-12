@@ -22,8 +22,8 @@ function disruptionLabel(transport: TransportState, online: boolean): string | n
 }
 
 /**
- * Глобальный баннер сети / WS (#47, Figma no connection).
- * Монтируется в RequireAuth над Outlet на всех защищённых экранах.
+ * Глобальный баннер сети / WS (#47, Figma no connection; #152 offline shell).
+ * Монтируется в App над маршрутами (login и защищённые экраны).
  */
 export function NetworkStatusBanner() {
   const { snapshot } = useWs()

@@ -60,6 +60,8 @@ export class LaterRemindersStore {
   private inFlight: Promise<void> | null = null
   private abortController: AbortController | null = null
   private rerunRequested = false
+  /** Событие `online` пришло во время активного GET — перечитать сразу после завершения. */
+  private onlineRerunRequested = false
   /** Локальные правки (Готово / перенос / сохранение) новее начатого GET. */
   private mutationEpoch = 0
   private lastRequestToken: string | null = null
@@ -101,6 +103,7 @@ export class LaterRemindersStore {
     this.generation += 1
     document.addEventListener('visibilitychange', this.onVisibilityChange)
     window.addEventListener('focus', this.onFocus)
+    window.addEventListener('online', this.onOnline)
     if (this.isVisible()) void this.refresh()
   }
 
@@ -111,9 +114,11 @@ export class LaterRemindersStore {
     this.abortInFlight()
     this.inFlight = null
     this.rerunRequested = false
+    this.onlineRerunRequested = false
     this.clearTimer()
     document.removeEventListener('visibilitychange', this.onVisibilityChange)
     window.removeEventListener('focus', this.onFocus)
+    window.removeEventListener('online', this.onOnline)
   }
 
   /** Single-flight GET /later: параллельные вызовы получают один и тот же promise. */
@@ -134,7 +139,14 @@ export class LaterRemindersStore {
       if (this.generation !== generation) return
       this.inFlight = null
       const rerun = this.rerunRequested
+      const onlineRerun = this.onlineRerunRequested
       this.rerunRequested = false
+      this.onlineRerunRequested = false
+      // Сеть вернулась во время активного GET: перечитать сразу, не ждать backoff.
+      if (onlineRerun && this.isVisible()) {
+        void this.refresh()
+        return
+      }
       // Немедленный повтор — только после успешного (в т.ч. устаревшего) ответа.
       // После 5xx/сети уже выставлен backoff: иначе «Готово» во время GET обходит паузу.
       if (rerun && this.failures === 0 && this.isVisible()) {
@@ -321,6 +333,16 @@ export class LaterRemindersStore {
 
   private readonly onFocus = (): void => {
     if (this.isVisible()) void this.refresh()
+  }
+
+  /** Сеть вернулась: перечитать Later с сервера, не полагаясь на устаревший снимок (#152). */
+  private readonly onOnline = (): void => {
+    if (!this.running || !this.isVisible()) return
+    if (this.inFlight) {
+      this.onlineRerunRequested = true
+      return
+    }
+    void this.refresh()
   }
 
   private setSnapshot(patch: Partial<LaterRemindersSnapshot>): void {
