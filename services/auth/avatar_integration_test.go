@@ -243,7 +243,7 @@ func TestAvatarUploadIntegration(t *testing.T) {
 			}
 		})
 	}
-	status, headers, body = request(http.MethodDelete, "/me/avatar", "", "", nil, false)
+	status, _, _ = request(http.MethodDelete, "/me/avatar", "", "", nil, false)
 	if status != http.StatusUnauthorized {
 		t.Fatalf("unauthorized delete: status=%d", status)
 	}
