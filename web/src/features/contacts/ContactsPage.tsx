@@ -525,7 +525,7 @@ function ContactRow({
           type="button"
           variant="outline"
           className={cn(
-            'h-11 rounded-[8px] px-4 lg:h-8 lg:px-2.5',
+            'h-11 rounded-[8px] px-4 lg:h-8 lg:min-w-[86px] lg:px-2',
             selected && 'border-transparent bg-[#acf0f2] text-slate-900 hover:bg-[#acf0f2]',
           )}
           disabled={disabled}

@@ -49,6 +49,7 @@ import { formatChatListTime } from '@/features/chats/formatChatListTime'
 import { resolveMarkReadSeq } from '@/features/chats/markReadSeq'
 import { resolvePublicReadSeq } from '@/features/chats/publicReceiptBoundary'
 import { mergeThreadMessages, type ThreadMessage } from '@/features/chats/mergeThreadMessages'
+import { BREAKPOINTS } from '@/lib/breakpoints'
 import { dismissVirtualKeyboardAfterSend } from '@/lib/dismissVirtualKeyboard'
 import { MessageLaterMenu } from '@/features/later/MessageLaterMenu'
 import { useOptionalLaterReminders } from '@/features/later/useLaterReminders'
@@ -56,6 +57,7 @@ import { useWs } from '@/features/ws/useWs'
 import { cn } from '@/lib/utils'
 import { ChatSearchPanel } from '@/features/chats/ChatSearchPanel'
 
+const DESKTOP_QUERY = `(min-width: ${BREAKPOINTS.desktop}px)`
 const HISTORY_PAGE_SIZE = 50
 const MAX_BODY_LENGTH = 4096
 /** Сколько держать подсветку после scrollIntoView. */
@@ -170,6 +172,7 @@ export function ChatThread({
   }
   const searchOpen = searchState.identity === searchIdentity && searchState.open
   const [draft, setDraft] = useState('')
+  const [composerOverFeed, setComposerOverFeed] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [visibilityTick, setVisibilityTick] = useState(0)
   const [visibleSeqs, setVisibleSeqs] = useState<readonly number[]>([])
@@ -595,7 +598,7 @@ export function ChatThread({
       if (cancelled || stickToBottomRef.current) return
       const list = listRef.current
       if (!list) return
-      const listBottom = list.getBoundingClientRect().bottom
+      const listBottom = list.getBoundingClientRect().bottom + getComposerOverlap(list)
       let showChip = false
       for (const item of messages) {
         if (!item.id) continue
@@ -651,37 +654,47 @@ export function ChatThread({
     const visibleInWindow = visibleSeqsRef.current
 
     // Только фактическое пересечение с viewport — порог 80 px для stick-to-bottom сюда не переносим.
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (document.hidden || visibleSeqsRef.current !== visibleInWindow) return
-        let changed = false
-        for (const entry of entries) {
-          if (
-            !entry.isIntersecting ||
-            entry.intersectionRect.width <= 0 ||
-            entry.intersectionRect.height <= 0
-          )
-            continue
-          const seqAttr = (entry.target as HTMLElement).dataset.seq
-          const seq = seqAttr ? Number(seqAttr) : NaN
-          if (!Number.isFinite(seq) || seq <= 0 || visibleInWindow.has(seq)) continue
-          visibleInWindow.add(seq)
-          changed = true
-        }
-        if (changed) {
-          setVisibleSeqs(Array.from(visibleInWindow).sort((a, b) => a - b))
-        }
-      },
-      // A tiny positive threshold distinguishes edge contact (ratio 0) from
-      // any visible area, including bubbles taller than the viewport.
-      { root, threshold: Number.EPSILON },
-    )
+    const observeMessages = () =>
+      new IntersectionObserver(
+        (entries) => {
+          if (document.hidden || visibleSeqsRef.current !== visibleInWindow) return
+          let changed = false
+          for (const entry of entries) {
+            if (
+              !entry.isIntersecting ||
+              entry.intersectionRect.width <= 0 ||
+              entry.intersectionRect.height <= 0
+            )
+              continue
+            const seqAttr = (entry.target as HTMLElement).dataset.seq
+            const seq = seqAttr ? Number(seqAttr) : NaN
+            if (!Number.isFinite(seq) || seq <= 0 || visibleInWindow.has(seq)) continue
+            visibleInWindow.add(seq)
+            changed = true
+          }
+          if (changed) {
+            setVisibleSeqs(Array.from(visibleInWindow).sort((a, b) => a - b))
+          }
+        },
+        // A tiny positive threshold distinguishes edge contact (ratio 0) from
+        // any visible area, including bubbles taller than the viewport.
+        { root, rootMargin: `0px 0px ${getComposerOverlap(root)}px`, threshold: Number.EPSILON },
+      )
 
-    for (const node of messageNodeRefs.current.values()) {
-      observer.observe(node)
+    let observer: IntersectionObserver
+    const observe = () => {
+      observer?.disconnect()
+      observer = observeMessages()
+      for (const node of messageNodeRefs.current.values()) observer.observe(node)
     }
+    const desktop = window.matchMedia?.(DESKTOP_QUERY)
+    desktop?.addEventListener?.('change', observe)
+    observe()
 
-    return () => observer.disconnect()
+    return () => {
+      desktop?.removeEventListener?.('change', observe)
+      observer.disconnect()
+    }
   }, [messages, viewStatus, visibilityTick])
 
   useEffect(() => {
@@ -774,6 +787,7 @@ export function ChatThread({
   const onScroll = (event: UIEvent<HTMLDivElement>) => {
     const target = event.currentTarget
     const distanceFromBottom = target.scrollHeight - target.scrollTop - target.clientHeight
+    setComposerOverFeed(distanceFromBottom > 1)
     const atBottom = distanceFromBottom < 80
     // В окне контекста низ ленты — не конец чата: к нему не «прилипаем».
     stickToBottomRef.current = atBottom && !hasMoreAfter
@@ -848,7 +862,7 @@ export function ChatThread({
 
   return (
     <section
-      className="relative flex h-full min-h-0 w-full flex-col bg-background"
+      className="relative flex h-full min-h-0 w-full flex-col bg-background lg:[--chat-composer-height:4.5rem]"
       aria-label={`Чат с ${title}`}
     >
       <header
@@ -957,10 +971,10 @@ export function ChatThread({
       <div
         ref={listRef}
         className={cn(
-          'relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-4 md:px-5 lg:px-6',
+          'relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-4 md:px-5 lg:mb-[calc(-1*var(--chat-composer-height))] lg:scroll-pb-(--chat-composer-height) lg:px-6 lg:pb-[calc(1rem+var(--chat-composer-height))]',
           (backTo === 'contacts' ||
             (!showFeed && (viewStatus === 'loading' || viewStatus === 'error'))) &&
-            'bg-muted/40',
+            'max-lg:bg-muted/40',
         )}
         onScroll={onScroll}
         data-testid="chat-thread-scroll"
@@ -1070,8 +1084,10 @@ export function ChatThread({
                       // Figma Message / Bubble: top 12, sides 16, bottom 4, gap 8, max 480
                       'flex max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-1 pl-4 text-sm',
                       getBubbleCornerClasses(messages, index),
+                      message.mine ? 'lg:rounded-br-[2px]' : 'lg:rounded-bl-[2px]',
                       'transition-[box-shadow] duration-1000 ease-out motion-reduce:transition-none',
-                      'group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-2 group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-primary',
+                      highlight !== 'search' &&
+                        'group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-2 group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-primary',
                       message.mine
                         ? [
                             'border border-[#A5E8F0] text-foreground shadow-[0_4px_12px_rgba(56,189,248,0.15)]',
@@ -1081,7 +1097,7 @@ export function ChatThread({
                           ]
                         : [
                             'border border-border text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
-                            highlight === 'search' ? 'bg-border' : 'bg-card',
+                            highlight === 'search' ? 'bg-[#E2E8F0] dark:text-slate-900' : 'bg-card',
                           ],
                       message.status === 'failed' && 'ring-2 ring-destructive/60',
                       message.status === 'sending' && 'opacity-80',
@@ -1089,7 +1105,12 @@ export function ChatThread({
                     )}
                   >
                     <p className="whitespace-pre-wrap break-words">{message.body}</p>
-                    <div className="flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
+                    <div
+                      className={cn(
+                        'flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground lg:-mr-1',
+                        highlight === 'search' && 'dark:text-slate-600',
+                      )}
+                    >
                       {message.createdAt && message.status !== 'sending' ? (
                         <time dateTime={message.createdAt}>
                           {formatChatListTime(message.createdAt)}
@@ -1141,7 +1162,12 @@ export function ChatThread({
       <form
         onSubmit={send}
         // Figma Composer ~72 hug: input 40 + вертикальные отступы
-        className="flex shrink-0 items-center gap-2 border-t border-border bg-card px-3 py-4 max-md:peer-data-[slot=chat-search-navigation]/search-navigation:hidden md:px-5 lg:px-6"
+        className={cn(
+          'flex shrink-0 items-center gap-2 border-t border-border bg-card px-3 py-4 max-md:peer-data-[slot=chat-search-navigation]/search-navigation:hidden md:px-5 lg:relative lg:z-10 lg:h-(--chat-composer-height) lg:border-t-0 lg:bg-background lg:px-6',
+          showFeed &&
+            composerOverFeed &&
+            'lg:bg-background/70 lg:backdrop-blur-md lg:backdrop-saturate-50',
+        )}
       >
         <label htmlFor={composerId} className="sr-only">
           Сообщение
@@ -1186,6 +1212,11 @@ export function ChatThread({
       ) : null}
     </section>
   )
+}
+
+function getComposerOverlap(list: HTMLDivElement): number {
+  // The composer covers the negative bottom margin on desktop.
+  return Math.min(0, Number.parseFloat(getComputedStyle(list).marginBottom) || 0)
 }
 
 function ChatReminderAnchor() {

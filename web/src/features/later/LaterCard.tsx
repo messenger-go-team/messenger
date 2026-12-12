@@ -77,7 +77,7 @@ export function LaterCard({
             }}
             className={cn(
               buttonVariants({ variant: 'outline' }),
-              'h-11 w-[92px] rounded-[8px] font-normal lg:h-8 lg:w-20 lg:text-xs',
+              'h-11 w-[92px] rounded-[8px] font-normal lg:h-8 lg:w-20',
             )}
           >
             Открыть
@@ -110,7 +110,7 @@ export function LaterCard({
                 <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-black/40" />
                 <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card p-5 shadow-lg outline-none">
                   <AlertDialog.Title className="text-lg font-semibold">
-                    Убрать из «Важно»?
+                    Убрать из раздела «Требует внимания»?
                   </AlertDialog.Title>
                   <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">
                     Запись исчезнет из списка. Сообщение в чате останется.

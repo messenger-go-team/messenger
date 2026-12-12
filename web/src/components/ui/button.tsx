@@ -34,6 +34,15 @@ const buttonVariants = cva(
         'icon-lg': 'size-9',
       },
     },
+    compoundVariants: [
+      {
+        variant: ['default', 'outline', 'secondary', 'ghost', 'destructive'],
+        size: ['default', 'sm'],
+        className: 'lg:rounded-[8px] lg:px-3 lg:font-auth lg:text-sm/5',
+      },
+      { size: 'sm', className: 'lg:h-8' },
+      { variant: 'outline', size: ['default', 'sm'], className: 'lg:font-normal' },
+    ],
     defaultVariants: {
       variant: 'default',
       size: 'default',

@@ -518,7 +518,11 @@ function ChatsPanel({
         {refreshErrorBanner}
         <div className="flex flex-col items-center gap-5 px-6 pt-4 text-center">
           <p className="text-base text-foreground">У вас нет чатов</p>
-          <Button type="button" className="h-11 rounded-xl px-4 text-base" onClick={onFindPerson}>
+          <Button
+            type="button"
+            className="h-11 rounded-xl px-4 text-base lg:h-8"
+            onClick={onFindPerson}
+          >
             Найти человека
           </Button>
         </div>
@@ -659,6 +663,7 @@ function SearchPanel({
               <Button
                 type="button"
                 size="sm"
+                className="lg:min-w-[86px] lg:border-primary lg:bg-card lg:bg-none lg:px-2 lg:font-normal lg:text-primary lg:hover:bg-accent lg:hover:opacity-100"
                 disabled={opening}
                 aria-label={`Написать ${item.username}`}
                 onClick={() => void onWrite(item)}
