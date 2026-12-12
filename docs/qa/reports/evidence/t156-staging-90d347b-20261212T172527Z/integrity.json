@@ -1,0 +1,34 @@
+{
+  "stages": [
+    {
+      "stage": "r1-pilot40",
+      "journalAcks": 120,
+      "uniqueMessageIds": 120,
+      "connectionsOpened": 40,
+      "lastOpenUtc": "2026-12-12T17:29:07.992Z",
+      "firstCloseUtc": "2026-12-12T17:30:28.367Z",
+      "loggedSpanLastOpenToFirstCloseS": 80.375,
+      "noLoggedCloseBeforeEnd": true,
+      "codes": {
+        "1000": 40
+      },
+      "matchedSequenceAndDigest": true,
+      "pagesBothSides": 4,
+      "lastCloseUtc": "2026-12-12T17:30:28.524Z",
+      "k6HeldAtDrain": 40,
+      "k6Closed": 40,
+      "observedCloseEvents": 40,
+      "missingCloseEvents": 0,
+      "closeAccountingMatches": true,
+      "closeSentNotifications": 0,
+      "distinctSocketsWithNotification": 0,
+      "onlyAfterLocalCloseRequestWithMatchedClose": null
+    }
+  ],
+  "acrossStages": {
+    "uniqueAcks": 120,
+    "uniqueClientMessageIds": 120,
+    "journalEntries": 120,
+    "chatsWithBaseline": 20
+  }
+}

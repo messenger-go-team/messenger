@@ -1,0 +1,111 @@
+2026-12-12T13:51:43Z
+T156 inactive | CD allowed | Nginx staging defaults
+--- Web revision ---
+90d347b89d1070a9921d9d67355e4fc9b0357b52
+--- Services ---
+messenger36-ingress |  | Up 51 minutes
+messenger36-stage-chat-1 | 90d347b89d1070a9921d9d67355e4fc9b0357b52 | Up 16 hours (healthy)
+messenger36-stage-auth-1 | 90d347b89d1070a9921d9d67355e4fc9b0357b52 | Up 16 hours
+messenger36-stage-chat-2 | 90d347b89d1070a9921d9d67355e4fc9b0357b52 | Up 16 hours (healthy)
+messenger36-stage-history-1 | 90d347b89d1070a9921d9d67355e4fc9b0357b52 | Up 16 hours
+messenger36-stage-redis-1 |  | Up 2 days (healthy)
+messenger36-stage-postgres-1 |  | Up 2 days (healthy)
+--- Ingress ---
+/messenger36-ingress start=2026-12-12T13:00:33.86851604Z Ulimits=[{"Name":"nofile","Hard":32768,"Soft":32768}]
+worker_processes 1;
+worker_rlimit_nofile 32768;
+events {
+    worker_connections 16384;
+worker_pid=36 Max open files            32768                32768                files
+live_workers=1
+--- VPS ---
+1
+AMD EPYC 7763 64-Core Processor
+MemTotal:        2015184 kB
+MemAvailable:     837112 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+Filesystem     1024-blocks     Used Available Capacity Mounted on
+/dev/sda1         25734220 19513340   5145660      80% /
+--- External nginx ---
+edge_config_readable=false
+--- PostgreSQL waits ---
+ wait_event_type |     wait_event      | connections
+-----------------+---------------------+-------------
+ Activity        | AutovacuumMain      |           1
+ Activity        | BgwriterHibernate   |           1
+ Activity        | CheckpointerMain    |           1
+ Activity        | IoWorkerMain        |           3
+ Activity        | LogicalLauncherMain |           1
+ Activity        | WalWriterMain       |           1
+ Client          | ClientRead          |           5
+ none            | none                |           1
+(8 rows)
+
+--- PostgreSQL CPU ---
+usage_usec 2903300304
+user_usec 2052919180
+system_usec 850381123
+core_sched.force_idle_usec 0
+nr_periods 0
+nr_throttled 0
+throttled_usec 0
+nr_bursts 0
+burst_usec 0
+--- Redis ---
+cmdstat_subscribe:calls=1312,usec=17481,usec_per_call=13.32,rejected_calls=0,failed_calls=0
+cmdstat_publish:calls=971126,usec=2734133,usec_per_call=2.82,rejected_calls=0,failed_calls=0
+used_memory:2103952
+used_memory_rss:7995392
+maxmemory:67108864
+publish
+calls
+971126
+histogram_usec
+1
+292797
+2
+451071
+4
+931230
+8
+960955
+16
+964305
+33
+969028
+66
+970603
+132
+970937
+264
+971050
+528
+971085
+1056
+971121
+2113
+971126
+--- Prometheus ---
+query=up
+up{instance="auth", job="auth"} => 1 @[1797083504.465]
+up{instance="chat-1", job="chat"} => 1 @[1797083504.465]
+up{instance="prometheus", job="prometheus"} => 1 @[1797083504.465]
+up{instance="history", job="history"} => 1 @[1797083504.465]
+up{instance="chat-2", job="chat"} => 1 @[1797083504.465]
+up{instance="grafana", job="grafana"} => 1 @[1797083504.465]
+query=chat_active_websocket_connections
+chat_active_websocket_connections{instance="chat-1", job="chat"} => 2 @[1797083504.608]
+chat_active_websocket_connections{instance="chat-2", job="chat"} => 2 @[1797083504.608]
+query=history_db_pool_connections
+history_db_pool_connections{instance="history", job="history", state="idle"} => 2 @[1797083504.749]
+history_db_pool_connections{instance="history", job="history", state="in_use"} => 0 @[1797083504.749]
+history_db_pool_connections{instance="history", job="history", state="open"} => 2 @[1797083504.749]
+query=history_db_pool_max_open_connections
+history_db_pool_max_open_connections{instance="history", job="history"} => 16 @[1797083504.891]
+query=increase(history_db_pool_waits_total[5m])
+{instance="history", job="history"} => 0 @[1797083505.035]
+query=increase(history_db_pool_wait_duration_seconds_total[5m])
+{instance="history", job="history"} => 0 @[1797083505.173]
+2026-12-12T13:51:45Z
+T156 inactive | CD allowed | Nginx staging defaults

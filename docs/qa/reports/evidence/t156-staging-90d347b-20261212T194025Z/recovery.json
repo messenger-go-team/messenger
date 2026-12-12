@@ -1,0 +1,47 @@
+{
+  "startUTC": "2026-12-12T19:40:25.000Z",
+  "activeConfirmedUTC": "2026-12-12T19:40:26.875Z",
+  "expiresUTC": "2026-12-12T23:40:25+00:00",
+  "stagingRevision": "90d347b89d1070a9921d9d67355e4fc9b0357b52",
+  "initialChatHealthy": 2,
+  "topology": [
+    {
+      "utc": "2026-12-12T19:43:50.771Z",
+      "operation": "stop",
+      "replicas": 1
+    },
+    {
+      "utc": "2026-12-12T19:56:47.846Z",
+      "operation": "start",
+      "replicas": 2
+    }
+  ],
+  "beforeFinish": {
+    "utc": "2026-12-12T19:57:00.542Z",
+    "https": 200,
+    "wss": 101,
+    "subprotocol": "messenger.v1"
+  },
+  "finishConfirmedByUTC": "2026-12-12T19:57:02Z",
+  "afterFinish": {
+    "utc": "2026-12-12T19:57:06.169Z",
+    "https": 200,
+    "wss": 101,
+    "subprotocol": "messenger.v1"
+  },
+  "finalState": "T156 inactive | CD allowed | Nginx staging defaults",
+  "bothChatHealthy": true,
+  "recoveredUTC": "2026-12-12T19:57:06.170Z",
+  "independent": {
+    "utc": "2026-12-12T19:57:45.193Z",
+    "state": "T156 inactive | CD allowed | Nginx staging defaults",
+    "revision": "90d347b89d1070a9921d9d67355e4fc9b0357b52",
+    "replicasHealthy": 2,
+    "health": {
+      "utc": "2026-12-12T19:57:44.837Z",
+      "https": 200,
+      "wss": 101,
+      "subprotocol": "messenger.v1"
+    }
+  }
+}

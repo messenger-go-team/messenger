@@ -1,0 +1,142 @@
+{
+  "mode": "offline replay only; no sockets, SSH or HTTP",
+  "stage": "r1-pilot40",
+  "hold": [
+    {
+      "name": "chat-1",
+      "hold": [
+        43,
+        43,
+        43,
+        43
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "name": "reproduce_original",
+      "expected": "data is not defined",
+      "matched": true
+    },
+    {
+      "name": "replay_pilot",
+      "expected": "Passed",
+      "matched": true
+    },
+    {
+      "name": "replica_only_before_hold",
+      "expected": "Missing WSS in hold",
+      "matched": true
+    },
+    {
+      "name": "synthetic_two_replicas",
+      "expected": "Passed",
+      "matched": true
+    },
+    {
+      "name": "nonconcurrent",
+      "expected": "Nonconcurrent",
+      "matched": true
+    },
+    {
+      "name": "empty_hold",
+      "expected": "Missing WSS",
+      "matched": true
+    },
+    {
+      "name": "zero",
+      "expected": "Invalid WSS",
+      "matched": true
+    },
+    {
+      "name": "invalid",
+      "expected": "Invalid WSS",
+      "matched": true
+    },
+    {
+      "name": "duplicate",
+      "expected": "duplicate",
+      "matched": true
+    },
+    {
+      "name": "server_error",
+      "expected": "Server error counter",
+      "matched": true
+    },
+    {
+      "name": "missing_close",
+      "expected": "abnormal close",
+      "matched": true
+    },
+    {
+      "name": "missing_ack",
+      "expected": "availability gate",
+      "matched": true
+    },
+    {
+      "name": "mismatched_history",
+      "expected": "availability gate",
+      "matched": true
+    },
+    {
+      "name": "transient_broker_increase",
+      "expected": "presence_snapshot recorded",
+      "matched": true
+    },
+    {
+      "name": "synthetic_gate_r1_pilot40",
+      "expected": "Passed",
+      "matched": true
+    },
+    {
+      "name": "synthetic_gate_r1_step10",
+      "expected": "Passed",
+      "matched": true
+    },
+    {
+      "name": "synthetic_gate_r1_step25",
+      "expected": "Passed",
+      "matched": true
+    },
+    {
+      "name": "synthetic_gate_r1_step50",
+      "expected": "Passed",
+      "matched": true
+    },
+    {
+      "name": "synthetic_gate_r1_retest-1000",
+      "expected": "Passed",
+      "matched": true
+    },
+    {
+      "name": "synthetic_gate_r2_pilot40",
+      "expected": "Passed",
+      "matched": true
+    },
+    {
+      "name": "synthetic_gate_r2_step10",
+      "expected": "Passed",
+      "matched": true
+    },
+    {
+      "name": "synthetic_gate_r2_step25",
+      "expected": "Passed",
+      "matched": true
+    },
+    {
+      "name": "synthetic_gate_r2_step50",
+      "expected": "Passed",
+      "matched": true
+    },
+    {
+      "name": "synthetic_gate_r2_retest-1000",
+      "expected": "Passed",
+      "matched": true
+    }
+  ],
+  "originalRunnerSha256": "169e937c40e665fa53b8ad96d02bd4dcde58f46c6f9902bb30d3d102282ed5a9",
+  "changedRunnerSha256": "f3d04e0e2fb8a842d79260407fb43eeda8a7f94efe1cb2aa76ed3efacb012905",
+  "changedHelperSha256": "ab2af20a3e8ad900e2ab1777b54811b679d224d971f12b84496ddbc4dedee404",
+  "before": "The runner read data outside the block where it was declared.",
+  "after": "Evaluate holdWss(mt.wss, entry) from the persisted response after collection. Require simultaneous valid samples for each expected replica."
+}
