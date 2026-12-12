@@ -1,0 +1,11 @@
+replicas,stage,targetWss,targetMsgPerSecond,plannedHoldSeconds,prepStartUTC,k6StartUTC,holdStartUTC,holdEndUTC,observedHoldSeconds,opened,held,closed,observedMsgPerSecond,sent,acked,delivered,deliveryP95ms,k6Errors,historyUnique,missing,duplicate,meanHostCPUPercent,minAvailMiB,status,reason
+1,pilot40,40,2,60,2026-12-12T17:28:43.468Z,2026-12-12T17:29:05.234Z,2026-12-12T17:29:23.332Z,2026-12-12T17:30:23.331Z,59.999,40,40,40,2.0,120,120,120,30.05,0,120,0,0,17.214,449.82,Stopped,Pilot k6 and History OK. QA telemetry scope error before next stage.
+1,step10,100,20,90,,,,,,,,,,,,,,,,,,,,NOT RUN,Run stopped after one-replica pilot. Window closed.
+1,step25,250,50,90,,,,,,,,,,,,,,,,,,,,NOT RUN,Run stopped after one-replica pilot. Window closed.
+1,step50,500,100,120,,,,,,,,,,,,,,,,,,,,NOT RUN,Run stopped after one-replica pilot. Window closed.
+1,retest-1000,1000,200,300,,,,,,,,,,,,,,,,,,,,NOT RUN,Run stopped after one-replica pilot. Window closed.
+2,pilot40,40,2,60,,,,,,,,,,,,,,,,,,,,NOT RUN,Run stopped after one-replica pilot. Window closed.
+2,step10,100,20,90,,,,,,,,,,,,,,,,,,,,NOT RUN,Run stopped after one-replica pilot. Window closed.
+2,step25,250,50,90,,,,,,,,,,,,,,,,,,,,NOT RUN,Run stopped after one-replica pilot. Window closed.
+2,step50,500,100,120,,,,,,,,,,,,,,,,,,,,NOT RUN,Run stopped after one-replica pilot. Window closed.
+2,retest-1000,1000,200,300,,,,,,,,,,,,,,,,,,,,NOT RUN,Run stopped after one-replica pilot. Window closed.

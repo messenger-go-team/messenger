@@ -1,0 +1,11 @@
+T156 | state after final recovery (UTC)
+2026-12-11T20:38:48Z
+FRONTEND_SHA=5426c5e1ee9f0046a43f817b6dcb6a25f8565dba
+messenger36-stage-history-1 | 5426c5e1ee9f0046a43f817b6dcb6a25f8565dba | Up 2 hours
+messenger36-stage-auth-1 | 5426c5e1ee9f0046a43f817b6dcb6a25f8565dba | Up 2 hours
+messenger36-stage-chat-1 | 5426c5e1ee9f0046a43f817b6dcb6a25f8565dba | Up 2 hours (healthy)
+messenger36-stage-chat-2 | 5426c5e1ee9f0046a43f817b6dcb6a25f8565dba | Up 6 minutes (healthy)
+Recovery verified: 2026-12-11T20:38:53.964Z
+HTTPS 200
+WSS after finish: 101 (Passed)
+T156 inactive | CD allowed | Nginx staging defaults

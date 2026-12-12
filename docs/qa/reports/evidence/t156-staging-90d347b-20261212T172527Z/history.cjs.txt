@@ -1,0 +1,157 @@
+const fs = require("node:fs/promises");
+const { createHash } = require("node:crypto");
+
+const origin = "https://staging.tidingm.ru";
+const hash = (text) => createHash("sha256").update(text).digest("hex");
+const runPattern = /^t156-[a-z0-9-]{6,48}$/;
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+function historyEndpoint(target, pair, limit, cursor) {
+  const endpoint = new URL("/chats/" + encodeURIComponent(pair.chatId) + "/messages", target);
+  endpoint.searchParams.set("limit", String(limit));
+  if (cursor !== undefined) endpoint.searchParams.set("after_seq", String(cursor));
+  return endpoint;
+}
+
+async function readPage(endpoint, token) {
+  const getPage = () => fetch(endpoint, { redirect: "error", signal: AbortSignal.timeout(15000),
+    headers: { Authorization: "Bearer " + token, Accept: "application/json" } });
+  globalThis.currentGuard?.throwIfAborted(); let response;
+  try {
+    response = await getPage();
+  } catch (error) {
+    if (!["UND_ERR_SOCKET", "ECONNRESET"].includes(error.cause?.code)) throw error;
+    response = await getPage();
+  }
+  if (response.status !== 200) {
+    await response.body?.cancel();
+    throw new Error("History returned HTTP " + response.status);
+  }
+  return response.json();
+}
+
+async function capturePairBaseline(target, pair) {
+  const endpoint = historyEndpoint(target, pair, 1);
+  const seq = async side => {
+    const { messages } = await readPage(endpoint, pair[side].accessToken);
+    if (!Array.isArray(messages) || messages.length > 1 ||
+        messages.some(row => row.chat_id !== pair.chatId || !Number.isSafeInteger(row.seq) || row.seq < 1 ||
+          ![pair.a.id, pair.b.id].includes(row.sender_id))) throw new Error("Invalid baseline page");
+    return messages[0]?.seq ?? 0;
+  };
+  const [a, b] = await Promise.all(["a", "b"].map(seq));
+  if (a !== b || a < pair.lastSeq) throw new Error("Baseline changed or differs between members");
+  return { chatId: pair.chatId, lastSeq: a, previous: pair.lastSeq, capturedAt: new Date().toISOString() };
+}
+
+function parseEvidence(text) {
+  const entries = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.includes("history-evidence")) continue;
+    let json;
+    try {
+      json = JSON.parse(line);
+    } catch {
+      const field = /(?:^|\s)msg=("(?:\\.|[^"\\])*")/.exec(line);
+      if (!field) throw new Error("Cannot parse a k6 evidence line");
+      json = JSON.parse(field[1]);
+    }
+    const event = typeof json === "string" ? JSON.parse(json) :
+      typeof json.msg === "string" ? JSON.parse(json.msg) : json;
+    if (event.kind !== "history-evidence" || !Array.isArray(event.messages)) {
+      throw new Error("Invalid k6 History evidence");
+    }
+    entries.push(event);
+  }
+  return entries;
+}
+
+async function getMessages(target, pair, side, prefix) {
+  const result = [];
+  let otherRows = 0;
+  let cursor = pair.lastSeq;
+  for (let pages = 1; pages <= 100; pages++) {
+    const page = await readPage(historyEndpoint(target, pair, 100, cursor), pair[side].accessToken);
+    if (!Array.isArray(page.messages) || typeof page.has_more_after !== "boolean") {
+      throw new Error("Invalid History page");
+    }
+    for (const row of page.messages) {
+      if (row.chat_id !== pair.chatId || !Number.isSafeInteger(row.seq) ||
+          row.seq <= cursor || typeof row.id !== "string" || typeof row.body !== "string") {
+        throw new Error("History includes an invalid row or chat");
+      }
+      cursor = row.seq;
+      if (!row.body.startsWith(prefix)) {
+        otherRows++;
+        continue;
+      }
+      result.push({ id: row.id, seq: row.seq, sender: row.sender_id, bodySha256: hash(row.body),
+        clientId: row.client_msg_id });
+    }
+    if (!page.has_more_after) return { rows: result, pages, otherRows };
+    if (page.messages.length === 0 || page.next_after_seq !== cursor) {
+      throw new Error("History pagination cursor did not match the last message");
+    }
+  }
+  throw new Error("History exceeded the pagination safety limit");
+}
+
+async function reconcile(target, manifest, evidence, expectedPairs, expectedConfirmed, runId) {
+  if (manifest.baseUrl !== target || evidence.length !== expectedPairs ||
+      new Set(evidence.map((item) => item.chatId)).size !== expectedPairs) {
+    throw new Error("Origin or number of k6 History records is incorrect");
+  }
+  if (!runPattern.test(runId ?? "")) throw new Error("Invalid History run ID");
+  const prefix = runId + " sample ";
+  const allAcks = new Set();
+  const allClientIds = new Set();
+  const byId = new Map(manifest.pairs.map((pair) => [pair.chatId, pair]));
+  const results = [];
+  for (const group of evidence) {
+    const pair = byId.get(group.chatId);
+    if (!pair || pair.lastSeq !== group.afterSeq || group.runId !== runId) throw new Error("The fixture cursor or run ID and k6 evidence differ");
+    const expected = group.messages.map(({ id, seq, clientId, body }) => {
+      if (!uuid.test(id ?? "") || !uuid.test(clientId ?? "") || typeof body !== "string" || !body.startsWith(prefix) ||
+          !Number.isSafeInteger(seq) || seq <= pair.lastSeq || allAcks.has(id) || allClientIds.has(clientId)) {
+        throw new Error("Invalid or duplicate confirmed ID");
+      }
+      allAcks.add(id);
+      allClientIds.add(clientId);
+      return { id, seq, sender: pair.a.id, bodySha256: hash(body), clientId };
+    }).sort((a, b) => a.seq - b.seq);
+    if (new Set(expected.map(row => row.seq)).size !== expected.length) throw new Error("Duplicate confirmed seq");
+    const [a, b] = await Promise.all(["a", "b"].map((side) => getMessages(target, pair, side, prefix)));
+    const matches = actual => actual.length === expected.length && actual.every((row, i) => {
+      const item = expected[i];
+      return row.id === item.id && row.seq === item.seq && row.sender === item.sender &&
+        row.bodySha256 === item.bodySha256 && (row.clientId === undefined || row.clientId === item.clientId);
+    });
+    const ok = matches(a.rows) && matches(b.rows);
+    results.push({ chatId: pair.chatId, afterSeq: pair.lastSeq, count: expected.length,
+      aRows: a.rows.length, bRows: b.rows.length, aPages: a.pages, bPages: b.pages,
+      aOtherRows: a.otherRows, bOtherRows: b.otherRows, ok, confirmed: expected });
+  }
+  return { timestamp: new Date().toISOString(), runId, pairs: results.length, expectedConfirmed,
+    confirmed: allAcks.size, ok: allAcks.size === expectedConfirmed && results.every((r) => r.ok), results };
+}
+
+async function main() {
+  const [manifestFile, logFile, output] = process.argv.slice(2);
+  if (!output || process.env.T156_RUN_AUTHORIZED !== origin) {
+    throw new Error("Use the History verifier only after the authorized T156 run");
+  }
+  const [raw, log] = await Promise.all([fs.readFile(manifestFile, "utf8"), fs.readFile(logFile, "utf8")]);
+  const { profile } = await import("./profile.js");
+  const { pairsWithTraffic, rate, steadySeconds } = profile(Number(process.env.T156_REPLICAS ?? "1"),
+    undefined, process.env.T156_STAGE ?? "retest-1000");
+  const result = await reconcile(origin, JSON.parse(raw), parseEvidence(log), pairsWithTraffic, rate * steadySeconds, process.env.T156_RUN_ID);
+  await fs.writeFile(output, JSON.stringify(result, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+  console.log(JSON.stringify({ ok: result.ok, pairs: result.pairs, confirmed: result.confirmed }));
+  if (!result.ok) process.exitCode = 1;
+}
+
+module.exports = { getMessages, parseEvidence, reconcile, capturePairBaseline };
+if (require.main === module) main().catch((error) => {
+  console.error(error instanceof SyntaxError ? "Invalid input JSON" : error.message);
+  process.exitCode = 1;
+});

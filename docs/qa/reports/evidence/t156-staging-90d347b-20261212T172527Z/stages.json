@@ -1,0 +1,225 @@
+[
+  {
+    "replicas": 1,
+    "stage": "pilot40",
+    "runId": "t156-20261212172843-1-pilot40-f31b4d",
+    "prepStart": "2026-12-12T17:28:43.468Z",
+    "totalSockets": 40,
+    "rampSeconds": 18,
+    "steadySeconds": 60,
+    "rate": 2,
+    "pairsWithTraffic": 1,
+    "minimumTtl": 635,
+    "authAttempts": [
+      {
+        "start": "2026-12-12T17:28:51.449Z",
+        "end": "2026-12-12T17:28:58.308Z",
+        "count": 40,
+        "errors": 0,
+        "durationMs": 6859,
+        "loginRate": 5.83175389998542,
+        "initialMinS": 892,
+        "remainingBeforeK6": 885
+      }
+    ],
+    "baseline": {
+      "start": "2026-12-12T17:28:58.308Z",
+      "end": "2026-12-12T17:28:58.748Z",
+      "pairs": 20,
+      "checkedMembers": 40,
+      "checkedMe": 0,
+      "nonempty": 20,
+      "totalSeq": 7680,
+      "maxSeq": 1020
+    },
+    "wss": {
+      "utc": "2026-12-12T17:28:58.822Z",
+      "https": 200,
+      "wss": 101,
+      "subprotocol": "messenger.v1"
+    },
+    "auth": {
+      "start": "2026-12-12T17:28:51.449Z",
+      "end": "2026-12-12T17:28:58.308Z",
+      "count": 40,
+      "errors": 0,
+      "durationMs": 6859,
+      "loginRate": 5.83175389998542,
+      "initialMinS": 892,
+      "remainingBeforeK6": 885
+    },
+    "start": "2026-12-12T17:29:05.234Z",
+    "end": "2026-12-12T17:30:28.561Z",
+    "k6Code": 0,
+    "steadyStart": "2026-12-12T17:29:23.332Z",
+    "steadyEnd": "2026-12-12T17:30:23.331Z",
+    "rampStart": "2026-12-12T17:29:05.331Z",
+    "firstOpen": "2026-12-12T17:29:05.423Z",
+    "lastOpen": "2026-12-12T17:29:07.992Z",
+    "closeCodes": {
+      "1000": 40
+    },
+    "earlyClose": 0,
+    "k6": {
+      "opened": 40,
+      "held": 40,
+      "closed": 40,
+      "pings": 120,
+      "sent": 120,
+      "acked": 120,
+      "delivered": 120,
+      "errors": 0,
+      "ackTimeouts": 0,
+      "deliveryTimeouts": 0,
+      "delivery": {
+        "p50": 20,
+        "p95": 30.049999999999997,
+        "p99": 37,
+        "max": 279
+      },
+      "ack": {
+        "p50": 19,
+        "p95": 25.049999999999997,
+        "p99": 33.24000000000001,
+        "max": 34
+      }
+    },
+    "socketEvents": [],
+    "chatErrors": [],
+    "closeSent": 0,
+    "completedCloses": 40,
+    "uniqueCloses": 40,
+    "wsSessions": 40,
+    "firstClose": "2026-12-12T17:30:28.367Z",
+    "lastClose": "2026-12-12T17:30:28.524Z",
+    "history": {
+      "start": "2026-12-12T17:30:36.951Z",
+      "end": "2026-12-12T17:30:37.095Z",
+      "confirmed": 120,
+      "unique": 120,
+      "groups": 1,
+      "journal": 120,
+      "uniqueClient": 120,
+      "discrepancies": 0,
+      "aRows": 120,
+      "bRows": 120,
+      "aPages": 2,
+      "bPages": 2,
+      "aOtherRows": 0,
+      "bOtherRows": 0,
+      "ok": true,
+      "withoutAck": 0,
+      "duplicates": 0,
+      "missing": 0
+    },
+    "wssSeries": [
+      {
+        "replica": "chat-1",
+        "points": 9,
+        "max": 43
+      },
+      {
+        "replica": "chat-2",
+        "points": 1,
+        "max": 2
+      }
+    ],
+    "delta": {
+      "pool_waits": 0,
+      "pool_wait_seconds": 0,
+      "redis_errors": 0,
+      "overload": 0,
+      "rejected": 0,
+      "dropped": 0,
+      "chat_failures": 0,
+      "history_errors": 0,
+      "chat_save_errors": 0
+    },
+    "positiveBrokerOps": [],
+    "status": "Stopped",
+    "reason": "data is not defined",
+    "done": "2026-12-12T17:30:39.599Z",
+    "sampleCount": 8,
+    "resources": {
+      "n": 8,
+      "vpsMinAvailMiB": 449.8,
+      "minDiskGiB": 4.881,
+      "oomDelta": 0,
+      "minCompikMiB": 4357,
+      "maxWatchGapS": 15.361,
+      "steadySamples": 4,
+      "cpuAvg": 17.214,
+      "cpuMax": 18.628,
+      "minAvailMiB": 449.82,
+      "generatorAvgCpu": 10.407,
+      "steadyMinCompikMiB": 4357,
+      "containers": {
+        "auth-1": {
+          "meanCpu": 0.0,
+          "maxMiB": 396.0
+        },
+        "chat-1": {
+          "meanCpu": 1.04,
+          "maxMiB": 22.69
+        },
+        "history-1": {
+          "meanCpu": 0.7,
+          "maxMiB": 14.66
+        },
+        "ingress": {
+          "meanCpu": 0.073,
+          "maxMiB": 11.37
+        },
+        "postgres-1": {
+          "meanCpu": 3.493,
+          "maxMiB": 78.23
+        },
+        "redis-1": {
+          "meanCpu": 0.445,
+          "maxMiB": 10.66
+        }
+      },
+      "redis": {
+        "firstUtc": "2026-12-12T17:29:28.000Z",
+        "lastUtc": "2026-12-12T17:30:13.000Z",
+        "publishCalls": 271,
+        "usec": 1389,
+        "avgUs": 5.125,
+        "rejected": 0,
+        "failed": 0
+      },
+      "pgThrottledDelta": 0,
+      "sampledPgWaitCounts": {}
+    },
+    "monitoring": {
+      "poolInUsePeak": 1.0,
+      "poolMax": 16.0,
+      "waitsDelta": 0.0,
+      "waitSecondsDelta": 0.0,
+      "errorsDelta": {
+        "history_errors": 0.0,
+        "redis_errors": 0.0,
+        "overload": 0.0,
+        "rejected": 0.0,
+        "dropped": 0.0,
+        "chat_save_errors": 0.0,
+        "chat_failures": 0.0
+      },
+      "chat-1": {
+        "min": 43.0,
+        "max": 43.0,
+        "last": 43.0,
+        "n": 4
+      },
+      "chat-2": {
+        "min": null,
+        "max": null,
+        "last": null,
+        "n": 0
+      }
+    },
+    "actualHoldSeconds": 59.999,
+    "actualRampSeconds": 18.001,
+    "actualMsgPerSecond": 2.0
+  }
+]

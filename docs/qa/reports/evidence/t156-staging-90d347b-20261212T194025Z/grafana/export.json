@@ -1,0 +1,79 @@
+{
+  "dashboard": "messenger-staging",
+  "from": "2026-12-12T19:40:00.000Z",
+  "to": "2026-12-12T19:57:30.000Z",
+  "stepSeconds": 15,
+  "format": "Inspect / Data / Series joined by time, unformatted, time in Unix ms",
+  "panels": [
+    {
+      "id": 1,
+      "panel": "Доступность scrape",
+      "csv": "up.csv",
+      "rows": 71,
+      "series": 6
+    },
+    {
+      "id": 2,
+      "panel": "Активные WSS-соединения",
+      "csv": "wss.csv",
+      "rows": 71,
+      "series": 2
+    },
+    {
+      "id": 4,
+      "panel": "ACK в очереди - p50/p95",
+      "csv": "ack.csv",
+      "rows": 71,
+      "series": 4
+    },
+    {
+      "id": 5,
+      "panel": "Сохранение в History - p50/p95",
+      "csv": "history.csv",
+      "rows": 71,
+      "series": 4
+    },
+    {
+      "id": 6,
+      "panel": "Рассылка через Broker - p50/p95",
+      "csv": "broker.csv",
+      "rows": 71,
+      "series": 4
+    },
+    {
+      "id": 7,
+      "panel": "Ошибки History",
+      "csv": "history-errors.csv",
+      "rows": 71,
+      "series": 148
+    },
+    {
+      "id": 8,
+      "panel": "Ошибки Redis",
+      "csv": "redis-errors.csv",
+      "rows": 71,
+      "series": 28
+    },
+    {
+      "id": 9,
+      "panel": "Перегрузка Chat",
+      "csv": "overload.csv",
+      "rows": 71,
+      "series": 10
+    },
+    {
+      "id": 12,
+      "panel": "CPU процессов",
+      "csv": "cpu.csv",
+      "rows": 71,
+      "series": 6
+    },
+    {
+      "id": 13,
+      "panel": "RSS процессов",
+      "csv": "rss.csv",
+      "rows": 71,
+      "series": 6
+    }
+  ]
+}
