@@ -270,6 +270,7 @@ describe('ChatThread jump to message', () => {
     expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
 
     await waitFor(() => expect(bubble(20)).toHaveAttribute('data-highlighted', 'true'))
+    expect(screen.getByText(bodyOf(20)).parentElement).toHaveClass('ring-primary')
     expect(bubble(21)).not.toHaveAttribute('data-highlighted')
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' })
     expect(scrollIntoView.mock.contexts[0]).toBe(bubble(20))
@@ -308,6 +309,8 @@ describe('ChatThread jump to message', () => {
     fireEvent.click(screen.getByRole('option', { name: new RegExp(bodyOf(20)) }))
 
     await waitFor(() => expect(bubble(20)).toHaveAttribute('data-highlighted', 'true'))
+    expect(screen.getByText(bodyOf(20)).parentElement).toHaveClass('bg-border')
+    expect(screen.getByText(bodyOf(20)).parentElement).not.toHaveClass('ring-primary')
     expect(requestedPaths).toContain(`/chats/${INITIAL_CHAT_ID}/messages/search`)
     expect(requestedPaths).toContain(`/chats/${INITIAL_CHAT_ID}/messages/${messageId(20)}/context`)
     expect(screen.getByText(bodyOf(45))).toBeInTheDocument()

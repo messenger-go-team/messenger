@@ -1,5 +1,4 @@
 import { Navigate, Outlet } from 'react-router'
-import { NetworkStatusBanner } from '@/components/NetworkStatusBanner'
 import { SessionBootstrapStatus } from '@/features/auth/SessionBootstrapStatus'
 import { SessionExpiredScreen } from '@/features/auth/SessionExpiredScreen'
 import { hasSessionExpired } from '@/features/auth/sessionEnded'
@@ -17,12 +16,5 @@ export function RequireAuth() {
     return hasSessionExpired() ? <SessionExpiredScreen /> : <Navigate to="/login" replace />
   }
 
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      <NetworkStatusBanner />
-      <div className="flex min-h-0 flex-1 flex-col">
-        <Outlet />
-      </div>
-    </div>
-  )
+  return <Outlet />
 }

@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest'
+import { isPrivateHttpPath } from './privatePaths.ts'
+
+describe('isPrivateHttpPath (#152)', () => {
+  it.each([
+    '/auth/login',
+    '/auth/refresh',
+    '/me',
+    '/users/search',
+    '/contacts',
+    '/contacts/search',
+    '/chats',
+    '/chats/abc/messages',
+    '/chats/abc/messages/mid/context',
+    '/chats/abc/read',
+    '/later',
+    '/later/id/done',
+    '/ws',
+    '/internal/users/x',
+    '/readyz',
+    '/healthz',
+    '/metrics',
+  ])('marks %s as private', (path) => {
+    expect(isPrivateHttpPath(path)).toBe(true)
+  })
+
+  it.each([
+    '/app/',
+    '/app/index.html',
+    '/app/assets/index-abc.js',
+    '/app/manifest.webmanifest',
+    '/app/icons/icon-192.png',
+    '/app/sw.js',
+    '/app/later-ui', // не API Later
+  ])('keeps shell path %s public', (path) => {
+    expect(isPrivateHttpPath(path)).toBe(false)
+  })
+})

@@ -72,23 +72,23 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
         </NavItem>
       </div>
       {/* Reserve the logout slot so the profile tab stays in place across sections. */}
-      <div className="contents md:flex md:flex-col md:items-center md:gap-2">
+      <div className="contents md:flex md:min-h-20 md:flex-col md:items-center md:gap-2 lg:min-h-[76px]">
         <NavItem label="Профиль" to="/profile" active={active === 'profile'}>
           <NavIcon icon={UserRound} active={active === 'profile'} />
         </NavItem>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Выйти"
-          title="Выйти"
-          className={cn('hidden md:inline-flex', !onLogout && 'invisible')}
-          aria-hidden={!onLogout || undefined}
-          tabIndex={onLogout ? undefined : -1}
-          onClick={onLogout}
-        >
-          <LogOut className="size-4" />
-        </Button>
+        {onLogout ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Выйти"
+            title="Выйти"
+            className="hidden md:inline-flex"
+            onClick={onLogout}
+          >
+            <LogOut className="size-4" />
+          </Button>
+        ) : null}
       </div>
     </nav>
   )

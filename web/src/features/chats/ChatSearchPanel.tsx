@@ -1,28 +1,22 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import {
-  AlertCircle,
-  ChevronDown,
-  ChevronUp,
-  LoaderCircle,
-  RotateCcw,
-  Search,
-  X,
-} from 'lucide-react'
+import { AlertCircle, ChevronDown, ChevronUp, Delete, LoaderCircle, Search, X } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import { searchChatMessages, type Message } from '@/api/history'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
+import { BREAKPOINTS } from '@/lib/breakpoints'
 import { cn } from '@/lib/utils'
 
 const SEARCH_DEBOUNCE_MS = 300
 const SEARCH_PAGE_SIZE = 100
 const MAX_QUERY_LENGTH = 256
-const searchResultDateFormat = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric',
-  month: 'numeric',
-  year: 'numeric',
-})
+const searchButtonClass =
+  'inline-flex shrink-0 items-center justify-center rounded-[8px] text-muted-foreground enabled:hover:bg-background enabled:active:bg-border disabled:opacity-40 dark:enabled:hover:bg-muted'
+
+function formatSearchResultDate(createdAt: string): string {
+  const date = new Date(createdAt)
+  return `${date.getDate()}.${date.getMonth() + 1}.${date.getFullYear()}`
+}
 
 type SearchStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'error'
 
@@ -56,13 +50,13 @@ export function ChatSearchPanel({
   const [showResults, setShowResults] = useState(true)
   const [hasMore, setHasMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   const requestIdRef = useRef(0)
   const controllerRef = useRef<AbortController | null>(null)
   const cursorRef = useRef<number | null>(null)
   const debounceRef = useRef<number | null>(null)
   const mountedRef = useRef(false)
+  const inputRef = useRef<HTMLInputElement>(null)
   const selectedMessageIdRef = useRef<string | null>(null)
   /** Токен в ref: runSearch читает актуальный токен без пересоздания колбэков на ротации (~14 мин). */
   const accessTokenRef = useRef(accessToken)
@@ -86,7 +80,6 @@ export function ChatSearchPanel({
 
       if (append) setLoadingMore(true)
       else setStatus('loading')
-      setError(null)
 
       try {
         const page = await searchChatMessages(chatId, trimmed, token, {
@@ -123,7 +116,7 @@ export function ChatSearchPanel({
         const firstMessage = page.messages[0]
         const shouldNavigate = append
           ? navigationIntentCurrent
-          : (window.matchMedia?.('(max-width: 579px)').matches ?? false)
+          : (window.matchMedia?.(`(width < ${BREAKPOINTS.tablet}px)`).matches ?? false)
         if (firstMessage && shouldNavigate) {
           onOpenMessage(firstMessage.id)
         }
@@ -132,11 +125,6 @@ export function ChatSearchPanel({
         if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
           if (mountedRef.current) onAccessDenied()
           return
-        }
-        if (err instanceof ApiError && err.code === 'network_error') {
-          setError(loadErrorMessage(err, 'Ошибка поиска. Обновите страницу.'))
-        } else {
-          setError('Ошибка поиска. Обновите страницу.')
         }
         setStatus('error')
       } finally {
@@ -164,7 +152,6 @@ export function ChatSearchPanel({
       setHasMore(false)
       setLoadingMore(false)
       cursorRef.current = null
-      setError(null)
 
       if (!bounded.trim()) {
         setStatus('idle')
@@ -181,11 +168,8 @@ export function ChatSearchPanel({
 
   const clear = useCallback(() => {
     onQueryChange('')
+    inputRef.current?.focus()
   }, [onQueryChange])
-
-  const retry = useCallback(() => {
-    void runSearch(query, false)
-  }, [query, runSearch])
 
   const selectResult = useCallback(
     (index: number) => {
@@ -240,7 +224,6 @@ export function ChatSearchPanel({
     setHasMore(false)
     setLoadingMore(false)
     cursorRef.current = null
-    setError(null)
     setStatus(nextStatus)
   }, [])
 
@@ -269,205 +252,193 @@ export function ChatSearchPanel({
   }, [accessToken, query, resetResults, runSearch])
 
   const count = results.length ? `${currentIndex + 1}/${results.length}${hasMore ? '+' : ''}` : ''
+  const navigationButtons = (
+    <>
+      <button
+        type="button"
+        onClick={previous}
+        disabled={!results.length}
+        aria-label="Предыдущее совпадение"
+        className={cn(searchButtonClass, 'size-11 md:size-8')}
+      >
+        <ChevronUp className="size-4" aria-hidden />
+      </button>
+      <button
+        type="button"
+        onClick={next}
+        disabled={
+          !results.length || (loadingMore && hasMore && currentIndex === results.length - 1)
+        }
+        aria-label="Следующее совпадение"
+        className={cn(searchButtonClass, 'size-11 md:size-8')}
+      >
+        <ChevronDown className="size-4" aria-hidden />
+      </button>
+    </>
+  )
 
   return (
-    <div
-      className="relative z-20 shrink-0 border-b border-border bg-background"
-      data-testid="chat-search-panel"
-      role="search"
-    >
-      <div className="flex items-center gap-2 px-3 py-4 md:px-5 lg:px-6">
-        <div className="hidden items-center gap-1 md:flex">
-          <button
-            type="button"
-            onClick={previous}
-            disabled={!results.length}
-            aria-label="Предыдущее совпадение"
-            className="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent disabled:opacity-40"
+    <>
+      <div
+        className="relative z-20 shrink-0 border-b border-border bg-card"
+        data-testid="chat-search-panel"
+        role="search"
+      >
+        <div className="flex h-[71px] items-center gap-4 pr-3 pl-7 md:pr-5 md:pl-8 lg:pr-6 lg:pl-10">
+          <div className="hidden items-center gap-2 md:flex">{navigationButtons}</div>
+          <div
+            className={cn(
+              'flex h-11 min-w-0 flex-1 items-center gap-2 rounded-[8px] border bg-card pr-2 pl-4 transition-[border-color,box-shadow] has-[input:focus]:border-ring has-[input:focus]:ring-2 has-[input:focus]:ring-ring/15 md:pr-4 lg:h-10',
+              query ? 'border-[#94A3B8] dark:border-muted-foreground' : 'border-input',
+            )}
           >
-            <ChevronUp className="size-5" />
-          </button>
-          <button
-            type="button"
-            onClick={next}
-            disabled={
-              !results.length || (loadingMore && hasMore && currentIndex === results.length - 1)
-            }
-            aria-label="Следующее совпадение"
-            className="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent disabled:opacity-40"
-          >
-            <ChevronDown className="size-5" />
-          </button>
-        </div>
-
-        <div className="relative min-w-0 flex-1 md:mx-2">
-          {status === 'loading' ? (
-            <LoaderCircle
-              data-testid="chat-search-loading"
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground"
-              aria-hidden
+            {status === 'loading' ? (
+              <LoaderCircle
+                data-testid="chat-search-loading"
+                className="size-5 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none"
+                aria-hidden
+              />
+            ) : (
+              <Search className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+            )}
+            <label htmlFor="chat-search-input" className="sr-only">
+              Поиск по сообщениям
+            </label>
+            <Input
+              ref={inputRef}
+              id="chat-search-input"
+              data-testid="chat-search-input"
+              value={query}
+              onChange={(event) => onQueryChange(event.target.value)}
+              onFocus={() => setShowResults(true)}
+              onKeyDown={handleKeyDown}
+              placeholder="найти"
+              // maxLength режет по UTF-16 code units, сервер ограничивает 256 code points;
+              // onQueryChange дополнительно ограничивает срез по code points.
+              maxLength={MAX_QUERY_LENGTH}
+              autoComplete="off"
+              autoFocus
+              className="h-full flex-1 border-0 bg-transparent p-0 focus-visible:ring-0 md:text-base lg:text-sm dark:bg-transparent"
             />
-          ) : (
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-          )}
-          <label htmlFor="chat-search-input" className="sr-only">
-            Поиск по сообщениям
-          </label>
-          <Input
-            id="chat-search-input"
-            data-testid="chat-search-input"
-            value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
-            onFocus={() => setShowResults(true)}
-            onKeyDown={handleKeyDown}
-            placeholder="найти"
-            // maxLength режет по UTF-16 code units, сервер ограничивает 256 code points;
-            // onQueryChange дополнительно ограничивает срез по code points.
-            maxLength={MAX_QUERY_LENGTH}
-            autoComplete="off"
-            autoFocus
-            className="h-10 pr-24 pl-9"
-          />
-          {query ? (
-            <button
-              type="button"
-              onClick={clear}
-              aria-label="Очистить поиск"
-              className="absolute top-1/2 right-14 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-accent"
-            >
-              <X className="size-4" />
-            </button>
-          ) : null}
-          <span
-            className="absolute top-1/2 right-3 -translate-y-1/2 text-xs text-muted-foreground"
-            aria-live="polite"
-            data-testid="chat-search-count"
-          >
-            {count}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Закрыть поиск"
-          className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent"
-        >
-          <X className="size-5" />
-        </button>
-      </div>
-
-      {status === 'error' ? (
-        <div
-          className="flex min-h-11 items-center gap-2 border-t border-border px-4 py-2 text-sm text-foreground md:px-6"
-          data-testid="chat-search-error"
-          role="alert"
-        >
-          <AlertCircle className="size-4 shrink-0 text-destructive" aria-hidden />
-          <span className="flex-1">{error ?? 'Ошибка поиска. Обновите страницу.'}</span>
-          <Button type="button" variant="ghost" size="sm" onClick={retry}>
-            <RotateCcw className="size-3.5" aria-hidden />
-            Повторить
-          </Button>
-        </div>
-      ) : null}
-
-      {status === 'empty' ? (
-        <p
-          className="flex min-h-11 items-center border-t border-border px-4 py-2 text-sm text-muted-foreground md:px-6"
-          data-testid="chat-search-empty"
-          role="status"
-        >
-          Ничего не найдено
-        </p>
-      ) : null}
-
-      {showResults && status === 'ready' && results.length > 0 ? (
-        <div
-          className="absolute top-full left-0 right-0 hidden max-h-[min(60vh,24rem)] overflow-y-auto overscroll-contain border-b border-border bg-background shadow-lg md:block"
-          data-testid="chat-search-results"
-          role="listbox"
-          aria-label="Результаты поиска"
-        >
-          {results.map((message, index) => {
-            const author = message.sender_id === currentUserId ? currentUsername : peerUsername
-            const initial = author.trim().charAt(0).toUpperCase() || '?'
-            return (
+            {query ? (
               <button
-                key={message.id}
                 type="button"
-                data-search-message-id={message.id}
-                onClick={() => selectResult(index)}
-                aria-selected={currentIndex === index}
-                role="option"
-                className={cn(
-                  'flex w-full items-center gap-3 border-b border-border px-4 py-2 text-left hover:bg-accent md:px-6',
-                  currentIndex === index && 'bg-muted',
-                )}
+                onClick={clear}
+                onMouseDown={(event) => event.preventDefault()}
+                aria-label="Очистить поиск"
+                className={cn(searchButtonClass, 'size-8 md:size-6')}
               >
-                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--brand-button-to)_35%,white)] text-sm font-medium">
-                  {initial}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{author}</span>
-                  <span className="block truncate text-sm text-muted-foreground">
-                    {message.body}
-                  </span>
-                </span>
-                <time
-                  dateTime={message.created_at}
-                  className="shrink-0 text-xs text-muted-foreground"
-                >
-                  {searchResultDateFormat.format(new Date(message.created_at))}
-                </time>
+                <Delete className="size-[18px]" aria-hidden />
               </button>
-            )
-          })}
-          {hasMore ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => void runSearch(query, true)}
-              disabled={loadingMore}
-              className="w-full"
-              data-testid="chat-search-more"
+            ) : null}
+            <span
+              className="hidden shrink-0 text-xs tabular-nums text-muted-foreground empty:hidden md:block"
+              aria-live="polite"
+              data-testid="chat-search-count"
             >
-              {loadingMore ? 'Загружаем…' : 'Показать ещё'}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+              {count}
+            </span>
+          </div>
 
-      {results.length > 0 ? (
-        <div className="fixed right-0 bottom-[calc(72px+env(safe-area-inset-bottom))] left-0 z-30 flex h-[60px] items-center justify-between border-y border-border bg-background px-4 md:hidden">
-          <span className="text-sm" data-testid="chat-search-mobile-count" aria-live="polite">
-            Найдено {count}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Закрыть поиск"
+            className={cn(searchButtonClass, 'size-11')}
+          >
+            <X className="size-6" strokeWidth={1.5} aria-hidden />
+          </button>
+        </div>
+
+        {status === 'error' ? (
+          <div
+            className="flex min-h-12 items-center gap-2 border-t border-border px-4 py-2 text-foreground md:min-h-11 md:px-6 md:text-sm"
+            data-testid="chat-search-error"
+            role="alert"
+          >
+            <AlertCircle className="size-4 shrink-0 text-destructive" aria-hidden />
+            <span>Ошибка поиска. Обновите страницу</span>
+          </div>
+        ) : null}
+
+        {status === 'empty' ? (
+          <p
+            className="flex min-h-12 items-center border-t border-border px-4 py-2 text-muted-foreground md:min-h-11 md:px-6 md:text-sm"
+            data-testid="chat-search-empty"
+            role="status"
+          >
+            Ничего не найдено
+          </p>
+        ) : null}
+
+        {showResults && (status === 'ready' || status === 'error') && results.length > 0 ? (
+          <div
+            className="absolute inset-x-0 top-full hidden max-h-[min(60vh,15rem)] overflow-y-auto overscroll-contain border-b border-border bg-card md:block"
+            data-testid="chat-search-results"
+            role="listbox"
+            aria-label="Результаты поиска"
+          >
+            {results.map((message, index) => {
+              const author = message.sender_id === currentUserId ? currentUsername : peerUsername
+              const initial = author.trim().charAt(0).toUpperCase() || '?'
+              return (
+                <button
+                  key={message.id}
+                  type="button"
+                  data-search-message-id={message.id}
+                  onClick={() => selectResult(index)}
+                  aria-selected={currentIndex === index}
+                  role="option"
+                  className={cn(
+                    'flex w-full items-center gap-3 border-b border-border px-6 py-2 text-left',
+                    currentIndex === index ? 'bg-border' : 'hover:bg-muted active:bg-border',
+                  )}
+                >
+                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[#B2E8EC] text-xs font-medium text-slate-900">
+                    {initial}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="truncate font-medium">{author}</span>
+                    <span className="truncate">{message.body}</span>
+                  </span>
+                  <time
+                    dateTime={message.created_at}
+                    className="shrink-0 text-sm text-muted-foreground"
+                  >
+                    {formatSearchResultDate(message.created_at)}
+                  </time>
+                </button>
+              )
+            })}
+            {hasMore ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => void runSearch(query, true)}
+                disabled={loadingMore}
+                className="w-full"
+                data-testid="chat-search-more"
+              >
+                {loadingMore ? 'Загружаем…' : 'Показать ещё'}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      {status !== 'idle' && (status !== 'error' || results.length > 0) ? (
+        <div
+          data-slot="chat-search-navigation"
+          className="peer/search-navigation order-last flex h-[60px] shrink-0 items-center justify-between border-t border-border bg-card px-4 md:hidden"
+        >
+          <span data-testid="chat-search-mobile-count" aria-live="polite">
+            {count ? `Найдено ${count}` : ''}
           </span>
-          <span className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={previous}
-              aria-label="Предыдущее совпадение"
-              className="inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent"
-            >
-              <ChevronUp className="size-5" />
-            </button>
-            <button
-              type="button"
-              onClick={next}
-              disabled={loadingMore && hasMore && currentIndex === results.length - 1}
-              aria-label="Следующее совпадение"
-              className="inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent disabled:opacity-40"
-            >
-              <ChevronDown className="size-5" />
-            </button>
+          <span className="flex items-center gap-2" onMouseDown={(event) => event.preventDefault()}>
+            {navigationButtons}
           </span>
         </div>
       ) : null}
-    </div>
+    </>
   )
 }

@@ -7,21 +7,25 @@ import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 import { assertBuildProfile, resolveAppBase } from './src/app/basename.ts'
 import { copyPwaAssets } from './src/pwa/copyPwaAssets.ts'
+import { emitOfflineShellSw } from './src/pwa/emitOfflineShellSw.ts'
 import { pwaHeadTagsPlugin } from './src/pwa/headTags.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
-/** Staging/prod отключают publicDir (без MSW), но копируют манифест и иконки. */
+/** Staging/prod: манифест/иконки + офлайн SW (#152), без MSW из public/. */
 function copyPwaAssetsPlugin(): Plugin {
   let outDir = path.resolve(__dirname, 'dist')
+  let base = '/'
   return {
     name: 'copy-pwa-assets',
     apply: 'build',
     configResolved(config) {
       outDir = path.resolve(config.root, config.build.outDir)
+      base = config.base
     },
     closeBundle() {
       copyPwaAssets(path.resolve(__dirname, 'public'), outDir)
+      emitOfflineShellSw(outDir, base)
     },
   }
 }

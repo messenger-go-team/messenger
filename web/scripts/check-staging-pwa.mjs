@@ -55,6 +55,27 @@ if (existsSync(path.join(distDir, 'mockServiceWorker.js'))) {
   errors.push('dist/mockServiceWorker.js не должен попадать в staging-сборку')
 }
 
+const sw = readNonEmpty('sw.js')
+if (sw) {
+  const text = sw.toString('utf8')
+  if (!text.includes('tiding-shell-')) {
+    errors.push('dist/sw.js: нет имени кеша tiding-shell-*')
+  }
+  if (!text.includes(`${base}index.html`)) {
+    errors.push(`dist/sw.js: нет precache ${base}index.html`)
+  }
+  if (text.includes('mockServiceWorker')) {
+    errors.push('dist/sw.js не должен упоминать mockServiceWorker')
+  }
+  // Precache URLs are absolute under /app/; API Later живёт на /later, не под /app/later.
+  if (text.includes(`"${base}later`) || text.includes(`'${base}later`)) {
+    errors.push('dist/sw.js: Later URL не должен попадать в precache')
+  }
+  if (text.includes('cache.put(')) {
+    errors.push('dist/sw.js: runtime cache.put запрещён для офлайн-оболочки')
+  }
+}
+
 const html = readNonEmpty('index.html')?.toString('utf8')
 if (html) {
   if (html.includes(`${base}${base.slice(1)}`)) {
@@ -79,4 +100,4 @@ if (errors.length > 0) {
   process.exit(1)
 }
 
-console.log('PWA в dist: манифест, иконки и ссылки под /app/ на месте, MSW отсутствует.')
+console.log('PWA в dist: манифест, иконки, sw.js и ссылки под /app/ на месте, MSW отсутствует.')
