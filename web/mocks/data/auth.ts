@@ -6,6 +6,16 @@ export interface MockUser {
   created_at: string
 }
 
+/** Бинарный аватар в mock store (сырое тело PUT /me/avatar). */
+export interface MockAvatar {
+  bytes: ArrayBuffer
+  contentType: 'image/jpeg' | 'image/png'
+  version: string
+}
+
+/** Максимум тела аватара по OpenAPI. */
+export const MOCK_AVATAR_MAX_BYTES = 2_097_152
+
 interface MockRefreshSession {
   userId: string
   expiresAt: number
@@ -85,6 +95,7 @@ const initialUsers: MockUser[] = [
 ]
 
 let users: MockUser[] = structuredClone(initialUsers)
+const avatars = new Map<string, MockAvatar>()
 
 /** Ищет пользователя без учёта регистра username, как это делает mock Auth API. */
 export function findUserByUsername(username: string): MockUser | undefined {
@@ -101,6 +112,69 @@ export function addUser(user: MockUser): void {
   users.push(user)
 }
 
+/** Текущая версия аватара или `null`, если фото нет. */
+export function getAvatarVersion(userId: string): string | null {
+  return avatars.get(userId)?.version ?? null
+}
+
+/** Бинарный аватар пользователя или `undefined`. */
+export function getAvatar(userId: string): MockAvatar | undefined {
+  return avatars.get(userId)
+}
+
+/**
+ * Сохраняет аватар и выдаёт новую `avatar_version`.
+ * Повтор той же байтовой последовательности с тем же content-type сохраняет версию.
+ */
+export function setAvatar(
+  userId: string,
+  bytes: ArrayBuffer,
+  contentType: 'image/jpeg' | 'image/png',
+): string {
+  const existing = avatars.get(userId)
+  if (
+    existing &&
+    existing.contentType === contentType &&
+    existing.bytes.byteLength === bytes.byteLength &&
+    buffersEqual(existing.bytes, bytes)
+  ) {
+    return existing.version
+  }
+
+  const version = crypto.randomUUID()
+  avatars.set(userId, { bytes, contentType, version })
+  return version
+}
+
+function buffersEqual(left: ArrayBuffer, right: ArrayBuffer): boolean {
+  if (left.byteLength !== right.byteLength) return false
+  const a = new Uint8Array(left)
+  const b = new Uint8Array(right)
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
+/** Публичный профиль User с опциональной версией аватара. */
+export function toPublicUser(user: MockUser) {
+  return {
+    id: user.id,
+    username: user.username,
+    created_at: user.created_at,
+    avatar_version: getAvatarVersion(user.id),
+  }
+}
+
+/** UserSummary для поиска и контактов. */
+export function toUserSummary(user: MockUser) {
+  return {
+    id: user.id,
+    username: user.username,
+    avatar_version: getAvatarVersion(user.id),
+  }
+}
+
 /**
  * Восстанавливает начальные fixtures и очищает сессии и контакты.
  * Вызывается после каждого теста, чтобы mutable state не протекал между сценариями.
@@ -109,6 +183,7 @@ export function resetAuthData(): void {
   users = structuredClone(initialUsers)
   refreshSessions.clear()
   contacts.clear()
+  avatars.clear()
 }
 
 /**
@@ -178,10 +253,7 @@ export function searchUsersByPrefix(prefix: string) {
   return users
     .filter((user) => user.username.toLowerCase().startsWith(normalizedPrefix))
     .slice(0, 20)
-    .map((user) => ({
-      id: user.id,
-      username: user.username,
-    }))
+    .map((user) => toUserSummary(user))
 }
 
 const contacts = new Map<string, Set<string>>()
@@ -201,10 +273,7 @@ export function listContacts(userId: string) {
       if (firstUsername > secondUsername) return 1
       return 0
     })
-    .map((user) => ({
-      id: user.id,
-      username: user.username,
-    }))
+    .map((user) => toUserSummary(user))
 }
 
 /** Идемпотентно добавляет contact ID в независимый набор владельца. */

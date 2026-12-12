@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { peerUsername } from '@/features/chats/peerUsername'
+import { peerMember, peerUsername } from '@/features/chats/peerUsername'
 
-const alice = { id: 'a', username: 'alice_1' }
-const bob = { id: 'b', username: 'bob_2' }
+const alice = { id: 'a', username: 'alice_1', avatar_version: 'v1' }
+const bob = { id: 'b', username: 'bob_2', avatar_version: null }
 
 describe('peerUsername', () => {
   it('returns the other member username', () => {
@@ -12,5 +12,10 @@ describe('peerUsername', () => {
 
   it('falls back when the current user is missing from members', () => {
     expect(peerUsername([bob], 'a')).toBe('bob_2')
+  })
+
+  it('exposes the peer member for avatar wiring', () => {
+    expect(peerMember([alice, bob], 'a')).toEqual(bob)
+    expect(peerMember([alice, bob], 'b')?.avatar_version).toBe('v1')
   })
 })

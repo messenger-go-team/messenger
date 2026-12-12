@@ -144,6 +144,8 @@ function LaterList({
   const selectedPeer = selectedChat
     ? Array.from(authorNames.get(selectedChat.chatId) ?? []).find(([id]) => id !== user?.id)
     : undefined
+  const selectedPeerUsername = selectedPeer?.[1]?.username ?? null
+  const selectedPeerAvatarVersion = selectedPeer?.[1]?.avatar_version ?? null
   if (visibleEntries.length > 0 && !hasHadEntries) setHasHadEntries(true)
   const showGroups = visibleEntries.length > 0 || hasHadEntries
   const allDone = visibleStatus === 'ready' && hasHadEntries && visibleEntries.length === 0
@@ -381,7 +383,7 @@ function LaterList({
                                 ? user?.username
                                 : authorNames
                                     .get(entry.message.chat_id)
-                                    ?.get(entry.message.sender_id)
+                                    ?.get(entry.message.sender_id)?.username
                             }
                             rescheduleBusy={rescheduleBusy || completingId === entry.id}
                             completing={completingId === entry.id}
@@ -410,8 +412,9 @@ function LaterList({
           <ChatThread
             key={location.key}
             chatId={selectedChat.chatId}
-            peerUsername={selectedPeer?.[1] ?? null}
+            peerUsername={selectedPeerUsername}
             peerId={selectedPeer?.[0].toLowerCase()}
+            peerAvatarVersion={selectedPeerAvatarVersion}
             focusMessageId={selectedChat.messageId}
             onReadCommitted={chatList.invalidate}
             onMessageUnavailable={showUnavailableMessage}

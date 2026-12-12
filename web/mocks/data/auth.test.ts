@@ -76,6 +76,7 @@ describe('Mock refresh sessions', () => {
       {
         id: '00000000-0000-4000-8000-000000000001',
         username: 'alice_1',
+        avatar_version: null,
       },
     ])
   })
@@ -100,6 +101,7 @@ describe('Contacts storage', () => {
       {
         id: bob.id,
         username: bob.username,
+        avatar_version: null,
       },
     ])
   })
@@ -127,8 +129,8 @@ describe('Contacts storage', () => {
     addContact(aliceId, initialBobId)
 
     expect(listContacts(aliceId)).toEqual([
-      { id: initialBobId, username: 'bob_2' },
-      { id: zed.id, username: 'Zed_1' },
+      { id: initialBobId, username: 'bob_2', avatar_version: null },
+      { id: zed.id, username: 'Zed_1', avatar_version: null },
     ])
   })
 

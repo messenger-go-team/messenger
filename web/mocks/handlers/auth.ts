@@ -10,6 +10,10 @@ import {
   listContacts,
   addContact,
   removeContact,
+  getAvatar,
+  setAvatar,
+  toPublicUser,
+  MOCK_AVATAR_MAX_BYTES,
 } from '../data/auth'
 import { resolveRefreshToken } from '../lib/cookies'
 import { createAccessToken, verifyAccessToken } from '../lib/tokens'
@@ -93,14 +97,7 @@ export const authHandlers = [
 
     addUser(user)
 
-    return HttpResponse.json(
-      {
-        id: user.id,
-        username: user.username,
-        created_at: user.created_at,
-      },
-      { status: 201 },
-    )
+    return HttpResponse.json(toPublicUser(user), { status: 201 })
   }),
 
   // Login выдаёт короткоживущий JWT, а refresh token оставляет в защищённой cookie.
@@ -285,14 +282,155 @@ export const authHandlers = [
       )
     }
 
-    return HttpResponse.json(
-      {
-        id: user.id,
-        username: user.username,
-        created_at: user.created_at,
+    return HttpResponse.json(toPublicUser(user), { status: 200 })
+  }),
+
+  http.put('/me/avatar', async ({ request }) => {
+    const authorization = request.headers.get('Authorization')
+
+    if (!authorization?.startsWith('Bearer ')) {
+      return HttpResponse.json(
+        {
+          code: 'unauthorized',
+          message: 'Authorization token is required',
+        },
+        { status: 401 },
+      )
+    }
+
+    const token = authorization.slice('Bearer '.length)
+    const userId = await verifyAccessToken(token)
+
+    if (!userId) {
+      return HttpResponse.json(
+        {
+          code: 'unauthorized',
+          message: 'Invalid or expired access token',
+        },
+        { status: 401 },
+      )
+    }
+
+    const user = findUserById(userId)
+
+    if (!user) {
+      return HttpResponse.json(
+        {
+          code: 'unauthorized',
+          message: 'User not found',
+        },
+        { status: 401 },
+      )
+    }
+
+    const contentType = (request.headers.get('Content-Type') ?? '').split(';')[0]?.trim().toLowerCase()
+
+    if (contentType !== 'image/jpeg' && contentType !== 'image/png') {
+      return HttpResponse.json(
+        {
+          code: 'unsupported_media_type',
+          message: 'Content-Type must be image/jpeg or image/png',
+        },
+        { status: 415 },
+      )
+    }
+
+    const bytes = await request.arrayBuffer()
+
+    if (bytes.byteLength > MOCK_AVATAR_MAX_BYTES) {
+      return HttpResponse.json(
+        {
+          code: 'payload_too_large',
+          message: 'Avatar exceeds 2097152 bytes',
+        },
+        { status: 413 },
+      )
+    }
+
+    if (bytes.byteLength === 0) {
+      return HttpResponse.json(
+        {
+          code: 'validation_error',
+          message: 'Avatar body is required',
+        },
+        { status: 422 },
+      )
+    }
+
+    const avatar_version = setAvatar(user.id, bytes, contentType)
+
+    return HttpResponse.json({ avatar_version }, { status: 200 })
+  }),
+
+  http.get('/users/:userId/avatar', async ({ request, params }) => {
+    const authorization = request.headers.get('Authorization')
+
+    if (!authorization?.startsWith('Bearer ')) {
+      return HttpResponse.json(
+        {
+          code: 'unauthorized',
+          message: 'Authorization token is required',
+        },
+        { status: 401 },
+      )
+    }
+
+    const token = authorization.slice('Bearer '.length)
+    const requesterId = await verifyAccessToken(token)
+
+    if (!requesterId || !findUserById(requesterId)) {
+      return HttpResponse.json(
+        {
+          code: 'unauthorized',
+          message: 'Invalid or expired access token',
+        },
+        { status: 401 },
+      )
+    }
+
+    const userId = normalizeUuid(params.userId)
+
+    if (!userId) {
+      return HttpResponse.json(
+        {
+          code: 'validation_error',
+          message: 'Invalid user ID',
+        },
+        { status: 422 },
+      )
+    }
+
+    if (!findUserById(userId)) {
+      return HttpResponse.json(
+        {
+          code: 'avatar_not_found',
+          message: 'User or avatar not found',
+        },
+        { status: 404 },
+      )
+    }
+
+    const avatar = getAvatar(userId)
+
+    if (!avatar) {
+      return HttpResponse.json(
+        {
+          code: 'avatar_not_found',
+          message: 'User or avatar not found',
+        },
+        { status: 404 },
+      )
+    }
+
+    return new HttpResponse(avatar.bytes, {
+      status: 200,
+      headers: {
+        'Content-Type': avatar.contentType,
+        'Avatar-Version': avatar.version,
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
       },
-      { status: 200 },
-    )
+    })
   }),
 
   http.get('/users/search', async ({ request }) => {

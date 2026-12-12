@@ -35,6 +35,7 @@ import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/useAuth'
+import { UserAvatar } from '@/features/avatar/UserAvatar'
 import {
   clearChatAccessDenial,
   getChatAccessSnapshot,
@@ -77,6 +78,7 @@ interface ChatThreadProps {
   chatId: string
   peerUsername: string | null
   peerId?: string
+  peerAvatarVersion?: string | null
   onReadCommitted?: () => void
   /** Серверный id сообщения, к которому нужно перейти (Later: «Открыть» / ссылка в списке). */
   focusMessageId?: string | null
@@ -91,6 +93,7 @@ export function ChatThread({
   chatId,
   peerUsername,
   peerId,
+  peerAvatarVersion,
   onReadCommitted,
   focusMessageId,
   onFocusConsumed,
@@ -834,7 +837,6 @@ export function ChatThread({
   }
 
   const title = peerUsername?.trim() || 'Чат'
-  const letter = title.charAt(0).toUpperCase() || '?'
   const showFeed = !accessBlocked && messages.length > 0
   const canSend = Boolean(draft.trim() && client && !accessBlocked)
   const peerPresence = accessBlocked
@@ -874,11 +876,13 @@ export function ChatThread({
         >
           <ArrowLeft className="size-5" />
         </Link>
-        <span
-          aria-hidden
-          className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--brand-button-to)_35%,white)] text-sm font-semibold"
-        >
-          {letter}
+        <span className="relative inline-flex shrink-0">
+          <UserAvatar
+            userId={peerId}
+            username={title}
+            avatarVersion={peerAvatarVersion}
+            size="md"
+          />
           {peerPresence?.status === 'online' && (
             <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-card bg-green-500" />
           )}

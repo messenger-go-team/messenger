@@ -68,6 +68,7 @@ function auth(user: User | null, token = 'token-1'): AuthContextValue {
     login: async () => undefined,
     register: async () => undefined,
     logout: async () => undefined,
+    updateUser: () => undefined,
   }
 }
 

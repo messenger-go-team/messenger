@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { isCoordinatorEpochCurrent, recoverAuthSession } from '@/features/auth/recoverAuthSession'
 import { useAuth } from '@/features/auth/useAuth'
+import { UserAvatar } from '@/features/avatar/UserAvatar'
 import {
   isValidUserSearchPrefix,
   normalizeUserSearchInput,
@@ -49,6 +50,7 @@ export function ContactsPage() {
         peerUsername: string
         ownerId: string
         contactId: string
+        peerAvatarVersion?: string | null
       }
     } | null
   )?.contactChat
@@ -62,6 +64,12 @@ export function ContactsPage() {
   const [listStatus, setListStatus] = useState<ListStatus>('loading')
   const [listError, setListError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+
+  const selectedPeerAvatarVersion =
+    selectedChat?.peerAvatarVersion ??
+    contacts.find((contact) => contact.id.toLowerCase() === selectedChat?.contactId.toLowerCase())
+      ?.avatar_version ??
+    null
 
   const [query, setQuery] = useState('')
   const [globalResults, setGlobalResults] = useState<UserSummary[]>([])
@@ -178,6 +186,7 @@ export function ContactsPage() {
                   peerUsername: action.target.username,
                   ownerId: user.id,
                   contactId: action.target.id,
+                  peerAvatarVersion: action.target.avatar_version ?? null,
                 },
               },
             })
@@ -439,6 +448,7 @@ export function ContactsPage() {
             chatId={selectedChat.chatId}
             peerUsername={selectedChat.peerUsername}
             peerId={selectedChat.contactId.toLowerCase()}
+            peerAvatarVersion={selectedPeerAvatarVersion}
             backTo="contacts"
             onReadCommitted={ws?.chatList.invalidate}
           />
@@ -482,19 +492,18 @@ function ContactRow({
   onWrite: () => void
   onToggle: () => void
 }) {
-  const letter = user.username.trim().charAt(0).toUpperCase() || '?'
   return (
     <li
       className={cn('border-b border-border', selected && 'bg-muted')}
       aria-current={selected ? 'true' : undefined}
     >
       <div className="flex items-center gap-3 px-4 py-3">
-        <span
-          aria-hidden
-          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--brand-button-to)_35%,white)] text-sm font-semibold"
-        >
-          {letter}
-        </span>
+        <UserAvatar
+          userId={user.id}
+          username={user.username}
+          avatarVersion={user.avatar_version}
+          size="md"
+        />
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{user.username}</p>
         </div>
