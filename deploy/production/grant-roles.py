@@ -61,6 +61,7 @@ GRANT SELECT, INSERT ON auth.users, auth.refresh_tokens, auth.contacts, auth.use
 -- Auth readiness currently requires table-level UPDATE on refresh_tokens.
 GRANT UPDATE ON auth.refresh_tokens TO production_auth;
 GRANT UPDATE (version, content_type, content) ON auth.user_avatars TO production_auth;
+GRANT DELETE ON auth.user_avatars TO production_auth;
 GRANT DELETE ON auth.contacts TO production_auth;
 GRANT USAGE ON SCHEMA history TO production_history;
 GRANT SELECT, INSERT ON history.chats, history.chat_members, history.personal_chat_pairs,

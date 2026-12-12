@@ -1,4 +1,81 @@
-import { apiRequest, type UnauthorizedHandling } from './client'
+import { apiRequest, apiRequestBlob, type UnauthorizedHandling } from './client'
+
+/** Максимальный размер аватара по OpenAPI (2 MiB). */
+export const AVATAR_MAX_BYTES = 2_097_152
+
+const AVATAR_CONTENT_TYPES = new Set(['image/jpeg', 'image/png'])
+
+/** Ответ PUT /me/avatar. */
+export interface AvatarUploadResponse {
+  avatar_version: string
+}
+
+/** Успешная выдача GET /users/{id}/avatar. */
+export interface UserAvatarResult {
+  blob: Blob
+  version: string | null
+}
+
+/** Клиентская проверка типа и размера до PUT (EXIF-ориентация — отдельный шаг, см. findings). */
+export function validateAvatarFile(
+  file: Blob,
+): { ok: true } | { ok: false; code: string; message: string } {
+  if (!AVATAR_CONTENT_TYPES.has(file.type)) {
+    return {
+      ok: false,
+      code: 'unsupported_media_type',
+      message: 'Нужен JPEG или PNG.',
+    }
+  }
+  if (file.size > AVATAR_MAX_BYTES) {
+    return {
+      ok: false,
+      code: 'payload_too_large',
+      message: 'Файл слишком большой. Максимум 2 МБ.',
+    }
+  }
+  return { ok: true }
+}
+
+/** Загружает или заменяет фото текущего пользователя (сырое тело JPEG/PNG, не multipart). */
+export function putMyAvatar(file: Blob, accessToken: string): Promise<AvatarUploadResponse> {
+  return apiRequest<AvatarUploadResponse>('/me/avatar', {
+    method: 'PUT',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': file.type || 'application/octet-stream',
+    },
+    body: file,
+  })
+}
+
+/** Удаляет собственное фото профиля (204; 404 avatar_not_found если фото нет). */
+export function deleteMyAvatar(accessToken: string): Promise<void> {
+  return apiRequest<void>('/me/avatar', {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  })
+}
+
+/** Авторизованно скачивает фото пользователя; 404 → ApiError avatar_not_found. */
+export async function getUserAvatar(
+  userId: string,
+  accessToken: string,
+): Promise<UserAvatarResult> {
+  const { blob, headers } = await apiRequestBlob(`/users/${encodeURIComponent(userId)}/avatar`, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  })
+
+  return {
+    blob,
+    version: headers.get('Avatar-Version'),
+  }
+}
 
 /** Credentials для login endpoint. */
 export interface LoginRequest {

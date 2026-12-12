@@ -22,7 +22,8 @@ import { useAuth } from '@/features/auth/useAuth'
 import { subscribeToRemoteReads } from '@/features/chats/chatReadSync'
 import { ChatThread } from '@/features/chats/ChatThread'
 import { formatChatListTime } from '@/features/chats/formatChatListTime'
-import { peerUsername } from '@/features/chats/peerUsername'
+import { peerMember } from '@/features/chats/peerUsername'
+import { UserAvatar } from '@/features/avatar/UserAvatar'
 import {
   isValidUserSearchPrefix,
   normalizeUserSearchInput,
@@ -341,13 +342,12 @@ export function ChatListPage() {
       ? location.state.focusMessageId
       : null
   const selectedChat = chatId ? chats.find((chat) => chat.id === chatId) : undefined
-  const selectedPeerId = selectedChat?.members
-    .find((member) => member.id !== user?.id)
-    ?.id.toLowerCase()
+  const selectedPeerMember =
+    selectedChat && user ? peerMember(selectedChat.members, user.id) : undefined
+  const selectedPeerId = selectedPeerMember?.id.toLowerCase()
+  const selectedPeerAvatarVersion = selectedPeerMember?.avatar_version ?? null
   const showListPlaceholder = !searching && (listStatus === 'loading' || listStatus === 'error')
-  const selectedPeer = chatId
-    ? (selectedChat && user ? peerUsername(selectedChat.members, user.id) : null) || peerFromState
-    : null
+  const selectedPeer = chatId ? (selectedPeerMember?.username ?? null) || peerFromState : null
 
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
@@ -451,6 +451,7 @@ export function ChatListPage() {
             chatId={chatId}
             peerUsername={selectedPeer}
             peerId={selectedPeerId}
+            peerAvatarVersion={selectedPeerAvatarVersion}
             backTo={location.state?.openedFromContacts === true ? 'contacts' : undefined}
             onReadCommitted={reloadAfterMutation}
             focusMessageId={focusMessageId}
@@ -530,7 +531,8 @@ function ChatsPanel({
       {refreshErrorBanner}
       <ul className="flex flex-col">
         {chats.map((chat) => {
-          const name = peerUsername(chat.members, currentUserId)
+          const peer = peerMember(chat.members, currentUserId)
+          const name = peer?.username ?? 'Чат'
           const preview = chat.last_message?.body ?? 'Нет сообщений'
           const time = chat.last_message ? formatChatListTime(chat.last_message.created_at) : ''
           const selected = chat.id === selectedChatId
@@ -549,7 +551,12 @@ function ChatsPanel({
                   selected && 'bg-border hover:bg-border',
                 )}
               >
-                <InitialAvatar username={name} />
+                <UserAvatar
+                  userId={peer?.id}
+                  username={name}
+                  avatarVersion={peer?.avatar_version}
+                  size="md"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate font-semibold">{name}</span>
@@ -650,7 +657,12 @@ function SearchPanel({
         {results.map((item) => (
           <li key={item.id} className="border-b border-border">
             <div className="flex items-center gap-3 px-4 py-3">
-              <InitialAvatar username={item.username} />
+              <UserAvatar
+                userId={item.id}
+                username={item.username}
+                avatarVersion={item.avatar_version}
+                size="md"
+              />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold">{item.username}</p>
                 <p className="truncate text-xs text-muted-foreground">@{item.username}</p>
@@ -688,17 +700,5 @@ function ChatNotSelectedPanel() {
         </p>
       </div>
     </div>
-  )
-}
-
-function InitialAvatar({ username }: { username: string }) {
-  const letter = username.trim().charAt(0).toUpperCase() || '?'
-  return (
-    <span
-      aria-hidden
-      className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--brand-button-to)_35%,white)] text-sm font-semibold text-foreground"
-    >
-      {letter}
-    </span>
   )
 }

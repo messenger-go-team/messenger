@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -29,6 +30,10 @@ func (repo blockedAvatarWrites) ReplaceAvatar(ctx context.Context, _ string, _ a
 	case <-ctx.Done():
 		return "", ctx.Err()
 	}
+}
+
+func (repo blockedAvatarWrites) DeleteAvatar(context.Context, string) error {
+	return errors.New("delete is unused in upload slot tests")
 }
 
 func TestAvatarUploadSlots(t *testing.T) {

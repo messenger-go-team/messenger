@@ -10,6 +10,11 @@ import {
   searchUsers,
   getContacts,
   addContact,
+  putMyAvatar,
+  deleteMyAvatar,
+  getUserAvatar,
+  validateAvatarFile,
+  AVATAR_MAX_BYTES,
 } from './auth'
 import { createAccessToken, verifyAccessToken } from '../../mocks/lib/tokens'
 import { addUser, createRefreshSession } from '../../mocks/data/auth'
@@ -175,6 +180,7 @@ describe('Auth API', () => {
       id: expect.any(String),
       username: 'Dima_26',
       created_at: expect.any(String),
+      avatar_version: null,
     })
 
     expect(user).not.toHaveProperty('password')
@@ -609,6 +615,7 @@ describe('Auth API', () => {
         {
           id: '00000000-0000-4000-8000-000000000001',
           username: 'alice_1',
+          avatar_version: null,
         },
       ],
     })
@@ -706,6 +713,7 @@ describe('Auth API', () => {
       {
         id: bob.id,
         username: bob.username,
+        avatar_version: null,
       },
     ])
   })
@@ -764,7 +772,7 @@ describe('Auth API', () => {
 
     await expect(addContact(contactId.toUpperCase(), access_token)).resolves.toBeUndefined()
     await expect(getContacts(access_token)).resolves.toEqual({
-      contacts: [{ id: contactId, username: 'uppercase_contact' }],
+      contacts: [{ id: contactId, username: 'uppercase_contact', avatar_version: null }],
     })
   })
 
@@ -781,8 +789,8 @@ describe('Auth API', () => {
 
     await expect(getContacts(access_token)).resolves.toEqual({
       contacts: [
-        { id: bobId, username: 'bob_2' },
-        { id: zed.id, username: 'Zed_1' },
+        { id: bobId, username: 'bob_2', avatar_version: null },
+        { id: zed.id, username: 'Zed_1', avatar_version: null },
       ],
     })
   })
@@ -825,6 +833,113 @@ describe('Auth API', () => {
       method: 'PUT',
     })
     expect(response.status).toBe(401)
+  })
+
+  // Avatar: сырое JPEG/PNG тело, не multipart; версия появляется в /me и UserSummary.
+  it('uploads an avatar and returns it with Avatar-Version', async () => {
+    const { access_token } = await login({
+      username: 'alice_1',
+      password: 'correct-horse-battery',
+    })
+    const png = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' })
+
+    const uploaded = await putMyAvatar(png, access_token)
+    expect(uploaded.avatar_version).toEqual(expect.any(String))
+
+    const me = await getMe(access_token)
+    expect(me.avatar_version).toBe(uploaded.avatar_version)
+
+    const avatar = await getUserAvatar(ALICE_ID, access_token)
+    expect(avatar.version).toBe(uploaded.avatar_version)
+    expect(avatar.blob.type).toBe('image/png')
+    expect(await avatar.blob.arrayBuffer()).toEqual(await png.arrayBuffer())
+  })
+
+  it('keeps the previous avatar when a replacement upload is rejected', async () => {
+    const { access_token } = await login({
+      username: 'alice_1',
+      password: 'correct-horse-battery',
+    })
+    const png = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' })
+    const first = await putMyAvatar(png, access_token)
+
+    await expect(
+      putMyAvatar(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/gif' }), access_token),
+    ).rejects.toMatchObject({
+      status: 415,
+      code: 'unsupported_media_type',
+    })
+
+    const me = await getMe(access_token)
+    expect(me.avatar_version).toBe(first.avatar_version)
+  })
+
+  it('returns avatar_not_found when the user has no photo', async () => {
+    const { access_token } = await login({
+      username: 'alice_1',
+      password: 'correct-horse-battery',
+    })
+
+    await expect(getUserAvatar(ALICE_ID, access_token)).rejects.toMatchObject({
+      status: 404,
+      code: 'avatar_not_found',
+    })
+  })
+
+  it('deletes an avatar and clears avatar_version on /me', async () => {
+    const { access_token } = await login({
+      username: 'alice_1',
+      password: 'correct-horse-battery',
+    })
+    const png = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' })
+    await putMyAvatar(png, access_token)
+
+    await deleteMyAvatar(access_token)
+    const me = await getMe(access_token)
+    expect(me.avatar_version).toBeNull()
+
+    await expect(getUserAvatar(ALICE_ID, access_token)).rejects.toMatchObject({
+      status: 404,
+      code: 'avatar_not_found',
+    })
+  })
+
+  it('returns avatar_not_found when deleting without a photo', async () => {
+    const { access_token } = await login({
+      username: 'alice_1',
+      password: 'correct-horse-battery',
+    })
+
+    await expect(deleteMyAvatar(access_token)).rejects.toMatchObject({
+      status: 404,
+      code: 'avatar_not_found',
+    })
+  })
+
+  it('rejects oversized avatars with payload_too_large', async () => {
+    const { access_token } = await login({
+      username: 'alice_1',
+      password: 'correct-horse-battery',
+    })
+    const huge = new Blob([new Uint8Array(AVATAR_MAX_BYTES + 1)], { type: 'image/jpeg' })
+
+    await expect(putMyAvatar(huge, access_token)).rejects.toMatchObject({
+      status: 413,
+      code: 'payload_too_large',
+    })
+  })
+
+  it('validates avatar type and size on the client', () => {
+    expect(validateAvatarFile(new Blob([new Uint8Array([1])], { type: 'image/gif' })).ok).toBe(
+      false,
+    )
+    expect(
+      validateAvatarFile(new Blob([new Uint8Array(AVATAR_MAX_BYTES + 1)], { type: 'image/png' }))
+        .ok,
+    ).toBe(false)
+    expect(validateAvatarFile(new Blob([new Uint8Array([1])], { type: 'image/jpeg' })).ok).toBe(
+      true,
+    )
   })
 })
 

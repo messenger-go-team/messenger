@@ -66,7 +66,9 @@ for (const [api, spec] of Object.entries(specs))
             ? { 500: "TestAvatarUploadIntegration", 503: "TestAvatarUploadSlots" }[status]
             : method === "get" && route === "/users/{user_id}/avatar"
               ? { 500: "TestAvatarUploadIntegration", 503: "TestAvatarReadSlots" }[status]
-              : undefined);
+              : method === "delete" && route === "/me/avatar"
+                ? { 500: "TestAvatarDeleteIntegration" }[status]
+                : undefined);
         if (goAvatarFailure) {
           const { validate } = responseSchema(api, route, method, status);
           assert.ok(validate, "missing response schema for " + goAvatarFailure);

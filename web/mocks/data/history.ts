@@ -1,10 +1,11 @@
-import { findUserById } from './auth'
+import { findUserById, getAvatarVersion } from './auth'
 import { isUuid } from '../lib/validation'
 
 /** Публичное представление участника без Auth credentials. */
 export interface HistoryUserSummary {
   id: string
   username: string
+  avatar_version?: string | null
 }
 
 /** OpenAPI-представление сообщения с монотонным `seq` внутри чата. */
@@ -170,7 +171,11 @@ function toUserSummary(userId: string): HistoryUserSummary {
     throw new Error(`History fixture references unknown user: ${userId}`)
   }
 
-  return { id: user.id, username: user.username }
+  return {
+    id: user.id,
+    username: user.username,
+    avatar_version: getAvatarVersion(user.id),
+  }
 }
 
 /** Собирает публичный Chat без внутренних полей membership state. */

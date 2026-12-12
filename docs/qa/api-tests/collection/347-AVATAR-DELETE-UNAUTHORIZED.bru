@@ -1,11 +1,11 @@
 meta {
-  name: HISTORY-SEARCH-401
+  name: AVATAR-DELETE-UNAUTHORIZED
   type: http
   seq: 347
 }
 
-get {
-  url: {{baseUrl}}/chats/{{chatAB}}/messages/search?q=t49%20message%20001&limit=1
+delete {
+  url: {{baseUrl}}/me/avatar
   body: none
   auth: none
 }
@@ -16,10 +16,10 @@ settings {
 
 script:pre-request {
   const { prepare } = require("./support.cjs");
-  await prepare("HISTORY-SEARCH-401", bru, req);
+  await prepare("AVATAR-DELETE-UNAUTHORIZED", bru, req);
 }
 
 tests {
   const { verify } = require("./support.cjs");
-  verify("HISTORY-SEARCH-401", bru, req, res, test, expect);
+  verify("AVATAR-DELETE-UNAUTHORIZED", bru, req, res, test, expect);
 }

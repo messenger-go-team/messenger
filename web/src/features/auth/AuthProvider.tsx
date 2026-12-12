@@ -27,6 +27,7 @@ import {
   RefreshTimeoutError,
 } from '@/features/auth/refreshCoordinator'
 import { markSessionExpired } from '@/features/auth/sessionEnded'
+import { clearAvatarCache } from '@/features/avatar/avatarCache'
 import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 
 /** Обновляем access-токен за минуту до истечения `expires_in`. */
@@ -115,7 +116,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setCoordinatorEpoch(null)
     setAccessToken(null)
     setUser(null)
+    clearAvatarCache()
   }, [clearRefreshTimer])
+
+  const updateUser = useCallback((partial: Partial<User>) => {
+    setUser((current) => (current ? { ...current, ...partial } : current))
+  }, [])
 
   /** Инвалидация с другой вкладки / final failure: гасим bootstrap и in-flight acceptSession. */
   const invalidateLocalAuth = useCallback(
@@ -673,6 +679,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       login,
       register,
       logout,
+      updateUser,
     }),
     [
       user,
@@ -685,6 +692,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       login,
       register,
       logout,
+      updateUser,
     ],
   )
 
