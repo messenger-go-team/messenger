@@ -1,0 +1,144 @@
+{
+  "stagingRun": false,
+  "purpose": "QA close-handling candidate only. No staging traffic, Redis or History behind loopback.",
+  "candidateSha256": "b65de7f0b241c0737b8ca16feda4e73d25f78a2f556b0cca46707c19c9ad42d5",
+  "inspectedProfiles": 10,
+  "historyUnit": "PASS History offline: prior seq, both members, paging, distinct runs, mismatched baseline, hash, missing, duplicate",
+  "controls": [
+    {
+      "label": "normal",
+      "expected": "complete",
+      "outcome": "complete",
+      "errors": 0,
+      "held": 1,
+      "closed": 1,
+      "closeSent": 0,
+      "abort": 0
+    },
+    {
+      "label": "close sent then code 1000",
+      "expected": "complete",
+      "outcome": "complete",
+      "errors": 0,
+      "held": 1,
+      "closed": 1,
+      "closeSent": 1,
+      "abort": 0
+    },
+    {
+      "label": "code 1000 then close sent",
+      "expected": "complete",
+      "outcome": "complete",
+      "errors": 0,
+      "held": 1,
+      "closed": 1,
+      "closeSent": 1,
+      "abort": 0
+    },
+    {
+      "label": "early close sent",
+      "expected": "abort",
+      "outcome": "abort",
+      "errors": 1,
+      "held": 0,
+      "closed": 0,
+      "closeSent": 0,
+      "abort": 1
+    },
+    {
+      "label": "early normal close",
+      "expected": "abort",
+      "outcome": "abort",
+      "errors": 1,
+      "held": 0,
+      "closed": 0,
+      "closeSent": 0,
+      "abort": 1
+    },
+    {
+      "label": "missing close event",
+      "expected": "failed",
+      "outcome": "failed",
+      "errors": 0,
+      "held": 1,
+      "closed": 0,
+      "closeSent": 1,
+      "abort": 0
+    },
+    {
+      "label": "abnormal close code",
+      "expected": "failed",
+      "outcome": "failed",
+      "errors": 1,
+      "held": 1,
+      "closed": 1,
+      "closeSent": 1,
+      "abort": 0
+    },
+    {
+      "label": "unknown late error",
+      "expected": "failed",
+      "outcome": "failed",
+      "errors": 1,
+      "held": 1,
+      "closed": 1,
+      "closeSent": 0,
+      "abort": 0
+    },
+    {
+      "label": "duplicate error",
+      "expected": "failed",
+      "outcome": "failed",
+      "errors": 1,
+      "held": 1,
+      "closed": 1,
+      "closeSent": 1,
+      "abort": 0
+    },
+    {
+      "label": "duplicate close event",
+      "expected": "failed",
+      "outcome": "failed",
+      "errors": 1,
+      "held": 1,
+      "closed": 2,
+      "closeSent": 0,
+      "abort": 0
+    }
+  ],
+  "loopback": {
+    "mode": "plain local WS with synthetic responses, 250 sockets, up to 40/s, 5s of messages, drain 2s",
+    "results": [
+      {
+        "test": "staggered close",
+        "exit": 0,
+        "upgrades": 250,
+        "acksSent": 250,
+        "held": 250,
+        "sent": 250,
+        "acked": 250,
+        "received": 250,
+        "closed": 250,
+        "uniqueNormalCloses": 250,
+        "errors": 0,
+        "closeSent": 0,
+        "earlyAbort": false
+      },
+      {
+        "test": "forced early close",
+        "exit": 108,
+        "upgrades": 5,
+        "acksSent": 0,
+        "held": 0,
+        "sent": 0,
+        "acked": 0,
+        "received": 0,
+        "closed": 0,
+        "uniqueNormalCloses": 0,
+        "errors": 1,
+        "closeSent": 0,
+        "earlyAbort": true
+      }
+    ]
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "at": "2026-12-12T13:53:38.035Z",
+  "mode": "offline sizing and fixture shape only",
+  "network": false,
+  "jwtIssued": 0,
+  "stageRuns": 0,
+  "profiles": [
+    {
+      "replicas": 1,
+      "stage": "retest-1000",
+      "totalSockets": 1000,
+      "rampSeconds": 300,
+      "steadySeconds": 300,
+      "rate": 200,
+      "pairsWithTraffic": 100,
+      "minimumTtl": 635,
+      "fixtureSets": 1,
+      "pairsPerSet": 500,
+      "pairs": 500,
+      "users": 1000,
+      "plannedMessages": 60000,
+      "lastPlannedConnectMs": 66600,
+      "drainSeconds": 5,
+      "ttlSeconds": 900,
+      "minimumTtlSeconds": 635
+    },
+    {
+      "replicas": 2,
+      "stage": "retest-1000",
+      "totalSockets": 1000,
+      "rampSeconds": 300,
+      "steadySeconds": 300,
+      "rate": 200,
+      "pairsWithTraffic": 100,
+      "minimumTtl": 635,
+      "fixtureSets": 2,
+      "pairsPerSet": 250,
+      "pairs": 500,
+      "users": 1000,
+      "plannedMessages": 60000,
+      "lastPlannedConnectMs": 66600,
+      "drainSeconds": 5,
+      "ttlSeconds": 900,
+      "minimumTtlSeconds": 635
+    }
+  ],
+  "hashes": {
+    "profile.js": "1bf0ec698f3e554b76bf3fb09471145c37947105ec796851811b387003f66d4c",
+    "staging.js": "6bb77ab803996e80fd104085716600f2c1a975e89b1190078c80792d83f811df",
+    "inspect.cjs": "3565da45ea55537bf46dbb550c3fe5148d04d59547e158217cefa61a31185208",
+    "verify-history.cjs": "c9b9afe1639fde4dcab47b6c7b3fd488a5e6f262152080b9aba087a32759f53c",
+    "../refresh-fixtures.cjs": "7e4c3e02ba25aadec335dc2d2133ab1d67e43e4c7c5c0cabd3c49c425ec30511",
+    "../../../fixtures.js": "06621f9cfc65740fc19cdeeb815735138f0d38d464ece1f7221a123d0d05d75b"
+  },
+  "controls": [
+    "wrong pair count",
+    "duplicate namespace",
+    "old full profile"
+  ],
+  "status": "PASS"
+}

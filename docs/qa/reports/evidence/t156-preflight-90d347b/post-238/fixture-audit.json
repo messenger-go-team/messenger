@@ -1,0 +1,17 @@
+{
+  "at": "2026-12-12T13:53:37.945Z",
+  "mode": "local only",
+  "bank": "staging-actual-20261211203422-dc2dfcce",
+  "namespaces": 2,
+  "users": 700,
+  "chats": 350,
+  "pairsPerGroup": [
+    250,
+    100
+  ],
+  "storedNonZeroCursors": 10,
+  "additionalPairsIfLiveValidationPasses": 150,
+  "additionalUsersIfLiveValidationPasses": 300,
+  "credentialsAndInventoryMatch": true,
+  "liveValidation": "NOT RUN for the full pool"
+}

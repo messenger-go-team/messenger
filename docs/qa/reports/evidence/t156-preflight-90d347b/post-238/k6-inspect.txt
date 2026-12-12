@@ -1,0 +1,11 @@
+{"replicas":1,"stage":"pilot40","totalSockets":40,"rampSeconds":18,"steadySeconds":60,"rate":2,"pairsWithTraffic":1,"minimumTtl":635,"inspected":true}
+{"replicas":1,"stage":"step10","totalSockets":100,"rampSeconds":22,"steadySeconds":90,"rate":20,"pairsWithTraffic":10,"minimumTtl":635,"inspected":true}
+{"replicas":1,"stage":"step25","totalSockets":250,"rampSeconds":32,"steadySeconds":90,"rate":50,"pairsWithTraffic":25,"minimumTtl":635,"inspected":true}
+{"replicas":1,"stage":"step50","totalSockets":500,"rampSeconds":49,"steadySeconds":120,"rate":100,"pairsWithTraffic":50,"minimumTtl":635,"inspected":true}
+{"replicas":1,"stage":"retest-1000","totalSockets":1000,"rampSeconds":300,"steadySeconds":300,"rate":200,"pairsWithTraffic":100,"minimumTtl":635,"inspected":true}
+{"replicas":2,"stage":"pilot40","totalSockets":40,"rampSeconds":18,"steadySeconds":60,"rate":2,"pairsWithTraffic":1,"minimumTtl":635,"inspected":true}
+{"replicas":2,"stage":"step10","totalSockets":100,"rampSeconds":22,"steadySeconds":90,"rate":20,"pairsWithTraffic":10,"minimumTtl":635,"inspected":true}
+{"replicas":2,"stage":"step25","totalSockets":250,"rampSeconds":32,"steadySeconds":90,"rate":50,"pairsWithTraffic":25,"minimumTtl":635,"inspected":true}
+{"replicas":2,"stage":"step50","totalSockets":500,"rampSeconds":49,"steadySeconds":120,"rate":100,"pairsWithTraffic":50,"minimumTtl":635,"inspected":true}
+{"replicas":2,"stage":"retest-1000","totalSockets":1000,"rampSeconds":300,"steadySeconds":300,"rate":200,"pairsWithTraffic":100,"minimumTtl":635,"inspected":true}
+Controls passed: TTL 634 s, incorrect origin, missing History evidence.

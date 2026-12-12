@@ -1,0 +1,137 @@
+{
+  "stagingRevision": "90d347b89d1070a9921d9d67355e4fc9b0357b52",
+  "deployment": "https://github.com/messenger-go-team/messenger/actions/runs/48886800292",
+  "authorization": "https://github.com/messenger-go-team/messenger/pull/235#issuecomment-7657868124",
+  "windowStartUTC": "2026-12-12T19:40:25.000Z",
+  "activeConfirmedUTC": "2026-12-12T19:40:26.875Z",
+  "expiryUTC": "2026-12-12T23:40:25+00:00",
+  "cdDuring": "paused",
+  "compikRouteMatched": true,
+  "vps": {
+    "shared": true,
+    "cpuModel": "AMD EPYC 7763 64-Core Processor",
+    "vCPU": 1,
+    "ramKiB": 2015184,
+    "availableKiB": 746128,
+    "diskAvailableKiB": 5126528,
+    "internalNginx": {
+      "workerConnections": 16384,
+      "workerNofile": 32768,
+      "softHard": [
+        32768,
+        32768
+      ],
+      "configTest": true
+    }
+  },
+  "generator": {
+    "utc": "2026-12-12T19:40:24.190Z",
+    "cpu": "AMD Ryzen 5 PRO 5675U with Radeon Graphics",
+    "threads": 12,
+    "totalMiB": 15772,
+    "freeMiB": 3417,
+    "cpuPct": null,
+    "diskMiB": 27628
+  },
+  "readiness": [
+    {
+      "utc": "2026-12-12T19:39:00.234Z",
+      "kind": "local-k6-stop",
+      "elapsed": 1565
+    },
+    {
+      "utc": "2026-12-12T19:39:14.006Z",
+      "kind": "control-ok",
+      "status": "T156 inactive | CD allowed | Nginx staging defaults",
+      "revision": "90d347b89d1070a9921d9d67355e4fc9b0357b52",
+      "replicas": 2,
+      "local": {
+        "utc": "2026-12-12T19:39:13.401Z",
+        "cpu": "AMD Ryzen 5 PRO 5675U with Radeon Graphics",
+        "threads": 12,
+        "totalMiB": 15772,
+        "freeMiB": 3371,
+        "cpuPct": null,
+        "diskMiB": 27629
+      },
+      "ram": 822220,
+      "disk": 5126808
+    },
+    {
+      "utc": "2026-12-12T19:39:16.757Z",
+      "kind": "preflight-complete",
+      "series": [
+        [
+          "chat-1",
+          7
+        ],
+        [
+          "chat-2",
+          7
+        ]
+      ]
+    },
+    {
+      "utc": "2026-12-12T19:39:17.302Z",
+      "kind": "health",
+      "suffix": "readiness",
+      "https": 200,
+      "wss": 101,
+      "subprotocol": "messenger.v1"
+    }
+  ],
+  "k6": "v2.4.0",
+  "runner": {
+    "tested": "0d5abacac485c18c0996abc5dbf6af8fe6a9f06338fee0623a87e119d655d53c",
+    "session": "4f44e90f2e56e91ab83f851fb1067cc3adf7d651a88cd2780eca6abe885f6058",
+    "normalized": "0d5abacac485c18c0996abc5dbf6af8fe6a9f06338fee0623a87e119d655d53c",
+    "candidate": "c7d536ffed34dbc69501a14d5037342dee0c6445ffafbaca12bc9c9b4009144f",
+    "node": "v24.16.0",
+    "controller": "repeat.cjs",
+    "adapter": "staging"
+  },
+  "toolChanges": [
+    "authorization ID",
+    "single-use session directory",
+    "authorization validity interval UTC"
+  ],
+  "load": {
+    "maxOpeningsPerSecond": 15,
+    "lastAnswersSeconds": 5,
+    "jwtLifetimeSeconds": 900,
+    "minRemainingExclusiveSeconds": 635,
+    "maxLoginsPerSecond": 20
+  },
+  "pool": {
+    "utc": "2026-12-12T19:43:48.799Z",
+    "kind": "pool-ready",
+    "start": "2026-12-12T19:40:26.879Z",
+    "added": {
+      "users": 0,
+      "chats": 0
+    },
+    "count": {
+      "users": 1000,
+      "chats": 500
+    },
+    "auth": {
+      "start": "2026-12-12T19:40:30.409Z",
+      "end": "2026-12-12T19:43:30.344Z",
+      "count": 1000,
+      "errors": 0,
+      "durationMs": 179933,
+      "loginRate": 5.55762422679553,
+      "initialMinS": 719
+    },
+    "baseline": {
+      "start": "2026-12-12T19:43:30.344Z",
+      "end": "2026-12-12T19:43:48.798Z",
+      "pairs": 500,
+      "checkedMembers": 1000,
+      "checkedMe": 1000,
+      "nonempty": 25,
+      "totalSeq": 8700,
+      "maxSeq": 1140
+    }
+  }
+}

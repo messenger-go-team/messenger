@@ -1,0 +1,33 @@
+"use strict";
+// Offline verification from the published CSV. No network or fixture data.
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const assert = require("node:assert/strict");
+const { holdWss } = require("./hold-wss.cjs.txt");
+const read = file => readFileSync(join(__dirname, file), "utf8").replace(/^\uFEFF/, "");
+const [pilot] = JSON.parse(read("stages.json"));
+const timeSeries = new Map();
+for (const line of read("prometheus.csv").trim().split(/\r?\n/).slice(1)) {
+  const [key, , utc, metric, instance, , , value] = line.split(",");
+  if (key !== "r1-pilot40" || metric !== "wss") continue;
+  if (!timeSeries.has(instance)) timeSeries.set(instance, []);
+  timeSeries.get(instance).push([Date.parse(utc) / 1000, value]);
+}
+const raw = Array.from(timeSeries, ([instance, values]) => ({metric: {instance}, values}));
+const { hold } = holdWss(raw, pilot)[0];
+assert.deepEqual(hold, [43, 43, 43, 43]);
+const two = { ...pilot, replicas: 2 };
+assert.throws(() => holdWss(raw, two), /Missing WSS/);
+assert.throws(() => holdWss([], pilot), /Missing WSS/);
+assert.throws(() => holdWss([...raw, raw[0]], pilot), /duplicate/);
+const split = ["chat-1", "chat-2"].map((instance, i) => ({
+  metric: { instance },
+  values: timeSeries.get("chat-1").map(([t]) => [t, i ? 20 : 23])
+}));
+assert.equal(holdWss(split, two).length, 2);
+const j = split[1].values.findIndex(([t]) => t * 1000 >= Date.parse(pilot.steadyStart));
+split[1].values[j][1] = 0;
+assert.throws(() => holdWss(split, two), /Invalid WSS/);
+split[1].values.splice(j, 1);
+assert.throws(() => holdWss(split, two), /Nonconcurrent/);
+console.log("Offline OK. Pilot WSS samples including background:", hold);

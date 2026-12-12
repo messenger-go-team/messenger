@@ -1,0 +1,13 @@
+{
+  "utc": "2026-12-12T13:53:41.8145794Z",
+  "os": "Майкрософт Windows 11 Домашняя",
+  "cpu": "AMD Ryzen 5 PRO 5675U with Radeon Graphics     ",
+  "cores": 6,
+  "threads": 12,
+  "cpuLoadPercent": 12,
+  "totalRamKiB": 16150876,
+  "freeRamKiB": 6223252,
+  "volumeCFreeBytes": 30980448256,
+  "runningK6": 0,
+  "k6": "k6.exe v2.4.0 (commit/dd9395906d, go1.26.11, windows/amd64)"
+}
