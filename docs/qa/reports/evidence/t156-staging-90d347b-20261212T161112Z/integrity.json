@@ -1,0 +1,73 @@
+{
+  "stages": [
+    {
+      "stage": "r1-pilot40",
+      "journalAcks": 120,
+      "uniqueMessageIds": 120,
+      "connectionsOpened": 40,
+      "lastOpenUtc": "2026-12-12T16:18:41.999Z",
+      "firstCloseUtc": "2026-12-12T16:20:02.351Z",
+      "loggedSpanLastOpenToFirstCloseS": 80.352,
+      "noLoggedCloseBeforeEnd": true,
+      "codes": {
+        "1000": 40
+      },
+      "matchedSequenceAndDigest": true,
+      "pagesBothSides": 4,
+      "lastCloseUtc": "2026-12-12T16:20:02.416Z",
+      "k6HeldAtDrain": 40,
+      "k6Closed": 40,
+      "observedCloseEvents": 40,
+      "missingCloseEvents": 0,
+      "closeAccountingMatches": true
+    },
+    {
+      "stage": "r1-step10",
+      "journalAcks": 1800,
+      "uniqueMessageIds": 1800,
+      "connectionsOpened": 100,
+      "lastOpenUtc": "2026-12-12T16:20:52.031Z",
+      "firstCloseUtc": "2026-12-12T16:22:42.402Z",
+      "loggedSpanLastOpenToFirstCloseS": 110.371,
+      "noLoggedCloseBeforeEnd": true,
+      "codes": {
+        "1000": 100
+      },
+      "matchedSequenceAndDigest": true,
+      "pagesBothSides": 40,
+      "lastCloseUtc": "2026-12-12T16:22:42.490Z",
+      "k6HeldAtDrain": 100,
+      "k6Closed": 100,
+      "observedCloseEvents": 100,
+      "missingCloseEvents": 0,
+      "closeAccountingMatches": true
+    },
+    {
+      "stage": "r1-step25",
+      "journalAcks": 4500,
+      "uniqueMessageIds": 4500,
+      "connectionsOpened": 250,
+      "lastOpenUtc": "2026-12-12T16:24:09.215Z",
+      "firstCloseUtc": "2026-12-12T16:25:59.571Z",
+      "loggedSpanLastOpenToFirstCloseS": 110.356,
+      "noLoggedCloseBeforeEnd": true,
+      "codes": {
+        "1000": 209
+      },
+      "matchedSequenceAndDigest": true,
+      "pagesBothSides": 100,
+      "lastCloseUtc": "2026-12-12T16:25:59.846Z",
+      "k6HeldAtDrain": 250,
+      "k6Closed": 179,
+      "observedCloseEvents": 209,
+      "missingCloseEvents": 41,
+      "closeAccountingMatches": false
+    }
+  ],
+  "acrossStages": {
+    "uniqueAcks": 6420,
+    "uniqueClientMessageIds": 6420,
+    "journalEntries": 6420,
+    "chatsWithBaseline": 125
+  }
+}

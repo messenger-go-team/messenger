@@ -1,0 +1,415 @@
+{
+  "inventory": {
+    "samples": 14,
+    "cpuPercent": [
+      83.4899,
+      100.0
+    ],
+    "holdCpuPercent": [
+      null,
+      null
+    ],
+    "memAvailableMiB": [
+      225.3516,
+      663.7266
+    ],
+    "diskAvailableMiB": [
+      5002.9922,
+      5006.3164
+    ],
+    "oomStart": 0,
+    "oomEnd": 0,
+    "http": {
+      "200": 14
+    },
+    "compikCpuPercent": [
+      8.5785,
+      15.0025
+    ],
+    "compikFreeMiB": [
+      3292.0,
+      3508.0
+    ],
+    "containerPeaks": {
+      "ingress": {
+        "cpuPercent": 5.3,
+        "miB": 10.44
+      },
+      "chat-1": {
+        "cpuPercent": 4.42,
+        "miB": 23.75
+      },
+      "auth-1": {
+        "cpuPercent": 94.98,
+        "miB": 544.4
+      },
+      "chat-2": {
+        "cpuPercent": 6.35,
+        "miB": 12.12
+      },
+      "history-1": {
+        "cpuPercent": 9.86,
+        "miB": 20.51
+      },
+      "redis-1": {
+        "cpuPercent": 0.62,
+        "miB": 9.648
+      },
+      "postgres-1": {
+        "cpuPercent": 16.54,
+        "miB": 67.79
+      }
+    },
+    "postgresSamples": {
+      "Activity": 112,
+      "Client": 110,
+      "none": 14
+    },
+    "postgresThrottleUsec": 0,
+    "redisPublishIntervalMeansUs": [
+      3.3607,
+      6.6418
+    ],
+    "serverHoldP95RangeMs": {},
+    "poolInUseMax": null
+  },
+  "r1-pilot40": {
+    "samples": 8,
+    "cpuPercent": [
+      18.5135,
+      65.9489
+    ],
+    "holdCpuPercent": [
+      18.6532,
+      19.1547
+    ],
+    "memAvailableMiB": [
+      228.8203,
+      392.4102
+    ],
+    "diskAvailableMiB": [
+      5001.4531,
+      5002.0234
+    ],
+    "oomStart": 0,
+    "oomEnd": 0,
+    "http": {
+      "200": 8
+    },
+    "compikCpuPercent": [
+      7.0471,
+      20.5529
+    ],
+    "compikFreeMiB": [
+      3250.0,
+      3809.0
+    ],
+    "containerPeaks": {
+      "ingress": {
+        "cpuPercent": 1.32,
+        "miB": 10.93
+      },
+      "chat-1": {
+        "cpuPercent": 6.14,
+        "miB": 29.16
+      },
+      "auth-1": {
+        "cpuPercent": 64.09,
+        "miB": 543.9
+      },
+      "history-1": {
+        "cpuPercent": 4.51,
+        "miB": 21.68
+      },
+      "redis-1": {
+        "cpuPercent": 5.56,
+        "miB": 11.89
+      },
+      "postgres-1": {
+        "cpuPercent": 4.85,
+        "miB": 77.39
+      }
+    },
+    "postgresSamples": {
+      "Activity": 63,
+      "Client": 72,
+      "none": 8,
+      "Timeout": 1
+    },
+    "postgresThrottleUsec": 0,
+    "redisPublishIntervalMeansUs": [
+      3.8947,
+      21.9032
+    ],
+    "serverHoldP95RangeMs": {
+      "save_p95": [
+        8.75,
+        17.125
+      ],
+      "fanout_p95": [
+        4.7949,
+        4.8
+      ],
+      "ack_p95": [
+        8.75,
+        17.125
+      ]
+    },
+    "poolInUseMax": 3.0
+  },
+  "r1-step10": {
+    "samples": 11,
+    "cpuPercent": [
+      23.3266,
+      82.9022
+    ],
+    "holdCpuPercent": [
+      23.3266,
+      30.8266
+    ],
+    "memAvailableMiB": [
+      340.5586,
+      515.7891
+    ],
+    "diskAvailableMiB": [
+      4998.75,
+      5001.3867
+    ],
+    "oomStart": 0,
+    "oomEnd": 0,
+    "http": {
+      "200": 11
+    },
+    "compikCpuPercent": [
+      7.7312,
+      15.1916
+    ],
+    "compikFreeMiB": [
+      3828.0,
+      4425.0
+    ],
+    "containerPeaks": {
+      "ingress": {
+        "cpuPercent": 0.48,
+        "miB": 13.42
+      },
+      "chat-1": {
+        "cpuPercent": 5.68,
+        "miB": 34.47
+      },
+      "auth-1": {
+        "cpuPercent": 75.6,
+        "miB": 526.3
+      },
+      "history-1": {
+        "cpuPercent": 3.78,
+        "miB": 23.17
+      },
+      "redis-1": {
+        "cpuPercent": 6.02,
+        "miB": 12.22
+      },
+      "postgres-1": {
+        "cpuPercent": 9.51,
+        "miB": 78.46
+      }
+    },
+    "postgresSamples": {
+      "Activity": 86,
+      "Client": 103,
+      "Timeout": 2,
+      "none": 11
+    },
+    "postgresThrottleUsec": 0,
+    "redisPublishIntervalMeansUs": [
+      3.1481,
+      6.6683
+    ],
+    "serverHoldP95RangeMs": {
+      "save_p95": [
+        6.6981,
+        7.6875
+      ],
+      "fanout_p95": [
+        4.7938,
+        4.8049
+      ],
+      "ack_p95": [
+        7.3583,
+        7.6974
+      ]
+    },
+    "poolInUseMax": 0.0
+  },
+  "r1-step25": {
+    "samples": 13,
+    "cpuPercent": [
+      28.0082,
+      99.9332
+    ],
+    "holdCpuPercent": [
+      46.174,
+      48.0702
+    ],
+    "memAvailableMiB": [
+      313.0586,
+      578.9922
+    ],
+    "diskAvailableMiB": [
+      4993.1328,
+      4998.7305
+    ],
+    "oomStart": 0,
+    "oomEnd": 0,
+    "http": {
+      "200": 13
+    },
+    "compikCpuPercent": [
+      6.2628,
+      13.3237
+    ],
+    "compikFreeMiB": [
+      4148.0,
+      4573.0
+    ],
+    "containerPeaks": {
+      "ingress": {
+        "cpuPercent": 0.94,
+        "miB": 17.91
+      },
+      "chat-1": {
+        "cpuPercent": 8.98,
+        "miB": 46.52
+      },
+      "auth-1": {
+        "cpuPercent": 92.56,
+        "miB": 475.0
+      },
+      "history-1": {
+        "cpuPercent": 8.23,
+        "miB": 19.74
+      },
+      "redis-1": {
+        "cpuPercent": 6.64,
+        "miB": 12.12
+      },
+      "postgres-1": {
+        "cpuPercent": 13.47,
+        "miB": 77.76
+      }
+    },
+    "postgresSamples": {
+      "Activity": 100,
+      "Client": 129,
+      "none": 13,
+      "IO": 1,
+      "Timeout": 4
+    },
+    "postgresThrottleUsec": 0,
+    "redisPublishIntervalMeansUs": [
+      2.4333,
+      6.5597
+    ],
+    "serverHoldP95RangeMs": {
+      "save_p95": [
+        8.2815,
+        9.2839
+      ],
+      "fanout_p95": [
+        4.8236,
+        4.869
+      ],
+      "ack_p95": [
+        8.4909,
+        9.4296
+      ]
+    },
+    "poolInUseMax": 0.0
+  },
+  "r1-step50": {
+    "samples": 20,
+    "cpuPercent": [
+      34.3558,
+      99.9334
+    ],
+    "holdCpuPercent": [
+      83.311,
+      99.0722
+    ],
+    "memAvailableMiB": [
+      230.9844,
+      641.8906
+    ],
+    "diskAvailableMiB": [
+      4962.043,
+      4992.8516
+    ],
+    "oomStart": 0,
+    "oomEnd": 0,
+    "http": {
+      "200": 20
+    },
+    "compikCpuPercent": [
+      6.2018,
+      17.211
+    ],
+    "compikFreeMiB": [
+      4034.0,
+      4628.0
+    ],
+    "containerPeaks": {
+      "ingress": {
+        "cpuPercent": 2.23,
+        "miB": 25.37
+      },
+      "chat-1": {
+        "cpuPercent": 19.33,
+        "miB": 81.64
+      },
+      "auth-1": {
+        "cpuPercent": 92.98,
+        "miB": 526.8
+      },
+      "history-1": {
+        "cpuPercent": 18.52,
+        "miB": 19.02
+      },
+      "redis-1": {
+        "cpuPercent": 5.52,
+        "miB": 12.58
+      },
+      "postgres-1": {
+        "cpuPercent": 46.38,
+        "miB": 116.2
+      }
+    },
+    "postgresSamples": {
+      "Activity": 155,
+      "Client": 189,
+      "none": 42,
+      "IO": 1,
+      "LWLock": 6,
+      "Timeout": 5
+    },
+    "postgresThrottleUsec": 0,
+    "redisPublishIntervalMeansUs": [
+      2.1562,
+      5.986
+    ],
+    "serverHoldP95RangeMs": {
+      "save_p95": [
+        487.5664,
+        639.5418
+      ],
+      "fanout_p95": [
+        234.5011,
+        302.7778
+      ],
+      "ack_p95": [
+        673.6405,
+        906.4983
+      ]
+    },
+    "poolInUseMax": 16.0
+  }
+}
