@@ -366,8 +366,10 @@ export function ChatListPage() {
           chatId ? 'hidden lg:flex' : 'flex',
         )}
       >
-        <header className="flex items-center justify-between gap-3 px-4 pt-5 pb-3 lg:pt-3 lg:pb-2">
-          <h1 className="self-start text-xl font-semibold tracking-tight lg:mt-2">Чаты</h1>
+        <header className="flex items-center justify-between gap-3 px-4 pt-5 pb-3 lg:pt-3">
+          <h1 className="self-start text-xl font-semibold tracking-tight lg:mt-[5px] lg:font-auth lg:text-lg/6 lg:tracking-normal">
+            Чаты
+          </h1>
           <Button
             type="button"
             size="icon"
@@ -380,11 +382,11 @@ export function ChatListPage() {
           </Button>
         </header>
 
-        <div className="flex w-full flex-col gap-1 self-stretch px-4 pb-3">
+        <div className="flex w-full flex-col gap-1 self-stretch border-b border-border px-4 pb-3 lg:border-b-0 lg:inset-shadow-[0_-1px_0_var(--border)]">
           <label htmlFor={searchId} className="sr-only">
             Поиск по логину
           </label>
-          {/* Figma Input: 312×40 stretch; filled/focus — white, border #94A3B8, radius 12 */}
+          {/* Figma Input: 312×40 stretch; radius 12 */}
           <div className="relative h-10 w-full self-stretch lg:w-[312px]">
             <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -398,10 +400,9 @@ export function ChatListPage() {
                 setOpenError(null)
               }}
               className={cn(
-                'h-10 min-h-9 w-full gap-2 rounded-[12px] border bg-card py-2.5 pr-4 pl-10',
-                // Focus: только border 1px solid #94A3B8, без ring/glow
+                'h-10 min-h-9 w-full gap-2 rounded-[12px] border border-border bg-card py-2.5 pr-4 pl-10 transition-none',
                 'focus:border-[#94A3B8] focus:ring-0 focus-visible:border-[#94A3B8] focus-visible:ring-0 focus-visible:ring-offset-0',
-                query.trim() ? 'border-[#94A3B8]' : 'border-border',
+                'focus:not-placeholder-shown:border-[#38BDF8] focus:not-placeholder-shown:inset-shadow-[0_0_0_0.5px_#38BDF8]',
               )}
               autoComplete="off"
             />
@@ -518,7 +519,11 @@ function ChatsPanel({
         {refreshErrorBanner}
         <div className="flex flex-col items-center gap-5 px-6 pt-4 text-center">
           <p className="text-base text-foreground">У вас нет чатов</p>
-          <Button type="button" className="h-11 rounded-xl px-4 text-base" onClick={onFindPerson}>
+          <Button
+            type="button"
+            className="h-11 rounded-xl px-4 text-base lg:h-8"
+            onClick={onFindPerson}
+          >
             Найти человека
           </Button>
         </div>
@@ -670,6 +675,7 @@ function SearchPanel({
               <Button
                 type="button"
                 size="sm"
+                className="lg:min-w-[86px] lg:border-primary lg:bg-card lg:bg-none lg:px-2 lg:font-normal lg:text-primary lg:hover:bg-accent lg:hover:opacity-100"
                 disabled={opening}
                 aria-label={`Написать ${item.username}`}
                 onClick={() => void onWrite(item)}

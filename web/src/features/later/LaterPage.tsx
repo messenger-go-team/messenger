@@ -103,7 +103,7 @@ function LaterList({
   status: LaterRemindersStatus
   loadError: string | null
 }) {
-  const { user } = useAuth()
+  const { user, logout } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const { chatList } = useWs()
@@ -304,7 +304,7 @@ function LaterList({
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
       <AppNav
         active="later"
-        laterDueCount={groups[0]?.items.length ?? 0}
+        onLogout={() => void logout()}
         className={cn('order-last md:order-first', selectedChat && 'max-lg:hidden')}
       />
 
@@ -314,11 +314,17 @@ function LaterList({
           selectedChat && 'max-lg:hidden',
         )}
       >
-        <header className="h-[152px] shrink-0 border-b border-border px-4 pt-[72px] md:h-[132px] md:px-6 md:pt-[52px] lg:h-[108px] lg:px-4 lg:pt-7">
-          <h1 ref={headingRef} tabIndex={-1} className="text-lg/6 font-semibold">
+        <header className="h-[100px] shrink-0 border-b border-border px-4 pt-5 md:h-[132px] md:px-6 md:pt-[52px] lg:h-[108px] lg:px-4 lg:pt-[17px]">
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-xl/7 font-semibold tracking-tight lg:font-auth lg:text-lg/6 lg:tracking-normal"
+          >
             Требует внимания
           </h1>
-          <p className="mt-3 text-sm/5 text-slate-500">Видно только вам</p>
+          <p className="mt-3 text-sm/5 text-slate-500 lg:mt-[14px] lg:font-auth lg:text-[13px]">
+            Видно только вам
+          </p>
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
@@ -404,7 +410,7 @@ function LaterList({
 
       <main
         className={cn(
-          'min-h-0 min-w-0 flex-1 bg-muted/20',
+          'min-h-0 min-w-0 flex-1 bg-muted/20 lg:bg-background',
           selectedChat ? 'flex' : 'hidden items-center justify-center lg:flex',
         )}
       >
@@ -510,6 +516,7 @@ function LaterList({
                 dateId={dateId}
                 dateRef={dateRef}
                 disabled={rescheduleBusy}
+                compactOnDesktop
                 onClearDate={() => void submitReschedule(null)}
                 onCancel={() => {
                   setReschedulingId(null)
@@ -532,7 +539,7 @@ function LaterList({
               <Button
                 type="button"
                 variant="outline"
-                className="h-9 w-20"
+                className="h-9 w-20 lg:h-8"
                 disabled={rescheduleBusy}
                 onClick={submitPicker}
               >

@@ -284,11 +284,13 @@ export function ContactsPage() {
           selectedChat && 'max-lg:hidden',
         )}
       >
-        <header className="h-[72px] shrink-0 px-4 pt-5 lg:h-14">
-          <h1 className="text-xl font-semibold tracking-tight">Контакты</h1>
+        <header className="h-[72px] shrink-0 px-4 pt-5 lg:h-14 lg:pt-[17px]">
+          <h1 className="text-xl font-semibold tracking-tight lg:font-auth lg:text-lg/6 lg:tracking-normal">
+            Контакты
+          </h1>
         </header>
 
-        <div className="px-4 pb-3">
+        <div className="border-b border-border px-4 pb-3">
           <label htmlFor={searchId} className="sr-only">
             Поиск контактов и людей
           </label>
@@ -305,9 +307,9 @@ export function ContactsPage() {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               className={cn(
-                'h-10 min-h-9 w-full gap-2 rounded-[12px] border bg-card py-2.5 pr-4 pl-10',
-                'focus:border-[#94A3B8] focus:ring-0 focus-visible:border-[#94A3B8] focus-visible:ring-0 focus-visible:ring-offset-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring',
-                query.trim() ? 'border-[#94A3B8]' : 'border-border',
+                'h-10 min-h-9 w-full gap-2 rounded-[12px] border border-border bg-card py-2.5 pr-4 pl-10 transition-none',
+                'focus:border-[#94A3B8] focus:ring-0 focus-visible:border-[#94A3B8] focus-visible:ring-0 focus-visible:ring-offset-0',
+                'focus:not-placeholder-shown:border-[#38BDF8] focus:not-placeholder-shown:inset-shadow-[0_0_0_0.5px_#38BDF8]',
               )}
               autoComplete="off"
             />
@@ -438,7 +440,7 @@ export function ContactsPage() {
 
       <main
         className={cn(
-          'min-h-0 min-w-0 flex-1 bg-muted/20',
+          'min-h-0 min-w-0 flex-1 bg-muted/20 lg:bg-background',
           selectedChat ? 'flex' : 'hidden items-center justify-center lg:flex',
         )}
       >
@@ -532,7 +534,7 @@ function ContactRow({
           type="button"
           variant="outline"
           className={cn(
-            'h-11 rounded-[8px] px-4 lg:h-8 lg:px-2.5',
+            'h-11 rounded-[8px] px-4 lg:h-8 lg:min-w-[86px] lg:px-2',
             selected && 'border-transparent bg-[#acf0f2] text-slate-900 hover:bg-[#acf0f2]',
           )}
           disabled={disabled}
