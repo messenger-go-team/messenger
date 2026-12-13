@@ -20,6 +20,12 @@ const ajv = new Ajv2020({
 });
 addFormats(ajv);
 ajv.addFormat("int64", { type: "number", validate: Number.isSafeInteger });
+ajv.addKeyword({
+  keyword: "x-maxUtf8Bytes",
+  type: "string",
+  schemaType: "number",
+  validate: (max, value) => value.isWellFormed() && Buffer.byteLength(value, "utf8") <= max,
+});
 for (const keyword of ["example", "components"])
   ajv.addKeyword({ keyword, valid: true });
 const cache = new Map();
