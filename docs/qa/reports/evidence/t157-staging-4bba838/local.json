@@ -1,0 +1,26 @@
+{
+  "source": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+  "environment": "Windows 11, Docker Desktop, UTC 2026-12-12",
+  "nginx": {
+    "method": "python deploy/nginx/test_routing.py (recipe of make test-nginx)",
+    "observations": [
+      "test_acme_and_https_redirect (__main__.RoutingTest.test_acme_and_https_redirect) ... ok",
+      "test_private_and_unknown_routes_are_closed (__main__.RoutingTest.test_private_and_unknown_routes_are_closed) ... ok",
+      "test_public_routes_preserve_method_uri_and_authorization (__main__.RoutingTest.test_public_routes_preserve_method_uri_and_authorization) ... ok",
+      "test_staging_rate_limits (__main__.RoutingTest.test_staging_rate_limits) ... ok",
+      "Ran 4 tests in 13.841s",
+      "OK"
+    ],
+    "publicRateLimitProbe": false
+  },
+  "frontend": {
+    "build:staging": 0,
+    "check:staging-pwa": 0,
+    "suiteStarted": "2026-12-12T21:01:50Z",
+    "checks": [
+      "Test Files 56 passed (56)",
+      "Tests 810 passed (810)",
+      "Duration 72.62s (environment 53%, tests 24%, setup 15%, import 6%, transform 2%)"
+    ]
+  }
+}

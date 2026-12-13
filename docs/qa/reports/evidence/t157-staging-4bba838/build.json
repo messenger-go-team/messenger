@@ -1,0 +1,531 @@
+{
+  "staging": "https://staging.tidingm.ru/app/",
+  "deploymentRun": 49023225058,
+  "deploymentJob": 150789611232,
+  "confirmedAt": "2026-12-12T20:37:21Z",
+  "verifiedArtifact": {
+    "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+    "artifact": "16637082102",
+    "files": {
+      "/app/index.html": "96fd89c230fda2abfcfbd10462899414293c457159821572b62dc487f738099e",
+      "/app/assets/index-DjRQUyNA.js": "e899d37160f751fd8cc27be1f7177e1c621e1e26ac950c0786cc6c0eec78983f",
+      "/app/assets/index-bJCHT_ow.css": "6f8cbbb12b43e4757bfa6aa68eec29b32eabac2b7ce62023a628d702b00a4a42"
+    },
+    "sha256": "0a74ea34ce1f37b5682a722e0e680bbf9845234383ffe4f1288468311a6833d2"
+  },
+  "observations": {
+    "firstSmoke": {
+      "before": {
+        "utc": "2026-12-12T21:05:34Z",
+        "control": "T156 inactive | CD allowed | Nginx staging defaults",
+        "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+        "services": {
+          "chat-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 28 minutes (healthy)"
+          },
+          "auth-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 28 minutes"
+          },
+          "chat-2": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 28 minutes (healthy)"
+          },
+          "history-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 28 minutes"
+          }
+        },
+        "up": {
+          "auth": 1,
+          "chat-1": 1,
+          "prometheus": 1,
+          "history": 1,
+          "chat-2": 1,
+          "grafana": 1
+        }
+      },
+      "after": {
+        "utc": "2026-12-12T21:07:22Z",
+        "control": "T156 inactive | CD allowed | Nginx staging defaults",
+        "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+        "services": {
+          "chat-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 30 minutes (healthy)"
+          },
+          "auth-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 30 minutes"
+          },
+          "chat-2": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 30 minutes (healthy)"
+          },
+          "history-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 30 minutes"
+          }
+        },
+        "up": {
+          "auth": 1,
+          "chat-1": 1,
+          "prometheus": 1,
+          "history": 1,
+          "chat-2": 1,
+          "grafana": 1
+        }
+      }
+    },
+    "loginAndReconnect": {
+      "before": {
+        "utc": "2026-12-12T21:07:22Z",
+        "control": "T156 inactive | CD allowed | Nginx staging defaults",
+        "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+        "services": {
+          "chat-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 30 minutes (healthy)"
+          },
+          "auth-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 30 minutes"
+          },
+          "chat-2": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 30 minutes (healthy)"
+          },
+          "history-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 30 minutes"
+          }
+        },
+        "up": {
+          "auth": 1,
+          "chat-1": 1,
+          "prometheus": 1,
+          "history": 1,
+          "chat-2": 1,
+          "grafana": 1
+        }
+      },
+      "after": {
+        "utc": "2026-12-12T21:07:51Z",
+        "control": "T156 inactive | CD allowed | Nginx staging defaults",
+        "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+        "services": {
+          "chat-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 30 minutes (healthy)"
+          },
+          "auth-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 30 minutes"
+          },
+          "chat-2": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 30 minutes (healthy)"
+          },
+          "history-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 30 minutes"
+          }
+        },
+        "up": {
+          "auth": 1,
+          "chat-1": 1,
+          "prometheus": 1,
+          "history": 1,
+          "chat-2": 1,
+          "grafana": 1
+        }
+      }
+    },
+    "contactsAndPresence": {
+      "before": {
+        "utc": "2026-12-12T21:07:51Z",
+        "control": "T156 inactive | CD allowed | Nginx staging defaults",
+        "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+        "services": {
+          "chat-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 30 minutes (healthy)"
+          },
+          "auth-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 30 minutes"
+          },
+          "chat-2": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 30 minutes (healthy)"
+          },
+          "history-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 30 minutes"
+          }
+        },
+        "up": {
+          "auth": 1,
+          "chat-1": 1,
+          "prometheus": 1,
+          "history": 1,
+          "chat-2": 1,
+          "grafana": 1
+        }
+      },
+      "after": {
+        "utc": "2026-12-12T21:08:23Z",
+        "control": "T156 inactive | CD allowed | Nginx staging defaults",
+        "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+        "services": {
+          "chat-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 31 minutes (healthy)"
+          },
+          "auth-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 31 minutes"
+          },
+          "chat-2": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 31 minutes (healthy)"
+          },
+          "history-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 31 minutes"
+          }
+        },
+        "up": {
+          "auth": 1,
+          "chat-1": 1,
+          "prometheus": 1,
+          "history": 1,
+          "chat-2": 1,
+          "grafana": 1
+        }
+      }
+    },
+    "Chrome": {
+      "before": {
+        "utc": "2026-12-12T21:08:23Z",
+        "control": "T156 inactive | CD allowed | Nginx staging defaults",
+        "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+        "services": {
+          "chat-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 31 minutes (healthy)"
+          },
+          "auth-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 31 minutes"
+          },
+          "chat-2": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 31 minutes (healthy)"
+          },
+          "history-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 31 minutes"
+          }
+        },
+        "up": {
+          "auth": 1,
+          "chat-1": 1,
+          "prometheus": 1,
+          "history": 1,
+          "chat-2": 1,
+          "grafana": 1
+        }
+      },
+      "after": {
+        "utc": "2026-12-12T21:08:57Z",
+        "control": "T156 inactive | CD allowed | Nginx staging defaults",
+        "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+        "services": {
+          "chat-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 31 minutes (healthy)"
+          },
+          "auth-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 31 minutes"
+          },
+          "chat-2": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 31 minutes (healthy)"
+          },
+          "history-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 31 minutes"
+          }
+        },
+        "up": {
+          "auth": 1,
+          "chat-1": 1,
+          "prometheus": 1,
+          "history": 1,
+          "chat-2": 1,
+          "grafana": 1
+        }
+      }
+    },
+    "Edge": {
+      "before": {
+        "utc": "2026-12-12T21:08:57Z",
+        "control": "T156 inactive | CD allowed | Nginx staging defaults",
+        "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+        "services": {
+          "chat-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 31 minutes (healthy)"
+          },
+          "auth-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 31 minutes"
+          },
+          "chat-2": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 31 minutes (healthy)"
+          },
+          "history-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 31 minutes"
+          }
+        },
+        "up": {
+          "auth": 1,
+          "chat-1": 1,
+          "prometheus": 1,
+          "history": 1,
+          "chat-2": 1,
+          "grafana": 1
+        }
+      },
+      "after": {
+        "utc": "2026-12-12T21:10:04Z",
+        "control": "T156 inactive | CD allowed | Nginx staging defaults",
+        "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+        "services": {
+          "chat-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 32 minutes (healthy)"
+          },
+          "auth-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 32 minutes"
+          },
+          "chat-2": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 32 minutes (healthy)"
+          },
+          "history-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 32 minutes"
+          }
+        },
+        "up": {
+          "auth": 1,
+          "chat-1": 1,
+          "prometheus": 1,
+          "history": 1,
+          "chat-2": 1,
+          "grafana": 1
+        }
+      }
+    },
+    "nativeFocusSmoke": {
+      "before": {
+        "utc": "2026-12-12T21:14:43Z",
+        "control": "T156 inactive | CD allowed | Nginx staging defaults",
+        "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+        "services": {
+          "chat-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 37 minutes (healthy)"
+          },
+          "auth-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 37 minutes"
+          },
+          "chat-2": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 37 minutes (healthy)"
+          },
+          "history-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 37 minutes"
+          }
+        },
+        "up": {
+          "auth": 1,
+          "chat-1": 1,
+          "prometheus": 1,
+          "history": 1,
+          "chat-2": 1,
+          "grafana": 1
+        }
+      },
+      "after": {
+        "utc": "2026-12-12T21:18:12Z",
+        "control": "T156 inactive | CD allowed | Nginx staging defaults",
+        "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+        "services": {
+          "chat-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 41 minutes (healthy)"
+          },
+          "auth-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 41 minutes"
+          },
+          "chat-2": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 41 minutes (healthy)"
+          },
+          "history-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 41 minutes"
+          }
+        },
+        "up": {
+          "auth": 1,
+          "chat-1": 1,
+          "prometheus": 1,
+          "history": 1,
+          "chat-2": 1,
+          "grafana": 1
+        }
+      }
+    },
+    "androidOffline": {
+      "before": {
+        "utc": "2026-12-12T21:19:38Z",
+        "control": "T156 inactive | CD allowed | Nginx staging defaults",
+        "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+        "services": {
+          "chat-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 42 minutes (healthy)"
+          },
+          "auth-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 42 minutes"
+          },
+          "chat-2": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 42 minutes (healthy)"
+          },
+          "history-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 42 minutes"
+          }
+        },
+        "up": {
+          "auth": 1,
+          "chat-1": 1,
+          "prometheus": 1,
+          "history": 1,
+          "chat-2": 1,
+          "grafana": 1
+        }
+      },
+      "after": {
+        "utc": "2026-12-12T21:22:37Z",
+        "control": "T156 inactive | CD allowed | Nginx staging defaults",
+        "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+        "services": {
+          "chat-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 45 minutes (healthy)"
+          },
+          "auth-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 45 minutes"
+          },
+          "chat-2": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 45 minutes (healthy)"
+          },
+          "history-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 45 minutes"
+          }
+        },
+        "up": {
+          "auth": 1,
+          "chat-1": 1,
+          "prometheus": 1,
+          "history": 1,
+          "chat-2": 1,
+          "grafana": 1
+        }
+      }
+    },
+    "androidB": {
+      "before": {
+        "utc": "2026-12-12T21:22:37Z",
+        "control": "T156 inactive | CD allowed | Nginx staging defaults",
+        "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+        "services": {
+          "chat-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 45 minutes (healthy)"
+          },
+          "auth-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 45 minutes"
+          },
+          "chat-2": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 45 minutes (healthy)"
+          },
+          "history-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 45 minutes"
+          }
+        },
+        "up": {
+          "auth": 1,
+          "chat-1": 1,
+          "prometheus": 1,
+          "history": 1,
+          "chat-2": 1,
+          "grafana": 1
+        }
+      },
+      "after": {
+        "utc": "2026-12-12T21:23:36Z",
+        "control": "T156 inactive | CD allowed | Nginx staging defaults",
+        "frontend": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+        "services": {
+          "chat-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 46 minutes (healthy)"
+          },
+          "auth-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 46 minutes"
+          },
+          "chat-2": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 46 minutes (healthy)"
+          },
+          "history-1": {
+            "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+            "state": "Up 46 minutes"
+          }
+        },
+        "up": {
+          "auth": 1,
+          "chat-1": 1,
+          "prometheus": 1,
+          "history": 1,
+          "chat-2": 1,
+          "grafana": 1
+        }
+      }
+    }
+  },
+  "notes": "Each measurement has matching surrounding checks. The controls were read only."
+}
