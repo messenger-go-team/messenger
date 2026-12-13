@@ -67,7 +67,7 @@ for (const [api, spec] of Object.entries(specs))
             : method === "get" && route === "/users/{user_id}/avatar"
               ? { 500: "TestAvatarUploadIntegration", 503: "TestAvatarReadSlots" }[status]
               : method === "delete" && route === "/me/avatar"
-                ? { 500: "TestAvatarDeleteIntegration" }[status]
+                ? { 500: "TestAvatarUploadIntegration" }[status]
                 : undefined);
         if (goAvatarFailure) {
           const { validate } = responseSchema(api, route, method, status);

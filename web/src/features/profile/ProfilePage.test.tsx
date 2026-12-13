@@ -8,8 +8,18 @@ import { login, putMyAvatar, type User } from '@/api/auth'
 import { expectMainTabs } from '@/test/mainTabs'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
 import { __avatarCacheTestReset } from '@/features/avatar/avatarCache'
+import { bumpAvatarSessionEpoch } from '@/features/auth/avatarSessionEpoch'
 import { ProfilePage } from '@/features/profile/ProfilePage'
 import { server } from '../../../mocks/server'
+
+vi.mock('@/features/avatar/prepareAvatar', () => ({
+  prepareAvatarFile: async (file: Blob) => {
+    const { validateAvatarFile } = await import('@/api/auth')
+    const validation = validateAvatarFile(file)
+    if (!validation.ok) return validation
+    return { ok: true as const, file }
+  },
+}))
 
 const ALICE: User = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -65,6 +75,7 @@ function ProfileHarness({
     if (!sessionRef) return
     sessionRef.current = {
       setSession: ({ user: nextUser, accessToken: nextToken }) => {
+        bumpAvatarSessionEpoch()
         setUser(nextUser)
         setAccessToken(nextToken)
       },
@@ -260,6 +271,7 @@ describe('ProfilePage', () => {
     const trigger = screen.getByLabelText('Фото профиля')
     expect(trigger.querySelector('svg')).toBeNull()
     await user.click(trigger)
+    expect(trigger.querySelector('svg')).not.toBeNull()
 
     const sheet = await screen.findByRole('dialog', { name: 'Действия с фото' })
     expect(sheet.className).toContain('bottom-[68px]')
@@ -304,6 +316,7 @@ describe('ProfilePage', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Удалить фотографию' })
     expect(dialog.className).toContain('w-[245px]')
     expect(dialog.className).toContain('lg:left-[calc(50%+196px)]')
+    expect(dialog.className).toContain('md:max-lg:bottom-8')
     await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
 
     await waitFor(() => {
@@ -372,6 +385,8 @@ describe('ProfilePage', () => {
     await user.upload(input, file)
 
     const alert = await screen.findByRole('alert')
+    expect(alert.parentElement?.className).toContain('top-1/2')
+    expect(alert.parentElement?.className).toContain('w-[min(calc(100vw-2rem),343px)]')
     expect(alert).toHaveTextContent('Ошибка загрузки')
     expect(alert).toHaveTextContent('Сервер занят загрузкой. Попробуйте чуть позже.')
     await user.click(screen.getByRole('button', { name: 'Закрыть уведомление' }))
@@ -432,6 +447,53 @@ describe('ProfilePage', () => {
     expect(screen.queryByLabelText('Фото профиля')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Загрузить фото профиля')).toBeInTheDocument()
     expect(screen.queryByTestId('avatar-loading')).not.toBeInTheDocument()
+  })
+
+  it('ignores a delayed upload after the same user gets a new token', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const lateVersion = crypto.randomUUID()
+    server.use(
+      http.put('/me/avatar', async () => {
+        await gate
+        return HttpResponse.json({ avatar_version: lateVersion })
+      }),
+    )
+
+    const aliceSession = await login({ username: 'alice_1', password: 'correct-horse-battery' })
+    const sessionRef: {
+      current: { setSession: (next: { user: User; accessToken: string }) => void }
+    } = {
+      current: { setSession: () => undefined },
+    }
+    const user = userEvent.setup()
+    render(
+      <ProfileHarness
+        initialUser={ALICE}
+        accessToken={aliceSession.access_token}
+        sessionRef={sessionRef}
+      />,
+    )
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    await user.upload(
+      input,
+      new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'avatar.png', { type: 'image/png' }),
+    )
+    sessionRef.current.setSession({
+      user: ALICE,
+      accessToken: `${aliceSession.access_token}-rotated`,
+    })
+    release()
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('avatar-loading')).not.toBeInTheDocument()
+    })
+    expect(screen.getByText('alice_1')).toBeInTheDocument()
+    expect(screen.getByLabelText('Загрузить фото профиля')).toBeInTheDocument()
+    expect(document.querySelector('img.object-cover')).toBeNull()
   })
 
   it('ignores a delayed delete result after the account switches', async () => {

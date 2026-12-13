@@ -2,7 +2,7 @@ import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { Dialog } from '@base-ui/react/dialog'
 import { Menu } from '@base-ui/react/menu'
 import { Camera, X } from 'lucide-react'
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useId, useRef, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
 import { deleteMyAvatar, putMyAvatar } from '@/api/auth'
 import toastIcon from '@/assets/toast.svg'
@@ -15,6 +15,10 @@ import { UserAvatar } from '@/features/avatar/UserAvatar'
 import { invalidateAvatarCache } from '@/features/avatar/avatarCache'
 import { messageFromAvatarError } from '@/features/avatar/avatarErrors'
 import { prepareAvatarFile } from '@/features/avatar/prepareAvatar'
+import {
+  currentAvatarSessionEpoch,
+  matchesAvatarSessionEpoch,
+} from '@/features/auth/avatarSessionEpoch'
 import { BREAKPOINTS } from '@/lib/breakpoints'
 import { cn } from '@/lib/utils'
 
@@ -49,10 +53,12 @@ function getDesktopServerSnapshot() {
 /** Профиль текущего пользователя (Figma 20:107 + avatar frames mobile/tablet/desktop). */
 export function ProfilePage() {
   const { user, accessToken, logout, updateUser } = useAuth()
+  const sessionKey = `${user?.id ?? ''}:${accessToken ?? ''}`
+
   // Remount на смене сессии сбрасывает dialog/uploading/deleting без setState-in-effect.
   return (
     <ProfilePageContent
-      key={`${user?.id ?? ''}:${accessToken ?? ''}`}
+      key={sessionKey}
       user={user}
       accessToken={accessToken}
       logout={logout}
@@ -77,8 +83,6 @@ function ProfilePageContent({
   const photoTriggerRef = useRef<HTMLButtonElement>(null)
   const sheetReplaceRef = useRef<HTMLButtonElement>(null)
   const fileInputId = useId()
-  const userRef = useRef(user)
-  const accessTokenRef = useRef(accessToken)
   const [uploading, setUploading] = useState(false)
   const [notice, setNotice] = useState<{ title: string; message: string } | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -95,14 +99,6 @@ function ProfilePageContent({
   // Derived: closing on desktop without setState-in-effect (eslint react-hooks).
   const showCompactSheet = compact && compactSheetOpen
 
-  useEffect(() => {
-    userRef.current = user
-    accessTokenRef.current = accessToken
-  }, [user, accessToken])
-
-  const sameSession = (userId: string, token: string) =>
-    userRef.current?.id === userId && accessTokenRef.current === token
-
   const openPicker = () => {
     setNotice(null)
     setCompactSheetOpen(false)
@@ -116,25 +112,26 @@ function ProfilePageContent({
 
     const startedUserId = user.id
     const startedToken = accessToken
+    const startedEpoch = currentAvatarSessionEpoch()
     setUploading(true)
     setNotice(null)
     try {
       const prepared = await prepareAvatarFile(file)
-      if (!sameSession(startedUserId, startedToken)) return
+      if (!matchesAvatarSessionEpoch(startedEpoch)) return
       if (!prepared.ok) {
         setNotice({ title: 'Ошибка загрузки', message: prepared.message })
         return
       }
       const { avatar_version } = await putMyAvatar(prepared.file, startedToken)
-      // Поздний ответ после logout/смены аккаунта не трогает чужой профиль.
-      if (!sameSession(startedUserId, startedToken)) return
+      // Поздний ответ после смены сессии, в том числе повторного входа того же пользователя.
+      if (!matchesAvatarSessionEpoch(startedEpoch)) return
       invalidateAvatarCache(startedUserId)
       updateUser({ avatar_version }, { expectUserId: startedUserId })
     } catch (error) {
-      if (!sameSession(startedUserId, startedToken)) return
+      if (!matchesAvatarSessionEpoch(startedEpoch)) return
       setNotice({ title: 'Ошибка загрузки', message: messageFromAvatarError(error) })
     } finally {
-      if (sameSession(startedUserId, startedToken)) setUploading(false)
+      if (matchesAvatarSessionEpoch(startedEpoch)) setUploading(false)
     }
   }
 
@@ -142,6 +139,7 @@ function ProfilePageContent({
     if (!user || !accessToken || deleting) return
     const startedUserId = user.id
     const startedToken = accessToken
+    const startedEpoch = currentAvatarSessionEpoch()
     if (!hasPhoto) {
       setDeleteOpen(false)
       return
@@ -150,19 +148,19 @@ function ProfilePageContent({
     setNotice(null)
     try {
       await deleteMyAvatar(startedToken)
-      if (!sameSession(startedUserId, startedToken)) return
+      if (!matchesAvatarSessionEpoch(startedEpoch)) return
       invalidateAvatarCache(startedUserId)
       updateUser({ avatar_version: null }, { expectUserId: startedUserId })
       setDeleteOpen(false)
     } catch (error) {
-      if (!sameSession(startedUserId, startedToken)) return
+      if (!matchesAvatarSessionEpoch(startedEpoch)) return
       setNotice({
         title: 'Ошибка удаления',
         message: messageFromAvatarError(error, 'delete'),
       })
       setDeleteOpen(false)
     } finally {
-      if (sameSession(startedUserId, startedToken)) setDeleting(false)
+      if (matchesAvatarSessionEpoch(startedEpoch)) setDeleting(false)
     }
   }
 
@@ -256,6 +254,11 @@ function ProfilePageContent({
                     size="lg"
                     uploading={uploading}
                   />
+                  {showCompactSheet ? (
+                    <span className={cameraBadgeClass} aria-hidden>
+                      <Camera className="size-3" />
+                    </span>
+                  ) : null}
                 </button>
               ) : (
                 <UserAvatar
@@ -297,7 +300,7 @@ function ProfilePageContent({
               ) : null}
             </div>
             {notice ? (
-              <div className="pointer-events-none fixed inset-x-4 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] z-[70] flex justify-center md:bottom-6 md:left-[68px] lg:bottom-12 lg:left-[392px]">
+              <div className="pointer-events-none fixed top-1/2 left-1/2 z-[70] flex w-[min(calc(100vw-2rem),343px)] -translate-x-1/2 -translate-y-1/2 justify-center md:left-[calc(50%+34px)] lg:left-[calc(50%+196px)] lg:w-[328px]">
                 <section
                   role="alert"
                   className="pointer-events-auto w-full max-w-[328px] rounded-lg border border-border bg-card p-4 text-left shadow-lg"
@@ -430,7 +433,7 @@ function ProfilePageContent({
       <AlertDialog.Root open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialog.Portal>
           <AlertDialog.Backdrop className="fixed inset-0 z-[60] bg-black/40" />
-          <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-[61] w-[245px] -translate-x-1/2 -translate-y-1/2 rounded-[8px] border border-border bg-card p-6 text-left shadow-[0_4px_16px_rgb(0_0_0_/0.06)] outline-none md:left-[calc(50%+34px)] lg:left-[calc(50%+196px)]">
+          <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-[61] w-[245px] -translate-x-1/2 -translate-y-1/2 rounded-[8px] border border-border bg-card p-6 text-left shadow-[0_4px_16px_rgb(0_0_0_/0.06)] outline-none md:left-[calc(50%+34px)] md:max-lg:top-auto md:max-lg:bottom-8 md:max-lg:translate-y-0 lg:top-1/2 lg:bottom-auto lg:left-[calc(50%+196px)] lg:-translate-y-1/2">
             <AlertDialog.Title className="text-lg/6 font-semibold">
               Удалить фотографию
             </AlertDialog.Title>

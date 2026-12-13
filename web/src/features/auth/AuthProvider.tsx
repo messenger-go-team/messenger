@@ -28,6 +28,7 @@ import {
 } from '@/features/auth/refreshCoordinator'
 import { markSessionExpired } from '@/features/auth/sessionEnded'
 import { clearAvatarCache } from '@/features/avatar/avatarCache'
+import { bumpAvatarSessionEpoch } from '@/features/auth/avatarSessionEpoch'
 import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 
 /** Обновляем access-токен за минуту до истечения `expires_in`. */
@@ -114,6 +115,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     bootstrapRetryRef.current = null
     setSessionLoadError(null)
     setCoordinatorEpoch(null)
+    bumpAvatarSessionEpoch()
     setAccessToken(null)
     setUser(null)
     clearAvatarCache()
@@ -256,6 +258,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       updateLogoutPending(null)
       setLogoutError(null)
       accessTokenRef.current = token
+      bumpAvatarSessionEpoch()
       setAccessToken(token)
       setUser(profile)
       clearRefreshTimer()

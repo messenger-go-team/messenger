@@ -104,13 +104,17 @@ describe('prepareAvatarFile', () => {
     })
   })
 
-  it('sends a small file unchanged when the browser cannot decode it', async () => {
+  it('does not upload the original file when decoding fails', async () => {
     const file = new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' })
     const result = await prepareAvatarFile(file, {
       decode: async () => {
         throw new Error('decode')
       },
     })
-    expect(result).toEqual({ ok: true, file })
+    expect(result).toEqual({
+      ok: false,
+      code: 'validation_error',
+      message: 'Не удалось обработать изображение.',
+    })
   })
 })

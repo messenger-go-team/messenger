@@ -289,5 +289,10 @@ func TestAvatarUploadIntegration(t *testing.T) {
 		t.Fatalf("read error: status=%d, headers=%v", status, headers)
 	}
 	requireAvatarError(t, headers, body, "internal_error")
+	status, headers, body = request(http.MethodDelete, "/me/avatar", aliceToken, "", nil, false)
+	if status != http.StatusInternalServerError {
+		t.Fatalf("delete error: status=%d, want 500", status)
+	}
+	requireAvatarError(t, headers, body, "internal_error")
 
 }

@@ -59,7 +59,7 @@ function outputMime(type: string): 'image/jpeg' | 'image/png' | null {
 
 /**
  * Готовит JPEG/PNG к PUT: EXIF-ориентация и уменьшение до лимитов Auth.
- * Если браузер не смог прочитать файл, маленький допустимый файл уходит как есть.
+ * Ошибка декодирования не отправляет исходный файл: сервер мог бы его прочитать и отклонить по пикселям.
  */
 export async function prepareAvatarFile(
   file: Blob,
@@ -80,8 +80,7 @@ export async function prepareAvatarFile(
   try {
     bitmap = await decode(file)
   } catch {
-    const validation = validateAvatarFile(file)
-    return validation.ok ? { ok: true, file } : validation
+    return { ok: false, code: 'validation_error', message: PROCESS_ERROR }
   }
 
   try {
