@@ -13,7 +13,7 @@ export interface ThreadMessage {
   seq?: number
   senderId: string
   body: string
-  createdAt: string
+  createdAt?: string
   status: ThreadMessageStatus
   mine: boolean
 }
@@ -101,7 +101,7 @@ export function mergeThreadMessages({
         seq: item.seq,
         senderId: currentUserId,
         body: item.body,
-        createdAt: item.createdAt ?? new Date(0).toISOString(),
+        createdAt: item.createdAt,
         status: item.seq != null ? statusFromPeerCursor(item.seq, peerReceipts) : 'sent',
         mine: true,
       }
@@ -120,7 +120,7 @@ export function mergeThreadMessages({
       seq: item.seq,
       senderId: currentUserId,
       body: item.body,
-      createdAt: item.createdAt ?? new Date(0).toISOString(),
+      createdAt: item.createdAt,
       status: item.status === 'failed' ? 'failed' : 'sending',
       mine: true,
     })
@@ -132,7 +132,10 @@ export function mergeThreadMessages({
     }
     if (left.seq != null && right.seq == null) return -1
     if (left.seq == null && right.seq != null) return 1
-    return left.createdAt.localeCompare(right.createdAt) || left.key.localeCompare(right.key)
+    return (
+      (left.createdAt ?? '').localeCompare(right.createdAt ?? '') ||
+      left.key.localeCompare(right.key)
+    )
   })
 }
 
