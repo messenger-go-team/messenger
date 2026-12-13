@@ -5,6 +5,7 @@ import { Camera, X } from 'lucide-react'
 import { useId, useRef, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
 import { deleteMyAvatar, putMyAvatar } from '@/api/auth'
+import { ApiError } from '@/api/client'
 import toastIcon from '@/assets/toast.svg'
 import { AppNav } from '@/components/AppNav'
 import { buttonVariants } from '@/components/ui/button'
@@ -33,7 +34,7 @@ const cameraBadgeClass =
 /** Figma mobile/tablet sheet: полная ширина кнопок h=44, как «Сменить пароль» на compact. */
 const sheetActionClass = 'h-11 w-full max-w-[312px] rounded-[8px] text-sm font-normal'
 /** Общий текст ошибки загрузки в макетах, без разбивки по коду API. */
-const UPLOAD_ERROR_TEXT = 'Не удалось загрузить фото. Попробуйте ещё раз.'
+const UPLOAD_ERROR_TEXT = 'Загрузка фотографии не удалась. Попробуйте еще раз'
 
 const DESKTOP_QUERY = `(min-width: ${BREAKPOINTS.desktop}px)`
 
@@ -143,6 +144,10 @@ function ProfilePageContent({
     const startedUserId = user.id
     const startedToken = accessToken
     const startedEpoch = currentAvatarSessionEpoch()
+    const clearAvatar = () => {
+      invalidateAvatarCache(startedUserId)
+      updateUser({ avatar_version: null }, { expectUserId: startedUserId })
+    }
     if (!hasPhoto) {
       setDeleteOpen(false)
       return
@@ -152,15 +157,18 @@ function ProfilePageContent({
     try {
       await deleteMyAvatar(startedToken)
       if (!matchesAvatarSessionEpoch(startedEpoch)) return
-      invalidateAvatarCache(startedUserId)
-      updateUser({ avatar_version: null }, { expectUserId: startedUserId })
+      clearAvatar()
       setDeleteOpen(false)
     } catch (error) {
       if (!matchesAvatarSessionEpoch(startedEpoch)) return
-      setNotice({
-        title: 'Ошибка удаления',
-        message: messageFromAvatarError(error, 'delete'),
-      })
+      if (error instanceof ApiError && error.code === 'avatar_not_found') {
+        clearAvatar()
+      } else {
+        setNotice({
+          title: 'Ошибка удаления',
+          message: messageFromAvatarError(error, 'delete'),
+        })
+      }
       setDeleteOpen(false)
     } finally {
       if (matchesAvatarSessionEpoch(startedEpoch)) setDeleting(false)
@@ -210,7 +218,7 @@ function ProfilePageContent({
                     <Menu.Positioner side="right" align="start" sideOffset={8} className="z-[50]">
                       <Menu.Popup
                         className={cn(
-                          'min-w-[10rem] rounded-lg bg-white py-1 text-foreground outline-none',
+                          'w-[120px] rounded-lg bg-white py-1 text-foreground outline-none',
                           'shadow-[0_4px_16px_rgb(0_0_0_/0.06)]',
                         )}
                       >

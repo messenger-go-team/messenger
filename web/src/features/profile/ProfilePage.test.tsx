@@ -264,6 +264,7 @@ describe('ProfilePage', () => {
     await user.click(screen.getByLabelText('Фото профиля'))
     expect(await screen.findByRole('menuitem', { name: 'Заменить фото' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Удалить фото' })).toBeInTheDocument()
+    expect(screen.getByRole('menu').className).toContain('w-[120px]')
   })
 
   it('opens bottom action sheet with Figma button styles on compact widths', async () => {
@@ -333,6 +334,52 @@ describe('ProfilePage', () => {
     expect(avatar.querySelector('img')).toBeNull()
   })
 
+  it('clears the stale profile photo when it was already deleted elsewhere', async () => {
+    stubDesktopMatchMedia(true)
+    const { user } = await renderProfileWithPhoto()
+
+    server.use(
+      http.delete('/me/avatar', () =>
+        HttpResponse.json({ code: 'avatar_not_found', message: 'missing' }, { status: 404 }),
+      ),
+    )
+
+    await user.click(screen.getByLabelText('Фото профиля'))
+    await user.click(await screen.findByRole('menuitem', { name: 'Удалить фото' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Удалить фотографию' })
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    const uploadTrigger = await screen.findByLabelText('Загрузить фото профиля')
+    const avatar = uploadTrigger.previousElementSibling?.previousElementSibling as HTMLElement
+    expect(avatar).toHaveTextContent('A')
+    expect(avatar.querySelector('img')).toBeNull()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('keeps the photo and shows an error when delete fails', async () => {
+    stubDesktopMatchMedia(true)
+    const { user } = await renderProfileWithPhoto()
+
+    server.use(
+      http.delete('/me/avatar', () =>
+        HttpResponse.json({ code: 'internal_error', message: 'failed' }, { status: 500 }),
+      ),
+    )
+
+    await user.click(screen.getByLabelText('Фото профиля'))
+    await user.click(await screen.findByRole('menuitem', { name: 'Удалить фото' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Удалить фотографию' })
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Ошибка удаления')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    const avatar = screen.getByLabelText('Фото профиля')
+    expect(avatar.querySelector('img.object-cover')).toBeTruthy()
+    expect(screen.queryByLabelText('Загрузить фото профиля')).not.toBeInTheDocument()
+  })
+
   it('deletes via compact sheet then confirmation dialog', async () => {
     stubDesktopMatchMedia(false)
     const { user } = await renderProfileWithPhoto()
@@ -392,7 +439,7 @@ describe('ProfilePage', () => {
     expect(alert.parentElement?.className).toContain('top-1/2')
     expect(alert.parentElement?.className).toContain('w-[min(calc(100vw-2rem),343px)]')
     expect(alert).toHaveTextContent('Ошибка загрузки')
-    expect(alert).toHaveTextContent('Не удалось загрузить фото. Попробуйте ещё раз.')
+    expect(alert).toHaveTextContent('Загрузка фотографии не удалась. Попробуйте еще раз')
     await user.click(screen.getByRole('button', { name: 'Закрыть уведомление' }))
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     await waitFor(() => {
@@ -406,7 +453,7 @@ describe('ProfilePage', () => {
     const file = new File([new Uint8Array([1, 2, 3])], 'x.gif', { type: 'image/gif' })
     fireEvent.change(input, { target: { files: [file] } })
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Не удалось загрузить фото. Попробуйте ещё раз.',
+      'Загрузка фотографии не удалась. Попробуйте еще раз',
     )
   })
 
