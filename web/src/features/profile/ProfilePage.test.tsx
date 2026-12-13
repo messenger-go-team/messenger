@@ -458,7 +458,9 @@ describe('ProfilePage', () => {
     await waitFor(() => {
       expect(screen.getByText('bob_2')).toBeInTheDocument()
     })
-    expect(screen.queryByRole('alertdialog', { name: 'Удалить фотографию' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('alertdialog', { name: 'Удалить фотографию' }),
+    ).not.toBeInTheDocument()
     const bobPhoto = screen.getByLabelText('Фото профиля')
     expect(bobPhoto).toBeInTheDocument()
     expect(bobPhoto).not.toBeDisabled()
@@ -533,7 +535,9 @@ describe('ProfilePage', () => {
     await user.tab()
     focusStaysInModal()
     await user.keyboard('{Escape}')
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Действия с фото' })).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Действия с фото' })).not.toBeInTheDocument(),
+    )
     await waitFor(() => expect(trigger).toHaveFocus())
   })
 })
