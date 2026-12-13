@@ -1,10 +1,11 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { Dialog } from '@base-ui/react/dialog'
 import { Menu } from '@base-ui/react/menu'
-import { Camera } from 'lucide-react'
+import { Camera, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
-import { deleteMyAvatar, putMyAvatar, validateAvatarFile } from '@/api/auth'
+import { deleteMyAvatar, putMyAvatar } from '@/api/auth'
+import toastIcon from '@/assets/toast.svg'
 import { AppNav } from '@/components/AppNav'
 import { buttonVariants } from '@/components/ui/button'
 import type { User } from '@/api/auth'
@@ -13,6 +14,7 @@ import { useAuth } from '@/features/auth/useAuth'
 import { UserAvatar } from '@/features/avatar/UserAvatar'
 import { invalidateAvatarCache } from '@/features/avatar/avatarCache'
 import { messageFromAvatarError } from '@/features/avatar/avatarErrors'
+import { prepareAvatarFile } from '@/features/avatar/prepareAvatar'
 import { BREAKPOINTS } from '@/lib/breakpoints'
 import { cn } from '@/lib/utils'
 
@@ -78,7 +80,7 @@ function ProfilePageContent({
   const userRef = useRef(user)
   const accessTokenRef = useRef(accessToken)
   const [uploading, setUploading] = useState(false)
-  const [uploadError, setUploadError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<{ title: string; message: string } | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [compactSheetOpen, setCompactSheetOpen] = useState(false)
@@ -102,7 +104,7 @@ function ProfilePageContent({
     userRef.current?.id === userId && accessTokenRef.current === token
 
   const openPicker = () => {
-    setUploadError(null)
+    setNotice(null)
     setCompactSheetOpen(false)
     fileInputRef.current?.click()
   }
@@ -112,25 +114,25 @@ function ProfilePageContent({
     event.target.value = ''
     if (!file || !user || !accessToken) return
 
-    const validation = validateAvatarFile(file)
-    if (!validation.ok) {
-      setUploadError(validation.message)
-      return
-    }
-
     const startedUserId = user.id
     const startedToken = accessToken
     setUploading(true)
-    setUploadError(null)
+    setNotice(null)
     try {
-      const { avatar_version } = await putMyAvatar(file, startedToken)
+      const prepared = await prepareAvatarFile(file)
+      if (!sameSession(startedUserId, startedToken)) return
+      if (!prepared.ok) {
+        setNotice({ title: 'Ошибка загрузки', message: prepared.message })
+        return
+      }
+      const { avatar_version } = await putMyAvatar(prepared.file, startedToken)
       // Поздний ответ после logout/смены аккаунта не трогает чужой профиль.
       if (!sameSession(startedUserId, startedToken)) return
       invalidateAvatarCache(startedUserId)
       updateUser({ avatar_version }, { expectUserId: startedUserId })
     } catch (error) {
       if (!sameSession(startedUserId, startedToken)) return
-      setUploadError(messageFromAvatarError(error))
+      setNotice({ title: 'Ошибка загрузки', message: messageFromAvatarError(error) })
     } finally {
       if (sameSession(startedUserId, startedToken)) setUploading(false)
     }
@@ -140,8 +142,12 @@ function ProfilePageContent({
     if (!user || !accessToken || deleting) return
     const startedUserId = user.id
     const startedToken = accessToken
+    if (!hasPhoto) {
+      setDeleteOpen(false)
+      return
+    }
     setDeleting(true)
-    setUploadError(null)
+    setNotice(null)
     try {
       await deleteMyAvatar(startedToken)
       if (!sameSession(startedUserId, startedToken)) return
@@ -150,7 +156,10 @@ function ProfilePageContent({
       setDeleteOpen(false)
     } catch (error) {
       if (!sameSession(startedUserId, startedToken)) return
-      setUploadError(messageFromAvatarError(error, 'delete'))
+      setNotice({
+        title: 'Ошибка удаления',
+        message: messageFromAvatarError(error, 'delete'),
+      })
       setDeleteOpen(false)
     } finally {
       if (sameSession(startedUserId, startedToken)) setDeleting(false)
@@ -223,7 +232,7 @@ function ProfilePageContent({
                     </Menu.Positioner>
                   </Menu.Portal>
                 </Menu.Root>
-              ) : hasPhoto ? (
+              ) : compact ? (
                 <button
                   ref={photoTriggerRef}
                   type="button"
@@ -232,7 +241,7 @@ function ProfilePageContent({
                   aria-expanded={showCompactSheet}
                   aria-haspopup="dialog"
                   onClick={() => {
-                    setUploadError(null)
+                    setNotice(null)
                     setCompactSheetOpen(true)
                   }}
                   className={cn(
@@ -247,9 +256,6 @@ function ProfilePageContent({
                     size="lg"
                     uploading={uploading}
                   />
-                  <span className={cameraBadgeClass} aria-hidden>
-                    <Camera className="size-3" />
-                  </span>
                 </button>
               ) : (
                 <UserAvatar
@@ -271,7 +277,7 @@ function ProfilePageContent({
                   void onFileChange(event)
                 }}
               />
-              {!hasPhoto ? (
+              {!hasPhoto && !compact ? (
                 <button
                   type="button"
                   disabled={uploading || !accessToken}
@@ -290,10 +296,37 @@ function ProfilePageContent({
                 </button>
               ) : null}
             </div>
-            {uploadError ? (
-              <p className="mt-3 max-w-full text-sm text-destructive" role="alert">
-                {uploadError}
-              </p>
+            {notice ? (
+              <div className="pointer-events-none fixed inset-x-4 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] z-[70] flex justify-center md:bottom-6 md:left-[68px] lg:bottom-12 lg:left-[392px]">
+                <section
+                  role="alert"
+                  className="pointer-events-auto w-full max-w-[328px] rounded-lg border border-border bg-card p-4 text-left shadow-lg"
+                >
+                  <div className="flex items-start gap-2">
+                    <img
+                      src={toastIcon}
+                      alt=""
+                      width={20}
+                      height={20}
+                      className="size-5 shrink-0"
+                    />
+                    <h2 className="min-w-0 flex-1 text-sm leading-5 font-semibold">
+                      {notice.title}
+                    </h2>
+                    <button
+                      type="button"
+                      aria-label="Закрыть уведомление"
+                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-2"
+                      onClick={() => {
+                        setNotice(null)
+                      }}
+                    >
+                      <X className="size-4" aria-hidden />
+                    </button>
+                  </div>
+                  <p className="mt-2 text-sm leading-5 text-muted-foreground">{notice.message}</p>
+                </section>
+              </div>
             ) : null}
             <p className="mt-4 max-w-full text-lg/6 font-semibold wrap-anywhere">
               {user?.username ?? '—'}
@@ -370,7 +403,7 @@ function ProfilePageContent({
             initialFocus={sheetReplaceRef}
             finalFocus={photoTriggerRef}
             aria-modal="true"
-            className="fixed inset-x-0 bottom-[68px] z-[56] flex flex-col items-center gap-2 border-0 bg-transparent p-0 px-6 shadow-none outline-none md:bottom-8 md:left-[68px] lg:hidden"
+            className="fixed inset-x-0 bottom-[68px] z-[56] flex flex-col items-center gap-2 border-0 bg-transparent p-0 px-6 shadow-none outline-none md:left-[68px] lg:hidden"
           >
             <Dialog.Title className="sr-only">Действия с фото</Dialog.Title>
             <button
@@ -380,7 +413,7 @@ function ProfilePageContent({
               className={cn(buttonVariants({ variant: 'outline' }), sheetActionClass)}
               onClick={openPicker}
             >
-              Заменить фото
+              {hasPhoto ? 'Заменить фото' : 'Загрузить из галереи'}
             </button>
             <button
               type="button"
@@ -397,7 +430,7 @@ function ProfilePageContent({
       <AlertDialog.Root open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialog.Portal>
           <AlertDialog.Backdrop className="fixed inset-0 z-[60] bg-black/40" />
-          <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-[61] w-[min(calc(100vw-2.5rem),338px)] -translate-x-1/2 -translate-y-1/2 rounded-[8px] border border-border bg-card p-6 text-left shadow-[0_4px_16px_rgb(0_0_0_/0.06)] outline-none md:w-[min(calc(100vw-3rem),364px)]">
+          <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-[61] w-[245px] -translate-x-1/2 -translate-y-1/2 rounded-[8px] border border-border bg-card p-6 text-left shadow-[0_4px_16px_rgb(0_0_0_/0.06)] outline-none md:left-[calc(50%+34px)] lg:left-[calc(50%+196px)]">
             <AlertDialog.Title className="text-lg/6 font-semibold">
               Удалить фотографию
             </AlertDialog.Title>

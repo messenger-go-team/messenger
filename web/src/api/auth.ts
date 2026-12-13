@@ -16,7 +16,7 @@ export interface UserAvatarResult {
   version: string | null
 }
 
-/** Клиентская проверка типа и размера до PUT (EXIF-ориентация — отдельный шаг, см. findings). */
+/** Клиентская проверка типа и размера. Подготовка растра — prepareAvatarFile. */
 export function validateAvatarFile(
   file: Blob,
 ): { ok: true } | { ok: false; code: string; message: string } {

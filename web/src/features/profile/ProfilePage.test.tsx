@@ -205,6 +205,18 @@ describe('ProfilePage', () => {
     expect(await screen.findByRole('heading', { name: 'Смена пароля' })).toBeInTheDocument()
   })
 
+  it('opens gallery and delete actions on a compact profile without a photo', async () => {
+    stubDesktopMatchMedia(false)
+    const { user } = await renderProfile()
+
+    expect(screen.queryByLabelText('Загрузить фото профиля')).not.toBeInTheDocument()
+    await user.click(screen.getByLabelText('Фото профиля'))
+
+    const sheet = await screen.findByRole('dialog', { name: 'Действия с фото' })
+    expect(within(sheet).getByRole('button', { name: 'Загрузить из галереи' })).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: 'Удалить фото' })).toBeInTheDocument()
+  })
+
   it('shows initials and camera upload when the user has no avatar_version', async () => {
     await renderProfile()
     const camera = screen.getByLabelText('Загрузить фото профиля')
@@ -246,10 +258,12 @@ describe('ProfilePage', () => {
     const { user } = await renderProfileWithPhoto()
 
     const trigger = screen.getByLabelText('Фото профиля')
-    expect(trigger.querySelector('svg')).toBeTruthy()
+    expect(trigger.querySelector('svg')).toBeNull()
     await user.click(trigger)
 
     const sheet = await screen.findByRole('dialog', { name: 'Действия с фото' })
+    expect(sheet.className).toContain('bottom-[68px]')
+    expect(sheet.className).not.toContain('bottom-8')
     const replace = within(sheet).getByRole('button', { name: 'Заменить фото' })
     const remove = within(sheet).getByRole('button', { name: 'Удалить фото' })
     expect(replace.className).toMatch(/border-primary/)
@@ -288,6 +302,8 @@ describe('ProfilePage', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Удалить фото' }))
 
     const dialog = await screen.findByRole('alertdialog', { name: 'Удалить фотографию' })
+    expect(dialog.className).toContain('w-[245px]')
+    expect(dialog.className).toContain('lg:left-[calc(50%+196px)]')
     await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
 
     await waitFor(() => {
@@ -315,8 +331,11 @@ describe('ProfilePage', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Загрузить фото профиля')).toBeInTheDocument()
+      const avatar = screen.getByLabelText('Фото профиля')
+      expect(avatar.querySelector('img')).toBeNull()
+      expect(avatar).toHaveTextContent('A')
     })
+    expect(screen.queryByLabelText('Загрузить фото профиля')).not.toBeInTheDocument()
   })
 
   it('keeps the photo when delete is cancelled', async () => {
@@ -352,9 +371,11 @@ describe('ProfilePage', () => {
     })
     await user.upload(input, file)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Сервер занят загрузкой. Попробуйте чуть позже.',
-    )
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Ошибка загрузки')
+    expect(alert).toHaveTextContent('Сервер занят загрузкой. Попробуйте чуть позже.')
+    await user.click(screen.getByRole('button', { name: 'Закрыть уведомление' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     await waitFor(() => {
       expect(avatarRoot.querySelector('img.object-cover')?.getAttribute('src')).toBe(previousSrc)
     })
