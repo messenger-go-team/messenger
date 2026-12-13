@@ -571,7 +571,7 @@ describe('ChatThread', () => {
       expect(within(confirmedBubble as HTMLElement).getByText('отправлено')).toBeInTheDocument()
       expect(confirmedBubble?.querySelector('time')).toHaveAttribute(
         'datetime',
-        mockWs.storedMessages[0]?.created_at,
+        mockWs.storedMessages[0]?.createdAt,
       )
     })
     expect(mockWs.received[1]?.payload).toEqual(mockWs.received[0]?.payload)
