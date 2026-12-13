@@ -1,0 +1,888 @@
+{
+  "task": 157,
+  "case": "Two concurrent staging logins and client reconnects",
+  "revision": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+  "origin": "https://staging.tidingm.ru",
+  "network": {
+    "oneClientMachine": true,
+    "browserProcess": "one Chrome instance",
+    "independentContexts": 2,
+    "explicitBrowserProxy": false,
+    "serverRemoteAddressObserved": false
+  },
+  "nginx": {
+    "documented": [
+      {
+        "route": "POST /auth/login",
+        "ratePerMinute": 30,
+        "burst": 12
+      },
+      {
+        "route": "GET /ws with WebSocket Upgrade",
+        "ratePerMinute": 120,
+        "burst": 24
+      }
+    ],
+    "activeConfigurationInspected": false,
+    "source": "Owner message relayed to QA. Current effective rate/burst not read by tester."
+  },
+  "steps": [
+    {
+      "name": "staging-build",
+      "started": "2026-12-12T21:07:41.099Z",
+      "status": "PASS",
+      "fact": {
+        "backend": {
+          "run": 49023225058,
+          "job": 150789611232,
+          "at": "2026-12-12T20:37:21Z",
+          "deploymentId": 8501699081,
+          "atChecked": "2026-12-12T21:07:40.525Z",
+          "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee"
+        },
+        "frontend": {
+          "A": {
+            "/app/index.html": {
+              "sha256": "96fd89c230fda2abfcfbd10462899414293c457159821572b62dc487f738099e",
+              "at": "2026-12-12T21:07:41.194Z"
+            },
+            "/app/assets/index-bJCHT_ow.css": {
+              "sha256": "6f8cbbb12b43e4757bfa6aa68eec29b32eabac2b7ce62023a628d702b00a4a42",
+              "at": "2026-12-12T21:07:41.295Z"
+            },
+            "/app/assets/index-DjRQUyNA.js": {
+              "sha256": "e899d37160f751fd8cc27be1f7177e1c621e1e26ac950c0786cc6c0eec78983f",
+              "at": "2026-12-12T21:07:41.410Z"
+            }
+          },
+          "B": {
+            "/app/index.html": {
+              "sha256": "96fd89c230fda2abfcfbd10462899414293c457159821572b62dc487f738099e",
+              "at": "2026-12-12T21:07:41.257Z"
+            },
+            "/app/assets/index-bJCHT_ow.css": {
+              "sha256": "6f8cbbb12b43e4757bfa6aa68eec29b32eabac2b7ce62023a628d702b00a4a42",
+              "at": "2026-12-12T21:07:41.374Z"
+            },
+            "/app/assets/index-DjRQUyNA.js": {
+              "sha256": "e899d37160f751fd8cc27be1f7177e1c621e1e26ac950c0786cc6c0eec78983f",
+              "at": "2026-12-12T21:07:41.521Z"
+            }
+          }
+        }
+      },
+      "ended": "2026-12-12T21:07:41.521Z"
+    },
+    {
+      "name": "concurrent-login",
+      "started": "2026-12-12T21:07:41.524Z",
+      "status": "PASS",
+      "fact": {
+        "workflow": "two browser login clicks started in parallel",
+        "results": [
+          {
+            "role": "A",
+            "login": 200,
+            "me": 200,
+            "requestAt": "2026-12-12T21:07:41.926Z",
+            "responseAt": "2026-12-12T21:07:42.086Z",
+            "requestId": "TJOIPW4ASUBO4W2JCEOWNDLCPZ",
+            "upgrade": {
+              "at": "2026-12-12T21:07:42.291Z",
+              "status": 101,
+              "requestId": "EECW2I6U3OGEE6QNKG6JZV6G6G",
+              "protocol": "messenger.v1"
+            }
+          },
+          {
+            "role": "B",
+            "login": 200,
+            "me": 200,
+            "requestAt": "2026-12-12T21:07:41.926Z",
+            "responseAt": "2026-12-12T21:07:42.230Z",
+            "requestId": "4XXOMRNQFSPTKIYUZBQQSO2FQW",
+            "upgrade": {
+              "at": "2026-12-12T21:07:42.319Z",
+              "status": 101,
+              "requestId": "7WEC4FHVVUUDIG5QO2ZEY4OIZ7",
+              "protocol": "messenger.v1"
+            }
+          }
+        ],
+        "requestStartSeparationMs": 0,
+        "requestsOverlapped": true
+      },
+      "ended": "2026-12-12T21:07:42.444Z"
+    },
+    {
+      "name": "group-reconnect",
+      "started": "2026-12-12T21:07:42.446Z",
+      "status": "PASS",
+      "fact": {
+        "bothDisconnectedAt": "2026-12-12T21:07:42.646Z",
+        "restoreStartSeparationMs": 0,
+        "upgradeSeparationMs": 369,
+        "results": [
+          {
+            "role": "A",
+            "oldGeneration": 1,
+            "closedAt": "2026-12-12T21:07:42.632Z",
+            "newGeneration": 2,
+            "restored": {
+              "role": "A",
+              "requestedAt": "2026-12-12T21:07:42.646Z",
+              "completedAt": "2026-12-12T21:07:42.647Z"
+            },
+            "upgrade": {
+              "at": "2026-12-12T21:07:43.863Z",
+              "status": 101,
+              "requestId": "NIC4MZLMSSAM7DZZSWYJEFCKBT",
+              "protocol": "messenger.v1"
+            }
+          },
+          {
+            "role": "B",
+            "oldGeneration": 1,
+            "closedAt": "2026-12-12T21:07:42.629Z",
+            "newGeneration": 2,
+            "restored": {
+              "role": "B",
+              "requestedAt": "2026-12-12T21:07:42.646Z",
+              "completedAt": "2026-12-12T21:07:42.647Z"
+            },
+            "upgrade": {
+              "at": "2026-12-12T21:07:43.494Z",
+              "status": 101,
+              "requestId": "7W6TUOTQR5X2JNOFI27CYMXRBL",
+              "protocol": "messenger.v1"
+            }
+          }
+        ]
+      },
+      "ended": "2026-12-12T21:07:44.090Z"
+    },
+    {
+      "name": "exchange-after-reconnect",
+      "started": "2026-12-12T21:07:44.091Z",
+      "status": "PASS",
+      "fact": {
+        "messages": [
+          {
+            "sender": "A",
+            "peer": "B",
+            "seq": 66,
+            "id": "item-116",
+            "bodySha": "d19376b41e70ff70d19f7ec68ecbe647752f3afdcaa2b36371252b1483274b07",
+            "ws": {
+              "ackGeneration": 2,
+              "newGeneration": 2
+            }
+          },
+          {
+            "sender": "B",
+            "peer": "A",
+            "seq": 67,
+            "id": "item-117",
+            "bodySha": "20a6375ed0240c2b0a629bc5980acffa5937406367eb8baee95f2212574fdce3",
+            "ws": {
+              "ackGeneration": 2,
+              "newGeneration": 2
+            }
+          }
+        ],
+        "histories": [
+          {
+            "role": "A",
+            "status": 200,
+            "rows": [
+              {
+                "id": "item-116",
+                "seq": 66,
+                "count": 1
+              },
+              {
+                "id": "item-117",
+                "seq": 67,
+                "count": 1
+              }
+            ]
+          },
+          {
+            "role": "B",
+            "status": 200,
+            "rows": [
+              {
+                "id": "item-116",
+                "seq": 66,
+                "count": 1
+              },
+              {
+                "id": "item-117",
+                "seq": 67,
+                "count": 1
+              }
+            ]
+          }
+        ]
+      },
+      "ended": "2026-12-12T21:07:44.608Z"
+    },
+    {
+      "name": "logout-and-final-build",
+      "started": "2026-12-12T21:07:44.609Z",
+      "status": "PASS",
+      "fact": {
+        "logout": [
+          {
+            "role": "A",
+            "status": 204,
+            "at": "2026-12-12T21:07:44.923Z"
+          },
+          {
+            "role": "B",
+            "status": 204,
+            "at": "2026-12-12T21:07:44.920Z"
+          }
+        ],
+        "backend": {
+          "run": 49023225058,
+          "job": 150789611232,
+          "at": "2026-12-12T20:37:21Z",
+          "deploymentId": 8501699081,
+          "atChecked": "2026-12-12T21:07:48.220Z",
+          "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee"
+        },
+        "frontend": {
+          "A": {
+            "/app/index.html": {
+              "sha256": "96fd89c230fda2abfcfbd10462899414293c457159821572b62dc487f738099e",
+              "at": "2026-12-12T21:07:44.973Z"
+            },
+            "/app/assets/index-bJCHT_ow.css": {
+              "sha256": "6f8cbbb12b43e4757bfa6aa68eec29b32eabac2b7ce62023a628d702b00a4a42",
+              "at": "2026-12-12T21:07:45.009Z"
+            },
+            "/app/assets/index-DjRQUyNA.js": {
+              "sha256": "e899d37160f751fd8cc27be1f7177e1c621e1e26ac950c0786cc6c0eec78983f",
+              "at": "2026-12-12T21:07:45.163Z"
+            }
+          },
+          "B": {
+            "/app/index.html": {
+              "sha256": "96fd89c230fda2abfcfbd10462899414293c457159821572b62dc487f738099e",
+              "at": "2026-12-12T21:07:44.975Z"
+            },
+            "/app/assets/index-bJCHT_ow.css": {
+              "sha256": "6f8cbbb12b43e4757bfa6aa68eec29b32eabac2b7ce62023a628d702b00a4a42",
+              "at": "2026-12-12T21:07:45.030Z"
+            },
+            "/app/assets/index-DjRQUyNA.js": {
+              "sha256": "e899d37160f751fd8cc27be1f7177e1c621e1e26ac950c0786cc6c0eec78983f",
+              "at": "2026-12-12T21:07:45.187Z"
+            }
+          }
+        }
+      },
+      "ended": "2026-12-12T21:07:48.220Z"
+    }
+  ],
+  "frames": [
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:07:42.305Z",
+      "type": "presence",
+      "id": "item-124",
+      "ts": "2026-12-12T21:07:41.744899201Z",
+      "user_id": "item-7",
+      "status": "offline",
+      "last_seen_at": "2026-12-12T21:06:31.695Z"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:07:42.305Z",
+      "type": "presence",
+      "id": "item-125",
+      "ts": "2026-12-12T21:07:41.74523258Z",
+      "user_id": "item-19",
+      "status": "offline",
+      "last_seen_at": null
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-12T21:07:42.341Z",
+      "type": "message.delivered",
+      "id": "item-126",
+      "ts": "2026-12-12T21:07:42.341Z",
+      "chat_id": "item-1",
+      "seq": 65
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-12T21:07:42.349Z",
+      "type": "message.delivered",
+      "id": "item-127",
+      "ts": "2026-12-12T21:07:42.349Z",
+      "chat_id": "item-1",
+      "seq": 64
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:07:42.365Z",
+      "type": "message.delivered",
+      "id": "item-128",
+      "ts": "2026-12-12T21:07:41.804167454Z",
+      "chat_id": "item-1",
+      "seq": 65,
+      "user_id": "item-7"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:07:42.369Z",
+      "type": "message.delivered",
+      "id": "item-128",
+      "ts": "2026-12-12T21:07:41.804167454Z",
+      "chat_id": "item-1",
+      "seq": 65,
+      "user_id": "item-7"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:07:42.370Z",
+      "type": "message.delivered",
+      "id": "item-129",
+      "ts": "2026-12-12T21:07:41.808506658Z",
+      "chat_id": "item-1",
+      "seq": 64,
+      "user_id": "item-22"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:07:42.370Z",
+      "type": "message.delivered",
+      "id": "item-129",
+      "ts": "2026-12-12T21:07:41.808506658Z",
+      "chat_id": "item-1",
+      "seq": 64,
+      "user_id": "item-22"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:43.511Z",
+      "type": "presence",
+      "id": "item-130",
+      "ts": "2026-12-12T21:07:42.950389367Z",
+      "user_id": "item-22",
+      "status": "offline",
+      "last_seen_at": "2026-12-12T21:07:41.805Z"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:43.884Z",
+      "type": "presence",
+      "id": "item-131",
+      "ts": "2026-12-12T21:07:43.321525516Z",
+      "user_id": "item-19",
+      "status": "offline",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-12T21:07:44.112Z",
+      "type": "typing",
+      "id": "item-132",
+      "ts": "2026-12-12T21:07:44.103Z",
+      "chat_id": "item-1",
+      "is_typing": true
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.121Z",
+      "type": "typing",
+      "id": "item-133",
+      "ts": "2026-12-12T21:07:43.560856Z",
+      "chat_id": "item-1",
+      "user_id": "item-22",
+      "is_typing": true,
+      "expires_at": "2026-12-12T21:07:48.558000Z"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-12T21:07:44.155Z",
+      "type": "typing",
+      "id": "item-134",
+      "ts": "2026-12-12T21:07:44.143Z",
+      "chat_id": "item-1",
+      "is_typing": false
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-12T21:07:44.155Z",
+      "type": "message.send",
+      "id": "item-135",
+      "ts": "2026-12-12T21:07:44.145Z",
+      "chat_id": "item-1",
+      "client_msg_id": "item-136",
+      "bodySha": "d19376b41e70ff70d19f7ec68ecbe647752f3afdcaa2b36371252b1483274b07"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.176Z",
+      "type": "typing",
+      "id": "item-137",
+      "ts": "2026-12-12T21:07:43.615712Z",
+      "chat_id": "item-1",
+      "user_id": "item-22",
+      "is_typing": false,
+      "expires_at": "2026-12-12T21:07:43.615712Z"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.179Z",
+      "type": "message.ack",
+      "id": "item-135",
+      "ts": "2026-12-12T21:07:43.617859387Z",
+      "chat_id": "item-1",
+      "seq": 66,
+      "message_id": "item-116",
+      "client_msg_id": "item-136"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.179Z",
+      "type": "message.new",
+      "id": "item-138",
+      "ts": "2026-12-12T21:07:43.617883927Z",
+      "chat_id": "item-1",
+      "seq": 66,
+      "message_id": "item-116",
+      "sender_id": "item-22",
+      "client_msg_id": "item-136",
+      "bodySha": "d19376b41e70ff70d19f7ec68ecbe647752f3afdcaa2b36371252b1483274b07"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.184Z",
+      "type": "message.new",
+      "id": "item-138",
+      "ts": "2026-12-12T21:07:43.617883927Z",
+      "chat_id": "item-1",
+      "seq": 66,
+      "message_id": "item-116",
+      "sender_id": "item-22",
+      "client_msg_id": "item-136",
+      "bodySha": "d19376b41e70ff70d19f7ec68ecbe647752f3afdcaa2b36371252b1483274b07"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-12T21:07:44.185Z",
+      "type": "message.delivered",
+      "id": "item-139",
+      "ts": "2026-12-12T21:07:44.185Z",
+      "chat_id": "item-1",
+      "seq": 66
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.206Z",
+      "type": "message.delivered",
+      "id": "item-140",
+      "ts": "2026-12-12T21:07:43.64476012Z",
+      "chat_id": "item-1",
+      "seq": 66,
+      "user_id": "item-7"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.206Z",
+      "type": "message.delivered",
+      "id": "item-140",
+      "ts": "2026-12-12T21:07:43.64476012Z",
+      "chat_id": "item-1",
+      "seq": 66,
+      "user_id": "item-7"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-12T21:07:44.217Z",
+      "type": "message.read",
+      "id": "item-141",
+      "ts": "2026-12-12T21:07:44.214Z",
+      "chat_id": "item-1",
+      "seq": 66
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.235Z",
+      "type": "message.read",
+      "id": "item-142",
+      "ts": "2026-12-12T21:07:43.674565656Z",
+      "chat_id": "item-1",
+      "seq": 66,
+      "user_id": "item-7"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-12T21:07:44.242Z",
+      "type": "typing",
+      "id": "item-143",
+      "ts": "2026-12-12T21:07:44.233Z",
+      "chat_id": "item-1",
+      "is_typing": true
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.243Z",
+      "type": "message.read",
+      "id": "item-142",
+      "ts": "2026-12-12T21:07:43.674565656Z",
+      "chat_id": "item-1",
+      "seq": 66,
+      "user_id": "item-7"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.259Z",
+      "type": "typing",
+      "id": "item-144",
+      "ts": "2026-12-12T21:07:43.690268Z",
+      "chat_id": "item-1",
+      "user_id": "item-7",
+      "is_typing": true,
+      "expires_at": "2026-12-12T21:07:48.688000Z"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-12T21:07:44.436Z",
+      "type": "typing",
+      "id": "item-145",
+      "ts": "2026-12-12T21:07:44.427Z",
+      "chat_id": "item-1",
+      "is_typing": false
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-12T21:07:44.436Z",
+      "type": "message.send",
+      "id": "item-146",
+      "ts": "2026-12-12T21:07:44.428Z",
+      "chat_id": "item-1",
+      "client_msg_id": "item-147",
+      "bodySha": "20a6375ed0240c2b0a629bc5980acffa5937406367eb8baee95f2212574fdce3"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.445Z",
+      "type": "typing",
+      "id": "item-148",
+      "ts": "2026-12-12T21:07:43.884129Z",
+      "chat_id": "item-1",
+      "user_id": "item-7",
+      "is_typing": false,
+      "expires_at": "2026-12-12T21:07:43.884129Z"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.448Z",
+      "type": "message.ack",
+      "id": "item-146",
+      "ts": "2026-12-12T21:07:43.887485691Z",
+      "chat_id": "item-1",
+      "seq": 67,
+      "message_id": "item-117",
+      "client_msg_id": "item-147"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.448Z",
+      "type": "message.new",
+      "id": "item-149",
+      "ts": "2026-12-12T21:07:43.887504052Z",
+      "chat_id": "item-1",
+      "seq": 67,
+      "message_id": "item-117",
+      "sender_id": "item-7",
+      "client_msg_id": "item-147",
+      "bodySha": "20a6375ed0240c2b0a629bc5980acffa5937406367eb8baee95f2212574fdce3"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.453Z",
+      "type": "message.new",
+      "id": "item-149",
+      "ts": "2026-12-12T21:07:43.887504052Z",
+      "chat_id": "item-1",
+      "seq": 67,
+      "message_id": "item-117",
+      "sender_id": "item-7",
+      "client_msg_id": "item-147",
+      "bodySha": "20a6375ed0240c2b0a629bc5980acffa5937406367eb8baee95f2212574fdce3"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-12T21:07:44.453Z",
+      "type": "message.delivered",
+      "id": "item-150",
+      "ts": "2026-12-12T21:07:44.453Z",
+      "chat_id": "item-1",
+      "seq": 67
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.480Z",
+      "type": "message.delivered",
+      "id": "item-151",
+      "ts": "2026-12-12T21:07:43.912004176Z",
+      "chat_id": "item-1",
+      "seq": 67,
+      "user_id": "item-22"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.480Z",
+      "type": "message.delivered",
+      "id": "item-151",
+      "ts": "2026-12-12T21:07:43.912004176Z",
+      "chat_id": "item-1",
+      "seq": 67,
+      "user_id": "item-22"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-12T21:07:44.490Z",
+      "type": "message.read",
+      "id": "item-152",
+      "ts": "2026-12-12T21:07:44.481Z",
+      "chat_id": "item-1",
+      "seq": 67
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.504Z",
+      "type": "message.read",
+      "id": "item-153",
+      "ts": "2026-12-12T21:07:43.944763567Z",
+      "chat_id": "item-1",
+      "seq": 67,
+      "user_id": "item-22"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:07:44.506Z",
+      "type": "message.read",
+      "id": "item-153",
+      "ts": "2026-12-12T21:07:43.944763567Z",
+      "chat_id": "item-1",
+      "seq": 67,
+      "user_id": "item-22"
+    }
+  ],
+  "started": "2026-12-12T21:07:36.733Z",
+  "chat": "item-1",
+  "chrome": "159.0.8154.58",
+  "baselineSeq": 65,
+  "result": "PASS",
+  "connections": {
+    "A": {
+      "sockets": [
+        {
+          "generation": 1,
+          "openedAt": "2026-12-12T21:07:42.269Z",
+          "closedAt": "2026-12-12T21:07:42.632Z"
+        },
+        {
+          "generation": 2,
+          "openedAt": "2026-12-12T21:07:43.845Z",
+          "closedAt": "2026-12-12T21:07:44.896Z"
+        }
+      ],
+      "handshakes": [
+        {
+          "at": "2026-12-12T21:07:42.291Z",
+          "status": 101,
+          "requestId": "EECW2I6U3OGEE6QNKG6JZV6G6G",
+          "protocol": "messenger.v1"
+        },
+        {
+          "at": "2026-12-12T21:07:43.863Z",
+          "status": 101,
+          "requestId": "NIC4MZLMSSAM7DZZSWYJEFCKBT",
+          "protocol": "messenger.v1"
+        }
+      ],
+      "http": [
+        {
+          "role": "A",
+          "path": "/auth/login",
+          "at": "2026-12-12T21:07:42.086Z",
+          "requestAt": "2026-12-12T21:07:41.926Z",
+          "status": 200,
+          "method": "POST",
+          "requestId": "TJOIPW4ASUBO4W2JCEOWNDLCPZ",
+          "finishedAt": "2026-12-12T21:07:42.086Z"
+        },
+        {
+          "role": "A",
+          "path": "/me",
+          "at": "2026-12-12T21:07:42.231Z",
+          "requestAt": "2026-12-12T21:07:42.088Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "KWS3GJNCQQWHKVOW3JSVPGBDM6",
+          "finishedAt": "2026-12-12T21:07:42.231Z"
+        },
+        {
+          "role": "A",
+          "path": "/auth/logout",
+          "at": "2026-12-12T21:07:44.919Z",
+          "requestAt": "2026-12-12T21:07:44.891Z",
+          "status": 204,
+          "method": "POST",
+          "requestId": "33NNMTGT6326HEZXO24DD2WMUD",
+          "empty": true,
+          "finishedAt": "2026-12-12T21:07:44.920Z"
+        }
+      ],
+      "observed429": 0
+    },
+    "B": {
+      "sockets": [
+        {
+          "generation": 1,
+          "openedAt": "2026-12-12T21:07:42.294Z",
+          "closedAt": "2026-12-12T21:07:42.629Z"
+        },
+        {
+          "generation": 2,
+          "openedAt": "2026-12-12T21:07:43.474Z",
+          "closedAt": "2026-12-12T21:07:44.896Z"
+        }
+      ],
+      "handshakes": [
+        {
+          "at": "2026-12-12T21:07:42.319Z",
+          "status": 101,
+          "requestId": "7WEC4FHVVUUDIG5QO2ZEY4OIZ7",
+          "protocol": "messenger.v1"
+        },
+        {
+          "at": "2026-12-12T21:07:43.494Z",
+          "status": 101,
+          "requestId": "7W6TUOTQR5X2JNOFI27CYMXRBL",
+          "protocol": "messenger.v1"
+        }
+      ],
+      "http": [
+        {
+          "role": "B",
+          "path": "/auth/login",
+          "at": "2026-12-12T21:07:42.230Z",
+          "requestAt": "2026-12-12T21:07:41.926Z",
+          "status": 200,
+          "method": "POST",
+          "requestId": "4XXOMRNQFSPTKIYUZBQQSO2FQW",
+          "finishedAt": "2026-12-12T21:07:42.230Z"
+        },
+        {
+          "role": "B",
+          "path": "/me",
+          "at": "2026-12-12T21:07:42.251Z",
+          "requestAt": "2026-12-12T21:07:42.233Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "P2RILZJ26S3UF77U3URDXU5JKL",
+          "finishedAt": "2026-12-12T21:07:42.251Z"
+        },
+        {
+          "role": "B",
+          "path": "/auth/logout",
+          "at": "2026-12-12T21:07:44.916Z",
+          "requestAt": "2026-12-12T21:07:44.891Z",
+          "status": 204,
+          "method": "POST",
+          "requestId": "JLNXVWB5L7TTZ47ZCD4A7MESVE",
+          "empty": true,
+          "finishedAt": "2026-12-12T21:07:44.917Z"
+        }
+      ],
+      "observed429": 0
+    }
+  },
+  "finished": "2026-12-12T21:07:48.222Z",
+  "durationMs": 11489
+}
