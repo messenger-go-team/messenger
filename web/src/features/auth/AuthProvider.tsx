@@ -66,6 +66,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const publishedEpochRef = useRef<number | null>(null)
   /** Актуальный access для сверки запоздалых 401 (без ожидания React state). */
   const accessTokenRef = useRef<string | null>(null)
+  /** Пользователь, для которого ещё действительны in-flight PUT/DELETE аватара. */
+  const avatarSessionUserIdRef = useRef<string | null>(null)
   /** Эпоха refresh-координатора на момент публикации сессии — для stale 401 между вкладками. */
   const publishedCoordinatorEpochRef = useRef<number | null>(null)
   /**
@@ -115,7 +117,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
     bootstrapRetryRef.current = null
     setSessionLoadError(null)
     setCoordinatorEpoch(null)
-    bumpAvatarSessionEpoch()
+    if (avatarSessionUserIdRef.current !== null) {
+      avatarSessionUserIdRef.current = null
+      bumpAvatarSessionEpoch()
+    }
     setAccessToken(null)
     setUser(null)
     clearAvatarCache()
@@ -258,7 +263,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
       updateLogoutPending(null)
       setLogoutError(null)
       accessTokenRef.current = token
-      bumpAvatarSessionEpoch()
+      // Ротация токена того же пользователя не сбрасывает удачную загрузку фото.
+      if (avatarSessionUserIdRef.current !== profile.id) {
+        avatarSessionUserIdRef.current = profile.id
+        bumpAvatarSessionEpoch()
+      }
       setAccessToken(token)
       setUser(profile)
       clearRefreshTimer()

@@ -75,8 +75,10 @@ function ProfileHarness({
     if (!sessionRef) return
     sessionRef.current = {
       setSession: ({ user: nextUser, accessToken: nextToken }) => {
-        bumpAvatarSessionEpoch()
-        setUser(nextUser)
+        setUser((current) => {
+          if (current?.id !== nextUser.id) bumpAvatarSessionEpoch()
+          return nextUser
+        })
         setAccessToken(nextToken)
       },
     }
@@ -269,9 +271,11 @@ describe('ProfilePage', () => {
     const { user } = await renderProfileWithPhoto()
 
     const trigger = screen.getByLabelText('Фото профиля')
-    expect(trigger.querySelector('svg')).toBeNull()
+    const camera = trigger.querySelector('.bg-sky-400')
+    expect(camera?.className).toContain('opacity-0')
+    expect(camera?.className).toContain('group-hover:opacity-100')
     await user.click(trigger)
-    expect(trigger.querySelector('svg')).not.toBeNull()
+    expect(trigger.querySelector('.bg-sky-400')?.className).not.toContain('opacity-0')
 
     const sheet = await screen.findByRole('dialog', { name: 'Действия с фото' })
     expect(sheet.className).toContain('bottom-[68px]')
@@ -316,7 +320,7 @@ describe('ProfilePage', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Удалить фотографию' })
     expect(dialog.className).toContain('w-[245px]')
     expect(dialog.className).toContain('lg:left-[calc(50%+196px)]')
-    expect(dialog.className).toContain('md:max-lg:bottom-8')
+    expect(dialog.className).toContain('md:max-lg:bottom-[68px]')
     await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
 
     await waitFor(() => {
@@ -388,7 +392,7 @@ describe('ProfilePage', () => {
     expect(alert.parentElement?.className).toContain('top-1/2')
     expect(alert.parentElement?.className).toContain('w-[min(calc(100vw-2rem),343px)]')
     expect(alert).toHaveTextContent('Ошибка загрузки')
-    expect(alert).toHaveTextContent('Сервер занят загрузкой. Попробуйте чуть позже.')
+    expect(alert).toHaveTextContent('Не удалось загрузить фото. Попробуйте ещё раз.')
     await user.click(screen.getByRole('button', { name: 'Закрыть уведомление' }))
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     await waitFor(() => {
@@ -401,7 +405,9 @@ describe('ProfilePage', () => {
     const input = document.querySelector('input[type="file"]') as HTMLInputElement
     const file = new File([new Uint8Array([1, 2, 3])], 'x.gif', { type: 'image/gif' })
     fireEvent.change(input, { target: { files: [file] } })
-    expect(await screen.findByRole('alert')).toHaveTextContent('Нужен JPEG или PNG.')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Не удалось загрузить фото. Попробуйте ещё раз.',
+    )
   })
 
   it('ignores a delayed upload result after the account switches', async () => {
@@ -449,7 +455,7 @@ describe('ProfilePage', () => {
     expect(screen.queryByTestId('avatar-loading')).not.toBeInTheDocument()
   })
 
-  it('ignores a delayed upload after the same user gets a new token', async () => {
+  it('applies a delayed upload after the same user gets a new token', async () => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => {
       release = resolve
@@ -492,8 +498,31 @@ describe('ProfilePage', () => {
       expect(screen.queryByTestId('avatar-loading')).not.toBeInTheDocument()
     })
     expect(screen.getByText('alice_1')).toBeInTheDocument()
-    expect(screen.getByLabelText('Загрузить фото профиля')).toBeInTheDocument()
-    expect(document.querySelector('img.object-cover')).toBeNull()
+    expect(await screen.findByLabelText('Фото профиля')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Загрузить фото профиля')).not.toBeInTheDocument()
+  })
+
+  it('keeps the current photo when the same file is uploaded again', async () => {
+    stubDesktopMatchMedia(true)
+    const { user } = await renderProfileWithPhoto()
+    const before = screen.getByLabelText('Фото профиля').querySelector('img.object-cover')
+    const src = before?.getAttribute('src')
+    expect(src).toBeTruthy()
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    await user.click(screen.getByLabelText('Фото профиля'))
+    await user.click(await screen.findByRole('menuitem', { name: 'Заменить фото' }))
+    await user.upload(
+      input,
+      new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'avatar.png', { type: 'image/png' }),
+    )
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('avatar-loading')).not.toBeInTheDocument()
+    })
+    const after = screen.getByLabelText('Фото профиля').querySelector('img.object-cover')
+    expect(after).toBeTruthy()
+    expect(after?.getAttribute('src')).toBe(src)
   })
 
   it('ignores a delayed delete result after the account switches', async () => {

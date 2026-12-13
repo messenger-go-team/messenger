@@ -32,6 +32,8 @@ const cameraBadgeClass =
   'absolute right-0 bottom-0 inline-flex size-5 items-center justify-center rounded-full bg-sky-400 text-white shadow-sm'
 /** Figma mobile/tablet sheet: полная ширина кнопок h=44, как «Сменить пароль» на compact. */
 const sheetActionClass = 'h-11 w-full max-w-[312px] rounded-[8px] text-sm font-normal'
+/** Общий текст ошибки загрузки в макетах, без разбивки по коду API. */
+const UPLOAD_ERROR_TEXT = 'Не удалось загрузить фото. Попробуйте ещё раз.'
 
 const DESKTOP_QUERY = `(min-width: ${BREAKPOINTS.desktop}px)`
 
@@ -112,6 +114,7 @@ function ProfilePageContent({
 
     const startedUserId = user.id
     const startedToken = accessToken
+    const startedVersion = user.avatar_version ?? null
     const startedEpoch = currentAvatarSessionEpoch()
     setUploading(true)
     setNotice(null)
@@ -119,17 +122,17 @@ function ProfilePageContent({
       const prepared = await prepareAvatarFile(file)
       if (!matchesAvatarSessionEpoch(startedEpoch)) return
       if (!prepared.ok) {
-        setNotice({ title: 'Ошибка загрузки', message: prepared.message })
+        setNotice({ title: 'Ошибка загрузки', message: UPLOAD_ERROR_TEXT })
         return
       }
       const { avatar_version } = await putMyAvatar(prepared.file, startedToken)
-      // Поздний ответ после смены сессии, в том числе повторного входа того же пользователя.
+      // Смена аккаунта сбрасывает эпоху. Ротация токена того же пользователя — нет.
       if (!matchesAvatarSessionEpoch(startedEpoch)) return
-      invalidateAvatarCache(startedUserId)
+      if (avatar_version !== startedVersion) invalidateAvatarCache(startedUserId)
       updateUser({ avatar_version }, { expectUserId: startedUserId })
-    } catch (error) {
+    } catch {
       if (!matchesAvatarSessionEpoch(startedEpoch)) return
-      setNotice({ title: 'Ошибка загрузки', message: messageFromAvatarError(error) })
+      setNotice({ title: 'Ошибка загрузки', message: UPLOAD_ERROR_TEXT })
     } finally {
       if (matchesAvatarSessionEpoch(startedEpoch)) setUploading(false)
     }
@@ -187,6 +190,8 @@ function ProfilePageContent({
                 <Menu.Root>
                   <Menu.Trigger
                     disabled={uploading || deleting || !accessToken}
+                    openOnHover
+                    delay={100}
                     aria-label="Фото профиля"
                     className={cn(
                       'relative inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -254,11 +259,16 @@ function ProfilePageContent({
                     size="lg"
                     uploading={uploading}
                   />
-                  {showCompactSheet ? (
-                    <span className={cameraBadgeClass} aria-hidden>
-                      <Camera className="size-3" />
-                    </span>
-                  ) : null}
+                  <span
+                    className={cn(
+                      cameraBadgeClass,
+                      !showCompactSheet &&
+                        'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-active:opacity-100',
+                    )}
+                    aria-hidden
+                  >
+                    <Camera className="size-3" />
+                  </span>
                 </button>
               ) : (
                 <UserAvatar
@@ -303,7 +313,7 @@ function ProfilePageContent({
               <div className="pointer-events-none fixed top-1/2 left-1/2 z-[70] flex w-[min(calc(100vw-2rem),343px)] -translate-x-1/2 -translate-y-1/2 justify-center md:left-[calc(50%+34px)] lg:left-[calc(50%+196px)] lg:w-[328px]">
                 <section
                   role="alert"
-                  className="pointer-events-auto w-full max-w-[328px] rounded-lg border border-border bg-card p-4 text-left shadow-lg"
+                  className="pointer-events-auto w-full rounded-lg border border-border bg-card p-4 text-left shadow-lg"
                 >
                   <div className="flex items-start gap-2">
                     <img
@@ -433,7 +443,7 @@ function ProfilePageContent({
       <AlertDialog.Root open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialog.Portal>
           <AlertDialog.Backdrop className="fixed inset-0 z-[60] bg-black/40" />
-          <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-[61] w-[245px] -translate-x-1/2 -translate-y-1/2 rounded-[8px] border border-border bg-card p-6 text-left shadow-[0_4px_16px_rgb(0_0_0_/0.06)] outline-none md:left-[calc(50%+34px)] md:max-lg:top-auto md:max-lg:bottom-8 md:max-lg:translate-y-0 lg:top-1/2 lg:bottom-auto lg:left-[calc(50%+196px)] lg:-translate-y-1/2">
+          <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-[61] w-[245px] -translate-x-1/2 -translate-y-1/2 rounded-[8px] border border-border bg-card p-6 text-left shadow-[0_4px_16px_rgb(0_0_0_/0.06)] outline-none md:left-[calc(50%+34px)] md:max-lg:top-auto md:max-lg:bottom-[68px] md:max-lg:translate-y-0 lg:top-1/2 lg:bottom-auto lg:left-[calc(50%+196px)] lg:-translate-y-1/2">
             <AlertDialog.Title className="text-lg/6 font-semibold">
               Удалить фотографию
             </AlertDialog.Title>
