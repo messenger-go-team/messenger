@@ -55,7 +55,7 @@ message SaveMessageRequest {
   // Preserve exactly: no trimming or Unicode normalization.
   string body = 4;
   // Distinct non-zero canonical UUIDs from successful uploads by the sender
-  // in this personal chat. Preserve the submitted order.
+  // in this personal chat. At most 9 IDs. Preserve the submitted order.
   repeated string attachment_ids = 5;
 }
 

@@ -611,8 +611,8 @@ paths:
                   type: string
                   format: binary
                   description: >-
-                    Байты одного непустого файла. Имя в filename - от 1 до 255
-                    байт UTF-8, без управляющих символов и разделителей пути.
+                    Байты одного непустого файла. Имя в filename подчиняется
+                    AttachmentFileName, включая лимит в байтах UTF-8.
       responses:
         '201':
           description: Файл принят, метаданные и срок прикрепления сохранены.
@@ -1082,6 +1082,17 @@ components:
       description: >-
         Форматы первого выпуска: JPEG (.jpg, .jpeg), PNG (.png), WebP (.webp),
         PDF (.pdf) и текст UTF-8 без U+0000 (.txt).
+    AttachmentFileName:
+      type: string
+      minLength: 1
+      maxLength: 255
+      x-maxUtf8Bytes: 255
+      not:
+        pattern: '[\u0000-\u001F\u007F-\u009F/\\]'
+      description: >-
+        Правило для multipart filename и file_name в метаданных. Имя занимает
+        от 1 до 255 байт в UTF-8. Управляющие символы и разделители пути
+        запрещены. x-maxUtf8Bytes задаёт предел после кодирования в UTF-8.
     Attachment:
       type: object
       additionalProperties: false
@@ -1091,10 +1102,7 @@ components:
           type: string
           format: uuid
         file_name:
-          type: string
-          minLength: 1
-          maxLength: 255
-          description: Отображаемое имя файла, не более 255 байт UTF-8.
+          $ref: '#/components/schemas/AttachmentFileName'
         media_type:
           $ref: '#/components/schemas/AttachmentMediaType'
         size_bytes:
@@ -1114,8 +1122,10 @@ components:
         max_files_per_message:
           type: integer
           minimum: 1
-          maximum: 9007199254740991
-          description: Настраиваемое максимальное количество файлов в новом сообщении.
+          maximum: 9
+          description: >-
+            Настраиваемое максимальное количество файлов в новом сообщении.
+            Верхняя граница учитывает размер события message.new.
           default: 3
         max_file_bytes:
           type: integer
@@ -1197,6 +1207,7 @@ components:
         attachments:
           type: array
           minItems: 1
+          maxItems: 9
           description: >-
             Метаданные сохранённых вложений в порядке attachment_ids из
             message.send. Сообщения без вложений не содержат этого поля.

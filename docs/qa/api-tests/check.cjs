@@ -107,11 +107,21 @@ const user = {
 };
 const headers = { "content-type": "application/json" };
 
-const attachmentUpload = specs.history.components.schemas.AttachmentUpload.example;
-validateResponse("history", "/chats/{chat_id}/attachments", "post", 201, attachmentUpload, headers);
+const historySchemas = specs.history.components.schemas;
+const attachmentUpload = historySchemas.AttachmentUpload.example;
+const checkUpload = (body) =>
+  validateResponse("history", "/chats/{chat_id}/attachments", "post", 201, body, headers);
+checkUpload(attachmentUpload);
+
 const limitsExample = specs.history.paths["/attachments/limits"].get.responses["200"]
   .content["application/json"].example;
-validateResponse("history", "/attachments/limits", "get", 200, limitsExample, headers);
+const checkLimits = (count) =>
+  validateResponse("history", "/attachments/limits", "get", 200,
+    { ...limitsExample, max_files_per_message: count }, headers);
+const maxFiles = historySchemas.AttachmentLimits.properties.max_files_per_message.maximum;
+checkLimits(limitsExample.max_files_per_message);
+checkLimits(maxFiles);
+assert.throws(() => checkLimits(maxFiles + 1));
 
 const message = {
   id: "40000000-0000-4000-8000-000000000002",
@@ -138,6 +148,67 @@ checkHistoryMessage(withAttachment);
 checkHistoryMessage({ ...withAttachment, body: "" });
 assert.throws(() => checkHistoryMessage({ ...message, body: "" }));
 assert.throws(() => checkHistoryMessage({ ...message, body: "", attachments: [] }));
+
+for (const [fileName, bytes] of [
+  ["я".repeat(125) + "a.pdf", 255],
+  ["я".repeat(126) + ".pdf", 256],
+  ["📎".repeat(62) + "abc.pdf", 255],
+  ["📎".repeat(63) + ".pdf", 256],
+]) {
+  assert.equal(Buffer.byteLength(fileName, "utf8"), bytes);
+  const attachment = { ...attachmentUpload.attachment, file_name: fileName };
+  const upload = { ...attachmentUpload, attachment };
+  const saved = { ...message, attachments: [attachment] };
+  if (bytes === 255) {
+    checkUpload(upload);
+    checkHistoryMessage(saved);
+  } else {
+    assert.throws(() => checkUpload(upload), /x-maxUtf8Bytes/);
+    assert.throws(() => checkHistoryMessage(saved), /x-maxUtf8Bytes/);
+  }
+}
+
+const attachments = Array.from({ length: maxFiles + 1 }, (_, index) => ({
+  ...attachmentUpload.attachment,
+  id: "70000000-0000-4000-8000-" + String(index + 1).padStart(12, "0"),
+}));
+checkHistoryMessage({ ...message, attachments: attachments.slice(0, maxFiles) });
+assert.throws(() => checkHistoryMessage({ ...message, attachments }), /maxItems/);
+
+const longestMediaType = historySchemas.AttachmentMediaType.enum.reduce(
+  (longest, candidate) => candidate.length > longest.length ? candidate : longest,
+);
+const maxTimestamp = "9999-12-31T23:59:59.999999999Z";
+const emptyEvent = {
+  type: "message.new",
+  id: "50000000-0000-4000-8000-000000000001",
+  ts: maxTimestamp,
+  payload: {
+    chat_id: message.chat_id,
+    client_msg_id: "30000000-0000-4000-8000-000000000002",
+    message_id: message.id,
+    sender_id: message.sender_id,
+    seq: historySchemas.Message.properties.seq.maximum,
+    body: "",
+    attachments: [],
+    created_at: maxTimestamp,
+  },
+};
+const attachmentWithoutName = {
+  ...attachmentUpload.attachment,
+  file_name: "",
+  media_type: longestMediaType,
+  size_bytes: historySchemas.Attachment.properties.size_bytes.maximum,
+};
+// A caption code point can use two JSON Unicode escapes. A byte of a UTF-8
+// filename can contribute at most one such escape to the serialized event.
+const captionBytes = historySchemas.Message.properties.body.maxLength * 12;
+const fileNameBytes = historySchemas.AttachmentFileName["x-maxUtf8Bytes"] * 6;
+const eventBytes = Buffer.byteLength(JSON.stringify(emptyEvent)) + captionBytes
+  + maxFiles * (Buffer.byteLength(JSON.stringify(attachmentWithoutName)) + fileNameBytes)
+  + maxFiles - 1; // Commas between attachments.
+assert.ok(eventBytes <= 64 * 1024, `message.new can take ${eventBytes} bytes`);
+console.log(`Attachment names checked at 255/256 UTF-8 bytes; message.new budget: ${eventBytes} bytes`);
 
 validateResponse("auth", "/me", "get", 200, user, headers);
 for (const mutation of [

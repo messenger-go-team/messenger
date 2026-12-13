@@ -85,7 +85,7 @@ type SaveMessageRequest struct {
 	// Preserve exactly: no trimming or Unicode normalization.
 	Body string `protobuf:"bytes,4,opt,name=body,proto3" json:"body,omitempty"`
 	// Distinct non-zero canonical UUIDs from successful uploads by the sender
-	// in this personal chat. Preserve the submitted order.
+	// in this personal chat. At most 9 IDs. Preserve the submitted order.
 	AttachmentIds []string `protobuf:"bytes,5,rep,name=attachment_ids,json=attachmentIds,proto3" json:"attachment_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
