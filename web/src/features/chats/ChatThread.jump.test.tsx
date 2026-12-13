@@ -1813,27 +1813,24 @@ describe('ChatThread jump to message', () => {
     expect(reads()).toEqual([])
 
     allowCatchUp = true
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      await act(async () => {
-        mockWs.disconnectAll()
-        await vi.advanceTimersByTimeAsync(2_000)
-      })
-    } finally {
-      vi.useRealTimers()
-    }
+    await act(async () => {
+      mockWs.disconnectAll()
+    })
 
     // Без disconnectAll recovery не стартует; max(S, contextTop) дал бы первый after_seq=200/225.
     // Вторая страница удержана: курсор стоит на S, пока догрузка 43..250 не завершена.
-    await waitFor(() => {
-      expect(recoveryAfterSeqs).toEqual([
-        String(SAVED_CURSOR),
-        String(SAVED_CURSOR + CATCH_UP_LIMIT),
-      ])
-      expect(screen.getByTestId('history-sync-cursor').textContent).toBe(
-        `syncing:${SAVED_CURSOR}:connected:0`,
-      )
-    })
+    await waitFor(
+      () => {
+        expect(recoveryAfterSeqs).toEqual([
+          String(SAVED_CURSOR),
+          String(SAVED_CURSOR + CATCH_UP_LIMIT),
+        ])
+        expect(screen.getByTestId('history-sync-cursor').textContent).toBe(
+          `syncing:${SAVED_CURSOR}:connected:0`,
+        )
+      },
+      { timeout: 4_000 },
+    )
     expect(reads()).toEqual([])
 
     releaseCatchUp()
@@ -1913,20 +1910,17 @@ describe('ChatThread jump to message', () => {
     await waitFor(() => expect(cursorProbe()).toBe(`ready:${SAVED_CURSOR}:connected:0`))
 
     allowCatchUp = true
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      await act(async () => {
-        mockWs.disconnectAll()
-        await vi.advanceTimersByTimeAsync(2_000)
-      })
-    } finally {
-      vi.useRealTimers()
-    }
-
-    await waitFor(() => {
-      expect(recoveryAfterSeqs).toEqual([SAVED_CURSOR, FAILING_AFTER])
-      expect(cursorProbe()).toBe(`syncing:${SAVED_CURSOR}:connected:0`)
+    await act(async () => {
+      mockWs.disconnectAll()
     })
+
+    await waitFor(
+      () => {
+        expect(recoveryAfterSeqs).toEqual([SAVED_CURSOR, FAILING_AFTER])
+        expect(cursorProbe()).toBe(`syncing:${SAVED_CURSOR}:connected:0`)
+      },
+      { timeout: 4_000 },
+    )
 
     // Ответ 500 отпускаем на реальных таймерах, чтобы retry history сработал сам.
     await act(async () => {
