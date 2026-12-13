@@ -65,11 +65,12 @@ export function ContactsPage() {
   const [listError, setListError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
 
-  const selectedPeerAvatarVersion =
-    selectedChat?.peerAvatarVersion ??
-    contacts.find((contact) => contact.id.toLowerCase() === selectedChat?.contactId.toLowerCase())
-      ?.avatar_version ??
-    null
+  const selectedContact = selectedChat
+    ? contacts.find((contact) => contact.id.toLowerCase() === selectedChat.contactId.toLowerCase())
+    : undefined
+  const selectedPeerAvatarVersion = selectedContact
+    ? (selectedContact.avatar_version ?? null)
+    : (selectedChat?.peerAvatarVersion ?? null)
 
   const [query, setQuery] = useState('')
   const [globalResults, setGlobalResults] = useState<UserSummary[]>([])

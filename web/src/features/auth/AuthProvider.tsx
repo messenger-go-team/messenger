@@ -53,6 +53,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [accessToken, setAccessToken] = useState<string | null>(null)
   const [coordinatorEpoch, setCoordinatorEpoch] = useState<number | null>(null)
   const [user, setUser] = useState<User | null>(null)
+  /** Локальное изменение фото, которое поздний /me не должен перезаписать. */
+  const avatarVersionUpdateGenerationRef = useRef(0)
   const [isReady, setIsReady] = useState(false)
   const [logoutError, setLogoutError] = useState<string | null>(null)
   const [sessionLoadError, setSessionLoadError] = useState<string | null>(null)
@@ -127,6 +129,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, [clearRefreshTimer])
 
   const updateUser = useCallback((partial: Partial<User>, options?: { expectUserId?: string }) => {
+    if (
+      Object.prototype.hasOwnProperty.call(partial, 'avatar_version') &&
+      (!options?.expectUserId || avatarSessionUserIdRef.current === options.expectUserId)
+    ) {
+      avatarVersionUpdateGenerationRef.current += 1
+    }
     setUser((current) => {
       if (!current) return current
       if (options?.expectUserId && current.id !== options.expectUserId) return current
@@ -235,6 +243,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         throw new RefreshCancelledError('stale_session_epoch')
       }
 
+      const avatarVersionUpdateGeneration = avatarVersionUpdateGenerationRef.current
       let profile: User
       try {
         profile = await getMe(token)
@@ -269,7 +278,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
         bumpAvatarSessionEpoch()
       }
       setAccessToken(token)
-      setUser(profile)
+      setUser((current) => {
+        if (
+          current?.id !== profile.id ||
+          avatarVersionUpdateGenerationRef.current === avatarVersionUpdateGeneration
+        ) {
+          return profile
+        }
+        return { ...profile, avatar_version: current.avatar_version }
+      })
       clearRefreshTimer()
       const delayMs = Math.max(expiresInSeconds * 1000 - REFRESH_SKEW_MS, 5_000)
       refreshTimerRef.current = setTimeout(() => {

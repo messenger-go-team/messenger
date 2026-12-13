@@ -56,9 +56,9 @@ function getDesktopServerSnapshot() {
 /** Профиль текущего пользователя (Figma 20:107 + avatar frames mobile/tablet/desktop). */
 export function ProfilePage() {
   const { user, accessToken, logout, updateUser } = useAuth()
-  const sessionKey = `${user?.id ?? ''}:${accessToken ?? ''}`
+  const sessionKey = `${user?.id ?? ''}:${currentAvatarSessionEpoch()}`
 
-  // Remount на смене сессии сбрасывает dialog/uploading/deleting без setState-in-effect.
+  // Ротация токена сохраняет операции текущего пользователя; смена сессии сбрасывает их.
   return (
     <ProfilePageContent
       key={sessionKey}
