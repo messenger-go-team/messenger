@@ -38,27 +38,36 @@ for (const filename of generated.keys()) {
   );
 }
 assert.equal(new Set(cases.map((c) => c.id)).size, cases.length);
+// Pending live attachment routes are implemented in #249. Once an operation
+// has a live case, require the same response coverage as for deployed routes.
+const pendingAttachmentOperations = new Set([
+  "getAttachmentLimits",
+  "uploadAttachment",
+  "downloadAttachment",
+]);
 for (const [api, spec] of Object.entries(specs))
   for (const [route, ops] of Object.entries(spec.paths))
-    for (const method of Object.keys(ops).filter((m) =>
-      ["get", "post", "put", "patch", "delete"].includes(m),
-    )) {
-      assert.ok(
-        cases.some(
-          (c) =>
-            c.api === api &&
-            c.route === route &&
-            c.method === method &&
-            !c.transport &&
-            c.status < 300,
-        ),
-        "uncovered operation " + method + " " + route,
+    for (const [method, op] of Object.entries(ops)) {
+      if (!["get", "post", "put", "patch", "delete"].includes(method)) continue;
+      const liveCases = cases.filter(
+        (c) =>
+          c.api === api && c.route === route && c.method === method && !c.transport,
       );
-    }
-for (const [api, spec] of Object.entries(specs))
-  for (const [route, ops] of Object.entries(spec.paths))
-    for (const [method, op] of Object.entries(ops))
-      for (const status of Object.keys(op.responses || {})) {
+      const pending =
+        api === "history" &&
+        pendingAttachmentOperations.has(op.operationId) &&
+        liveCases.length === 0;
+      if (!pending) {
+        assert.ok(
+          liveCases.some((c) => c.status < 300),
+          "uncovered operation " + method + " " + route,
+        );
+      }
+      for (const status of Object.keys(op.responses)) {
+        if (pending) {
+          responseSchema(api, route, method, status);
+          continue;
+        }
         // These failures are forced and verified at their source by Go CI.
         const goAvatarFailure =
           api === "auth" &&
@@ -75,17 +84,11 @@ for (const [api, spec] of Object.entries(specs))
           continue;
         }
         assert.ok(
-          cases.some(
-            (c) =>
-              c.api === api &&
-              c.route === route &&
-              c.method === method &&
-              String(c.status) === status &&
-              !c.transport,
-          ),
+          liveCases.some((c) => String(c.status) === status),
           "uncovered response " + method + " " + route + " " + status,
         );
       }
+    }
 for (const c of cases)
   if (!c.transport) responseSchema(c.api, c.route, c.method, c.status);
 const avatarRead = "/users/{user_id}/avatar";
@@ -105,6 +108,110 @@ const user = {
   created_at: "2026-11-18T12:00:00Z",
 };
 const headers = { "content-type": "application/json" };
+
+const historySchemas = specs.history.components.schemas;
+const attachmentUpload = historySchemas.AttachmentUpload.example;
+const checkUpload = (body) =>
+  validateResponse("history", "/chats/{chat_id}/attachments", "post", 201, body, headers);
+checkUpload(attachmentUpload);
+
+const limitsExample = specs.history.paths["/attachments/limits"].get.responses["200"]
+  .content["application/json"].example;
+const checkLimits = (count) =>
+  validateResponse("history", "/attachments/limits", "get", 200,
+    { ...limitsExample, max_files_per_message: count }, headers);
+const maxFiles = historySchemas.AttachmentLimits.properties.max_files_per_message.maximum;
+checkLimits(limitsExample.max_files_per_message);
+checkLimits(maxFiles);
+assert.throws(() => checkLimits(maxFiles + 1));
+
+const message = {
+  id: "40000000-0000-4000-8000-000000000002",
+  chat_id: "20000000-0000-4000-8000-000000000001",
+  sender_id: "60000000-0000-4000-8000-000000000001",
+  seq: 43,
+  body: "Отчёт",
+  created_at: "2026-11-08T12:00:01.090Z",
+};
+const withAttachment = { ...message, attachments: [attachmentUpload.attachment] };
+const checkHistoryMessage = (item) => validateResponse(
+  "history", "/chats/{chat_id}/messages", "get", 200,
+  {
+    messages: [item],
+    next_before_seq: null,
+    next_after_seq: item.seq,
+    has_more_before: false,
+    has_more_after: false,
+  },
+  headers,
+);
+checkHistoryMessage(message);
+checkHistoryMessage(withAttachment);
+checkHistoryMessage({ ...withAttachment, body: "" });
+assert.throws(() => checkHistoryMessage({ ...message, body: "" }));
+assert.throws(() => checkHistoryMessage({ ...message, body: "", attachments: [] }));
+
+for (const [fileName, bytes] of [
+  ["я".repeat(125) + "a.pdf", 255],
+  ["я".repeat(126) + ".pdf", 256],
+  ["📎".repeat(62) + "abc.pdf", 255],
+  ["📎".repeat(63) + ".pdf", 256],
+]) {
+  assert.equal(Buffer.byteLength(fileName, "utf8"), bytes);
+  const attachment = { ...attachmentUpload.attachment, file_name: fileName };
+  const upload = { ...attachmentUpload, attachment };
+  const saved = { ...message, attachments: [attachment] };
+  if (bytes === 255) {
+    checkUpload(upload);
+    checkHistoryMessage(saved);
+  } else {
+    assert.throws(() => checkUpload(upload), /x-maxUtf8Bytes/);
+    assert.throws(() => checkHistoryMessage(saved), /x-maxUtf8Bytes/);
+  }
+}
+
+const attachments = Array.from({ length: maxFiles + 1 }, (_, index) => ({
+  ...attachmentUpload.attachment,
+  id: "70000000-0000-4000-8000-" + String(index + 1).padStart(12, "0"),
+}));
+checkHistoryMessage({ ...message, attachments: attachments.slice(0, maxFiles) });
+assert.throws(() => checkHistoryMessage({ ...message, attachments }), /maxItems/);
+
+const longestMediaType = historySchemas.AttachmentMediaType.enum.reduce(
+  (longest, candidate) => candidate.length > longest.length ? candidate : longest,
+);
+const maxTimestamp = "9999-12-31T23:59:59.999999999Z";
+const emptyEvent = {
+  type: "message.new",
+  id: "50000000-0000-4000-8000-000000000001",
+  ts: maxTimestamp,
+  payload: {
+    chat_id: message.chat_id,
+    client_msg_id: "30000000-0000-4000-8000-000000000002",
+    message_id: message.id,
+    sender_id: message.sender_id,
+    seq: historySchemas.Message.properties.seq.maximum,
+    body: "",
+    attachments: [],
+    created_at: maxTimestamp,
+  },
+};
+const attachmentWithoutName = {
+  ...attachmentUpload.attachment,
+  file_name: "",
+  media_type: longestMediaType,
+  size_bytes: historySchemas.Attachment.properties.size_bytes.maximum,
+};
+// A caption code point can use two JSON Unicode escapes. A byte of a UTF-8
+// filename can contribute at most one such escape to the serialized event.
+const captionBytes = historySchemas.Message.properties.body.maxLength * 12;
+const fileNameBytes = historySchemas.AttachmentFileName["x-maxUtf8Bytes"] * 6;
+const eventBytes = Buffer.byteLength(JSON.stringify(emptyEvent)) + captionBytes
+  + maxFiles * (Buffer.byteLength(JSON.stringify(attachmentWithoutName)) + fileNameBytes)
+  + maxFiles - 1; // Commas between attachments.
+assert.ok(eventBytes <= 64 * 1024, `message.new can take ${eventBytes} bytes`);
+console.log(`Attachment names checked at 255/256 UTF-8 bytes; message.new budget: ${eventBytes} bytes`);
+
 validateResponse("auth", "/me", "get", 200, user, headers);
 for (const mutation of [
   { ...user, id: "bad" },
@@ -143,7 +250,7 @@ assert.equal(
   "Bearer [JWT REDACTED] refresh_token=[REDACTED]; [REDACTED]",
 );
 console.log(
-  `All OpenAPI operations covered by ${cases.length} requests; schema rejection, 204 and redaction controls passed`,
+  `OpenAPI coverage checked for ${cases.length} live requests; attachment schemas, schema rejection, 204 and redaction controls passed`,
 );
 
 const fs = require("node:fs"),

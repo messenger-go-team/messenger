@@ -79,10 +79,14 @@ type SaveMessageRequest struct {
 	SenderId string `protobuf:"bytes,2,opt,name=sender_id,json=senderId,proto3" json:"sender_id,omitempty"`
 	// Required client-generated UUID v4, unchanged across retries.
 	ClientMsgId string `protobuf:"bytes,3,opt,name=client_msg_id,json=clientMsgId,proto3" json:"client_msg_id,omitempty"`
-	// UTF-8 plain text: 1..4096 code points, not only Unicode White_Space.
+	// UTF-8 plain text or caption: 1..4096 code points, not only Unicode
+	// White_Space. Empty is valid only when attachment_ids is non-empty.
 	// History rejects U+0000 with INVALID_ARGUMENT before storage.
 	// Preserve exactly: no trimming or Unicode normalization.
-	Body          string `protobuf:"bytes,4,opt,name=body,proto3" json:"body,omitempty"`
+	Body string `protobuf:"bytes,4,opt,name=body,proto3" json:"body,omitempty"`
+	// Distinct non-zero canonical UUIDs from successful uploads by the sender
+	// in this personal chat. At most 9 IDs. Preserve the submitted order.
+	AttachmentIds []string `protobuf:"bytes,5,rep,name=attachment_ids,json=attachmentIds,proto3" json:"attachment_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -145,6 +149,13 @@ func (x *SaveMessageRequest) GetBody() string {
 	return ""
 }
 
+func (x *SaveMessageRequest) GetAttachmentIds() []string {
+	if x != nil {
+		return x.AttachmentIds
+	}
+	return nil
+}
+
 type SaveMessageResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Required server UUID, stable across duplicates.
@@ -154,7 +165,9 @@ type SaveMessageResponse struct {
 	// Required server time of the first save, stable across duplicates.
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// false for the first committed insert; true for an identical retry.
-	Duplicate     bool `protobuf:"varint,4,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	Duplicate bool `protobuf:"varint,4,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	// Saved metadata in request order, identical for an identical retry.
+	Attachments   []*Attachment `protobuf:"bytes,5,rep,name=attachments,proto3" json:"attachments,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -217,6 +230,85 @@ func (x *SaveMessageResponse) GetDuplicate() bool {
 	return false
 }
 
+func (x *SaveMessageResponse) GetAttachments() []*Attachment {
+	if x != nil {
+		return x.Attachments
+	}
+	return nil
+}
+
+type Attachment struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Stable non-zero canonical UUID assigned by History.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Display name in UTF-8, up to 255 bytes.
+	FileName string `protobuf:"bytes,2,opt,name=file_name,json=fileName,proto3" json:"file_name,omitempty"`
+	// Media type verified by History, as specified by OpenAPI AttachmentMediaType.
+	MediaType string `protobuf:"bytes,3,opt,name=media_type,json=mediaType,proto3" json:"media_type,omitempty"`
+	// Actual byte count in 1..9007199254740991, safe for external JSON.
+	SizeBytes     int64 `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Attachment) Reset() {
+	*x = Attachment{}
+	mi := &file_history_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Attachment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Attachment) ProtoMessage() {}
+
+func (x *Attachment) ProtoReflect() protoreflect.Message {
+	mi := &file_history_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Attachment.ProtoReflect.Descriptor instead.
+func (*Attachment) Descriptor() ([]byte, []int) {
+	return file_history_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Attachment) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Attachment) GetFileName() string {
+	if x != nil {
+		return x.FileName
+	}
+	return ""
+}
+
+func (x *Attachment) GetMediaType() string {
+	if x != nil {
+		return x.MediaType
+	}
+	return ""
+}
+
+func (x *Attachment) GetSizeBytes() int64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
 type GetChatMembersRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Required UUID.
@@ -229,7 +321,7 @@ type GetChatMembersRequest struct {
 
 func (x *GetChatMembersRequest) Reset() {
 	*x = GetChatMembersRequest{}
-	mi := &file_history_proto_msgTypes[2]
+	mi := &file_history_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -241,7 +333,7 @@ func (x *GetChatMembersRequest) String() string {
 func (*GetChatMembersRequest) ProtoMessage() {}
 
 func (x *GetChatMembersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_history_proto_msgTypes[2]
+	mi := &file_history_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -254,7 +346,7 @@ func (x *GetChatMembersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChatMembersRequest.ProtoReflect.Descriptor instead.
 func (*GetChatMembersRequest) Descriptor() ([]byte, []int) {
-	return file_history_proto_rawDescGZIP(), []int{2}
+	return file_history_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *GetChatMembersRequest) GetChatId() string {
@@ -282,7 +374,7 @@ type GetChatMembersResponse struct {
 
 func (x *GetChatMembersResponse) Reset() {
 	*x = GetChatMembersResponse{}
-	mi := &file_history_proto_msgTypes[3]
+	mi := &file_history_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -294,7 +386,7 @@ func (x *GetChatMembersResponse) String() string {
 func (*GetChatMembersResponse) ProtoMessage() {}
 
 func (x *GetChatMembersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_history_proto_msgTypes[3]
+	mi := &file_history_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -307,7 +399,7 @@ func (x *GetChatMembersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetChatMembersResponse.ProtoReflect.Descriptor instead.
 func (*GetChatMembersResponse) Descriptor() ([]byte, []int) {
-	return file_history_proto_rawDescGZIP(), []int{3}
+	return file_history_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetChatMembersResponse) GetUserIds() []string {
@@ -329,7 +421,7 @@ type CheckMembershipRequest struct {
 
 func (x *CheckMembershipRequest) Reset() {
 	*x = CheckMembershipRequest{}
-	mi := &file_history_proto_msgTypes[4]
+	mi := &file_history_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -341,7 +433,7 @@ func (x *CheckMembershipRequest) String() string {
 func (*CheckMembershipRequest) ProtoMessage() {}
 
 func (x *CheckMembershipRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_history_proto_msgTypes[4]
+	mi := &file_history_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -354,7 +446,7 @@ func (x *CheckMembershipRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckMembershipRequest.ProtoReflect.Descriptor instead.
 func (*CheckMembershipRequest) Descriptor() ([]byte, []int) {
-	return file_history_proto_rawDescGZIP(), []int{4}
+	return file_history_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CheckMembershipRequest) GetChatId() string {
@@ -381,7 +473,7 @@ type CheckMembershipResponse struct {
 
 func (x *CheckMembershipResponse) Reset() {
 	*x = CheckMembershipResponse{}
-	mi := &file_history_proto_msgTypes[5]
+	mi := &file_history_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -393,7 +485,7 @@ func (x *CheckMembershipResponse) String() string {
 func (*CheckMembershipResponse) ProtoMessage() {}
 
 func (x *CheckMembershipResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_history_proto_msgTypes[5]
+	mi := &file_history_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -406,7 +498,7 @@ func (x *CheckMembershipResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckMembershipResponse.ProtoReflect.Descriptor instead.
 func (*CheckMembershipResponse) Descriptor() ([]byte, []int) {
-	return file_history_proto_rawDescGZIP(), []int{5}
+	return file_history_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CheckMembershipResponse) GetIsMember() bool {
@@ -432,7 +524,7 @@ type AdvanceReceiptRequest struct {
 
 func (x *AdvanceReceiptRequest) Reset() {
 	*x = AdvanceReceiptRequest{}
-	mi := &file_history_proto_msgTypes[6]
+	mi := &file_history_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -444,7 +536,7 @@ func (x *AdvanceReceiptRequest) String() string {
 func (*AdvanceReceiptRequest) ProtoMessage() {}
 
 func (x *AdvanceReceiptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_history_proto_msgTypes[6]
+	mi := &file_history_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -457,7 +549,7 @@ func (x *AdvanceReceiptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdvanceReceiptRequest.ProtoReflect.Descriptor instead.
 func (*AdvanceReceiptRequest) Descriptor() ([]byte, []int) {
-	return file_history_proto_rawDescGZIP(), []int{6}
+	return file_history_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *AdvanceReceiptRequest) GetChatId() string {
@@ -509,7 +601,7 @@ type AdvanceReceiptResponse struct {
 
 func (x *AdvanceReceiptResponse) Reset() {
 	*x = AdvanceReceiptResponse{}
-	mi := &file_history_proto_msgTypes[7]
+	mi := &file_history_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -521,7 +613,7 @@ func (x *AdvanceReceiptResponse) String() string {
 func (*AdvanceReceiptResponse) ProtoMessage() {}
 
 func (x *AdvanceReceiptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_history_proto_msgTypes[7]
+	mi := &file_history_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -534,7 +626,7 @@ func (x *AdvanceReceiptResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdvanceReceiptResponse.ProtoReflect.Descriptor instead.
 func (*AdvanceReceiptResponse) Descriptor() ([]byte, []int) {
-	return file_history_proto_rawDescGZIP(), []int{7}
+	return file_history_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *AdvanceReceiptResponse) GetLastDeliveredSeq() int64 {
@@ -568,7 +660,7 @@ type ListPresencePeersRequest struct {
 
 func (x *ListPresencePeersRequest) Reset() {
 	*x = ListPresencePeersRequest{}
-	mi := &file_history_proto_msgTypes[8]
+	mi := &file_history_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -580,7 +672,7 @@ func (x *ListPresencePeersRequest) String() string {
 func (*ListPresencePeersRequest) ProtoMessage() {}
 
 func (x *ListPresencePeersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_history_proto_msgTypes[8]
+	mi := &file_history_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -593,7 +685,7 @@ func (x *ListPresencePeersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPresencePeersRequest.ProtoReflect.Descriptor instead.
 func (*ListPresencePeersRequest) Descriptor() ([]byte, []int) {
-	return file_history_proto_rawDescGZIP(), []int{8}
+	return file_history_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListPresencePeersRequest) GetRequesterId() string {
@@ -614,7 +706,7 @@ type ListPresencePeersResponse struct {
 
 func (x *ListPresencePeersResponse) Reset() {
 	*x = ListPresencePeersResponse{}
-	mi := &file_history_proto_msgTypes[9]
+	mi := &file_history_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -626,7 +718,7 @@ func (x *ListPresencePeersResponse) String() string {
 func (*ListPresencePeersResponse) ProtoMessage() {}
 
 func (x *ListPresencePeersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_history_proto_msgTypes[9]
+	mi := &file_history_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -639,7 +731,7 @@ func (x *ListPresencePeersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPresencePeersResponse.ProtoReflect.Descriptor instead.
 func (*ListPresencePeersResponse) Descriptor() ([]byte, []int) {
-	return file_history_proto_rawDescGZIP(), []int{9}
+	return file_history_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ListPresencePeersResponse) GetUserIds() []string {
@@ -661,7 +753,7 @@ type AuthorizePresenceDeliveryRequest struct {
 
 func (x *AuthorizePresenceDeliveryRequest) Reset() {
 	*x = AuthorizePresenceDeliveryRequest{}
-	mi := &file_history_proto_msgTypes[10]
+	mi := &file_history_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -673,7 +765,7 @@ func (x *AuthorizePresenceDeliveryRequest) String() string {
 func (*AuthorizePresenceDeliveryRequest) ProtoMessage() {}
 
 func (x *AuthorizePresenceDeliveryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_history_proto_msgTypes[10]
+	mi := &file_history_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -686,7 +778,7 @@ func (x *AuthorizePresenceDeliveryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizePresenceDeliveryRequest.ProtoReflect.Descriptor instead.
 func (*AuthorizePresenceDeliveryRequest) Descriptor() ([]byte, []int) {
-	return file_history_proto_rawDescGZIP(), []int{10}
+	return file_history_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *AuthorizePresenceDeliveryRequest) GetRequesterId() string {
@@ -717,7 +809,7 @@ type AuthorizePresenceDeliveryResponse struct {
 
 func (x *AuthorizePresenceDeliveryResponse) Reset() {
 	*x = AuthorizePresenceDeliveryResponse{}
-	mi := &file_history_proto_msgTypes[11]
+	mi := &file_history_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -729,7 +821,7 @@ func (x *AuthorizePresenceDeliveryResponse) String() string {
 func (*AuthorizePresenceDeliveryResponse) ProtoMessage() {}
 
 func (x *AuthorizePresenceDeliveryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_history_proto_msgTypes[11]
+	mi := &file_history_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -742,7 +834,7 @@ func (x *AuthorizePresenceDeliveryResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use AuthorizePresenceDeliveryResponse.ProtoReflect.Descriptor instead.
 func (*AuthorizePresenceDeliveryResponse) Descriptor() ([]byte, []int) {
-	return file_history_proto_rawDescGZIP(), []int{11}
+	return file_history_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *AuthorizePresenceDeliveryResponse) GetUserIds() []string {
@@ -770,7 +862,7 @@ type BatchPresenceRequest struct {
 
 func (x *BatchPresenceRequest) Reset() {
 	*x = BatchPresenceRequest{}
-	mi := &file_history_proto_msgTypes[12]
+	mi := &file_history_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -782,7 +874,7 @@ func (x *BatchPresenceRequest) String() string {
 func (*BatchPresenceRequest) ProtoMessage() {}
 
 func (x *BatchPresenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_history_proto_msgTypes[12]
+	mi := &file_history_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -795,7 +887,7 @@ func (x *BatchPresenceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchPresenceRequest.ProtoReflect.Descriptor instead.
 func (*BatchPresenceRequest) Descriptor() ([]byte, []int) {
-	return file_history_proto_rawDescGZIP(), []int{12}
+	return file_history_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *BatchPresenceRequest) GetOperations() []*PresenceOperation {
@@ -825,7 +917,7 @@ type PresenceOperation struct {
 
 func (x *PresenceOperation) Reset() {
 	*x = PresenceOperation{}
-	mi := &file_history_proto_msgTypes[13]
+	mi := &file_history_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -837,7 +929,7 @@ func (x *PresenceOperation) String() string {
 func (*PresenceOperation) ProtoMessage() {}
 
 func (x *PresenceOperation) ProtoReflect() protoreflect.Message {
-	mi := &file_history_proto_msgTypes[13]
+	mi := &file_history_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -850,7 +942,7 @@ func (x *PresenceOperation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PresenceOperation.ProtoReflect.Descriptor instead.
 func (*PresenceOperation) Descriptor() ([]byte, []int) {
-	return file_history_proto_rawDescGZIP(), []int{13}
+	return file_history_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *PresenceOperation) GetRequest() isPresenceOperation_Request {
@@ -903,7 +995,7 @@ type BatchPresenceResponse struct {
 
 func (x *BatchPresenceResponse) Reset() {
 	*x = BatchPresenceResponse{}
-	mi := &file_history_proto_msgTypes[14]
+	mi := &file_history_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -915,7 +1007,7 @@ func (x *BatchPresenceResponse) String() string {
 func (*BatchPresenceResponse) ProtoMessage() {}
 
 func (x *BatchPresenceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_history_proto_msgTypes[14]
+	mi := &file_history_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -928,7 +1020,7 @@ func (x *BatchPresenceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchPresenceResponse.ProtoReflect.Descriptor instead.
 func (*BatchPresenceResponse) Descriptor() ([]byte, []int) {
-	return file_history_proto_rawDescGZIP(), []int{14}
+	return file_history_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *BatchPresenceResponse) GetResults() []*PresenceResult {
@@ -952,7 +1044,7 @@ type PresenceResult struct {
 
 func (x *PresenceResult) Reset() {
 	*x = PresenceResult{}
-	mi := &file_history_proto_msgTypes[15]
+	mi := &file_history_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -964,7 +1056,7 @@ func (x *PresenceResult) String() string {
 func (*PresenceResult) ProtoMessage() {}
 
 func (x *PresenceResult) ProtoReflect() protoreflect.Message {
-	mi := &file_history_proto_msgTypes[15]
+	mi := &file_history_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -977,7 +1069,7 @@ func (x *PresenceResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PresenceResult.ProtoReflect.Descriptor instead.
 func (*PresenceResult) Descriptor() ([]byte, []int) {
-	return file_history_proto_rawDescGZIP(), []int{15}
+	return file_history_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *PresenceResult) GetResponse() isPresenceResult_Response {
@@ -1041,19 +1133,29 @@ var File_history_proto protoreflect.FileDescriptor
 
 const file_history_proto_rawDesc = "" +
 	"\n" +
-	"\rhistory.proto\x12\x14messenger.history.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x82\x01\n" +
+	"\rhistory.proto\x12\x14messenger.history.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa9\x01\n" +
 	"\x12SaveMessageRequest\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\tR\x06chatId\x12\x1b\n" +
 	"\tsender_id\x18\x02 \x01(\tR\bsenderId\x12\"\n" +
 	"\rclient_msg_id\x18\x03 \x01(\tR\vclientMsgId\x12\x12\n" +
-	"\x04body\x18\x04 \x01(\tR\x04body\"\x9f\x01\n" +
+	"\x04body\x18\x04 \x01(\tR\x04body\x12%\n" +
+	"\x0eattachment_ids\x18\x05 \x03(\tR\rattachmentIds\"\xe3\x01\n" +
 	"\x13SaveMessageResponse\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x12\x10\n" +
 	"\x03seq\x18\x02 \x01(\x03R\x03seq\x129\n" +
 	"\n" +
 	"created_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x1c\n" +
-	"\tduplicate\x18\x04 \x01(\bR\tduplicate\"S\n" +
+	"\tduplicate\x18\x04 \x01(\bR\tduplicate\x12B\n" +
+	"\vattachments\x18\x05 \x03(\v2 .messenger.history.v1.AttachmentR\vattachments\"w\n" +
+	"\n" +
+	"Attachment\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
+	"\tfile_name\x18\x02 \x01(\tR\bfileName\x12\x1d\n" +
+	"\n" +
+	"media_type\x18\x03 \x01(\tR\tmediaType\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x04 \x01(\x03R\tsizeBytes\"S\n" +
 	"\x15GetChatMembersRequest\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\tR\x06chatId\x12!\n" +
 	"\frequester_id\x18\x02 \x01(\tR\vrequesterId\"3\n" +
@@ -1127,55 +1229,57 @@ func file_history_proto_rawDescGZIP() []byte {
 }
 
 var file_history_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_history_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_history_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_history_proto_goTypes = []any{
 	(ReceiptKind)(0),                          // 0: messenger.history.v1.ReceiptKind
 	(*SaveMessageRequest)(nil),                // 1: messenger.history.v1.SaveMessageRequest
 	(*SaveMessageResponse)(nil),               // 2: messenger.history.v1.SaveMessageResponse
-	(*GetChatMembersRequest)(nil),             // 3: messenger.history.v1.GetChatMembersRequest
-	(*GetChatMembersResponse)(nil),            // 4: messenger.history.v1.GetChatMembersResponse
-	(*CheckMembershipRequest)(nil),            // 5: messenger.history.v1.CheckMembershipRequest
-	(*CheckMembershipResponse)(nil),           // 6: messenger.history.v1.CheckMembershipResponse
-	(*AdvanceReceiptRequest)(nil),             // 7: messenger.history.v1.AdvanceReceiptRequest
-	(*AdvanceReceiptResponse)(nil),            // 8: messenger.history.v1.AdvanceReceiptResponse
-	(*ListPresencePeersRequest)(nil),          // 9: messenger.history.v1.ListPresencePeersRequest
-	(*ListPresencePeersResponse)(nil),         // 10: messenger.history.v1.ListPresencePeersResponse
-	(*AuthorizePresenceDeliveryRequest)(nil),  // 11: messenger.history.v1.AuthorizePresenceDeliveryRequest
-	(*AuthorizePresenceDeliveryResponse)(nil), // 12: messenger.history.v1.AuthorizePresenceDeliveryResponse
-	(*BatchPresenceRequest)(nil),              // 13: messenger.history.v1.BatchPresenceRequest
-	(*PresenceOperation)(nil),                 // 14: messenger.history.v1.PresenceOperation
-	(*BatchPresenceResponse)(nil),             // 15: messenger.history.v1.BatchPresenceResponse
-	(*PresenceResult)(nil),                    // 16: messenger.history.v1.PresenceResult
-	(*timestamppb.Timestamp)(nil),             // 17: google.protobuf.Timestamp
+	(*Attachment)(nil),                        // 3: messenger.history.v1.Attachment
+	(*GetChatMembersRequest)(nil),             // 4: messenger.history.v1.GetChatMembersRequest
+	(*GetChatMembersResponse)(nil),            // 5: messenger.history.v1.GetChatMembersResponse
+	(*CheckMembershipRequest)(nil),            // 6: messenger.history.v1.CheckMembershipRequest
+	(*CheckMembershipResponse)(nil),           // 7: messenger.history.v1.CheckMembershipResponse
+	(*AdvanceReceiptRequest)(nil),             // 8: messenger.history.v1.AdvanceReceiptRequest
+	(*AdvanceReceiptResponse)(nil),            // 9: messenger.history.v1.AdvanceReceiptResponse
+	(*ListPresencePeersRequest)(nil),          // 10: messenger.history.v1.ListPresencePeersRequest
+	(*ListPresencePeersResponse)(nil),         // 11: messenger.history.v1.ListPresencePeersResponse
+	(*AuthorizePresenceDeliveryRequest)(nil),  // 12: messenger.history.v1.AuthorizePresenceDeliveryRequest
+	(*AuthorizePresenceDeliveryResponse)(nil), // 13: messenger.history.v1.AuthorizePresenceDeliveryResponse
+	(*BatchPresenceRequest)(nil),              // 14: messenger.history.v1.BatchPresenceRequest
+	(*PresenceOperation)(nil),                 // 15: messenger.history.v1.PresenceOperation
+	(*BatchPresenceResponse)(nil),             // 16: messenger.history.v1.BatchPresenceResponse
+	(*PresenceResult)(nil),                    // 17: messenger.history.v1.PresenceResult
+	(*timestamppb.Timestamp)(nil),             // 18: google.protobuf.Timestamp
 }
 var file_history_proto_depIdxs = []int32{
-	17, // 0: messenger.history.v1.SaveMessageResponse.created_at:type_name -> google.protobuf.Timestamp
-	0,  // 1: messenger.history.v1.AdvanceReceiptRequest.kind:type_name -> messenger.history.v1.ReceiptKind
-	14, // 2: messenger.history.v1.BatchPresenceRequest.operations:type_name -> messenger.history.v1.PresenceOperation
-	9,  // 3: messenger.history.v1.PresenceOperation.list:type_name -> messenger.history.v1.ListPresencePeersRequest
-	11, // 4: messenger.history.v1.PresenceOperation.authorize:type_name -> messenger.history.v1.AuthorizePresenceDeliveryRequest
-	16, // 5: messenger.history.v1.BatchPresenceResponse.results:type_name -> messenger.history.v1.PresenceResult
-	10, // 6: messenger.history.v1.PresenceResult.list:type_name -> messenger.history.v1.ListPresencePeersResponse
-	12, // 7: messenger.history.v1.PresenceResult.authorize:type_name -> messenger.history.v1.AuthorizePresenceDeliveryResponse
-	1,  // 8: messenger.history.v1.HistoryService.SaveMessage:input_type -> messenger.history.v1.SaveMessageRequest
-	3,  // 9: messenger.history.v1.HistoryService.GetChatMembers:input_type -> messenger.history.v1.GetChatMembersRequest
-	5,  // 10: messenger.history.v1.HistoryService.CheckMembership:input_type -> messenger.history.v1.CheckMembershipRequest
-	7,  // 11: messenger.history.v1.HistoryService.AdvanceReceipt:input_type -> messenger.history.v1.AdvanceReceiptRequest
-	9,  // 12: messenger.history.v1.HistoryService.ListPresencePeers:input_type -> messenger.history.v1.ListPresencePeersRequest
-	11, // 13: messenger.history.v1.HistoryService.AuthorizePresenceDelivery:input_type -> messenger.history.v1.AuthorizePresenceDeliveryRequest
-	13, // 14: messenger.history.v1.HistoryService.BatchPresence:input_type -> messenger.history.v1.BatchPresenceRequest
-	2,  // 15: messenger.history.v1.HistoryService.SaveMessage:output_type -> messenger.history.v1.SaveMessageResponse
-	4,  // 16: messenger.history.v1.HistoryService.GetChatMembers:output_type -> messenger.history.v1.GetChatMembersResponse
-	6,  // 17: messenger.history.v1.HistoryService.CheckMembership:output_type -> messenger.history.v1.CheckMembershipResponse
-	8,  // 18: messenger.history.v1.HistoryService.AdvanceReceipt:output_type -> messenger.history.v1.AdvanceReceiptResponse
-	10, // 19: messenger.history.v1.HistoryService.ListPresencePeers:output_type -> messenger.history.v1.ListPresencePeersResponse
-	12, // 20: messenger.history.v1.HistoryService.AuthorizePresenceDelivery:output_type -> messenger.history.v1.AuthorizePresenceDeliveryResponse
-	15, // 21: messenger.history.v1.HistoryService.BatchPresence:output_type -> messenger.history.v1.BatchPresenceResponse
-	15, // [15:22] is the sub-list for method output_type
-	8,  // [8:15] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	18, // 0: messenger.history.v1.SaveMessageResponse.created_at:type_name -> google.protobuf.Timestamp
+	3,  // 1: messenger.history.v1.SaveMessageResponse.attachments:type_name -> messenger.history.v1.Attachment
+	0,  // 2: messenger.history.v1.AdvanceReceiptRequest.kind:type_name -> messenger.history.v1.ReceiptKind
+	15, // 3: messenger.history.v1.BatchPresenceRequest.operations:type_name -> messenger.history.v1.PresenceOperation
+	10, // 4: messenger.history.v1.PresenceOperation.list:type_name -> messenger.history.v1.ListPresencePeersRequest
+	12, // 5: messenger.history.v1.PresenceOperation.authorize:type_name -> messenger.history.v1.AuthorizePresenceDeliveryRequest
+	17, // 6: messenger.history.v1.BatchPresenceResponse.results:type_name -> messenger.history.v1.PresenceResult
+	11, // 7: messenger.history.v1.PresenceResult.list:type_name -> messenger.history.v1.ListPresencePeersResponse
+	13, // 8: messenger.history.v1.PresenceResult.authorize:type_name -> messenger.history.v1.AuthorizePresenceDeliveryResponse
+	1,  // 9: messenger.history.v1.HistoryService.SaveMessage:input_type -> messenger.history.v1.SaveMessageRequest
+	4,  // 10: messenger.history.v1.HistoryService.GetChatMembers:input_type -> messenger.history.v1.GetChatMembersRequest
+	6,  // 11: messenger.history.v1.HistoryService.CheckMembership:input_type -> messenger.history.v1.CheckMembershipRequest
+	8,  // 12: messenger.history.v1.HistoryService.AdvanceReceipt:input_type -> messenger.history.v1.AdvanceReceiptRequest
+	10, // 13: messenger.history.v1.HistoryService.ListPresencePeers:input_type -> messenger.history.v1.ListPresencePeersRequest
+	12, // 14: messenger.history.v1.HistoryService.AuthorizePresenceDelivery:input_type -> messenger.history.v1.AuthorizePresenceDeliveryRequest
+	14, // 15: messenger.history.v1.HistoryService.BatchPresence:input_type -> messenger.history.v1.BatchPresenceRequest
+	2,  // 16: messenger.history.v1.HistoryService.SaveMessage:output_type -> messenger.history.v1.SaveMessageResponse
+	5,  // 17: messenger.history.v1.HistoryService.GetChatMembers:output_type -> messenger.history.v1.GetChatMembersResponse
+	7,  // 18: messenger.history.v1.HistoryService.CheckMembership:output_type -> messenger.history.v1.CheckMembershipResponse
+	9,  // 19: messenger.history.v1.HistoryService.AdvanceReceipt:output_type -> messenger.history.v1.AdvanceReceiptResponse
+	11, // 20: messenger.history.v1.HistoryService.ListPresencePeers:output_type -> messenger.history.v1.ListPresencePeersResponse
+	13, // 21: messenger.history.v1.HistoryService.AuthorizePresenceDelivery:output_type -> messenger.history.v1.AuthorizePresenceDeliveryResponse
+	16, // 22: messenger.history.v1.HistoryService.BatchPresence:output_type -> messenger.history.v1.BatchPresenceResponse
+	16, // [16:23] is the sub-list for method output_type
+	9,  // [9:16] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_history_proto_init() }
@@ -1183,12 +1287,12 @@ func file_history_proto_init() {
 	if File_history_proto != nil {
 		return
 	}
-	file_history_proto_msgTypes[6].OneofWrappers = []any{}
-	file_history_proto_msgTypes[13].OneofWrappers = []any{
+	file_history_proto_msgTypes[7].OneofWrappers = []any{}
+	file_history_proto_msgTypes[14].OneofWrappers = []any{
 		(*PresenceOperation_List)(nil),
 		(*PresenceOperation_Authorize)(nil),
 	}
-	file_history_proto_msgTypes[15].OneofWrappers = []any{
+	file_history_proto_msgTypes[16].OneofWrappers = []any{
 		(*PresenceResult_List)(nil),
 		(*PresenceResult_Authorize)(nil),
 		(*PresenceResult_Failed)(nil),
@@ -1199,7 +1303,7 @@ func file_history_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_history_proto_rawDesc), len(file_history_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   16,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
