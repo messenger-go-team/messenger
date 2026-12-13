@@ -1,0 +1,2563 @@
+{
+  "task": 157,
+  "case": "T157 / two-account staging regression",
+  "revision": "4bba8380d3bafc786b113ebc3baf86f65630f7ee",
+  "artifact": "16637082102",
+  "origin": "https://staging.tidingm.ru",
+  "steps": [
+    {
+      "id": "SMK-01",
+      "started": "2026-12-12T21:16:53.065Z",
+      "status": "PASS",
+      "fact": {
+        "cd": {
+          "run": 49023225058,
+          "job": 150789611232,
+          "at": "2026-12-12T20:37:21Z",
+          "deploymentId": 8501699081,
+          "atChecked": "2026-12-12T21:16:54.786Z",
+          "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee"
+        },
+        "assets": {
+          "A": {
+            "/app/index.html": {
+              "sha256": "96fd89c230fda2abfcfbd10462899414293c457159821572b62dc487f738099e",
+              "at": "2026-12-12T21:16:53.174Z"
+            },
+            "/app/assets/index-bJCHT_ow.css": {
+              "sha256": "6f8cbbb12b43e4757bfa6aa68eec29b32eabac2b7ce62023a628d702b00a4a42",
+              "at": "2026-12-12T21:16:53.305Z"
+            },
+            "/app/assets/index-DjRQUyNA.js": {
+              "sha256": "e899d37160f751fd8cc27be1f7177e1c621e1e26ac950c0786cc6c0eec78983f",
+              "at": "2026-12-12T21:16:53.473Z"
+            }
+          },
+          "B": {
+            "/app/index.html": {
+              "sha256": "96fd89c230fda2abfcfbd10462899414293c457159821572b62dc487f738099e",
+              "at": "2026-12-12T21:16:53.173Z"
+            },
+            "/app/assets/index-bJCHT_ow.css": {
+              "sha256": "6f8cbbb12b43e4757bfa6aa68eec29b32eabac2b7ce62023a628d702b00a4a42",
+              "at": "2026-12-12T21:16:53.305Z"
+            },
+            "/app/assets/index-DjRQUyNA.js": {
+              "sha256": "e899d37160f751fd8cc27be1f7177e1c621e1e26ac950c0786cc6c0eec78983f",
+              "at": "2026-12-12T21:16:53.483Z"
+            }
+          }
+        }
+      },
+      "ended": "2026-12-12T21:16:54.787Z"
+    },
+    {
+      "id": "SMK-02",
+      "started": "2026-12-12T21:16:54.790Z",
+      "status": "PASS",
+      "fact": {
+        "login": [
+          200,
+          200
+        ],
+        "profile": [
+          200,
+          200
+        ],
+        "ws": [
+          {
+            "at": "2026-12-12T21:16:55.100Z",
+            "status": 101,
+            "requestId": "JZ4TDLC4BQH5D4CS3PA74EZIFX",
+            "protocol": "messenger.v1"
+          },
+          {
+            "at": "2026-12-12T21:16:55.526Z",
+            "status": 101,
+            "requestId": "5ZMAPDGNY6LQFNIADCLUE2DCB3",
+            "protocol": "messenger.v1"
+          }
+        ]
+      },
+      "ended": "2026-12-12T21:16:55.721Z"
+    },
+    {
+      "id": "SMK-03",
+      "started": "2026-12-12T21:16:55.723Z",
+      "status": "PASS",
+      "fact": {
+        "existingChatStatus": 200,
+        "chat": "item-1",
+        "m0": {
+          "id": "item-2",
+          "seq": 62,
+          "createdAt": "2026-12-12T08:02:51.364398Z",
+          "bodySha": "d6e2f9cae838ad4194788327fb777b3da64b5b6d5ab9055c6d9c6b54165ae6cb"
+        }
+      },
+      "ended": "2026-12-12T21:16:56.237Z"
+    },
+    {
+      "id": "SMK-04",
+      "started": "2026-12-12T21:16:56.239Z",
+      "status": "PASS",
+      "fact": {
+        "message": {
+          "id": "item-3",
+          "seq": 74,
+          "bodySha": "a2a5958bc81a86f8ead518993c0e4e9558a99ac7b35528f1ed815fad09ddba59",
+          "ackAt": "2026-12-12T21:16:56.557Z",
+          "sendId": "item-4",
+          "clientMsgId": "item-5",
+          "newAt": "2026-12-12T21:16:56.557Z"
+        },
+        "before": {
+          "A": {
+            "delivered": 72,
+            "read": 72
+          },
+          "B": {
+            "delivered": 73,
+            "read": 73
+          }
+        },
+        "untilOpened": {
+          "A": {
+            "delivered": 72,
+            "read": 72
+          },
+          "B": {
+            "delivered": 74,
+            "read": 73
+          }
+        },
+        "after": {
+          "A": {
+            "delivered": 72,
+            "read": 72
+          },
+          "B": {
+            "delivered": 74,
+            "read": 74
+          }
+        },
+        "deliveredEvent": {
+          "role": "A",
+          "generation": 1,
+          "direction": "received",
+          "at": "2026-12-12T21:16:56.582Z",
+          "type": "message.delivered",
+          "id": "item-6",
+          "ts": "2026-12-12T21:16:55.998445133Z",
+          "chat_id": "item-1",
+          "seq": 74,
+          "user_id": "item-7"
+        },
+        "readEvent": {
+          "role": "A",
+          "generation": 1,
+          "direction": "received",
+          "at": "2026-12-12T21:16:57.310Z",
+          "type": "message.read",
+          "id": "item-8",
+          "ts": "2026-12-12T21:16:56.731654943Z",
+          "chat_id": "item-1",
+          "seq": 74,
+          "user_id": "item-7"
+        },
+        "openedAt": "2026-12-12T21:16:57.198Z"
+      },
+      "ended": "2026-12-12T21:16:57.521Z"
+    },
+    {
+      "id": "SMK-05",
+      "started": "2026-12-12T21:16:57.522Z",
+      "status": "PASS",
+      "fact": {
+        "id": "item-9",
+        "seq": 75,
+        "bodySha": "94ae4589b9ea532096283d2e2e706a6763905ee8da0cd699609860edda480546",
+        "ackAt": "2026-12-12T21:16:57.606Z",
+        "sendId": "item-10",
+        "clientMsgId": "item-11",
+        "newAt": "2026-12-12T21:16:57.615Z"
+      },
+      "ended": "2026-12-12T21:16:57.682Z"
+    },
+    {
+      "id": "SMK-06",
+      "started": "2026-12-12T21:16:57.684Z",
+      "status": "PASS",
+      "fact": {
+        "status": 200,
+        "records": [
+          {
+            "id": "item-2",
+            "seq": 62,
+            "bodySha": "d6e2f9cae838ad4194788327fb777b3da64b5b6d5ab9055c6d9c6b54165ae6cb"
+          },
+          {
+            "id": "item-3",
+            "seq": 74,
+            "bodySha": "a2a5958bc81a86f8ead518993c0e4e9558a99ac7b35528f1ed815fad09ddba59"
+          },
+          {
+            "id": "item-9",
+            "seq": 75,
+            "bodySha": "94ae4589b9ea532096283d2e2e706a6763905ee8da0cd699609860edda480546"
+          }
+        ]
+      },
+      "ended": "2026-12-12T21:16:58.157Z"
+    },
+    {
+      "id": "SMK-07",
+      "started": "2026-12-12T21:16:58.159Z",
+      "status": "PASS",
+      "fact": {
+        "S": 75,
+        "fullCycle": {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-12T21:17:25.603Z",
+          "requestAt": "2026-12-12T21:17:25.578Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "XK2THM7QJ75TWQR67LJLYUYW54",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:25.604Z"
+        },
+        "source": {
+          "role": "B",
+          "path": "/chats/item-1/messages",
+          "at": "2026-12-12T21:17:25.626Z",
+          "requestAt": "2026-12-12T21:17:25.604Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "AW6XZHVWCOX2R7BBN7RVXWLBOF",
+          "after": 73,
+          "moreAfter": false,
+          "nextAfter": 75,
+          "rows": [
+            {
+              "seq": 74,
+              "id": "item-3",
+              "bodySha": "a2a5958bc81a86f8ead518993c0e4e9558a99ac7b35528f1ed815fad09ddba59"
+            },
+            {
+              "seq": 75,
+              "id": "item-9",
+              "bodySha": "94ae4589b9ea532096283d2e2e706a6763905ee8da0cd699609860edda480546"
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:25.628Z"
+        },
+        "oldClosed": "2026-12-12T21:17:25.708Z",
+        "restored": "2026-12-12T21:17:25.952Z",
+        "recovered": {
+          "role": "B",
+          "path": "/chats/item-1/messages",
+          "at": "2026-12-12T21:17:27.011Z",
+          "requestAt": "2026-12-12T21:17:26.987Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "NFCV2BXSDHCBAQEOZPHDG7ZEXV",
+          "after": 75,
+          "moreAfter": false,
+          "nextAfter": 76,
+          "rows": [
+            {
+              "seq": 76,
+              "id": "item-12",
+              "bodySha": "de71d8abb3ad3e6823161d05ec553524d2163004ee7159b4ee2c3cc17fe1bfb4"
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:27.013Z"
+        },
+        "m3": {
+          "id": "item-12",
+          "seq": 76,
+          "bodySha": "de71d8abb3ad3e6823161d05ec553524d2163004ee7159b4ee2c3cc17fe1bfb4",
+          "ackAt": "2026-12-12T21:17:25.831Z",
+          "sendId": "item-13",
+          "clientMsgId": "item-14"
+        },
+        "senderStatusWhilePeerOffline": "Отправлено"
+      },
+      "ended": "2026-12-12T21:17:27.066Z"
+    },
+    {
+      "id": "SMK-08",
+      "started": "2026-12-12T21:17:27.068Z",
+      "status": "PASS",
+      "fact": {
+        "before": 1,
+        "after": 0,
+        "privateRead": {
+          "role": "B",
+          "path": "/chats/item-1/read",
+          "at": "2026-12-12T21:17:27.249Z",
+          "requestAt": "2026-12-12T21:17:27.228Z",
+          "status": 204,
+          "method": "POST",
+          "requestId": "SRW6COYY3GEXAKKDUWUBS6ZXS6",
+          "empty": true,
+          "seq": 76,
+          "finishedAt": "2026-12-12T21:17:27.257Z"
+        },
+        "publicRead": {
+          "role": "A",
+          "generation": 2,
+          "direction": "received",
+          "at": "2026-12-12T21:17:27.248Z",
+          "type": "message.read",
+          "id": "item-15",
+          "ts": "2026-12-12T21:17:26.668438222Z",
+          "chat_id": "item-1",
+          "seq": 76,
+          "user_id": "item-7"
+        },
+        "oneRow": true
+      },
+      "ended": "2026-12-12T21:17:27.608Z"
+    },
+    {
+      "id": "SMK-09",
+      "started": "2026-12-12T21:17:27.609Z",
+      "status": "PASS",
+      "fact": {
+        "L": "item-16",
+        "saveStatus": 201,
+        "baselineContainsL": false,
+        "saveAt": "2026-12-12T21:17:28.143Z",
+        "activeB": {
+          "requestAt": "2026-12-12T21:17:28.153Z",
+          "at": "2026-12-12T21:17:28.179Z",
+          "targetVisible": false,
+          "phase": "on B focus",
+          "status": 200,
+          "focusAt": "2026-12-12T21:17:28.147Z",
+          "trusted": true,
+          "focusEmulation": false,
+          "requestId": "GJ6WTYFTKMA76EMX2GGFNA3AZL"
+        },
+        "doneAt": "2026-12-12T21:17:28.878Z",
+        "doneStatus": 204,
+        "postB": {
+          "requestAt": "2026-12-12T21:17:28.880Z",
+          "at": "2026-12-12T21:17:28.936Z",
+          "status": 200,
+          "targetVisible": false,
+          "phase": "after Done"
+        },
+        "contextStatus": 200,
+        "contextTarget": "item-9",
+        "unreadBefore": [
+          0,
+          0
+        ],
+        "unreadAfter": [
+          0,
+          0
+        ],
+        "delayToActiveRequestMs": 10,
+        "delayToActiveResponseMs": 36,
+        "sameSocket": true,
+        "laterEventsOnB": 0,
+        "ownerActiveAfterDone": false
+      },
+      "ended": "2026-12-12T21:17:29.118Z"
+    },
+    {
+      "id": "SMK-10",
+      "started": "2026-12-12T21:17:29.121Z",
+      "status": "PASS",
+      "fact": {
+        "observations": [
+          {
+            "role": "A",
+            "status": 204,
+            "at": "2026-12-12T21:17:29.296Z",
+            "actionAt": "2026-12-12T21:17:29.124Z",
+            "closedAt": "2026-12-12T21:17:29.272Z",
+            "generation": 2
+          },
+          {
+            "role": "B",
+            "status": 204,
+            "at": "2026-12-12T21:17:29.396Z",
+            "actionAt": "2026-12-12T21:17:29.146Z",
+            "closedAt": "2026-12-12T21:17:29.373Z",
+            "generation": 2
+          }
+        ],
+        "t0": "2026-12-12T21:17:29.404Z",
+        "t1": "2026-12-12T21:18:07.418Z",
+        "elapsedMs": 38014,
+        "before": [
+          {
+            "ticks": 316,
+            "visibility": "visible",
+            "online": true
+          },
+          {
+            "ticks": 362,
+            "visibility": "visible",
+            "online": true
+          }
+        ],
+        "after": [
+          {
+            "ticks": 697,
+            "visibility": "visible",
+            "online": true
+          },
+          {
+            "ticks": 742,
+            "visibility": "visible",
+            "online": true
+          }
+        ],
+        "newWS": 0,
+        "protectedPages": "both require login"
+      },
+      "ended": "2026-12-12T21:18:07.759Z"
+    }
+  ],
+  "frames": [
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:55.116Z",
+      "type": "presence",
+      "id": "item-17",
+      "ts": "2026-12-12T21:16:54.538889181Z",
+      "user_id": "item-7",
+      "status": "offline",
+      "last_seen_at": "2026-12-12T21:14:34.443Z"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:55.116Z",
+      "type": "presence",
+      "id": "item-18",
+      "ts": "2026-12-12T21:16:54.538951983Z",
+      "user_id": "item-19",
+      "status": "offline",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-12T21:16:55.181Z",
+      "type": "message.delivered",
+      "id": "item-20",
+      "ts": "2026-12-12T21:16:55.180Z",
+      "chat_id": "item-1",
+      "seq": 72
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:55.213Z",
+      "type": "message.delivered",
+      "id": "item-21",
+      "ts": "2026-12-12T21:16:54.623919974Z",
+      "chat_id": "item-1",
+      "seq": 72,
+      "user_id": "item-22"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:55.534Z",
+      "type": "presence",
+      "id": "item-23",
+      "ts": "2026-12-12T21:16:54.957591157Z",
+      "user_id": "item-22",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-12T21:16:55.569Z",
+      "type": "message.delivered",
+      "id": "item-24",
+      "ts": "2026-12-12T21:16:55.569Z",
+      "chat_id": "item-1",
+      "seq": 73
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:55.591Z",
+      "type": "message.delivered",
+      "id": "item-25",
+      "ts": "2026-12-12T21:16:55.012821133Z",
+      "chat_id": "item-1",
+      "seq": 73,
+      "user_id": "item-7"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:55.591Z",
+      "type": "message.delivered",
+      "id": "item-25",
+      "ts": "2026-12-12T21:16:55.012821133Z",
+      "chat_id": "item-1",
+      "seq": 73,
+      "user_id": "item-7"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-12T21:16:56.499Z",
+      "type": "typing",
+      "id": "item-26",
+      "ts": "2026-12-12T21:16:56.487Z",
+      "chat_id": "item-1",
+      "is_typing": true
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:56.504Z",
+      "type": "typing",
+      "id": "item-27",
+      "ts": "2026-12-12T21:16:55.928035Z",
+      "chat_id": "item-1",
+      "user_id": "item-22",
+      "is_typing": true,
+      "expires_at": "2026-12-12T21:17:00.926000Z"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-12T21:16:56.550Z",
+      "type": "typing",
+      "id": "item-28",
+      "ts": "2026-12-12T21:16:56.534Z",
+      "chat_id": "item-1",
+      "is_typing": false
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-12T21:16:56.550Z",
+      "type": "message.send",
+      "id": "item-4",
+      "ts": "2026-12-12T21:16:56.536Z",
+      "chat_id": "item-1",
+      "client_msg_id": "item-5",
+      "bodySha": "a2a5958bc81a86f8ead518993c0e4e9558a99ac7b35528f1ed815fad09ddba59"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:56.553Z",
+      "type": "typing",
+      "id": "item-29",
+      "ts": "2026-12-12T21:16:55.976096Z",
+      "chat_id": "item-1",
+      "user_id": "item-22",
+      "is_typing": false,
+      "expires_at": "2026-12-12T21:16:55.976096Z"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:56.557Z",
+      "type": "message.new",
+      "id": "item-30",
+      "ts": "2026-12-12T21:16:55.978902682Z",
+      "chat_id": "item-1",
+      "seq": 74,
+      "message_id": "item-3",
+      "sender_id": "item-22",
+      "client_msg_id": "item-5",
+      "bodySha": "a2a5958bc81a86f8ead518993c0e4e9558a99ac7b35528f1ed815fad09ddba59"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-12T21:16:56.557Z",
+      "type": "message.delivered",
+      "id": "item-31",
+      "ts": "2026-12-12T21:16:56.556Z",
+      "chat_id": "item-1",
+      "seq": 74
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:56.557Z",
+      "type": "message.ack",
+      "id": "item-4",
+      "ts": "2026-12-12T21:16:55.978832119Z",
+      "chat_id": "item-1",
+      "seq": 74,
+      "message_id": "item-3",
+      "client_msg_id": "item-5"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:56.570Z",
+      "type": "message.new",
+      "id": "item-30",
+      "ts": "2026-12-12T21:16:55.978902682Z",
+      "chat_id": "item-1",
+      "seq": 74,
+      "message_id": "item-3",
+      "sender_id": "item-22",
+      "client_msg_id": "item-5",
+      "bodySha": "a2a5958bc81a86f8ead518993c0e4e9558a99ac7b35528f1ed815fad09ddba59"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:56.576Z",
+      "type": "message.delivered",
+      "id": "item-6",
+      "ts": "2026-12-12T21:16:55.998445133Z",
+      "chat_id": "item-1",
+      "seq": 74,
+      "user_id": "item-7"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:56.582Z",
+      "type": "message.delivered",
+      "id": "item-6",
+      "ts": "2026-12-12T21:16:55.998445133Z",
+      "chat_id": "item-1",
+      "seq": 74,
+      "user_id": "item-7"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-12T21:16:57.292Z",
+      "type": "message.read",
+      "id": "item-32",
+      "ts": "2026-12-12T21:16:57.288Z",
+      "chat_id": "item-1",
+      "seq": 74
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:57.310Z",
+      "type": "message.read",
+      "id": "item-8",
+      "ts": "2026-12-12T21:16:56.731654943Z",
+      "chat_id": "item-1",
+      "seq": 74,
+      "user_id": "item-7"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:57.310Z",
+      "type": "message.read",
+      "id": "item-8",
+      "ts": "2026-12-12T21:16:56.731654943Z",
+      "chat_id": "item-1",
+      "seq": 74,
+      "user_id": "item-7"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-12T21:16:57.548Z",
+      "type": "typing",
+      "id": "item-33",
+      "ts": "2026-12-12T21:16:57.537Z",
+      "chat_id": "item-1",
+      "is_typing": true
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:57.556Z",
+      "type": "typing",
+      "id": "item-34",
+      "ts": "2026-12-12T21:16:56.979572Z",
+      "chat_id": "item-1",
+      "user_id": "item-7",
+      "is_typing": true,
+      "expires_at": "2026-12-12T21:17:01.977000Z"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-12T21:16:57.594Z",
+      "type": "typing",
+      "id": "item-35",
+      "ts": "2026-12-12T21:16:57.583Z",
+      "chat_id": "item-1",
+      "is_typing": false
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-12T21:16:57.594Z",
+      "type": "message.send",
+      "id": "item-10",
+      "ts": "2026-12-12T21:16:57.585Z",
+      "chat_id": "item-1",
+      "client_msg_id": "item-11",
+      "bodySha": "94ae4589b9ea532096283d2e2e706a6763905ee8da0cd699609860edda480546"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:57.603Z",
+      "type": "typing",
+      "id": "item-36",
+      "ts": "2026-12-12T21:16:57.026171Z",
+      "chat_id": "item-1",
+      "user_id": "item-7",
+      "is_typing": false,
+      "expires_at": "2026-12-12T21:16:57.026171Z"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:57.606Z",
+      "type": "message.ack",
+      "id": "item-10",
+      "ts": "2026-12-12T21:16:57.028977992Z",
+      "chat_id": "item-1",
+      "seq": 75,
+      "message_id": "item-9",
+      "client_msg_id": "item-11"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:57.615Z",
+      "type": "message.new",
+      "id": "item-37",
+      "ts": "2026-12-12T21:16:57.028999063Z",
+      "chat_id": "item-1",
+      "seq": 75,
+      "message_id": "item-9",
+      "sender_id": "item-7",
+      "client_msg_id": "item-11",
+      "bodySha": "94ae4589b9ea532096283d2e2e706a6763905ee8da0cd699609860edda480546"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-12T21:16:57.615Z",
+      "type": "message.delivered",
+      "id": "item-38",
+      "ts": "2026-12-12T21:16:57.614Z",
+      "chat_id": "item-1",
+      "seq": 75
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:57.620Z",
+      "type": "message.new",
+      "id": "item-37",
+      "ts": "2026-12-12T21:16:57.028999063Z",
+      "chat_id": "item-1",
+      "seq": 75,
+      "message_id": "item-9",
+      "sender_id": "item-7",
+      "client_msg_id": "item-11",
+      "bodySha": "94ae4589b9ea532096283d2e2e706a6763905ee8da0cd699609860edda480546"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:57.642Z",
+      "type": "message.delivered",
+      "id": "item-39",
+      "ts": "2026-12-12T21:16:57.062744272Z",
+      "chat_id": "item-1",
+      "seq": 75,
+      "user_id": "item-22"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-12T21:16:57.644Z",
+      "type": "message.read",
+      "id": "item-40",
+      "ts": "2026-12-12T21:16:57.639Z",
+      "chat_id": "item-1",
+      "seq": 75
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:57.649Z",
+      "type": "message.delivered",
+      "id": "item-39",
+      "ts": "2026-12-12T21:16:57.062744272Z",
+      "chat_id": "item-1",
+      "seq": 75,
+      "user_id": "item-22"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:57.666Z",
+      "type": "message.read",
+      "id": "item-41",
+      "ts": "2026-12-12T21:16:57.083133118Z",
+      "chat_id": "item-1",
+      "seq": 75,
+      "user_id": "item-22"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-12T21:16:57.671Z",
+      "type": "message.read",
+      "id": "item-41",
+      "ts": "2026-12-12T21:16:57.083133118Z",
+      "chat_id": "item-1",
+      "seq": 75,
+      "user_id": "item-22"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:16:58.056Z",
+      "type": "presence",
+      "id": "item-42",
+      "ts": "2026-12-12T21:16:57.462554475Z",
+      "user_id": "item-19",
+      "status": "offline",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:16:58.069Z",
+      "type": "presence",
+      "id": "item-43",
+      "ts": "2026-12-12T21:16:57.462624698Z",
+      "user_id": "item-7",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-12T21:17:25.771Z",
+      "type": "typing",
+      "id": "item-44",
+      "ts": "2026-12-12T21:17:25.759Z",
+      "chat_id": "item-1",
+      "is_typing": true
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-12T21:17:25.822Z",
+      "type": "typing",
+      "id": "item-45",
+      "ts": "2026-12-12T21:17:25.806Z",
+      "chat_id": "item-1",
+      "is_typing": false
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-12T21:17:25.822Z",
+      "type": "message.send",
+      "id": "item-13",
+      "ts": "2026-12-12T21:17:25.808Z",
+      "chat_id": "item-1",
+      "client_msg_id": "item-14",
+      "bodySha": "de71d8abb3ad3e6823161d05ec553524d2163004ee7159b4ee2c3cc17fe1bfb4"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:17:25.831Z",
+      "type": "message.ack",
+      "id": "item-13",
+      "ts": "2026-12-12T21:17:25.250038742Z",
+      "chat_id": "item-1",
+      "seq": 76,
+      "message_id": "item-12",
+      "client_msg_id": "item-14"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:17:25.847Z",
+      "type": "message.new",
+      "id": "item-46",
+      "ts": "2026-12-12T21:17:25.250057193Z",
+      "chat_id": "item-1",
+      "seq": 76,
+      "message_id": "item-12",
+      "sender_id": "item-22",
+      "client_msg_id": "item-14",
+      "bodySha": "de71d8abb3ad3e6823161d05ec553524d2163004ee7159b4ee2c3cc17fe1bfb4"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:17:26.980Z",
+      "type": "presence",
+      "id": "item-47",
+      "ts": "2026-12-12T21:17:26.401978468Z",
+      "user_id": "item-22",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-12T21:17:27.012Z",
+      "type": "message.delivered",
+      "id": "item-48",
+      "ts": "2026-12-12T21:17:27.011Z",
+      "chat_id": "item-1",
+      "seq": 76
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:17:27.033Z",
+      "type": "message.delivered",
+      "id": "item-49",
+      "ts": "2026-12-12T21:17:26.453160329Z",
+      "chat_id": "item-1",
+      "seq": 76,
+      "user_id": "item-7"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:17:27.033Z",
+      "type": "message.delivered",
+      "id": "item-49",
+      "ts": "2026-12-12T21:17:26.453160329Z",
+      "chat_id": "item-1",
+      "seq": 76,
+      "user_id": "item-7"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-12T21:17:27.228Z",
+      "type": "message.read",
+      "id": "item-50",
+      "ts": "2026-12-12T21:17:27.223Z",
+      "chat_id": "item-1",
+      "seq": 76
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:17:27.248Z",
+      "type": "message.read",
+      "id": "item-15",
+      "ts": "2026-12-12T21:17:26.668438222Z",
+      "chat_id": "item-1",
+      "seq": 76,
+      "user_id": "item-7"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-12T21:17:27.248Z",
+      "type": "message.read",
+      "id": "item-15",
+      "ts": "2026-12-12T21:17:26.668438222Z",
+      "chat_id": "item-1",
+      "seq": 76,
+      "user_id": "item-7"
+    }
+  ],
+  "runId": "regression-1797110209587",
+  "preflight": {
+    "run": 49023225058,
+    "job": 150789611232,
+    "at": "2026-12-12T20:37:21Z",
+    "deploymentId": 8501699081,
+    "atChecked": "2026-12-12T21:16:51.313Z",
+    "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee"
+  },
+  "prepared": {
+    "at": "2026-12-12T21:16:52.109Z",
+    "m0": {
+      "id": "item-2",
+      "seq": 62,
+      "createdAt": "2026-12-12T08:02:51.364398Z",
+      "bodySha": "d6e2f9cae838ad4194788327fb777b3da64b5b6d5ab9055c6d9c6b54165ae6cb"
+    },
+    "preferredM0": false,
+    "preDeploymentConfirmed": true,
+    "unread": [
+      0,
+      0
+    ],
+    "latestSeq": 73
+  },
+  "chat": "item-1",
+  "chromium": "159.0.8154.58",
+  "started": "2026-12-12T21:16:53.065Z",
+  "nativeBlurAt": "2026-12-12T21:17:28.027Z",
+  "focusProof": {
+    "saveAt": "2026-12-12T21:17:28.143Z",
+    "focusAt": "2026-12-12T21:17:28.147Z",
+    "focusBefore": 1,
+    "focusAfter": 2,
+    "activeB": {
+      "requestAt": "2026-12-12T21:17:28.153Z",
+      "at": "2026-12-12T21:17:28.179Z",
+      "targetVisible": false,
+      "phase": "on B focus",
+      "status": 200,
+      "focusAt": "2026-12-12T21:17:28.147Z",
+      "trusted": true,
+      "focusEmulation": false,
+      "requestId": "GJ6WTYFTKMA76EMX2GGFNA3AZL"
+    }
+  },
+  "latestActiveLaterObservation": {
+    "saveAt": "2026-12-12T21:17:28.143Z",
+    "activeB": {
+      "requestAt": "2026-12-12T21:17:28.153Z",
+      "at": "2026-12-12T21:17:28.179Z",
+      "targetVisible": false,
+      "phase": "on B focus",
+      "status": 200,
+      "focusAt": "2026-12-12T21:17:28.147Z",
+      "trusted": true,
+      "focusEmulation": false,
+      "requestId": "GJ6WTYFTKMA76EMX2GGFNA3AZL"
+    },
+    "L": "item-16"
+  },
+  "finishVerification": {
+    "cd": {
+      "run": 49023225058,
+      "job": 150789611232,
+      "at": "2026-12-12T20:37:21Z",
+      "deploymentId": 8501699081,
+      "atChecked": "2026-12-12T21:18:09.088Z",
+      "sha": "4bba8380d3bafc786b113ebc3baf86f65630f7ee"
+    },
+    "assets": {
+      "A": {
+        "/app/index.html": {
+          "sha256": "96fd89c230fda2abfcfbd10462899414293c457159821572b62dc487f738099e",
+          "at": "2026-12-12T21:18:07.464Z"
+        },
+        "/app/assets/index-bJCHT_ow.css": {
+          "sha256": "6f8cbbb12b43e4757bfa6aa68eec29b32eabac2b7ce62023a628d702b00a4a42",
+          "at": "2026-12-12T21:18:07.520Z"
+        },
+        "/app/assets/index-DjRQUyNA.js": {
+          "sha256": "e899d37160f751fd8cc27be1f7177e1c621e1e26ac950c0786cc6c0eec78983f",
+          "at": "2026-12-12T21:18:07.697Z"
+        }
+      },
+      "B": {
+        "/app/index.html": {
+          "sha256": "96fd89c230fda2abfcfbd10462899414293c457159821572b62dc487f738099e",
+          "at": "2026-12-12T21:18:07.464Z"
+        },
+        "/app/assets/index-bJCHT_ow.css": {
+          "sha256": "6f8cbbb12b43e4757bfa6aa68eec29b32eabac2b7ce62023a628d702b00a4a42",
+          "at": "2026-12-12T21:18:07.526Z"
+        },
+        "/app/assets/index-DjRQUyNA.js": {
+          "sha256": "e899d37160f751fd8cc27be1f7177e1c621e1e26ac950c0786cc6c0eec78983f",
+          "at": "2026-12-12T21:18:07.652Z"
+        }
+      }
+    },
+    "at": "2026-12-12T21:18:09.088Z"
+  },
+  "finished": "2026-12-12T21:18:09.088Z",
+  "durationMs": 76023,
+  "result": "PASS",
+  "clients": {
+    "A": {
+      "handshakes": [
+        {
+          "at": "2026-12-12T21:16:55.100Z",
+          "status": 101,
+          "requestId": "JZ4TDLC4BQH5D4CS3PA74EZIFX",
+          "protocol": "messenger.v1"
+        },
+        {
+          "at": "2026-12-12T21:16:58.029Z",
+          "status": 101,
+          "requestId": "Y23XEVC5QDKIMVLYB22V7QEOWI",
+          "protocol": "messenger.v1"
+        }
+      ],
+      "sockets": [
+        {
+          "generation": 1,
+          "openedAt": "2026-12-12T21:16:55.098Z",
+          "closedAt": null
+        },
+        {
+          "generation": 2,
+          "openedAt": "2026-12-12T21:16:57.984Z",
+          "closedAt": "2026-12-12T21:17:29.272Z"
+        }
+      ],
+      "http": [
+        {
+          "role": "A",
+          "path": "/auth/refresh",
+          "at": "2026-12-12T21:16:53.510Z",
+          "requestAt": "2026-12-12T21:16:53.484Z",
+          "status": 401,
+          "method": "POST",
+          "requestId": "GBHLD6G3NPNGNAG2NQESDLWTIH",
+          "finishedAt": "2026-12-12T21:16:53.510Z"
+        },
+        {
+          "role": "A",
+          "path": "/auth/login",
+          "at": "2026-12-12T21:16:55.021Z",
+          "requestAt": "2026-12-12T21:16:54.867Z",
+          "status": 200,
+          "method": "POST",
+          "requestId": "47B2EDDPGZGPK3HLFY3FCFN2LQ",
+          "finishedAt": "2026-12-12T21:16:55.021Z"
+        },
+        {
+          "role": "A",
+          "path": "/me",
+          "at": "2026-12-12T21:16:55.039Z",
+          "requestAt": "2026-12-12T21:16:55.022Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "3B5JGKBVCNG4J7A3EKMW5G57C6",
+          "finishedAt": "2026-12-12T21:16:55.039Z"
+        },
+        {
+          "role": "A",
+          "path": "/later",
+          "at": "2026-12-12T21:16:55.067Z",
+          "requestAt": "2026-12-12T21:16:55.045Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "XEUOCNUDLRN5IZI24DIB7BVYBV",
+          "finishedAt": "2026-12-12T21:16:55.067Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:55.076Z",
+          "requestAt": "2026-12-12T21:16:55.056Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "NXMSV45P6NYHKMZ2ZD3YMAL6VW",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:55.079Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-1/messages",
+          "at": "2026-12-12T21:16:55.151Z",
+          "requestAt": "2026-12-12T21:16:55.099Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "CTLRCAONNDNC3L5S5S4BYZOSSF",
+          "after": 0,
+          "moreAfter": false,
+          "nextAfter": 73,
+          "rows": [
+            {
+              "seq": 62,
+              "id": "item-2",
+              "bodySha": "d6e2f9cae838ad4194788327fb777b3da64b5b6d5ab9055c6d9c6b54165ae6cb"
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:55.163Z",
+          "rowCount": 73
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-51/messages",
+          "at": "2026-12-12T21:16:55.179Z",
+          "requestAt": "2026-12-12T21:16:55.159Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "LQQRQDQS73ZPN3UCN5Y2OVTOGN",
+          "after": 0,
+          "moreAfter": false,
+          "nextAfter": null,
+          "rows": [],
+          "finishedAt": "2026-12-12T21:16:55.181Z",
+          "rowCount": 0
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:55.241Z",
+          "requestAt": "2026-12-12T21:16:55.218Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "RDWTQQG3O35MOYSOKFQQ7CSEDC",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:55.242Z"
+        },
+        {
+          "role": "A",
+          "path": "/users/search",
+          "at": "2026-12-12T21:16:56.070Z",
+          "requestAt": "2026-12-12T21:16:56.046Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "QLVRZJYHMJQB2WU3E2NOL7YXXY",
+          "finishedAt": "2026-12-12T21:16:56.070Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/personal",
+          "at": "2026-12-12T21:16:56.127Z",
+          "requestAt": "2026-12-12T21:16:56.105Z",
+          "status": 200,
+          "method": "POST",
+          "requestId": "5DWNHY4RQZ2TRJ5EL2RMGEH73B",
+          "finishedAt": "2026-12-12T21:16:56.127Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:56.150Z",
+          "requestAt": "2026-12-12T21:16:56.131Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "4CSREP4EXLCFLFMXQNPWGFFLB5",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:56.152Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-1/receipts",
+          "at": "2026-12-12T21:16:56.158Z",
+          "requestAt": "2026-12-12T21:16:56.140Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "JVCSQ65HFXO3LTBQMK5SDQQX2D",
+          "finishedAt": "2026-12-12T21:16:56.158Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-1/messages",
+          "at": "2026-12-12T21:16:56.176Z",
+          "requestAt": "2026-12-12T21:16:56.144Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "4NFCZ3PMZDTEGAVWYT5GMRG646",
+          "after": null,
+          "moreAfter": false,
+          "nextAfter": 73,
+          "rows": [
+            {
+              "seq": 62,
+              "id": "item-2",
+              "bodySha": "d6e2f9cae838ad4194788327fb777b3da64b5b6d5ab9055c6d9c6b54165ae6cb"
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:56.197Z",
+          "rowCount": 50
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:56.197Z",
+          "requestAt": "2026-12-12T21:16:56.161Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "FHRWHGSU437DCI3SZ65AKECMTM",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:56.215Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-1/read",
+          "at": "2026-12-12T21:16:56.310Z",
+          "requestAt": "2026-12-12T21:16:56.252Z",
+          "status": 204,
+          "method": "POST",
+          "requestId": "5LG4AXMQFDBF262O4B5J3YYNT3",
+          "empty": true,
+          "seq": 73,
+          "finishedAt": "2026-12-12T21:16:56.314Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:56.334Z",
+          "requestAt": "2026-12-12T21:16:56.311Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "WZYQHSHJRJFFJ53LRRB6DVRMDO",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:56.347Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:56.608Z",
+          "requestAt": "2026-12-12T21:16:56.593Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "DH6SLCZAZZULCWX2UMEXGPIPYU",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:56.622Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-1/read",
+          "at": "2026-12-12T21:16:56.632Z",
+          "requestAt": "2026-12-12T21:16:56.609Z",
+          "status": 204,
+          "method": "POST",
+          "requestId": "YIFT6G2VTYTCYTAUONCUTGSPGW",
+          "empty": true,
+          "seq": 74,
+          "finishedAt": "2026-12-12T21:16:56.633Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:56.657Z",
+          "requestAt": "2026-12-12T21:16:56.632Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "2RHH2ZKNG5CL32L7SQQ34YPT2Z",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:56.672Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:57.659Z",
+          "requestAt": "2026-12-12T21:16:57.628Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "VXR3FBDWVHMYNYOADTF4MQI2R6",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 1
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:57.671Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-1/read",
+          "at": "2026-12-12T21:16:57.672Z",
+          "requestAt": "2026-12-12T21:16:57.645Z",
+          "status": 204,
+          "method": "POST",
+          "requestId": "3HKBUGTNF7YZIKLTDA342Z6WEL",
+          "empty": true,
+          "seq": 75,
+          "finishedAt": "2026-12-12T21:16:57.683Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:57.693Z",
+          "requestAt": "2026-12-12T21:16:57.672Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "BW7ATTTUBTDC2RKDBNWSNO2DUR",
+          "observationError": "Response body unavailable on navigation",
+          "finishedAt": "2026-12-12T21:16:57.725Z"
+        },
+        {
+          "role": "A",
+          "path": "/auth/refresh",
+          "at": "2026-12-12T21:16:57.901Z",
+          "requestAt": "2026-12-12T21:16:57.874Z",
+          "status": 200,
+          "method": "POST",
+          "requestId": "VGVN2KTN4ISIZKIKPE5V4MKPS5",
+          "finishedAt": "2026-12-12T21:16:57.901Z"
+        },
+        {
+          "role": "A",
+          "path": "/me",
+          "at": "2026-12-12T21:16:57.926Z",
+          "requestAt": "2026-12-12T21:16:57.902Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "O2HRSA5AG7VHEOM3W2XBHZA3GQ",
+          "finishedAt": "2026-12-12T21:16:57.926Z"
+        },
+        {
+          "role": "A",
+          "path": "/later",
+          "at": "2026-12-12T21:16:57.967Z",
+          "requestAt": "2026-12-12T21:16:57.943Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "IW2J7FHPWMXQZXD25KSCUO65DZ",
+          "finishedAt": "2026-12-12T21:16:57.967Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-1/messages",
+          "at": "2026-12-12T21:16:58.008Z",
+          "requestAt": "2026-12-12T21:16:57.944Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "GDLYA4V3OXGAE567L7RK6NVF6U",
+          "after": null,
+          "moreAfter": false,
+          "nextAfter": 75,
+          "rows": [
+            {
+              "seq": 62,
+              "id": "item-2",
+              "bodySha": "d6e2f9cae838ad4194788327fb777b3da64b5b6d5ab9055c6d9c6b54165ae6cb"
+            },
+            {
+              "seq": 74,
+              "id": "item-3",
+              "bodySha": "a2a5958bc81a86f8ead518993c0e4e9558a99ac7b35528f1ed815fad09ddba59"
+            },
+            {
+              "seq": 75,
+              "id": "item-9",
+              "bodySha": "94ae4589b9ea532096283d2e2e706a6763905ee8da0cd699609860edda480546"
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:58.028Z",
+          "rowCount": 50
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-1/receipts",
+          "at": "2026-12-12T21:16:58.009Z",
+          "requestAt": "2026-12-12T21:16:57.949Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "KBC35J6XI4L74ZPFFGZLUK6UWO",
+          "finishedAt": "2026-12-12T21:16:58.009Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:58.029Z",
+          "requestAt": "2026-12-12T21:16:57.944Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "LPZJ4FUUQE6LDIEWFZ6EAYYY75",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:58.056Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-1/receipts",
+          "at": "2026-12-12T21:16:58.087Z",
+          "requestAt": "2026-12-12T21:16:58.069Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "NF4E4ONZO4HULINLT2EQMCNLF3",
+          "finishedAt": "2026-12-12T21:16:58.087Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:58.097Z",
+          "requestAt": "2026-12-12T21:16:58.055Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "PDFMP3ZTDAXHDTLE66OA4R2TPU",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:58.106Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-1/messages",
+          "at": "2026-12-12T21:16:58.107Z",
+          "requestAt": "2026-12-12T21:16:58.055Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "VHQQ73YCZFMGXDMFKNSFMW4GDG",
+          "after": 0,
+          "moreAfter": false,
+          "nextAfter": 75,
+          "rows": [
+            {
+              "seq": 62,
+              "id": "item-2",
+              "bodySha": "d6e2f9cae838ad4194788327fb777b3da64b5b6d5ab9055c6d9c6b54165ae6cb"
+            },
+            {
+              "seq": 74,
+              "id": "item-3",
+              "bodySha": "a2a5958bc81a86f8ead518993c0e4e9558a99ac7b35528f1ed815fad09ddba59"
+            },
+            {
+              "seq": 75,
+              "id": "item-9",
+              "bodySha": "94ae4589b9ea532096283d2e2e706a6763905ee8da0cd699609860edda480546"
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:58.109Z",
+          "rowCount": 75
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-51/messages",
+          "at": "2026-12-12T21:16:58.150Z",
+          "requestAt": "2026-12-12T21:16:58.108Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "7WPLMHSMHVN43VVDDOYHUI2JQC",
+          "after": 0,
+          "moreAfter": false,
+          "nextAfter": null,
+          "rows": [],
+          "finishedAt": "2026-12-12T21:16:58.153Z",
+          "rowCount": 0
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-1/read",
+          "at": "2026-12-12T21:16:58.187Z",
+          "requestAt": "2026-12-12T21:16:58.155Z",
+          "status": 204,
+          "method": "POST",
+          "requestId": "PNEPPEW2R7JJS6VWITR2CL5S7Y",
+          "empty": true,
+          "seq": 75,
+          "finishedAt": "2026-12-12T21:16:58.189Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:58.219Z",
+          "requestAt": "2026-12-12T21:16:58.188Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "W4UECCW6Z3ODNJZIVGU4OOWYY2",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:58.236Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:17:25.890Z",
+          "requestAt": "2026-12-12T21:17:25.865Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "MDTJCE653W2XCLEBSDETBLHGBM",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:25.903Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-1/read",
+          "at": "2026-12-12T21:17:25.904Z",
+          "requestAt": "2026-12-12T21:17:25.884Z",
+          "status": 204,
+          "method": "POST",
+          "requestId": "WXD3JITJRORB5MLHZ4R52DTLWR",
+          "empty": true,
+          "seq": 76,
+          "finishedAt": "2026-12-12T21:17:25.906Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:17:25.926Z",
+          "requestAt": "2026-12-12T21:17:25.905Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "6IP2RQIMM66LDX63KELWSGAHVR",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:25.950Z"
+        },
+        {
+          "role": "A",
+          "path": "/later",
+          "at": "2026-12-12T21:17:27.501Z",
+          "requestAt": "2026-12-12T21:17:27.478Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "CC6AZEFIVON6J7D7QYXW5GL772",
+          "finishedAt": "2026-12-12T21:17:27.501Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:17:27.966Z",
+          "requestAt": "2026-12-12T21:17:27.943Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "TCPLKOR24RATAS4GOU7JYV7DEB",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:27.978Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-1/receipts",
+          "at": "2026-12-12T21:17:28.091Z",
+          "requestAt": "2026-12-12T21:17:28.069Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "QUC4XYCG22OEQDVNQAMNYTHIN6",
+          "finishedAt": "2026-12-12T21:17:28.091Z"
+        },
+        {
+          "role": "A",
+          "path": "/later",
+          "at": "2026-12-12T21:17:28.127Z",
+          "requestAt": "2026-12-12T21:17:28.107Z",
+          "status": 201,
+          "method": "POST",
+          "requestId": "PH6UTNGZ2Q6TGN36VUTLLDJWBL",
+          "finishedAt": "2026-12-12T21:17:28.128Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:17:28.167Z",
+          "requestAt": "2026-12-12T21:17:28.144Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "DV5AKC6FIUH523Q5DJN6SDTPOJ",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:28.169Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-1/messages",
+          "at": "2026-12-12T21:17:28.190Z",
+          "requestAt": "2026-12-12T21:17:28.169Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "YVDORXXQG4B7HBINMIMU3PHKJB",
+          "after": 75,
+          "moreAfter": false,
+          "nextAfter": 76,
+          "rows": [
+            {
+              "seq": 76,
+              "id": "item-12",
+              "bodySha": "de71d8abb3ad3e6823161d05ec553524d2163004ee7159b4ee2c3cc17fe1bfb4"
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:28.191Z",
+          "rowCount": 1
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-51/messages",
+          "at": "2026-12-12T21:17:28.210Z",
+          "requestAt": "2026-12-12T21:17:28.191Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "XWMPS3YV6R6H73KFAZZGVEFJNA",
+          "after": 0,
+          "moreAfter": false,
+          "nextAfter": null,
+          "rows": [],
+          "finishedAt": "2026-12-12T21:17:28.224Z",
+          "rowCount": 0
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:17:28.401Z",
+          "requestAt": "2026-12-12T21:17:28.374Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "6PF4AADMCWGYA44XVFQ5VHRZWL",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:28.403Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-1/receipts",
+          "at": "2026-12-12T21:17:28.598Z",
+          "requestAt": "2026-12-12T21:17:28.572Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "JGCN52WGV62YBZDYYVRZEH25BG",
+          "finishedAt": "2026-12-12T21:17:28.598Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:17:28.603Z",
+          "requestAt": "2026-12-12T21:17:28.573Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "KRLSBIO7TDAPVN62HNVJTQNFQZ",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:28.606Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-1/messages/item-9/context",
+          "at": "2026-12-12T21:17:28.606Z",
+          "requestAt": "2026-12-12T21:17:28.573Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "A7BDVENTCILIS3OKJ67ALYF6JM",
+          "finishedAt": "2026-12-12T21:17:28.606Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats/item-1/read",
+          "at": "2026-12-12T21:17:28.655Z",
+          "requestAt": "2026-12-12T21:17:28.630Z",
+          "status": 204,
+          "method": "POST",
+          "requestId": "EIR4M3SSQZ6UTLCZSIHOYKOJ54",
+          "empty": true,
+          "seq": 76,
+          "finishedAt": "2026-12-12T21:17:28.656Z"
+        },
+        {
+          "role": "A",
+          "path": "/chats",
+          "at": "2026-12-12T21:17:28.765Z",
+          "requestAt": "2026-12-12T21:17:28.737Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "VTBYVQYXBPLR3K7EJXVCRKYVEO",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            },
+            {
+              "id": "item-51",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:28.768Z"
+        },
+        {
+          "role": "A",
+          "path": "/later/item-16/done",
+          "at": "2026-12-12T21:17:28.877Z",
+          "requestAt": "2026-12-12T21:17:28.850Z",
+          "status": 204,
+          "method": "POST",
+          "requestId": "EYAJETOXP5AGWX5SC6J7YW53BJ",
+          "empty": true,
+          "finishedAt": "2026-12-12T21:17:28.878Z"
+        },
+        {
+          "role": "A",
+          "path": "/auth/logout",
+          "at": "2026-12-12T21:17:29.292Z",
+          "requestAt": "2026-12-12T21:17:29.270Z",
+          "status": 204,
+          "method": "POST",
+          "requestId": "CXLQFYAAJUGX5SYVB6O2DRINCR",
+          "empty": true,
+          "finishedAt": "2026-12-12T21:17:29.294Z"
+        },
+        {
+          "role": "A",
+          "path": "/auth/refresh",
+          "at": "2026-12-12T21:18:07.724Z",
+          "requestAt": "2026-12-12T21:18:07.705Z",
+          "status": 401,
+          "method": "POST",
+          "requestId": "LBFAGSNHKAZIETPCSLFAOP2KV2",
+          "finishedAt": "2026-12-12T21:18:07.724Z"
+        }
+      ]
+    },
+    "B": {
+      "handshakes": [
+        {
+          "at": "2026-12-12T21:16:55.526Z",
+          "status": 101,
+          "requestId": "5ZMAPDGNY6LQFNIADCLUE2DCB3",
+          "protocol": "messenger.v1"
+        },
+        {
+          "at": "2026-12-12T21:17:26.962Z",
+          "status": 101,
+          "requestId": "FQ4MKYLH5AHQISIFWNRLNT7VRI",
+          "protocol": "messenger.v1"
+        }
+      ],
+      "sockets": [
+        {
+          "generation": 1,
+          "openedAt": "2026-12-12T21:16:55.497Z",
+          "closedAt": "2026-12-12T21:17:25.708Z"
+        },
+        {
+          "generation": 2,
+          "openedAt": "2026-12-12T21:17:26.943Z",
+          "closedAt": "2026-12-12T21:17:29.373Z"
+        }
+      ],
+      "http": [
+        {
+          "role": "B",
+          "path": "/auth/refresh",
+          "at": "2026-12-12T21:16:53.530Z",
+          "requestAt": "2026-12-12T21:16:53.505Z",
+          "status": 401,
+          "method": "POST",
+          "requestId": "RHXS64XYT5BEOVZB4CFH6KJRKL",
+          "finishedAt": "2026-12-12T21:16:53.530Z"
+        },
+        {
+          "role": "B",
+          "path": "/auth/login",
+          "at": "2026-12-12T21:16:55.432Z",
+          "requestAt": "2026-12-12T21:16:55.281Z",
+          "status": 200,
+          "method": "POST",
+          "requestId": "C2ATND42RVL76ED7XE7JWQY4VC",
+          "finishedAt": "2026-12-12T21:16:55.432Z"
+        },
+        {
+          "role": "B",
+          "path": "/me",
+          "at": "2026-12-12T21:16:55.453Z",
+          "requestAt": "2026-12-12T21:16:55.433Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "64LN3RMI7DM74P6AF6N3C4XNDZ",
+          "finishedAt": "2026-12-12T21:16:55.453Z"
+        },
+        {
+          "role": "B",
+          "path": "/later",
+          "at": "2026-12-12T21:16:55.475Z",
+          "requestAt": "2026-12-12T21:16:55.458Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "I4L7IA63LNKGPQ62MVBNEMZTU3",
+          "finishedAt": "2026-12-12T21:16:55.475Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:55.495Z",
+          "requestAt": "2026-12-12T21:16:55.470Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "U32YLDEZYUJZWEFEGY7XS5WHTS",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:55.498Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/item-1/messages",
+          "at": "2026-12-12T21:16:55.568Z",
+          "requestAt": "2026-12-12T21:16:55.527Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "3G2BD4BL74YNGM6M7WFERQMHGC",
+          "after": 0,
+          "moreAfter": false,
+          "nextAfter": 73,
+          "rows": [
+            {
+              "seq": 62,
+              "id": "item-2",
+              "bodySha": "d6e2f9cae838ad4194788327fb777b3da64b5b6d5ab9055c6d9c6b54165ae6cb"
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:55.571Z",
+          "rowCount": 73
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:55.756Z",
+          "requestAt": "2026-12-12T21:16:55.732Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "DYOYKAJGRYGO6VTS63WDDNUYK6",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:55.758Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/item-1/receipts",
+          "at": "2026-12-12T21:16:56.211Z",
+          "requestAt": "2026-12-12T21:16:56.187Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "PXCQKF44DZL3XIYT5EWYQW5QYO",
+          "finishedAt": "2026-12-12T21:16:56.211Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/item-1/messages",
+          "at": "2026-12-12T21:16:56.217Z",
+          "requestAt": "2026-12-12T21:16:56.190Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "YXNRTIM5KLQMSVPBRW2NSNDSYG",
+          "after": null,
+          "moreAfter": false,
+          "nextAfter": 73,
+          "rows": [
+            {
+              "seq": 62,
+              "id": "item-2",
+              "bodySha": "d6e2f9cae838ad4194788327fb777b3da64b5b6d5ab9055c6d9c6b54165ae6cb"
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:56.237Z",
+          "rowCount": 50
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:56.312Z",
+          "requestAt": "2026-12-12T21:16:56.215Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "AVB2MH4YLBJFGECDIQGRSMWZSQ",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:56.324Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/item-1/read",
+          "at": "2026-12-12T21:16:56.325Z",
+          "requestAt": "2026-12-12T21:16:56.287Z",
+          "status": 204,
+          "method": "POST",
+          "requestId": "R3SPYBQKIITLEYEC65N622QMFB",
+          "empty": true,
+          "seq": 73,
+          "finishedAt": "2026-12-12T21:16:56.327Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:56.345Z",
+          "requestAt": "2026-12-12T21:16:56.326Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "DH2Q2ZNG5474PR5RQLLJJWYWKI",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:56.353Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:56.581Z",
+          "requestAt": "2026-12-12T21:16:56.558Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "DAIATZFOP5YP2UTBHSWT3V2A77",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 1
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:56.584Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/item-1/receipts",
+          "at": "2026-12-12T21:16:57.251Z",
+          "requestAt": "2026-12-12T21:16:57.233Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "STDDZG5LHEAMD4RU4EVRHMPDCU",
+          "finishedAt": "2026-12-12T21:16:57.251Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/item-1/messages",
+          "at": "2026-12-12T21:16:57.257Z",
+          "requestAt": "2026-12-12T21:16:57.234Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "VS6HQ2JNFGL4W2T2VZ7SHPZ3ZF",
+          "after": null,
+          "moreAfter": false,
+          "nextAfter": 74,
+          "rows": [
+            {
+              "seq": 62,
+              "id": "item-2",
+              "bodySha": "d6e2f9cae838ad4194788327fb777b3da64b5b6d5ab9055c6d9c6b54165ae6cb"
+            },
+            {
+              "seq": 74,
+              "id": "item-3",
+              "bodySha": "a2a5958bc81a86f8ead518993c0e4e9558a99ac7b35528f1ed815fad09ddba59"
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:57.269Z",
+          "rowCount": 50
+        },
+        {
+          "role": "B",
+          "path": "/chats/item-1/read",
+          "at": "2026-12-12T21:16:57.319Z",
+          "requestAt": "2026-12-12T21:16:57.292Z",
+          "status": 204,
+          "method": "POST",
+          "requestId": "6VC7Y6Y2JC22Q3LECN23V7M66S",
+          "empty": true,
+          "seq": 74,
+          "finishedAt": "2026-12-12T21:16:57.320Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:57.343Z",
+          "requestAt": "2026-12-12T21:16:57.320Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "RZRRZVXF63GET3IE36LXDVXPDY",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:57.344Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:57.371Z",
+          "requestAt": "2026-12-12T21:16:57.344Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "SHTRWXNG2KQRAPU4WSYIEPNTKW",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:57.379Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:57.656Z",
+          "requestAt": "2026-12-12T21:16:57.632Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "UHUJPQZHGHLAQGOOIBFCZJM3DL",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:57.666Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/item-1/read",
+          "at": "2026-12-12T21:16:57.705Z",
+          "requestAt": "2026-12-12T21:16:57.684Z",
+          "status": 204,
+          "method": "POST",
+          "requestId": "KFQK5P7V4H2R5YD7FZCYMEWRML",
+          "empty": true,
+          "seq": 75,
+          "finishedAt": "2026-12-12T21:16:57.705Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-12T21:16:57.727Z",
+          "requestAt": "2026-12-12T21:16:57.705Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "USNMARQ6GRTCUSAYB762JXPX5I",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:16:57.736Z"
+        },
+        {
+          "role": "B",
+          "path": "/later",
+          "at": "2026-12-12T21:17:25.010Z",
+          "requestAt": "2026-12-12T21:17:24.986Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "GKC5HLMENYM3L54UM7V3TBTVLN",
+          "finishedAt": "2026-12-12T21:17:25.010Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-12T21:17:25.603Z",
+          "requestAt": "2026-12-12T21:17:25.578Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "XK2THM7QJ75TWQR67LJLYUYW54",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:25.604Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/item-1/messages",
+          "at": "2026-12-12T21:17:25.626Z",
+          "requestAt": "2026-12-12T21:17:25.604Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "AW6XZHVWCOX2R7BBN7RVXWLBOF",
+          "after": 73,
+          "moreAfter": false,
+          "nextAfter": 75,
+          "rows": [
+            {
+              "seq": 74,
+              "id": "item-3",
+              "bodySha": "a2a5958bc81a86f8ead518993c0e4e9558a99ac7b35528f1ed815fad09ddba59"
+            },
+            {
+              "seq": 75,
+              "id": "item-9",
+              "bodySha": "94ae4589b9ea532096283d2e2e706a6763905ee8da0cd699609860edda480546"
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:25.628Z",
+          "rowCount": 2
+        },
+        {
+          "role": "B",
+          "path": "/later",
+          "at": "2026-12-12T21:17:25.977Z",
+          "requestAt": "2026-12-12T21:17:25.955Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "ZZNTLBP2ZDNNAKX6QF6BPQ6E5E",
+          "finishedAt": "2026-12-12T21:17:25.977Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-12T21:17:26.986Z",
+          "requestAt": "2026-12-12T21:17:26.962Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "WCVOFKWV6V2WMXOAANXZ7FK2BU",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 1
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:26.987Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/item-1/messages",
+          "at": "2026-12-12T21:17:27.011Z",
+          "requestAt": "2026-12-12T21:17:26.987Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "NFCV2BXSDHCBAQEOZPHDG7ZEXV",
+          "after": 75,
+          "moreAfter": false,
+          "nextAfter": 76,
+          "rows": [
+            {
+              "seq": 76,
+              "id": "item-12",
+              "bodySha": "de71d8abb3ad3e6823161d05ec553524d2163004ee7159b4ee2c3cc17fe1bfb4"
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:27.013Z",
+          "rowCount": 1
+        },
+        {
+          "role": "B",
+          "path": "/chats/item-1/receipts",
+          "at": "2026-12-12T21:17:27.194Z",
+          "requestAt": "2026-12-12T21:17:27.171Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "HF7GQB4HKB43PSCBEUJS6G5IJI",
+          "finishedAt": "2026-12-12T21:17:27.194Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats/item-1/messages",
+          "at": "2026-12-12T21:17:27.195Z",
+          "requestAt": "2026-12-12T21:17:27.173Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "DT5MD4OU5UY2MW5U7UJFV4X45Y",
+          "after": null,
+          "moreAfter": false,
+          "nextAfter": 76,
+          "rows": [
+            {
+              "seq": 62,
+              "id": "item-2",
+              "bodySha": "d6e2f9cae838ad4194788327fb777b3da64b5b6d5ab9055c6d9c6b54165ae6cb"
+            },
+            {
+              "seq": 74,
+              "id": "item-3",
+              "bodySha": "a2a5958bc81a86f8ead518993c0e4e9558a99ac7b35528f1ed815fad09ddba59"
+            },
+            {
+              "seq": 75,
+              "id": "item-9",
+              "bodySha": "94ae4589b9ea532096283d2e2e706a6763905ee8da0cd699609860edda480546"
+            },
+            {
+              "seq": 76,
+              "id": "item-12",
+              "bodySha": "de71d8abb3ad3e6823161d05ec553524d2163004ee7159b4ee2c3cc17fe1bfb4"
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:27.206Z",
+          "rowCount": 50
+        },
+        {
+          "role": "B",
+          "path": "/chats/item-1/read",
+          "at": "2026-12-12T21:17:27.249Z",
+          "requestAt": "2026-12-12T21:17:27.228Z",
+          "status": 204,
+          "method": "POST",
+          "requestId": "SRW6COYY3GEXAKKDUWUBS6ZXS6",
+          "empty": true,
+          "seq": 76,
+          "finishedAt": "2026-12-12T21:17:27.257Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-12T21:17:27.271Z",
+          "requestAt": "2026-12-12T21:17:27.250Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "LYVNVN2AFENPULFKRNHTADRIOF",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:27.272Z"
+        },
+        {
+          "role": "B",
+          "path": "/chats",
+          "at": "2026-12-12T21:17:27.292Z",
+          "requestAt": "2026-12-12T21:17:27.272Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "DCAHZ3J6CECIFCJLFSUDTVZXDF",
+          "list": [
+            {
+              "id": "item-1",
+              "unread": 0
+            }
+          ],
+          "finishedAt": "2026-12-12T21:17:27.300Z"
+        },
+        {
+          "role": "B",
+          "path": "/later",
+          "at": "2026-12-12T21:17:27.882Z",
+          "requestAt": "2026-12-12T21:17:27.863Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "L5ATVLDYIBND546YFHP5ZZJZWT",
+          "finishedAt": "2026-12-12T21:17:27.882Z"
+        },
+        {
+          "role": "B",
+          "path": "/later",
+          "at": "2026-12-12T21:17:28.169Z",
+          "requestAt": "2026-12-12T21:17:28.153Z",
+          "status": 200,
+          "method": "GET",
+          "requestId": "GJ6WTYFTKMA76EMX2GGFNA3AZL",
+          "finishedAt": "2026-12-12T21:17:28.169Z"
+        },
+        {
+          "role": "B",
+          "path": "/auth/logout",
+          "at": "2026-12-12T21:17:29.391Z",
+          "requestAt": "2026-12-12T21:17:29.370Z",
+          "status": 204,
+          "method": "POST",
+          "requestId": "Q64BTT3UZQTHPN5APEJMPN4CPS",
+          "empty": true,
+          "finishedAt": "2026-12-12T21:17:29.393Z"
+        },
+        {
+          "role": "B",
+          "path": "/auth/refresh",
+          "at": "2026-12-12T21:18:07.674Z",
+          "requestAt": "2026-12-12T21:18:07.653Z",
+          "status": 401,
+          "method": "POST",
+          "requestId": "6TPU4N4YBSJJBRECDQW7CZKNKG",
+          "finishedAt": "2026-12-12T21:18:07.674Z"
+        }
+      ]
+    }
+  },
+  "privacy": "Stable opaque aliases for UUIDs. Only test markers M0, M1, M2, M3 retained in the HTTP history excerpts. No chat bodies, user names or cookies."
+}
