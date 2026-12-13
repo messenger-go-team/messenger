@@ -410,6 +410,7 @@ describe('ProfilePage', () => {
     })
     expect(screen.queryByLabelText('Фото профиля')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Загрузить фото профиля')).toBeInTheDocument()
+    expect(screen.queryByTestId('avatar-loading')).not.toBeInTheDocument()
   })
 
   it('ignores a delayed delete result after the account switches', async () => {
@@ -457,7 +458,82 @@ describe('ProfilePage', () => {
     await waitFor(() => {
       expect(screen.getByText('bob_2')).toBeInTheDocument()
     })
-    expect(screen.getByLabelText('Фото профиля')).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog', { name: 'Удалить фотографию' })).not.toBeInTheDocument()
+    const bobPhoto = screen.getByLabelText('Фото профиля')
+    expect(bobPhoto).toBeInTheDocument()
+    expect(bobPhoto).not.toBeDisabled()
     expect(screen.queryByLabelText('Загрузить фото профиля')).not.toBeInTheDocument()
+  })
+
+  it('resets a stuck delete dialog when the session switches mid-request', async () => {
+    stubDesktopMatchMedia(true)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.delete('/me/avatar', async () => {
+        await gate
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+
+    const aliceSession = await login({ username: 'alice_1', password: 'correct-horse-battery' })
+    const uploaded = await putMyAvatar(PNG, aliceSession.access_token)
+    const bobSession = await login({ username: 'bob_2', password: 'correct-horse-battery' })
+    const bobWithPhoto: User = { ...BOB, avatar_version: crypto.randomUUID() }
+    const sessionRef: {
+      current: { setSession: (next: { user: User; accessToken: string }) => void }
+    } = { current: { setSession: () => undefined } }
+    const user = userEvent.setup()
+    render(
+      <ProfileHarness
+        initialUser={{ ...ALICE, avatar_version: uploaded.avatar_version }}
+        accessToken={aliceSession.access_token}
+        sessionRef={sessionRef}
+      />,
+    )
+
+    await user.click(await screen.findByLabelText('Фото профиля'))
+    await user.click(await screen.findByRole('menuitem', { name: 'Удалить фото' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Удалить фотографию' })
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+    expect(within(dialog).getByRole('button', { name: 'Удалить' })).toBeDisabled()
+
+    sessionRef.current.setSession({ user: bobWithPhoto, accessToken: bobSession.access_token })
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+    expect(screen.getByLabelText('Фото профиля')).not.toBeDisabled()
+    release()
+  })
+
+  it('moves focus into the compact photo sheet and traps Tab', async () => {
+    stubDesktopMatchMedia(false)
+    const { user } = await renderProfileWithPhoto()
+    const trigger = screen.getByLabelText('Фото профиля')
+    trigger.focus()
+    await user.click(trigger)
+
+    const sheet = await screen.findByRole('dialog', { name: 'Действия с фото' })
+    expect(sheet).toHaveAttribute('aria-modal', 'true')
+    const replace = within(sheet).getByRole('button', { name: 'Заменить фото' })
+    const remove = within(sheet).getByRole('button', { name: 'Удалить фото' })
+    await waitFor(() => expect(replace).toHaveFocus())
+
+    const focusStaysInModal = () => {
+      const active = document.activeElement
+      expect(active).toBeTruthy()
+      expect(active).not.toBe(trigger)
+      expect(sheet.contains(active) || active?.hasAttribute('data-base-ui-focus-guard')).toBe(true)
+    }
+
+    await user.tab()
+    expect(remove).toHaveFocus()
+    await user.tab()
+    focusStaysInModal()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Действия с фото' })).not.toBeInTheDocument())
+    await waitFor(() => expect(trigger).toHaveFocus())
   })
 })

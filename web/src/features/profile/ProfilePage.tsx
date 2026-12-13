@@ -1,4 +1,5 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog'
+import { Dialog } from '@base-ui/react/dialog'
 import { Menu } from '@base-ui/react/menu'
 import { Camera } from 'lucide-react'
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
@@ -6,6 +7,8 @@ import { Link } from 'react-router'
 import { deleteMyAvatar, putMyAvatar, validateAvatarFile } from '@/api/auth'
 import { AppNav } from '@/components/AppNav'
 import { buttonVariants } from '@/components/ui/button'
+import type { User } from '@/api/auth'
+import type { AuthContextValue } from '@/features/auth/auth-context'
 import { useAuth } from '@/features/auth/useAuth'
 import { UserAvatar } from '@/features/avatar/UserAvatar'
 import { invalidateAvatarCache } from '@/features/avatar/avatarCache'
@@ -44,8 +47,33 @@ function getDesktopServerSnapshot() {
 /** Профиль текущего пользователя (Figma 20:107 + avatar frames mobile/tablet/desktop). */
 export function ProfilePage() {
   const { user, accessToken, logout, updateUser } = useAuth()
+  // Remount на смене сессии сбрасывает dialog/uploading/deleting без setState-in-effect.
+  return (
+    <ProfilePageContent
+      key={`${user?.id ?? ''}:${accessToken ?? ''}`}
+      user={user}
+      accessToken={accessToken}
+      logout={logout}
+      updateUser={updateUser}
+    />
+  )
+}
+
+function ProfilePageContent({
+  user,
+  accessToken,
+  logout,
+  updateUser,
+}: {
+  user: User | null
+  accessToken: string | null
+  logout: AuthContextValue['logout']
+  updateUser: AuthContextValue['updateUser']
+}) {
   const actionsRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const photoTriggerRef = useRef<HTMLButtonElement>(null)
+  const sheetReplaceRef = useRef<HTMLButtonElement>(null)
   const fileInputId = useId()
   const userRef = useRef(user)
   const accessTokenRef = useRef(accessToken)
@@ -69,15 +97,6 @@ export function ProfilePage() {
     userRef.current = user
     accessTokenRef.current = accessToken
   }, [user, accessToken])
-
-  useEffect(() => {
-    if (!showCompactSheet) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setCompactSheetOpen(false)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [showCompactSheet])
 
   const sameSession = (userId: string, token: string) =>
     userRef.current?.id === userId && accessTokenRef.current === token
@@ -206,6 +225,7 @@ export function ProfilePage() {
                 </Menu.Root>
               ) : hasPhoto ? (
                 <button
+                  ref={photoTriggerRef}
                   type="button"
                   disabled={uploading || deleting || !accessToken}
                   aria-label="Фото профиля"
@@ -337,23 +357,24 @@ export function ProfilePage() {
         </div>
       </main>
 
-      {/* Figma mobile/tablet: затемнение + нижний sheet. На tablet центрируем в колонке контента (без rail 68px). */}
-      {showCompactSheet ? (
-        <div className="fixed inset-0 z-[55] lg:hidden md:left-[68px]" role="presentation">
-          <button
-            type="button"
-            aria-label="Закрыть"
-            className="absolute inset-0 bg-[#0f172a]/10"
-            onClick={() => {
-              setCompactSheetOpen(false)
-            }}
-          />
-          <div
-            role="dialog"
-            aria-label="Действия с фото"
-            className="absolute inset-x-0 bottom-[68px] z-[56] flex flex-col items-center gap-2 px-6 md:bottom-8"
+      {/* Figma mobile/tablet: Dialog sheet с focus trap. На tablet центрируем без rail 68px. */}
+      <Dialog.Root
+        open={showCompactSheet}
+        onOpenChange={(open) => {
+          if (!open) setCompactSheetOpen(false)
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Backdrop className="fixed inset-0 z-[55] bg-[#0f172a]/10 lg:hidden md:left-[68px]" />
+          <Dialog.Popup
+            initialFocus={sheetReplaceRef}
+            finalFocus={photoTriggerRef}
+            aria-modal="true"
+            className="fixed inset-x-0 bottom-[68px] z-[56] flex flex-col items-center gap-2 border-0 bg-transparent p-0 px-6 shadow-none outline-none md:bottom-8 md:left-[68px] lg:hidden"
           >
+            <Dialog.Title className="sr-only">Действия с фото</Dialog.Title>
             <button
+              ref={sheetReplaceRef}
               type="button"
               disabled={uploading || !accessToken}
               className={cn(buttonVariants({ variant: 'outline' }), sheetActionClass)}
@@ -369,9 +390,9 @@ export function ProfilePage() {
             >
               Удалить фото
             </button>
-          </div>
-        </div>
-      ) : null}
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
 
       <AlertDialog.Root open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialog.Portal>
