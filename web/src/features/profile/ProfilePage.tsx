@@ -1,21 +1,189 @@
 import { AlertDialog } from '@base-ui/react/alert-dialog'
-import { useRef } from 'react'
+import { Dialog } from '@base-ui/react/dialog'
+import { Menu } from '@base-ui/react/menu'
+import { Camera, X } from 'lucide-react'
+import { useId, useRef, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
+import { deleteMyAvatar, putMyAvatar } from '@/api/auth'
+import { ApiError } from '@/api/client'
+import toastIcon from '@/assets/toast.svg'
 import { AppNav } from '@/components/AppNav'
 import { buttonVariants } from '@/components/ui/button'
+import type { User } from '@/api/auth'
+import type { AuthContextValue } from '@/features/auth/auth-context'
 import { useAuth } from '@/features/auth/useAuth'
+import { UserAvatar } from '@/features/avatar/UserAvatar'
+import { invalidateAvatarCache } from '@/features/avatar/avatarCache'
+import { messageFromAvatarError } from '@/features/avatar/avatarErrors'
+import { prepareAvatarFile } from '@/features/avatar/prepareAvatar'
+import {
+  beginAvatarOperation,
+  currentAvatarSessionEpoch,
+  finishAvatarOperation,
+  getAvatarOperation,
+  matchesAvatarSessionEpoch,
+  subscribeAvatarOperation,
+} from '@/features/auth/avatarSessionEpoch'
+import { BREAKPOINTS } from '@/lib/breakpoints'
 import { cn } from '@/lib/utils'
 
 const profileAction = 'h-11 w-[145px] lg:h-8 lg:w-[130px]'
 const dialogAction = 'h-11 px-4 lg:h-8 lg:px-3'
 const exitStyle =
   'border-destructive bg-destructive text-white hover:bg-destructive hover:text-white hover:brightness-95 aria-expanded:bg-destructive aria-expanded:text-white dark:hover:bg-destructive'
+const menuItemClass =
+  'flex w-full cursor-default items-center rounded-sm px-2 py-1 text-sm outline-none select-none data-highlighted:bg-muted'
+const cameraBadgeClass =
+  'absolute right-0 bottom-0 inline-flex size-5 items-center justify-center rounded-full bg-sky-400 text-white shadow-sm'
+/** Figma mobile/tablet sheet: полная ширина кнопок h=44, как «Сменить пароль» на compact. */
+const sheetActionClass = 'h-11 w-full max-w-[312px] rounded-[8px] text-sm font-normal'
+/** Общий текст ошибки загрузки в макетах, без разбивки по коду API. */
+const UPLOAD_ERROR_TEXT = 'Загрузка фотографии не удалась. Попробуйте еще раз'
 
-/** Профиль текущего пользователя (Figma 20:107). */
+const DESKTOP_QUERY = `(min-width: ${BREAKPOINTS.desktop}px)`
+
+function subscribeDesktop(onChange: () => void) {
+  const media = window.matchMedia?.(DESKTOP_QUERY)
+  if (!media) return () => undefined
+  media.addEventListener('change', onChange)
+  return () => media.removeEventListener('change', onChange)
+}
+
+function getDesktopSnapshot() {
+  return window.matchMedia?.(DESKTOP_QUERY).matches ?? true
+}
+
+function getDesktopServerSnapshot() {
+  return true
+}
+
+/** Профиль текущего пользователя (Figma 20:107 + avatar frames mobile/tablet/desktop). */
 export function ProfilePage() {
-  const { user, logout } = useAuth()
+  const { user, accessToken, logout, updateUser } = useAuth()
+  const sessionKey = `${user?.id ?? ''}:${currentAvatarSessionEpoch()}`
+
+  // Ротация токена сохраняет операции текущего пользователя; смена сессии сбрасывает их.
+  return (
+    <ProfilePageContent
+      key={sessionKey}
+      user={user}
+      accessToken={accessToken}
+      logout={logout}
+      updateUser={updateUser}
+    />
+  )
+}
+
+function ProfilePageContent({
+  user,
+  accessToken,
+  logout,
+  updateUser,
+}: {
+  user: User | null
+  accessToken: string | null
+  logout: AuthContextValue['logout']
+  updateUser: AuthContextValue['updateUser']
+}) {
   const actionsRef = useRef<HTMLDivElement>(null)
-  const letter = user?.username.trim().charAt(0).toUpperCase() || '?'
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const photoTriggerRef = useRef<HTMLButtonElement>(null)
+  const sheetReplaceRef = useRef<HTMLButtonElement>(null)
+  const fileInputId = useId()
+  const operation = useSyncExternalStore(subscribeAvatarOperation, getAvatarOperation)
+  const uploading = operation === 'upload'
+  const deleting = operation === 'delete'
+  const [notice, setNotice] = useState<{ title: string; message: string } | null>(null)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [compactSheetOpen, setCompactSheetOpen] = useState(false)
+  const isDesktop = useSyncExternalStore(
+    subscribeDesktop,
+    getDesktopSnapshot,
+    getDesktopServerSnapshot,
+  )
+
+  const hasPhoto = Boolean(user?.avatar_version?.trim())
+  const compact = !isDesktop
+  // Derived: closing on desktop without setState-in-effect (eslint react-hooks).
+  const showCompactSheet = compact && compactSheetOpen
+
+  const openPicker = () => {
+    setNotice(null)
+    setCompactSheetOpen(false)
+    fileInputRef.current?.click()
+  }
+
+  const onFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !user || !accessToken) return
+
+    const startedUserId = user.id
+    const startedToken = accessToken
+    const startedVersion = user.avatar_version ?? null
+    const startedEpoch = beginAvatarOperation('upload')
+    if (startedEpoch === null) return
+    setNotice(null)
+    try {
+      const prepared = await prepareAvatarFile(file)
+      if (!matchesAvatarSessionEpoch(startedEpoch)) return
+      if (!prepared.ok) {
+        setNotice({ title: 'Ошибка загрузки', message: UPLOAD_ERROR_TEXT })
+        return
+      }
+      const { avatar_version } = await putMyAvatar(prepared.file, startedToken)
+      // Смена аккаунта сбрасывает эпоху. Ротация токена того же пользователя — нет.
+      if (!matchesAvatarSessionEpoch(startedEpoch)) return
+      if (avatar_version !== startedVersion) invalidateAvatarCache(startedUserId)
+      updateUser({ avatar_version }, { expectUserId: startedUserId })
+    } catch {
+      if (!matchesAvatarSessionEpoch(startedEpoch)) return
+      setNotice({ title: 'Ошибка загрузки', message: UPLOAD_ERROR_TEXT })
+    } finally {
+      finishAvatarOperation(startedEpoch)
+    }
+  }
+
+  const onConfirmDelete = async () => {
+    if (!user || !accessToken) return
+    const startedUserId = user.id
+    const startedToken = accessToken
+    const clearAvatar = () => {
+      invalidateAvatarCache(startedUserId)
+      updateUser({ avatar_version: null }, { expectUserId: startedUserId })
+    }
+    if (!hasPhoto) {
+      setDeleteOpen(false)
+      return
+    }
+    const startedEpoch = beginAvatarOperation('delete')
+    if (startedEpoch === null) return
+    setNotice(null)
+    try {
+      await deleteMyAvatar(startedToken)
+      if (!matchesAvatarSessionEpoch(startedEpoch)) return
+      clearAvatar()
+      setDeleteOpen(false)
+    } catch (error) {
+      if (!matchesAvatarSessionEpoch(startedEpoch)) return
+      if (error instanceof ApiError && error.code === 'avatar_not_found') {
+        clearAvatar()
+      } else {
+        setNotice({
+          title: 'Ошибка удаления',
+          message: messageFromAvatarError(error, 'delete'),
+        })
+      }
+      setDeleteOpen(false)
+    } finally {
+      finishAvatarOperation(startedEpoch)
+    }
+  }
+
+  const openDeleteFromSheet = () => {
+    setCompactSheetOpen(false)
+    setDeleteOpen(true)
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
@@ -30,12 +198,162 @@ export function ProfilePage() {
 
         <div className="flex flex-col items-center px-5 pt-10 pb-8 lg:bg-background lg:py-6">
           <div className="flex w-full max-w-[344px] flex-col items-center text-center lg:my-auto lg:rounded-lg lg:bg-card lg:p-10">
-            <span
-              aria-hidden
-              className="inline-flex size-14 items-center justify-center rounded-full bg-[#aee6e8] text-2xl font-semibold text-slate-900"
-            >
-              {letter}
-            </span>
+            <div className="group relative">
+              {hasPhoto && isDesktop ? (
+                <Menu.Root>
+                  <Menu.Trigger
+                    disabled={uploading || deleting || !accessToken}
+                    openOnHover
+                    delay={100}
+                    aria-label="Фото профиля"
+                    className={cn(
+                      'relative inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      'disabled:pointer-events-none disabled:opacity-40',
+                    )}
+                  >
+                    <UserAvatar
+                      userId={user?.id}
+                      username={user?.username ?? ''}
+                      avatarVersion={user?.avatar_version}
+                      size="lg"
+                      uploading={uploading}
+                    />
+                  </Menu.Trigger>
+                  <Menu.Portal>
+                    <Menu.Positioner side="right" align="start" sideOffset={8} className="z-[50]">
+                      <Menu.Popup
+                        className={cn(
+                          'w-[120px] rounded-lg bg-white py-1 text-foreground outline-none',
+                          'shadow-[0_4px_16px_rgb(0_0_0_/0.06)]',
+                        )}
+                      >
+                        <Menu.Item
+                          className={menuItemClass}
+                          onClick={() => {
+                            openPicker()
+                          }}
+                        >
+                          Заменить фото
+                        </Menu.Item>
+                        <Menu.Separator className="my-1 h-px bg-border" />
+                        <Menu.Item
+                          className={cn(menuItemClass, 'text-destructive')}
+                          onClick={() => {
+                            setDeleteOpen(true)
+                          }}
+                        >
+                          Удалить фото
+                        </Menu.Item>
+                      </Menu.Popup>
+                    </Menu.Positioner>
+                  </Menu.Portal>
+                </Menu.Root>
+              ) : compact ? (
+                <button
+                  ref={photoTriggerRef}
+                  type="button"
+                  disabled={uploading || deleting || !accessToken}
+                  aria-label="Фото профиля"
+                  aria-expanded={showCompactSheet}
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    setNotice(null)
+                    setCompactSheetOpen(true)
+                  }}
+                  className={cn(
+                    'relative inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'disabled:pointer-events-none disabled:opacity-40',
+                  )}
+                >
+                  <UserAvatar
+                    userId={user?.id}
+                    username={user?.username ?? ''}
+                    avatarVersion={user?.avatar_version}
+                    size="lg"
+                    uploading={uploading}
+                  />
+                  <span
+                    className={cn(
+                      cameraBadgeClass,
+                      !showCompactSheet &&
+                        'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-active:opacity-100',
+                    )}
+                    aria-hidden
+                  >
+                    <Camera className="size-3" />
+                  </span>
+                </button>
+              ) : (
+                <UserAvatar
+                  userId={user?.id}
+                  username={user?.username ?? ''}
+                  avatarVersion={user?.avatar_version}
+                  size="lg"
+                  uploading={uploading}
+                />
+              )}
+              <input
+                ref={fileInputRef}
+                id={fileInputId}
+                type="file"
+                accept="image/jpeg,image/png"
+                className="sr-only"
+                disabled={uploading || deleting || !accessToken}
+                onChange={(event) => {
+                  void onFileChange(event)
+                }}
+              />
+              {!hasPhoto && !compact ? (
+                <button
+                  type="button"
+                  disabled={uploading || deleting || !accessToken}
+                  onClick={openPicker}
+                  aria-label="Загрузить фото профиля"
+                  className={cn(
+                    cameraBadgeClass,
+                    'opacity-100 focus-visible:opacity-100',
+                    '[@media(hover:hover)_and_(pointer:fine)]:opacity-0',
+                    '[@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100',
+                    '[@media(hover:hover)_and_(pointer:fine)]:group-focus-within:opacity-100',
+                    'disabled:pointer-events-none disabled:opacity-40',
+                  )}
+                >
+                  <Camera className="size-3" aria-hidden />
+                </button>
+              ) : null}
+            </div>
+            {notice ? (
+              <div className="pointer-events-none fixed top-1/2 left-1/2 z-[70] flex w-[min(calc(100vw-2rem),343px)] -translate-x-1/2 -translate-y-1/2 justify-center md:left-[calc(50%+34px)] lg:left-[calc(50%+196px)] lg:w-[328px]">
+                <section
+                  role="alert"
+                  className="pointer-events-auto w-full rounded-lg border border-border bg-card p-4 text-left shadow-lg"
+                >
+                  <div className="flex items-start gap-2">
+                    <img
+                      src={toastIcon}
+                      alt=""
+                      width={20}
+                      height={20}
+                      className="size-5 shrink-0"
+                    />
+                    <h2 className="min-w-0 flex-1 text-sm leading-5 font-semibold">
+                      {notice.title}
+                    </h2>
+                    <button
+                      type="button"
+                      aria-label="Закрыть уведомление"
+                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted focus-visible:outline-2"
+                      onClick={() => {
+                        setNotice(null)
+                      }}
+                    >
+                      <X className="size-4" aria-hidden />
+                    </button>
+                  </div>
+                  <p className="mt-2 text-sm leading-5 text-muted-foreground">{notice.message}</p>
+                </section>
+              </div>
+            ) : null}
             <p className="mt-4 max-w-full text-lg/6 font-semibold wrap-anywhere">
               {user?.username ?? '—'}
             </p>
@@ -97,6 +415,76 @@ export function ProfilePage() {
           </div>
         </div>
       </main>
+
+      {/* Figma mobile/tablet: Dialog sheet с focus trap. На tablet центрируем без rail 68px. */}
+      <Dialog.Root
+        open={showCompactSheet}
+        onOpenChange={(open) => {
+          if (!open) setCompactSheetOpen(false)
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Backdrop className="fixed inset-0 z-[55] bg-[#0f172a]/10 lg:hidden md:left-[68px]" />
+          <Dialog.Popup
+            initialFocus={sheetReplaceRef}
+            finalFocus={photoTriggerRef}
+            aria-modal="true"
+            className="fixed inset-x-0 bottom-[68px] z-[56] flex flex-col items-center gap-2 border-0 bg-transparent p-0 px-6 shadow-none outline-none md:left-[68px] lg:hidden"
+          >
+            <Dialog.Title className="sr-only">Действия с фото</Dialog.Title>
+            <button
+              ref={sheetReplaceRef}
+              type="button"
+              disabled={uploading || deleting || !accessToken}
+              className={cn(buttonVariants({ variant: 'outline' }), sheetActionClass)}
+              onClick={openPicker}
+            >
+              {hasPhoto ? 'Заменить фото' : 'Загрузить из галереи'}
+            </button>
+            <button
+              type="button"
+              disabled={uploading || deleting || !accessToken}
+              className={cn(buttonVariants({ variant: 'ghost' }), sheetActionClass, exitStyle)}
+              onClick={openDeleteFromSheet}
+            >
+              Удалить фото
+            </button>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
+
+      <AlertDialog.Root open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialog.Portal>
+          <AlertDialog.Backdrop className="fixed inset-0 z-[60] bg-black/40" />
+          <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-[61] w-[245px] -translate-x-1/2 -translate-y-1/2 rounded-[8px] border border-border bg-card p-6 text-left shadow-[0_4px_16px_rgb(0_0_0_/0.06)] outline-none md:left-[calc(50%+34px)] md:max-lg:top-auto md:max-lg:bottom-[68px] md:max-lg:translate-y-0 lg:top-1/2 lg:bottom-auto lg:left-[calc(50%+196px)] lg:-translate-y-1/2">
+            <AlertDialog.Title className="text-lg/6 font-semibold">
+              Удалить фотографию
+            </AlertDialog.Title>
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <AlertDialog.Close
+                className={cn(
+                  buttonVariants({ variant: 'outline' }),
+                  dialogAction,
+                  'border-border text-foreground hover:text-foreground',
+                )}
+                disabled={deleting}
+              >
+                Отмена
+              </AlertDialog.Close>
+              <button
+                type="button"
+                className={cn(buttonVariants({ variant: 'ghost' }), dialogAction, exitStyle)}
+                disabled={deleting}
+                onClick={() => {
+                  void onConfirmDelete()
+                }}
+              >
+                Удалить
+              </button>
+            </div>
+          </AlertDialog.Popup>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
     </div>
   )
 }

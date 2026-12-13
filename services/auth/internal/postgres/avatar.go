@@ -31,6 +31,21 @@ func (r *Repository) ReplaceAvatar(ctx context.Context, owner string, avatar aut
 	return "", errors.New("replace user avatar failed")
 }
 
+func (r *Repository) DeleteAvatar(ctx context.Context, owner string) error {
+	result, err := r.db.ExecContext(ctx, `DELETE FROM auth.user_avatars WHERE user_id = $1`, owner)
+	if err != nil {
+		return errors.New("delete user avatar failed")
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return errors.New("delete user avatar failed")
+	}
+	if n == 0 {
+		return auth.ErrAvatarNotFound
+	}
+	return nil
+}
+
 func (r *Repository) ReadAvatar(ctx context.Context, viewer, owner string) (auth.Avatar, string, error) {
 	var avatar auth.Avatar
 	var version, contentType sql.NullString

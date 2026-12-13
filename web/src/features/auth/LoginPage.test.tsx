@@ -92,6 +92,7 @@ describe('LoginPage', () => {
           login: vi.fn(),
           register: vi.fn(),
           logout,
+          updateUser: () => undefined,
         }}
       >
         <MemoryRouter>

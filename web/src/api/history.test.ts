@@ -163,7 +163,9 @@ describe('History API', () => {
       ])
       expect(Object.keys(chat).sort()).toEqual(['created_at', 'id', 'last_seq', 'members', 'type'])
       expect(
-        chat.members.every((member: object) => Object.keys(member).sort().join() === 'id,username'),
+        chat.members.every(
+          (member: object) => Object.keys(member).sort().join() === 'avatar_version,id,username',
+        ),
       ).toBe(true)
 
       await expect(createPersonalChat(CHARLIE_ID, accessToken)).resolves.toEqual(chat)
@@ -249,7 +251,7 @@ describe('History API', () => {
       ])
       expect(
         result.chats[0].members.every(
-          (member) => Object.keys(member).sort().join() === 'id,username',
+          (member) => Object.keys(member).sort().join() === 'avatar_version,id,username',
         ),
       ).toBe(true)
       expect(Object.keys(result.chats[0].last_message ?? {}).sort()).toEqual([

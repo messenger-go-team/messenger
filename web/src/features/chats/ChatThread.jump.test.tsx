@@ -124,6 +124,7 @@ async function authValue(): Promise<AuthContextValue> {
     login: async () => undefined,
     register: async () => undefined,
     logout: async () => undefined,
+    updateUser: () => undefined,
   }
 }
 

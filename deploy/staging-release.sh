@@ -440,6 +440,7 @@ print(role)
 BEGIN;
 GRANT SELECT, INSERT ON auth.user_avatars TO :"auth_runtime";
 GRANT UPDATE (version, content_type, content) ON auth.user_avatars TO :"auth_runtime";
+GRANT DELETE ON auth.user_avatars TO :"auth_runtime";
 GRANT SELECT, INSERT ON history.later_entries TO messenger36_history;
 GRANT SELECT, INSERT, DELETE ON history.presence_deliveries TO messenger36_history;
 GRANT UPDATE (due_at, state, updated_at) ON history.later_entries TO messenger36_history;

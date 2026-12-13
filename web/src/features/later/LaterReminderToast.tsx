@@ -22,7 +22,7 @@ export function LaterReminderToast({ chatAnchor }: { chatAnchor: HTMLDivElement 
   const author =
     message.sender_id === user?.id
       ? user?.username
-      : names.get(message.chat_id)?.get(message.sender_id)
+      : names.get(message.chat_id)?.get(message.sender_id)?.username
 
   function open() {
     dismissReminder(id)

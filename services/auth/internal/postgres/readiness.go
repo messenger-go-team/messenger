@@ -27,6 +27,7 @@ func (r *Repository) CheckReady(ctx context.Context) error {
   has_table_privilege(current_user, 'auth.contacts', 'INSERT') AND
   has_table_privilege(current_user, 'auth.contacts', 'DELETE') AND
   has_table_privilege(current_user, 'auth.user_avatars', 'INSERT') AND
+  has_table_privilege(current_user, 'auth.user_avatars', 'DELETE') AND
   has_column_privilege(current_user, 'auth.user_avatars', 'version', 'UPDATE') AND
   has_column_privilege(current_user, 'auth.user_avatars', 'content_type', 'UPDATE') AND
   has_column_privilege(current_user, 'auth.user_avatars', 'content', 'UPDATE')`).Scan(&allowed)

@@ -1,7 +1,7 @@
 meta {
-  name: HISTORY-SEARCH-503
+  name: HISTORY-SEARCH-401
   type: http
-  seq: 351
+  seq: 350
 }
 
 get {
@@ -16,10 +16,10 @@ settings {
 
 script:pre-request {
   const { prepare } = require("./support.cjs");
-  await prepare("HISTORY-SEARCH-503", bru, req);
+  await prepare("HISTORY-SEARCH-401", bru, req);
 }
 
 tests {
   const { verify } = require("./support.cjs");
-  verify("HISTORY-SEARCH-503", bru, req, res, test, expect);
+  verify("HISTORY-SEARCH-401", bru, req, res, test, expect);
 }
