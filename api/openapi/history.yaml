@@ -3,8 +3,8 @@ info:
   title: Messenger History API
   version: 0.2.0
   description: >-
-    Контракт history-сервиса для личных чатов, истории сообщений и личного
-    списка «Требует внимания».
+    Контракт history-сервиса для личных чатов, истории сообщений с вложениями
+    и личного списка «Требует внимания».
     Пользователь определяется по access JWT; права на чат проверяются
     по участию пользователя в chat_members.
 servers:
@@ -15,6 +15,11 @@ tags:
     description: Создание личного чата и список чатов текущего пользователя.
   - name: Messages
     description: История сообщений с курсорной пагинацией.
+  - name: Attachments
+    description: >-
+      Обмен файлами в личных чатах по HTTPS (этап 4). Загрузка возвращает ID
+      для message.send. Скачать файл можно после сохранения сообщения.
+      History отправляет ответы операций Attachments с Cache-Control: no-store.
   - name: Later
     description: >-
       Личные активные записи «Вернуться позже» по SPEC FR-LATER-1..5.
@@ -546,6 +551,208 @@ paths:
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
 
+  /attachments/limits:
+    get:
+      tags: [Attachments]
+      operationId: getAttachmentLimits
+      summary: Получить действующие лимиты вложений
+      security:
+        - accessToken: []
+      responses:
+        '200':
+          description: Текущие настройки History, общие для личных чатов.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/AttachmentNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttachmentLimits'
+              example:
+                uploads_enabled: true
+                max_files_per_message: 3
+                max_file_bytes: 10485760
+                max_message_bytes: 31457280
+                allowed_media_types: [image/jpeg, image/png, image/webp, application/pdf, text/plain]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /chats/{chat_id}/attachments:
+    parameters:
+      - $ref: '#/components/parameters/AttachmentChatId'
+    post:
+      tags: [Attachments]
+      operationId: uploadAttachment
+      summary: Загрузить один файл в личный чат
+      description: >-
+        Требуется текущее членство в личном чате. Запрос содержит ровно одну
+        multipart-часть file с именем файла. History проверяет размер по
+        фактически прочитанным байтам файла и определяет тип по содержимому,
+        сверяя его с расширением без учёта регистра. Content-Type части
+        служит подсказкой. Список форматов приведён в AttachmentMediaType.
+        Успешная загрузка готова к прикреплению сразу. ID связан с чатом и
+        автором загрузки. Неприкреплённая загрузка истекает через 24 часа.
+        Повтор POST может создать новый ID. Для повтора отправки сообщения
+        клиент переиспользует ID успешно загруженных файлов.
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: >-
+                    Байты одного непустого файла. Имя в filename - от 1 до 255
+                    байт UTF-8, без управляющих символов и разделителей пути.
+      responses:
+        '201':
+          description: Файл принят, метаданные и срок прикрепления сохранены.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/AttachmentNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttachmentUpload'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          description: >-
+            Превышен лимит файла. History возвращает JSON с кодом
+            attachment_too_large. Входной прокси также может вернуть 413
+            без JSON при превышении лимита всего запроса.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: attachment_too_large
+                message: Файл превышает максимальный размер.
+        '415':
+          description: >-
+            Контент файла не входит в список форматов или не соответствует расширению.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: unsupported_attachment_type
+                message: Формат файла не поддерживается.
+        '422':
+          description: >-
+            Неверный UUID чата, тип чата, multipart-запрос, имя или пустой файл.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: invalid_attachment_upload
+                message: Требуется один непустой файл с допустимым именем.
+        '503':
+          description: >-
+            Новые загрузки отключены (attachment_uploads_disabled) или
+            History временно недоступен (service_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: attachment_uploads_disabled
+                message: Загрузка новых файлов временно отключена.
+        '507':
+          description: Исчерпана квота вложений или достигнут порог свободного места.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: attachment_storage_exhausted
+                message: Недостаточно места для загрузки файла.
+
+  /chats/{chat_id}/attachments/{attachment_id}:
+    parameters:
+      - $ref: '#/components/parameters/AttachmentChatId'
+      - $ref: '#/components/parameters/AttachmentId'
+    get:
+      tags: [Attachments]
+      operationId: downloadAttachment
+      summary: Скачать отправленное вложение
+      description: >-
+        History проверяет действующий access JWT и текущее членство в чате
+        при каждом скачивании. ID должен относиться к сообщению указанного
+        чата. Неприкреплённые загрузки недоступны для скачивания. Запрос
+        передаёт JWT только в Authorization. Клиент и service worker
+        не кешируют приватные файлы и метаданные.
+      security:
+        - accessToken: []
+      responses:
+        '200':
+          description: Байты файла для скачивания.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/AttachmentNoStore'
+            Content-Disposition:
+              required: true
+              description: >-
+                attachment с безопасным ASCII-именем в filename и исходным
+                допустимым именем в filename* (UTF-8 по RFC 8187).
+              schema:
+                type: string
+              example: "attachment; filename=report.pdf; filename*=UTF-8''%D0%BE%D1%82%D1%87%D1%91%D1%82.pdf"
+            Content-Length:
+              required: true
+              description: Число байтов файла.
+              schema:
+                type: string
+                pattern: '^[1-9][0-9]*$'
+            X-Content-Type-Options:
+              required: true
+              schema:
+                type: string
+                const: nosniff
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: >-
+            Файл отсутствует, ещё не отправлен, относится к другому чату или
+            недоступен пользователю. Во всех случаях ответ одинаковый.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: attachment_not_found
+                message: Вложение не найдено.
+        '422':
+          description: Некорректный UUID чата или вложения.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: invalid_attachment_path
+                message: Некорректный идентификатор чата или вложения.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
   /later:
     post:
       tags: [Later]
@@ -794,7 +1001,30 @@ components:
         Access JWT с подписью HS256; claims sub (UUID пользователя), iat и exp;
         срок действия около 15 минут. Проверка выполняется общим Go-пакетом.
 
+  headers:
+    AttachmentNoStore:
+      required: true
+      schema:
+        type: string
+        const: no-store
+
   parameters:
+    AttachmentChatId:
+      name: chat_id
+      in: path
+      required: true
+      description: UUID личного чата, к которому относится вложение.
+      schema:
+        type: string
+        format: uuid
+    AttachmentId:
+      name: attachment_id
+      in: path
+      required: true
+      description: Стабильный UUID вложения, выданный History.
+      schema:
+        type: string
+        format: uuid
     ContextChatId:
       name: chat_id
       in: path
@@ -846,10 +1076,99 @@ components:
           type: [string, 'null']
           format: uuid
           description: Текущая версия фото. Null означает отсутствие фото.
+    AttachmentMediaType:
+      type: string
+      enum: [image/jpeg, image/png, image/webp, application/pdf, text/plain]
+      description: >-
+        Форматы первого выпуска: JPEG (.jpg, .jpeg), PNG (.png), WebP (.webp),
+        PDF (.pdf) и текст UTF-8 без U+0000 (.txt).
+    Attachment:
+      type: object
+      additionalProperties: false
+      required: [id, file_name, media_type, size_bytes]
+      properties:
+        id:
+          type: string
+          format: uuid
+        file_name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Отображаемое имя файла, не более 255 байт UTF-8.
+        media_type:
+          $ref: '#/components/schemas/AttachmentMediaType'
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          description: Фактический размер файла в байтах.
+    AttachmentLimits:
+      type: object
+      additionalProperties: false
+      required: [uploads_enabled, max_files_per_message, max_file_bytes, max_message_bytes, allowed_media_types]
+      properties:
+        uploads_enabled:
+          type: boolean
+          description: Разрешены новые загрузки. Скачивание отправленных файлов доступно и при false.
+        max_files_per_message:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Настраиваемое максимальное количество файлов в новом сообщении.
+          default: 3
+        max_file_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          description: Настраиваемый максимум байтов одного файла при загрузке.
+          default: 10485760
+        max_message_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          description: Независимый настраиваемый максимум суммы размеров вложений нового сообщения.
+          default: 31457280
+        allowed_media_types:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/AttachmentMediaType'
+    AttachmentUpload:
+      type: object
+      additionalProperties: false
+      required: [attachment, expires_at]
+      properties:
+        attachment:
+          $ref: '#/components/schemas/Attachment'
+        expires_at:
+          type: string
+          format: date-time
+          description: >-
+            Момент UTC, начиная с которого загрузку уже нельзя прикрепить.
+            После сохранения сообщения этот срок на вложение не действует.
+      example:
+        attachment:
+          id: 70000000-0000-4000-8000-000000000001
+          file_name: отчёт.pdf
+          media_type: application/pdf
+          size_bytes: 4096
+        expires_at: '2026-12-14T12:00:00Z'
     Message:
       type: object
       additionalProperties: false
       required: [id, chat_id, seq, sender_id, body, created_at]
+      if:
+        properties:
+          body:
+            const: ''
+      then:
+        properties:
+          attachments: true
+        required: [attachments]
       properties:
         id:
           type: string
@@ -870,8 +1189,19 @@ components:
           format: uuid
         body:
           type: string
-          minLength: 1
           maxLength: 4096
+          description: >-
+            Точный текст или подпись. Пустая строка допустима при наличии
+            вложений. Непустой текст содержит хотя бы один символ вне
+            Unicode White_Space и не содержит U+0000.
+        attachments:
+          type: array
+          minItems: 1
+          description: >-
+            Метаданные сохранённых вложений в порядке attachment_ids из
+            message.send. Сообщения без вложений не содержат этого поля.
+          items:
+            $ref: '#/components/schemas/Attachment'
         created_at:
           type: string
           format: date-time

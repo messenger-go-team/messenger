@@ -38,27 +38,36 @@ for (const filename of generated.keys()) {
   );
 }
 assert.equal(new Set(cases.map((c) => c.id)).size, cases.length);
+// Pending live attachment routes are implemented in #249. Once an operation
+// has a live case, require the same response coverage as for deployed routes.
+const pendingAttachmentOperations = new Set([
+  "getAttachmentLimits",
+  "uploadAttachment",
+  "downloadAttachment",
+]);
 for (const [api, spec] of Object.entries(specs))
   for (const [route, ops] of Object.entries(spec.paths))
-    for (const method of Object.keys(ops).filter((m) =>
-      ["get", "post", "put", "patch", "delete"].includes(m),
-    )) {
-      assert.ok(
-        cases.some(
-          (c) =>
-            c.api === api &&
-            c.route === route &&
-            c.method === method &&
-            !c.transport &&
-            c.status < 300,
-        ),
-        "uncovered operation " + method + " " + route,
+    for (const [method, op] of Object.entries(ops)) {
+      if (!["get", "post", "put", "patch", "delete"].includes(method)) continue;
+      const liveCases = cases.filter(
+        (c) =>
+          c.api === api && c.route === route && c.method === method && !c.transport,
       );
-    }
-for (const [api, spec] of Object.entries(specs))
-  for (const [route, ops] of Object.entries(spec.paths))
-    for (const [method, op] of Object.entries(ops))
-      for (const status of Object.keys(op.responses || {})) {
+      const pending =
+        api === "history" &&
+        pendingAttachmentOperations.has(op.operationId) &&
+        liveCases.length === 0;
+      if (!pending) {
+        assert.ok(
+          liveCases.some((c) => c.status < 300),
+          "uncovered operation " + method + " " + route,
+        );
+      }
+      for (const status of Object.keys(op.responses)) {
+        if (pending) {
+          responseSchema(api, route, method, status);
+          continue;
+        }
         // These failures are forced and verified at their source by Go CI.
         const goAvatarFailure =
           api === "auth" &&
@@ -73,17 +82,11 @@ for (const [api, spec] of Object.entries(specs))
           continue;
         }
         assert.ok(
-          cases.some(
-            (c) =>
-              c.api === api &&
-              c.route === route &&
-              c.method === method &&
-              String(c.status) === status &&
-              !c.transport,
-          ),
+          liveCases.some((c) => String(c.status) === status),
           "uncovered response " + method + " " + route + " " + status,
         );
       }
+    }
 for (const c of cases)
   if (!c.transport) responseSchema(c.api, c.route, c.method, c.status);
 const avatarRead = "/users/{user_id}/avatar";
@@ -103,6 +106,39 @@ const user = {
   created_at: "2026-11-18T12:00:00Z",
 };
 const headers = { "content-type": "application/json" };
+
+const attachmentUpload = specs.history.components.schemas.AttachmentUpload.example;
+validateResponse("history", "/chats/{chat_id}/attachments", "post", 201, attachmentUpload, headers);
+const limitsExample = specs.history.paths["/attachments/limits"].get.responses["200"]
+  .content["application/json"].example;
+validateResponse("history", "/attachments/limits", "get", 200, limitsExample, headers);
+
+const message = {
+  id: "40000000-0000-4000-8000-000000000002",
+  chat_id: "20000000-0000-4000-8000-000000000001",
+  sender_id: "60000000-0000-4000-8000-000000000001",
+  seq: 43,
+  body: "Отчёт",
+  created_at: "2026-11-08T12:00:01.090Z",
+};
+const withAttachment = { ...message, attachments: [attachmentUpload.attachment] };
+const checkHistoryMessage = (item) => validateResponse(
+  "history", "/chats/{chat_id}/messages", "get", 200,
+  {
+    messages: [item],
+    next_before_seq: null,
+    next_after_seq: item.seq,
+    has_more_before: false,
+    has_more_after: false,
+  },
+  headers,
+);
+checkHistoryMessage(message);
+checkHistoryMessage(withAttachment);
+checkHistoryMessage({ ...withAttachment, body: "" });
+assert.throws(() => checkHistoryMessage({ ...message, body: "" }));
+assert.throws(() => checkHistoryMessage({ ...message, body: "", attachments: [] }));
+
 validateResponse("auth", "/me", "get", 200, user, headers);
 for (const mutation of [
   { ...user, id: "bad" },
@@ -141,7 +177,7 @@ assert.equal(
   "Bearer [JWT REDACTED] refresh_token=[REDACTED]; [REDACTED]",
 );
 console.log(
-  `All OpenAPI operations covered by ${cases.length} requests; schema rejection, 204 and redaction controls passed`,
+  `OpenAPI coverage checked for ${cases.length} live requests; attachment schemas, schema rejection, 204 and redaction controls passed`,
 );
 
 const fs = require("node:fs"),

@@ -35,8 +35,12 @@ const (
 // HistoryService is internal to chat -> history. See README.md for the MVP RPCs.
 type HistoryServiceClient interface {
 	// SaveMessage checks membership and commits before returning OK.
-	// Same key and body return the original result with duplicate=true;
-	// the same key with a different body returns ALREADY_EXISTS.
+	// Same key, body and ordered attachment IDs return the original result
+	// with duplicate=true. A changed body or list returns ALREADY_EXISTS.
+	// For a new message, link all attachments in the same transaction.
+	// INVALID_ARGUMENT: malformed input, unsupported chat type, or a violated
+	// attachment count or total size limit. FAILED_PRECONDITION: an attachment
+	// is unavailable for this sender and chat.
 	SaveMessage(ctx context.Context, in *SaveMessageRequest, opts ...grpc.CallOption) (*SaveMessageResponse, error)
 	// GetChatMembers authorizes requester_id and returns current routing targets.
 	GetChatMembers(ctx context.Context, in *GetChatMembersRequest, opts ...grpc.CallOption) (*GetChatMembersResponse, error)
@@ -149,8 +153,12 @@ func (c *historyServiceClient) BatchPresence(ctx context.Context, in *BatchPrese
 // HistoryService is internal to chat -> history. See README.md for the MVP RPCs.
 type HistoryServiceServer interface {
 	// SaveMessage checks membership and commits before returning OK.
-	// Same key and body return the original result with duplicate=true;
-	// the same key with a different body returns ALREADY_EXISTS.
+	// Same key, body and ordered attachment IDs return the original result
+	// with duplicate=true. A changed body or list returns ALREADY_EXISTS.
+	// For a new message, link all attachments in the same transaction.
+	// INVALID_ARGUMENT: malformed input, unsupported chat type, or a violated
+	// attachment count or total size limit. FAILED_PRECONDITION: an attachment
+	// is unavailable for this sender and chat.
 	SaveMessage(context.Context, *SaveMessageRequest) (*SaveMessageResponse, error)
 	// GetChatMembers authorizes requester_id and returns current routing targets.
 	GetChatMembers(context.Context, *GetChatMembersRequest) (*GetChatMembersResponse, error)
