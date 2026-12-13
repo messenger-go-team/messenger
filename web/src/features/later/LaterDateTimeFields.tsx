@@ -3,16 +3,20 @@ import { Popover } from '@base-ui/react/popover'
 import { ChevronLeft, ChevronRight, Clock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { formatDateInputValue, localDateInputValue } from '@/features/later/dateInput'
+import {
+  formatDateInputValue,
+  isTodayOrLaterLocalDate,
+  localDateInputValue,
+  parseLaterDateTime,
+} from '@/features/later/dateInput'
 import { cn } from '@/lib/utils'
 
 const monthLabel = new Intl.DateTimeFormat('ru-RU', { month: 'long' })
 const dayLabel = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'full' })
 const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
-const fieldClass =
-  'mt-1 flex h-9 items-center rounded-lg border border-border focus-within:border-ring'
 const inputClass =
-  'h-full min-w-0 rounded-md border-0 bg-transparent px-1 py-0 text-xs tabular-nums shadow-none focus-visible:bg-muted focus-visible:ring-0 md:text-xs dark:bg-transparent'
+  'h-full min-w-0 rounded-md border-0 bg-transparent px-1 py-0 text-xs tabular-nums shadow-none focus-visible:ring-0 md:text-xs dark:bg-transparent'
+const timeInputClass = cn(inputClass, 'text-center focus-visible:bg-muted')
 
 export function LaterDateTimeFields({
   dateId,
@@ -21,6 +25,7 @@ export function LaterDateTimeFields({
   time,
   dateRef,
   disabled,
+  compactOnDesktop,
   onClearDate,
   onCancel,
   onDateChange,
@@ -32,13 +37,19 @@ export function LaterDateTimeFields({
   time: string
   dateRef?: Ref<HTMLInputElement>
   disabled?: boolean
+  compactOnDesktop?: boolean
   onClearDate?: () => void
   onCancel?: () => void
   onDateChange: (value: string) => void
   onTimeChange: (value: string) => void
 }) {
   const [dateDraft, setDateDraft] = useState<string | null>(null)
+  const [dateSelected, setDateSelected] = useState(false)
   const [month, setMonth] = useState<Date | null>(null)
+  const fieldClass = cn(
+    'mt-1 flex h-9 items-center rounded-lg border border-border',
+    compactOnDesktop && 'lg:h-8',
+  )
   const today = localDateInputValue()
   const [hours = '', minutes = ''] = time.split(':')
   const offset = month ? (month.getDay() + 6) % 7 : 0
@@ -62,7 +73,14 @@ export function LaterDateTimeFields({
           <label htmlFor={dateId} className="block text-sm/5">
             Дата
           </label>
-          <div className={fieldClass}>
+          <div
+            className={cn(
+              fieldClass,
+              'has-focus-visible:border-[#94A3B8] has-focus-visible:shadow-[0_2px_6px_rgba(15,23,42,0.16)]',
+              'forced-colors:has-focus-visible:outline-2 forced-colors:has-focus-visible:outline-offset-1 forced-colors:has-focus-visible:outline-[Highlight]',
+              (month || dateSelected) && 'border-[#94A3B8] bg-[#E2E8F0] dark:bg-slate-700',
+            )}
+          >
             <Popover.Trigger
               nativeButton={false}
               disabled={disabled}
@@ -83,9 +101,14 @@ export function LaterDateTimeFields({
                   onChange={(event) => {
                     const value = event.target.value
                     const parts = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value)
+                    const nextDate = parts ? `${parts[3]}-${parts[2]}-${parts[1]}` : value
                     setMonth(null)
                     setDateDraft(value)
-                    onDateChange(parts ? `${parts[3]}-${parts[2]}-${parts[1]}` : value)
+                    setDateSelected(
+                      isTodayOrLaterLocalDate(nextDate) &&
+                        parseLaterDateTime(nextDate, '12:00') !== null,
+                    )
+                    onDateChange(nextDate)
                   }}
                 />
               }
@@ -108,7 +131,7 @@ export function LaterDateTimeFields({
               inputMode="numeric"
               maxLength={2}
               value={hours}
-              className={cn(inputClass, 'text-center')}
+              className={timeInputClass}
               onChange={(event) =>
                 onTimeChange(`${event.target.value.replace(/\D/g, '')}:${minutes}`)
               }
@@ -123,7 +146,7 @@ export function LaterDateTimeFields({
               inputMode="numeric"
               maxLength={2}
               value={minutes}
-              className={cn(inputClass, 'text-center')}
+              className={timeInputClass}
               onChange={(event) =>
                 onTimeChange(`${hours}:${event.target.value.replace(/\D/g, '')}`)
               }
@@ -139,12 +162,13 @@ export function LaterDateTimeFields({
             sideOffset={4}
             positionMethod="fixed"
             collisionPadding={8}
+            sticky
             className="z-[70]"
           >
             <Popover.Popup
               aria-label="Выбор даты"
               initialFocus={(interaction) => interaction === 'keyboard' || interaction === 'touch'}
-              className="max-h-(--available-height) w-[min(274px,calc(100vw-16px))] overflow-auto rounded-lg border border-border bg-card p-2.5 shadow-lg"
+              className="max-h-(--available-height) w-[min(274px,calc(100vw-16px))] overflow-auto rounded-lg border border-border bg-card p-2.5 shadow-lg max-md:w-[min(343px,calc(100vw-16px))]"
             >
               <div role="group" aria-label="Календарь">
                 <div className="mb-2 flex items-center justify-between gap-1">
@@ -187,8 +211,12 @@ export function LaterDateTimeFields({
                         aria-pressed={value === date}
                         aria-current={value === today ? 'date' : undefined}
                         disabled={outsideMonth || value < today}
-                        className="h-10 rounded hover:bg-muted aria-pressed:bg-slate-900 aria-pressed:text-white disabled:opacity-40"
+                        className={cn(
+                          'h-10 rounded enabled:hover:bg-muted enabled:aria-pressed:bg-[#52D6E1] enabled:aria-pressed:text-[#0F172A]',
+                          outsideMonth ? 'text-muted-foreground/60' : 'text-foreground',
+                        )}
                         onClick={() => {
+                          setDateSelected(true)
                           onDateChange(value)
                           setDateDraft(null)
                           setMonth(null)

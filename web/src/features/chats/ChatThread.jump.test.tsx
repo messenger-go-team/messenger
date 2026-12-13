@@ -276,46 +276,54 @@ describe('ChatThread jump to message', () => {
     expect(scrollIntoView.mock.contexts[0]).toBe(bubble(20))
   })
 
-  it('opens a message found in search through the History context endpoint', async () => {
-    const requestedPaths: string[] = []
-    server.events.on('request:start', ({ request }) => {
-      requestedPaths.push(new URL(request.url).pathname)
-    })
-    server.use(
-      http.get(`/chats/${INITIAL_CHAT_ID}/messages/search`, () =>
-        HttpResponse.json({
-          messages: [
-            {
-              id: messageId(20),
-              chat_id: INITIAL_CHAT_ID,
-              seq: 20,
-              sender_id: BOB_ID,
-              body: bodyOf(20),
-              created_at: '2026-11-02T10:00:00Z',
-            },
-          ],
-          next_after_seq: 20,
-          has_more: false,
-        }),
-      ),
-    )
-    renderThread(await authValue(), {})
+  it.each([
+    { targetSeq: 20, senderId: BOB_ID, selectedBackground: 'bg-[#E2E8F0]' },
+    { targetSeq: 21, senderId: ALICE.id, selectedBackground: 'bg-[#B2E8EC]' },
+  ])(
+    'opens and highlights search result $targetSeq through History context',
+    async ({ targetSeq, senderId, selectedBackground }) => {
+      const requestedPaths: string[] = []
+      server.events.on('request:start', ({ request }) => {
+        requestedPaths.push(new URL(request.url).pathname)
+      })
+      server.use(
+        http.get(`/chats/${INITIAL_CHAT_ID}/messages/search`, () =>
+          HttpResponse.json({
+            messages: [
+              {
+                id: messageId(targetSeq),
+                chat_id: INITIAL_CHAT_ID,
+                seq: targetSeq,
+                sender_id: senderId,
+                body: bodyOf(targetSeq),
+                created_at: '2026-11-02T10:00:00Z',
+              },
+            ],
+            next_after_seq: targetSeq,
+            has_more: false,
+          }),
+        ),
+      )
+      renderThread(await authValue(), {})
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Поиск по сообщениям' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }), {
-      target: { value: 'Сообщение №20' },
-    })
-    await screen.findByTestId('chat-search-results')
-    fireEvent.click(screen.getByRole('option', { name: new RegExp(bodyOf(20)) }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Поиск по сообщениям' }))
+      fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }), {
+        target: { value: bodyOf(targetSeq) },
+      })
+      await screen.findByTestId('chat-search-results')
+      fireEvent.click(screen.getByRole('option', { name: new RegExp(bodyOf(targetSeq)) }))
 
-    await waitFor(() => expect(bubble(20)).toHaveAttribute('data-highlighted', 'true'))
-    expect(screen.getByText(bodyOf(20)).parentElement).toHaveClass('bg-border')
-    expect(screen.getByText(bodyOf(20)).parentElement).not.toHaveClass('ring-primary')
-    expect(requestedPaths).toContain(`/chats/${INITIAL_CHAT_ID}/messages/search`)
-    expect(requestedPaths).toContain(`/chats/${INITIAL_CHAT_ID}/messages/${messageId(20)}/context`)
-    expect(screen.getByText(bodyOf(45))).toBeInTheDocument()
-    expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
-  })
+      await waitFor(() => expect(bubble(targetSeq)).toHaveAttribute('data-highlighted', 'true'))
+      expect(screen.getByText(bodyOf(targetSeq)).parentElement).toHaveClass(selectedBackground)
+      expect(screen.getByText(bodyOf(targetSeq)).parentElement).not.toHaveClass('ring-primary')
+      expect(requestedPaths).toContain(`/chats/${INITIAL_CHAT_ID}/messages/search`)
+      expect(requestedPaths).toContain(
+        `/chats/${INITIAL_CHAT_ID}/messages/${messageId(targetSeq)}/context`,
+      )
+      expect(screen.getByText(bodyOf(45))).toBeInTheDocument()
+      expect(screen.queryByText(bodyOf(TOTAL))).not.toBeInTheDocument()
+    },
+  )
 
   it('keeps the newest search target when an older context request resolves after a failure', async () => {
     let releaseFirstContext!: () => void
@@ -1805,27 +1813,24 @@ describe('ChatThread jump to message', () => {
     expect(reads()).toEqual([])
 
     allowCatchUp = true
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      await act(async () => {
-        mockWs.disconnectAll()
-        await vi.advanceTimersByTimeAsync(2_000)
-      })
-    } finally {
-      vi.useRealTimers()
-    }
+    await act(async () => {
+      mockWs.disconnectAll()
+    })
 
     // Без disconnectAll recovery не стартует; max(S, contextTop) дал бы первый after_seq=200/225.
     // Вторая страница удержана: курсор стоит на S, пока догрузка 43..250 не завершена.
-    await waitFor(() => {
-      expect(recoveryAfterSeqs).toEqual([
-        String(SAVED_CURSOR),
-        String(SAVED_CURSOR + CATCH_UP_LIMIT),
-      ])
-      expect(screen.getByTestId('history-sync-cursor').textContent).toBe(
-        `syncing:${SAVED_CURSOR}:connected:0`,
-      )
-    })
+    await waitFor(
+      () => {
+        expect(recoveryAfterSeqs).toEqual([
+          String(SAVED_CURSOR),
+          String(SAVED_CURSOR + CATCH_UP_LIMIT),
+        ])
+        expect(screen.getByTestId('history-sync-cursor').textContent).toBe(
+          `syncing:${SAVED_CURSOR}:connected:0`,
+        )
+      },
+      { timeout: 4_000 },
+    )
     expect(reads()).toEqual([])
 
     releaseCatchUp()
@@ -1905,20 +1910,17 @@ describe('ChatThread jump to message', () => {
     await waitFor(() => expect(cursorProbe()).toBe(`ready:${SAVED_CURSOR}:connected:0`))
 
     allowCatchUp = true
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      await act(async () => {
-        mockWs.disconnectAll()
-        await vi.advanceTimersByTimeAsync(2_000)
-      })
-    } finally {
-      vi.useRealTimers()
-    }
-
-    await waitFor(() => {
-      expect(recoveryAfterSeqs).toEqual([SAVED_CURSOR, FAILING_AFTER])
-      expect(cursorProbe()).toBe(`syncing:${SAVED_CURSOR}:connected:0`)
+    await act(async () => {
+      mockWs.disconnectAll()
     })
+
+    await waitFor(
+      () => {
+        expect(recoveryAfterSeqs).toEqual([SAVED_CURSOR, FAILING_AFTER])
+        expect(cursorProbe()).toBe(`syncing:${SAVED_CURSOR}:connected:0`)
+      },
+      { timeout: 4_000 },
+    )
 
     // Ответ 500 отпускаем на реальных таймерах, чтобы retry history сработал сам.
     await act(async () => {
