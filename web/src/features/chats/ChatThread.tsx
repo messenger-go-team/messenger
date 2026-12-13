@@ -1076,11 +1076,13 @@ export function ChatThread({
           {showFeed &&
             viewStatus !== 'loading' &&
             messages.flatMap((message, index) => {
-              const day = formatChatDay(message.createdAt, today, yesterday)
+              const day = message.createdAt
+                ? formatChatDay(message.createdAt, today, yesterday)
+                : ''
               const startsDay = day !== '' && day !== previousDay
               if (day) previousDay = day
-              const clock = formatChatMessageTime(message.createdAt)
-              const listTime = formatChatListTime(message.createdAt, today)
+              const clock = message.createdAt ? formatChatMessageTime(message.createdAt) : ''
+              const listTime = message.createdAt ? formatChatListTime(message.createdAt, today) : ''
               const highlight =
                 highlightedMessage && message.id === highlightedMessage.messageId
                   ? highlightedMessage.source

@@ -521,6 +521,8 @@ describe('ChatThread', () => {
     const bubble = (await screen.findByText('повтор')).closest('li')
     expect(bubble).toBeTruthy()
     expect(await within(bubble as HTMLElement).findByText('ошибка')).toBeInTheDocument()
+    expect(bubble?.querySelector('time')).toBeNull()
+    expect(screen.queryByText(/(?:31\.12\.1969|01\.01\.1970)/)).not.toBeInTheDocument()
     await user.click(
       within(bubble as HTMLElement).getByRole('button', { name: 'Повторить отправку' }),
     )
@@ -554,6 +556,7 @@ describe('ChatThread', () => {
     const pendingBubble = (await screen.findByText('до обрыва')).closest('li')
     expect(within(pendingBubble as HTMLElement).getByText('отправляется')).toBeInTheDocument()
     expect(mockWs.storedMessages).toHaveLength(1)
+    expect(screen.queryByText(/(?:31\.12\.1969|01\.01\.1970)/)).not.toBeInTheDocument()
 
     await act(async () => {
       mockWs.disconnectAll(1001, 'server restart')
@@ -564,9 +567,12 @@ describe('ChatThread', () => {
     await waitFor(() => {
       const bubbles = screen.getAllByText('до обрыва')
       expect(bubbles).toHaveLength(1)
-      expect(
-        within(bubbles[0]?.closest('li') as HTMLElement).getByText('отправлено'),
-      ).toBeInTheDocument()
+      const confirmedBubble = bubbles[0]?.closest('li')
+      expect(within(confirmedBubble as HTMLElement).getByText('отправлено')).toBeInTheDocument()
+      expect(confirmedBubble?.querySelector('time')).toHaveAttribute(
+        'datetime',
+        mockWs.storedMessages[0]?.created_at,
+      )
     })
     expect(mockWs.received[1]?.payload).toEqual(mockWs.received[0]?.payload)
     expect(mockWs.received[1]?.id).not.toBe(mockWs.received[0]?.id)
