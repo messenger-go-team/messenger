@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { useEffect, useState } from 'react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { Link, MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { login, putMyAvatar, type User } from '@/api/auth'
 import { expectMainTabs } from '@/test/mainTabs'
@@ -75,14 +75,14 @@ function ProfileHarness({
     if (!sessionRef) return
     sessionRef.current = {
       setSession: ({ user: nextUser, accessToken: nextToken }) => {
-        setUser((current) => {
-          if (current?.id !== nextUser.id) bumpAvatarSessionEpoch()
-          return nextUser
+        act(() => {
+          if (user.id !== nextUser.id) bumpAvatarSessionEpoch()
+          setUser(nextUser)
+          setAccessToken(nextToken)
         })
-        setAccessToken(nextToken)
       },
     }
-  }, [sessionRef])
+  }, [sessionRef, user.id])
   const auth: AuthContextValue = {
     user,
     accessToken,
@@ -107,7 +107,15 @@ function ProfileHarness({
       <MemoryRouter initialEntries={['/profile']}>
         <Routes>
           <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/change-password" element={<h1>Смена пароля</h1>} />
+          <Route
+            path="/change-password"
+            element={
+              <>
+                <h1>Смена пароля</h1>
+                <Link to="/profile">Вернуться в профиль</Link>
+              </>
+            }
+          />
         </Routes>
       </MemoryRouter>
     </AuthContext.Provider>
@@ -624,6 +632,60 @@ describe('ProfilePage', () => {
     expect(bobPhoto).toBeInTheDocument()
     expect(bobPhoto).not.toBeDisabled()
     expect(screen.queryByLabelText('Загрузить фото профиля')).not.toBeInTheDocument()
+  })
+
+  it.each(['refresh', 'navigation'])('keeps a pending delete locked after %s', async (scenario) => {
+    stubDesktopMatchMedia(true)
+    const session = await login({ username: 'alice_1', password: 'correct-horse-battery' })
+    const uploaded = await putMyAvatar(PNG, session.access_token)
+    const initialUser = { ...ALICE, avatar_version: uploaded.avatar_version }
+    const sessionRef: NonNullable<Parameters<typeof ProfileHarness>[0]['sessionRef']> = {
+      current: { setSession: () => undefined },
+    }
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let deleteStarted = false
+    server.use(
+      http.delete('/me/avatar', async () => {
+        deleteStarted = true
+        await gate
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const user = userEvent.setup()
+    render(
+      <ProfileHarness
+        initialUser={initialUser}
+        accessToken={session.access_token}
+        sessionRef={sessionRef}
+      />,
+    )
+
+    await user.click(screen.getByLabelText('Фото профиля'))
+    await user.click(await screen.findByRole('menuitem', { name: 'Удалить фото' }))
+    const dialog = screen.getByRole('alertdialog', { name: 'Удалить фотографию' })
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }))
+    try {
+      await waitFor(() => expect(deleteStarted).toBe(true))
+
+      if (scenario === 'refresh') {
+        sessionRef.current.setSession({ user: initialUser, accessToken: 'rotated-token' })
+        const currentDialog = screen.getByRole('alertdialog', { name: 'Удалить фотографию' })
+        expect(within(currentDialog).getByRole('button', { name: 'Удалить' })).toBeDisabled()
+      } else {
+        // Имитируем смену маршрута браузером, пока модальный диалог открыт.
+        const changePassword = screen.getByText('Сменить пароль').closest('a')!
+        fireEvent.click(changePassword)
+        await user.click(await screen.findByRole('link', { name: 'Вернуться в профиль' }))
+        expect(screen.getByLabelText('Фото профиля')).toBeDisabled()
+      }
+    } finally {
+      release()
+    }
+
+    expect(await screen.findByLabelText('Загрузить фото профиля')).toBeEnabled()
   })
 
   it('resets a stuck delete dialog when the session switches mid-request', async () => {

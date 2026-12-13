@@ -17,8 +17,12 @@ import { invalidateAvatarCache } from '@/features/avatar/avatarCache'
 import { messageFromAvatarError } from '@/features/avatar/avatarErrors'
 import { prepareAvatarFile } from '@/features/avatar/prepareAvatar'
 import {
+  beginAvatarOperation,
   currentAvatarSessionEpoch,
+  finishAvatarOperation,
+  getAvatarOperation,
   matchesAvatarSessionEpoch,
+  subscribeAvatarOperation,
 } from '@/features/auth/avatarSessionEpoch'
 import { BREAKPOINTS } from '@/lib/breakpoints'
 import { cn } from '@/lib/utils'
@@ -86,10 +90,11 @@ function ProfilePageContent({
   const photoTriggerRef = useRef<HTMLButtonElement>(null)
   const sheetReplaceRef = useRef<HTMLButtonElement>(null)
   const fileInputId = useId()
-  const [uploading, setUploading] = useState(false)
+  const operation = useSyncExternalStore(subscribeAvatarOperation, getAvatarOperation)
+  const uploading = operation === 'upload'
+  const deleting = operation === 'delete'
   const [notice, setNotice] = useState<{ title: string; message: string } | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const [deleting, setDeleting] = useState(false)
   const [compactSheetOpen, setCompactSheetOpen] = useState(false)
   const isDesktop = useSyncExternalStore(
     subscribeDesktop,
@@ -116,8 +121,8 @@ function ProfilePageContent({
     const startedUserId = user.id
     const startedToken = accessToken
     const startedVersion = user.avatar_version ?? null
-    const startedEpoch = currentAvatarSessionEpoch()
-    setUploading(true)
+    const startedEpoch = beginAvatarOperation('upload')
+    if (startedEpoch === null) return
     setNotice(null)
     try {
       const prepared = await prepareAvatarFile(file)
@@ -135,15 +140,14 @@ function ProfilePageContent({
       if (!matchesAvatarSessionEpoch(startedEpoch)) return
       setNotice({ title: 'Ошибка загрузки', message: UPLOAD_ERROR_TEXT })
     } finally {
-      if (matchesAvatarSessionEpoch(startedEpoch)) setUploading(false)
+      finishAvatarOperation(startedEpoch)
     }
   }
 
   const onConfirmDelete = async () => {
-    if (!user || !accessToken || deleting) return
+    if (!user || !accessToken) return
     const startedUserId = user.id
     const startedToken = accessToken
-    const startedEpoch = currentAvatarSessionEpoch()
     const clearAvatar = () => {
       invalidateAvatarCache(startedUserId)
       updateUser({ avatar_version: null }, { expectUserId: startedUserId })
@@ -152,7 +156,8 @@ function ProfilePageContent({
       setDeleteOpen(false)
       return
     }
-    setDeleting(true)
+    const startedEpoch = beginAvatarOperation('delete')
+    if (startedEpoch === null) return
     setNotice(null)
     try {
       await deleteMyAvatar(startedToken)
@@ -171,7 +176,7 @@ function ProfilePageContent({
       }
       setDeleteOpen(false)
     } finally {
-      if (matchesAvatarSessionEpoch(startedEpoch)) setDeleting(false)
+      finishAvatarOperation(startedEpoch)
     }
   }
 
@@ -301,7 +306,7 @@ function ProfilePageContent({
               {!hasPhoto && !compact ? (
                 <button
                   type="button"
-                  disabled={uploading || !accessToken}
+                  disabled={uploading || deleting || !accessToken}
                   onClick={openPicker}
                   aria-label="Загрузить фото профиля"
                   className={cn(
@@ -430,7 +435,7 @@ function ProfilePageContent({
             <button
               ref={sheetReplaceRef}
               type="button"
-              disabled={uploading || !accessToken}
+              disabled={uploading || deleting || !accessToken}
               className={cn(buttonVariants({ variant: 'outline' }), sheetActionClass)}
               onClick={openPicker}
             >
