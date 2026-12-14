@@ -4,10 +4,12 @@ import { http, HttpResponse } from 'msw'
 import { useEffect, useState } from 'react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as authAPI from '@/api/auth'
 import { login, putMyAvatar, type User } from '@/api/auth'
 import { expectMainTabs } from '@/test/mainTabs'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
 import { __avatarCacheTestReset } from '@/features/avatar/avatarCache'
+import * as avatarSession from '@/features/auth/avatarSessionEpoch'
 import { bumpAvatarSessionEpoch } from '@/features/auth/avatarSessionEpoch'
 import { ProfilePage } from '@/features/profile/ProfilePage'
 import { server } from '../../../mocks/server'
@@ -63,10 +65,12 @@ function ProfileHarness({
   accessToken: initialAccessToken,
   logout = vi.fn(async () => undefined),
   sessionRef,
+  onUpdateUser,
 }: {
   initialUser: User
   accessToken: string
   logout?: AuthContextValue['logout']
+  onUpdateUser?: AuthContextValue['updateUser']
   sessionRef?: { current: { setSession: (next: { user: User; accessToken: string }) => void } }
 }) {
   const [user, setUser] = useState(initialUser)
@@ -95,12 +99,14 @@ function ProfileHarness({
     login: async () => undefined,
     register: async () => undefined,
     logout,
-    updateUser: (partial, options) =>
+    updateUser: (partial, options) => {
+      onUpdateUser?.(partial, options)
       setUser((current) => {
         if (!current) return current
         if (options?.expectUserId && current.id !== options.expectUserId) return current
         return { ...current, ...partial }
-      }),
+      })
+    },
   }
   return (
     <AuthContext.Provider value={auth}>
@@ -465,49 +471,55 @@ describe('ProfilePage', () => {
     )
   })
 
-  it('ignores a delayed upload result after the account switches', async () => {
-    let release!: () => void
-    const gate = new Promise<void>((resolve) => {
-      release = resolve
+  it('processes a late upload success without updating the new session', async () => {
+    let complete!: (result: authAPI.AvatarUploadResponse) => void
+    const response = new Promise<authAPI.AvatarUploadResponse>((resolve) => {
+      complete = resolve
     })
-    const lateVersion = crypto.randomUUID()
-    server.use(
-      http.put('/me/avatar', async () => {
-        await gate
-        return HttpResponse.json({ avatar_version: lateVersion })
-      }),
-    )
+    const upload = vi.spyOn(authAPI, 'putMyAvatar').mockReturnValueOnce(response)
+    const finishUpload = vi.spyOn(avatarSession, 'finishAvatarOperation')
+    const onUpdateUser = vi.fn()
 
-    const aliceSession = await login({ username: 'alice_1', password: 'correct-horse-battery' })
-    const bobSession = await login({ username: 'bob_2', password: 'correct-horse-battery' })
-    const sessionRef: {
-      current: { setSession: (next: { user: User; accessToken: string }) => void }
-    } = {
-      current: { setSession: () => undefined },
-    }
-    const user = userEvent.setup()
-    render(
-      <ProfileHarness
-        initialUser={ALICE}
-        accessToken={aliceSession.access_token}
-        sessionRef={sessionRef}
-      />,
-    )
+    try {
+      const sessionRef: {
+        current: { setSession: (next: { user: User; accessToken: string }) => void }
+      } = {
+        current: { setSession: () => undefined },
+      }
+      const user = userEvent.setup()
+      render(
+        <ProfileHarness
+          initialUser={ALICE}
+          accessToken="alice-test-session"
+          sessionRef={sessionRef}
+          onUpdateUser={onUpdateUser}
+        />,
+      )
 
-    const input = document.querySelector('input[type="file"]') as HTMLInputElement
-    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'avatar.png', {
-      type: 'image/png',
-    })
-    await user.upload(input, file)
-    sessionRef.current.setSession({ user: BOB, accessToken: bobSession.access_token })
-    release()
-
-    await waitFor(() => {
+      const input = document.querySelector('input[type="file"]') as HTMLInputElement
+      const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'avatar.png', {
+        type: 'image/png',
+      })
+      await user.upload(input, file)
+      await waitFor(() => expect(upload).toHaveBeenCalledWith(file, 'alice-test-session'))
+      sessionRef.current.setSession({ user: BOB, accessToken: 'bob-test-session' })
       expect(screen.getByText('bob_2')).toBeInTheDocument()
-    })
-    expect(screen.queryByLabelText('Фото профиля')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Загрузить фото профиля')).toBeInTheDocument()
-    expect(screen.queryByTestId('avatar-loading')).not.toBeInTheDocument()
+
+      await act(async () => {
+        complete({ avatar_version: crypto.randomUUID() })
+        await response
+      })
+      // Verify that the production handler resumed and reached finally.
+      // Checking just the UI would let the independent expectUserId guard
+      // hide a missing avatar-session guard.
+      expect(finishUpload).toHaveBeenCalledOnce()
+      expect(onUpdateUser).not.toHaveBeenCalled()
+      expect(screen.getByLabelText('Загрузить фото профиля')).toBeInTheDocument()
+      expect(screen.queryByTestId('avatar-loading')).not.toBeInTheDocument()
+    } finally {
+      upload.mockRestore()
+      finishUpload.mockRestore()
+    }
   })
 
   it('applies a delayed upload after the same user gets a new token', async () => {

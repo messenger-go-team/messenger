@@ -7,6 +7,61 @@ const origins = process.env.E2E_AVATAR_FIXTURES ?? '/fixtures'
 const file = (name: string) => path.join(origins, name)
 const avatars = 'img[src^="blob:"]'
 
+interface DeferredAvatarUpload {
+  backend: { status: number; version: string | null } | null
+  consumedVersion: string | null
+  release: () => void
+  restore: () => void
+}
+
+declare global {
+  interface Window {
+    avatar212DeferredUpload?: DeferredAvatarUpload
+  }
+}
+
+async function deferAvatarSuccess(page: Page) {
+  await page.evaluate(() => {
+    const originalFetch = window.fetch
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const state: DeferredAvatarUpload = {
+      backend: null,
+      consumedVersion: null,
+      release,
+      restore: () => {
+        release()
+        window.fetch = originalFetch
+        delete window.avatar212DeferredUpload
+      },
+    }
+    window.avatar212DeferredUpload = state
+    let caught = false
+    window.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input, location.href)
+      const method = init?.method ?? (input instanceof Request ? input.method : 'GET')
+      if (caught || method !== 'PUT' || url.origin !== location.origin || url.pathname !== '/me/avatar') {
+        return originalFetch.call(window, input, init)
+      }
+      caught = true
+      const response = await originalFetch.call(window, input, init)
+      const backendJSON = response.ok ? await response.clone().json() : null
+      state.backend = { status: response.status, version: backendJSON?.avatar_version ?? null }
+      await gate
+
+      const readJSON = response.json.bind(response)
+      response.json = async () => {
+        const payload = await readJSON()
+        // Record the application's own read, not the clone above. Let the
+        // promise continuations (API → upload handler) run before signaling.
+        setTimeout(() => { state.consumedVersion = payload.avatar_version ?? null }, 0)
+        return payload
+      }
+      return response
+    }
+  })
+}
+
 async function expectColor(img: Locator, color: 'red' | 'blue') {
   await expect(img).toBeVisible()
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => {
@@ -107,70 +162,68 @@ test('avatar A/B: initials, upload, replacement across screens, failures and acc
     await expectColor(profileAvatar, 'blue')
   })
 
-  await test.step('interrupted A upload leaves blue intact, retry replaces it', async () => {
+  await test.step('aborted A browser request leaves blue intact, retry replaces it', async () => {
     const route = '**/me/avatar'
-    let intercepted = false
     await page.route(route, async (r) => {
       if (r.request().method() === 'PUT') {
-        intercepted = true
-        await r.abort('failed')
+        await r.abort('aborted')
       } else {
         await r.continue()
       }
     })
-    await page.locator('input[type=file]').setInputFiles(file('avatar-red.png'))
-    await expect(page.getByRole('alert').getByText('Ошибка загрузки')).toBeVisible()
-    expect(intercepted).toBe(true)
-    expect(await version()).toBe(blueVersion)
-    await page.unroute(route)
+    try {
+      const [aborted] = await Promise.all([
+        page.waitForEvent('requestfailed', { predicate: (r) =>
+          r.method() === 'PUT' && new URL(r.url()).pathname === '/me/avatar' }),
+        page.locator('input[type=file]').setInputFiles(file('avatar-red.png')),
+      ])
+      expect(aborted.failure()?.errorText).toMatch(/ABORTED/i)
+      await expect(page.getByRole('alert').getByText('Ошибка загрузки')).toBeVisible()
+      expect(await version()).toBe(blueVersion)
+    } finally {
+      await page.unroute(route)
+    }
     await page.reload()
     await expectColor(profileAvatar, 'blue')
     await upload(page, 'avatar-red.png')
     await visiblePeer('red')
   })
 
-  await test.step('switch A browser to B while the successful A upload response is held', async () => {
-    let release!: () => void
-    const gate = new Promise<void>((resolve) => { release = resolve })
-    let notify!: (status: number) => void
-    const observed = new Promise<number>((resolve) => { notify = resolve })
-    let finished!: () => void
-    const settled = new Promise<void>((resolve) => { finished = resolve })
-    const pattern = '**/me/avatar'
-    await page.route(pattern, async (r) => {
-      if (r.request().method() !== 'PUT') return r.continue()
-      try {
-        const response = await r.fetch()
-        notify(response.status())
-        await gate
-        // Navigation can discard a response from the previous page. If it is
-        // still deliverable, let it reach the browser after the account switch.
-        await r.fulfill({ response }).catch(() => {})
-      } catch {
-        notify(0)
-      } finally {
-        finished()
-      }
-    })
+  await test.step('browser processes A’s late success after switching to B', async () => {
+    await deferAvatarSuccess(page)
     try {
       await page.locator('input[type=file]').setInputFiles(file('avatar-blue.jpg'))
-      expect(await observed).toBe(200)
+      const backend = () => page.evaluate(() => window.avatar212DeferredUpload?.backend)
+      await expect.poll(backend, { message: 'A’s actual upload completed on the backend' })
+        .toEqual({ status: 200, version: expect.any(String) })
+      const uploaded = await backend()
+      expect(await version()).toBe(uploaded?.version)
+
       await page.getByRole('button', { name: 'Выйти', exact: true }).click()
       await page.getByRole('alertdialog').getByRole('button', { name: 'Выйти', exact: true }).click()
       const currentToken = await loginFromForm(page, b)
-      await page.goto('/app/profile')
-      release()
-      await settled
+      // Use a SPA link so the original JavaScript upload continuation is
+      // still alive. A full navigation would discard the evidence.
+      await page.getByRole('link', { name: 'Профиль', exact: true }).click()
       await expect(page.getByText(b.username, { exact: true })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Загрузить фото профиля' })).toBeAttached()
+      await expect(page.getByRole('button', { name: 'Загрузить фото профиля' })).toBeVisible()
+      await expect(profileAvatar).toHaveCount(0)
+
+      await page.evaluate(() => window.avatar212DeferredUpload!.release())
+      await expect.poll(
+        () => page.evaluate(() => window.avatar212DeferredUpload?.consumedVersion),
+        { message: 'the browser read A’s successful response after B logged in' },
+      ).toBe(uploaded?.version)
+
+      await expect(page.getByText(b.username, { exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Загрузить фото профиля' })).toBeVisible()
       await expect(profileAvatar).toHaveCount(0)
       const current = await request.get('/me', { headers: { Authorization: 'Bearer ' + currentToken } })
       expect(current.status()).toBe(200)
       expect(await current.json()).toMatchObject({ id: b.id, avatar_version: null })
       await page.screenshot({ path: testInfo.outputPath('A-browser-now-B-profile.png') })
     } finally {
-      release()
-      await page.unroute(pattern)
+      await page.evaluate(() => window.avatar212DeferredUpload?.restore())
     }
   })
 })

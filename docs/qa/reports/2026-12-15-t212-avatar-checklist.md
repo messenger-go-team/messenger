@@ -41,8 +41,22 @@
 - Playwright 1.65.1 / Chromium 159.0.8154.6, два независимых контекста: A 1440×810, B 360×810. Сборка `13f4b18`, локальные Auth/History/Chat и отдельный PostgreSQL через Nginx. К тестовому шлюзу добавлены только маршруты фото; публичный staging не использовался.
 - **2/2 сценария PASS (9,0 с).** Инициалы, загрузка PNG, замена JPEG, после перезагрузки правильный цвет в профиле A, у B в списке чатов, шапке чата и контактах. Браузерная ошибка GIF и имитация обрыва PUT сохранили прежнее фото; повтор прошёл. При смене аккаунта с задержанным ответом A фото A у B не появилось.
 - Через локальный Nginx: 2 097 152 байта → 200; 2 097 153 → 413; GIF → 415; границы 2 048 px и 1 048 576 px → 200; превышение стороны или площади → 422. После каждого отказа версия не изменилась.
-- Сценарий: `qa/e2e/avatar212.local.ts`; отдельный конфиг: `qa/e2e/avatar212.local.config.ts`. JUnit: `qa/e2e/test-results/avatar212-confirmed.xml`. Пять снимков синтетических сессий: [Профиль A после замены](evidence/t212-local-13f4b18/A-profile.png), [Список чатов B](evidence/t212-local-13f4b18/B-chat-list.png), [Шапка чата B](evidence/t212-local-13f4b18/B-chat-header.png), [Контакты B](evidence/t212-local-13f4b18/B-contacts.png), [Профиль B после смены аккаунта в браузере A](evidence/t212-local-13f4b18/A-browser-now-B-profile.png).
+- Сценарий: [avatar212.local.ts](../../../qa/e2e/avatar212.local.ts), отдельный конфиг: [avatar212.local.config.ts](../../../qa/e2e/avatar212.local.config.ts). Пять снимков исторического локального прогона: [Профиль A после замены](evidence/t212-local-13f4b18/A-profile.png), [Список чатов B](evidence/t212-local-13f4b18/B-chat-list.png), [Шапка чата B](evidence/t212-local-13f4b18/B-chat-header.png), [Контакты B](evidence/t212-local-13f4b18/B-contacts.png), [Профиль B после смены аккаунта в браузере A](evidence/t212-local-13f4b18/A-browser-now-B-profile.png).
 - Результат подтверждает локальную сборку и не заменяет проверку фактического staging SHA и внешнего HTTPS перед показом.
+
+### Повторить локальный прогон
+
+Нужны Bash в Linux/WSL, Go по `go.mod`, Node.js 24 и локальный Docker Compose с Linux-контейнерами. Из корня репозитория:
+
+```bash
+npm --prefix qa/e2e ci --ignore-scripts
+(cd qa/e2e && npx --no-install playwright install chromium)
+bash qa/e2e/run-avatar212.sh
+```
+
+[Скрипт](../../../qa/e2e/run-avatar212.sh) генерирует синтетические файлы и проверяет SHA256SUMS, затем собирает отдельный Compose-проект с версионированным [Nginx](../../../qa/e2e/nginx.conf). Он задаёт `E2E_BASE_URL=http://127.0.0.1:<порт шлюза>`, `E2E_AVATAR_FIXTURES=<временный каталог>` и отдельный `E2E_RUN=avatar212-<идентификатор>`. После прогона временный стенд и файлы удаляются.
+
+Локальный JUnit генерируется в `qa/e2e/test-results/avatar212-<идентификатор>.xml`; точный путь печатается перед запуском. Снимки и trace остаются в одноимённом каталоге результатов. Эти результаты не публикуются как CI-артефакты. Обычный Playwright CI запускает другой набор и не подтверждает сценарии #212.
 
 ## Форма итогов
 
