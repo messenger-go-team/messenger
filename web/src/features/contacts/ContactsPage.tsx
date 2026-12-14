@@ -107,7 +107,11 @@ export function ContactsPage() {
         } catch (error) {
           if (!mountedRef.current || requestId !== listRequestRef.current) return
           setListStatus((status) => (status === 'ready' ? 'ready' : 'error'))
-          setListError(loadErrorMessage(error, 'Не удалось загрузить контакты. Повторите попытку.'))
+          setListError(
+            error instanceof ApiError && error.status === 503
+              ? 'Сервис временно недоступен. Повторите попытку.'
+              : loadErrorMessage(error, 'Не удалось загрузить контакты. Повторите попытку.'),
+          )
         }
       })()
     }, 0)
@@ -310,7 +314,6 @@ export function ContactsPage() {
               className={cn(
                 'h-10 min-h-9 w-full gap-2 rounded-[12px] border border-border bg-card py-2.5 pr-4 pl-10 transition-none',
                 'focus:border-[#94A3B8] focus:ring-0 focus-visible:border-[#94A3B8] focus-visible:ring-0 focus-visible:ring-offset-0',
-                'focus:not-placeholder-shown:border-[#38BDF8] focus:not-placeholder-shown:inset-shadow-[0_0_0_0.5px_#38BDF8]',
               )}
               autoComplete="off"
             />
@@ -468,7 +471,9 @@ export function ContactsPage() {
         <RetryPanel
           overlay
           className={
-            selectedChat ? 'max-lg:hidden lg:left-12 lg:right-auto lg:w-[344px]' : undefined
+            selectedChat
+              ? 'max-lg:hidden lg:left-12 lg:right-auto lg:w-[344px]'
+              : 'max-md:bottom-[72px] max-md:z-[31] max-md:items-end-safe max-md:overflow-y-auto'
           }
           message={listError}
           onRetry={() => setReloadKey((value) => value + 1)}

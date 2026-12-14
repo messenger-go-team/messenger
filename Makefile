@@ -26,6 +26,8 @@ test:
 
 test-nginx:
 	python3 deploy/nginx/test_routing.py
+	python3 deploy/nginx/test_attachment_limits.py
+	PYTHONDONTWRITEBYTECODE=1 python3 deploy/test_attachment_storage.py
 
 test-unit:
 	CGO_ENABLED=1 $(GO) test -race -count=1 -coverprofile=coverage.unit.out $(SERVICE_UNIT_PACKAGES)
