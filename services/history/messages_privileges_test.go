@@ -44,7 +44,7 @@ func TestMessageReadinessPrivileges(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if _, err := db.Exec(`GRANT USAGE ON SCHEMA history TO ` + quoted + `; GRANT SELECT,INSERT ON ALL TABLES IN SCHEMA history TO ` + quoted + `; GRANT UPDATE(last_seq) ON history.chats TO ` + quoted); err != nil {
+	if _, err := db.Exec(`GRANT USAGE ON SCHEMA history TO ` + quoted + `; GRANT SELECT,INSERT ON ALL TABLES IN SCHEMA history TO ` + quoted + `; GRANT UPDATE(last_seq) ON history.chats TO ` + quoted + `; GRANT UPDATE(message_id,position) ON history.attachments TO ` + quoted); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := pgx.ParseConfig(os.Getenv("HISTORY_TEST_DATABASE_URL"))

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +15,7 @@ const user = "8f4f2c3a-9ad8-4c6a-8f90-3d24b54a21a0"
 const client = "cc6ac191-7856-4a41-8a1f-59c49af76ec0"
 
 func TestValidateMessage(t *testing.T) {
-	in := Input{chat, user, client, "hello"}
+	in := Input{ChatID: chat, SenderID: user, ClientID: client, Body: "hello"}
 	for _, body := range []string{"hello", " \nhello\t ", "🙂", strings.Repeat("🙂", 4096), `literal \u0000`, "e\u0301", "\u200b"} {
 		v := in
 		v.Body = body
@@ -63,8 +64,8 @@ func (r *captureRepository) Save(_ context.Context, in Input) (Saved, error) {
 func TestServicePreservesExactBody(t *testing.T) {
 	r := &captureRepository{}
 	service := New(r)
-	in := Input{chat, user, client, " \te\u0301\n🙂 "}
-	if _, err := service.Save(t.Context(), in); err != nil || r.got != in {
+	in := Input{ChatID: chat, SenderID: user, ClientID: client, Body: " \te\u0301\n🙂 ", AttachmentIDs: []string{client, user}}
+	if _, err := service.Save(t.Context(), in); err != nil || !reflect.DeepEqual(r.got, in) {
 		t.Fatal("service changed the original message", err)
 	}
 	in.Body = "\x00"
@@ -84,7 +85,7 @@ func TestSaveRepositoryBoundary(t *testing.T) {
 		t.Run(fmt.Sprint(failure), func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			in := Input{chat, user, client, "  exact original 🙂  "}
+			in := Input{ChatID: chat, SenderID: user, ClientID: client, Body: "  exact original 🙂  "}
 			want := Saved{ID: client, Seq: MaxSeq, CreatedAt: time.Date(2026, 11, 17, 0, 0, 0, 123456000, time.UTC), Duplicate: true}
 			if failure != nil {
 				want = Saved{}
@@ -92,13 +93,13 @@ func TestSaveRepositoryBoundary(t *testing.T) {
 			calls := 0
 			s := New(saveFunc(func(got context.Context, input Input) (Saved, error) {
 				calls++
-				if got != ctx || input != in {
+				if got != ctx || !reflect.DeepEqual(input, in) {
 					t.Fatal("save changed context or input")
 				}
 				return want, failure
 			}))
 			out, err := s.Save(ctx, in)
-			if !errors.Is(err, failure) || out != want || calls != 1 {
+			if !errors.Is(err, failure) || !reflect.DeepEqual(out, want) || calls != 1 {
 				t.Fatal(out, err, calls)
 			}
 		})

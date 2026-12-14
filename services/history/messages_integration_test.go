@@ -15,6 +15,7 @@ import (
 	"time"
 
 	historyv1 "github.com/messenger-go-team/messenger/api/gen/history/v1"
+	"github.com/messenger-go-team/messenger/services/history/internal/attachments"
 	"github.com/messenger-go-team/messenger/services/history/internal/chats"
 	"github.com/messenger-go-team/messenger/services/history/internal/messages"
 	"github.com/messenger-go-team/messenger/services/history/internal/postgres"
@@ -333,16 +334,22 @@ func TestSaveMessageIntegration(t *testing.T) {
 	})
 	t.Run("lost response after commit is recovered by identical retry", func(t *testing.T) {
 		chat := messageChat(t, db, 0, userA, userB)
-		key := messageKey(t)
+		store := &attachments.Store{DB: db, Dir: t.TempDir(), Quota: 1024}
+		req := request(chat, userA, messageKey(t), "")
+		req.AttachmentIds = []string{uploadTestAttachment(t, store, chat, userA, "retry.txt", "committed")}
 		loseReply.Store(true)
-		call(t, request(chat, userA, key, "committed"), codes.Unavailable)
+		call(t, req, codes.Unavailable)
 		original := <-lost
 		assertMessageCounts(t, db, chat, 1, 1)
-		retry := call(t, request(chat, userA, key, "committed"), codes.OK)
-		same(t, original, retry)
-		if !retry.Duplicate {
-			t.Fatal("lost reply produced a second insert")
+		retry := call(t, req, codes.OK)
+		if !retry.Duplicate || len(original.Attachments) != 1 || original.Attachments[0].Id != req.AttachmentIds[0] {
+			t.Fatal("lost reply did not recover the attached file")
 		}
+		retry.Duplicate = false
+		if !proto.Equal(original, retry) {
+			t.Fatal("retry changed the saved response", retry)
+		}
+		assertMessageCounts(t, db, chat, 1, 1)
 	})
 
 	t.Run("insert and deferred commit failure roll back counter", func(t *testing.T) {
@@ -459,13 +466,13 @@ func TestSaveMessageIntegration(t *testing.T) {
 		defer cancel()
 		key := messageKey(t)
 		go func() { _, err := client.SaveMessage(ctx, request(chat, userA, key, "deadline")); results <- err }()
-		waitMessageQuery(t, db, "SELECT last_seq FROM history.chats", true)
+		waitMessageQuery(t, db, "SELECT last_seq,type FROM history.chats", true)
 		if err = <-results; status.Code(err) != codes.DeadlineExceeded {
 			t.Fatal(err)
 		}
 		// Observe DB cancellation before releasing the lock; cancellation alone
 		// is not proof of rollback once a transaction could have reached commit.
-		waitMessageQuery(t, db, "SELECT last_seq FROM history.chats", false)
+		waitMessageQuery(t, db, "SELECT last_seq,type FROM history.chats", false)
 		assertMessageCounts(t, db, chat, 0, 0)
 		if err = gate.Rollback(); err != nil {
 			t.Fatal(err)

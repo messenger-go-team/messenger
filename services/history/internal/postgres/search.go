@@ -39,8 +39,8 @@ func (r *Repository) Search(ctx context.Context, chat, user string, q reading.Se
 	// text literal; lower() on both sides makes the match case-insensitive.
 	// ORDER BY seq gives a stable order and the seq cursor stays exclusive.
 	pattern := "%" + escapeLike(q.Text) + "%"
-	rows, err := tx.QueryContext(ctx, `SELECT id,chat_id,seq,sender_id,body,created_at
- FROM history.messages WHERE chat_id=$1 AND seq>$2 AND lower(body) LIKE lower($3) ESCAPE '\'
+	rows, err := tx.QueryContext(ctx, `SELECT `+historyMessageColumns+`
+ FROM history.messages m WHERE m.chat_id=$1 AND m.seq>$2 AND lower(m.body) LIKE lower($3) ESCAPE '\'
  ORDER BY seq ASC LIMIT $4`, chat, cursor, pattern, q.Limit+1)
 	if err != nil {
 		return reading.SearchPage{}, err

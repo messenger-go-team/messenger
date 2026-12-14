@@ -48,7 +48,7 @@ func TestProjectStatusAtOneDatabaseInstant(t *testing.T) {
 		if offset > 0 {
 			want = "scheduled"
 		}
-		if out.Status != want || out.Message != m || out.ID != e.ID || !out.CreatedAt.Equal(at) {
+		if out.Status != want || !reflect.DeepEqual(out.Message, m) || out.ID != e.ID || !out.CreatedAt.Equal(at) {
 			t.Fatal(out)
 		}
 		raw, _ := json.Marshal(out)

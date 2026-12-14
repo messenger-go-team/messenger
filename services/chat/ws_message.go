@@ -10,6 +10,7 @@ import (
 
 	historyv1 "github.com/messenger-go-team/messenger/api/gen/history/v1"
 	"github.com/messenger-go-team/messenger/pkg/jwtauth"
+	"github.com/messenger-go-team/messenger/pkg/messageattachments"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -36,8 +37,9 @@ type wsAckPayload struct {
 
 type wsNewPayload struct {
 	wsAckPayload
-	SenderID string `json:"sender_id"`
-	Body     string `json:"body"`
+	SenderID    string                        `json:"sender_id"`
+	Body        string                        `json:"body"`
+	Attachments []messageattachments.Metadata `json:"attachments,omitempty"`
 }
 
 type wsErrorPayload struct {
@@ -77,10 +79,11 @@ func (ws *wsEndpoint) handleWSCommand(ctx context.Context, socket *socketSession
 	rpcCtx, cancel := context.WithTimeout(ctx, ws.historyTimeout)
 	saveStarted := time.Now()
 	saved, err := ws.history.SaveMessage(rpcCtx, &historyv1.SaveMessageRequest{
-		ChatId:      cmd.chatID,
-		SenderId:    socket.userID,
-		ClientMsgId: cmd.clientMsgID,
-		Body:        cmd.body,
+		ChatId:        cmd.chatID,
+		SenderId:      socket.userID,
+		ClientMsgId:   cmd.clientMsgID,
+		Body:          cmd.body,
+		AttachmentIds: cmd.attachmentIDs,
 	})
 	saveDuration := time.Since(saveStarted).Seconds()
 	cancel()
@@ -100,7 +103,8 @@ func (ws *wsEndpoint) handleWSCommand(ctx context.Context, socket *socketSession
 
 	created := saved.GetCreatedAt()
 	seq := saved.GetSeq()
-	if !validWSUUID(saved.GetMessageId()) || seq < 1 || seq > wsMaxMessageSeq ||
+	attachments, validAttachments := savedWSAttachments(cmd.attachmentIDs, saved.GetAttachments())
+	if !validAttachments || !validWSUUID(saved.GetMessageId()) || seq < 1 || seq > wsMaxMessageSeq ||
 		created == nil || created.CheckValid() != nil {
 		ws.hub.metrics.saveDuration.WithLabelValues("invalid_response").Observe(saveDuration)
 		ws.logger.Warn("history returned invalid saved message metadata")
@@ -134,9 +138,10 @@ func (ws *wsEndpoint) handleWSCommand(ctx context.Context, socket *socketSession
 		wsAckPayload: ack,
 		SenderID:     socket.userID,
 		Body:         cmd.body,
+		Attachments:  attachments,
 	})
 	data, err := json.Marshal(event)
-	if err != nil {
+	if err != nil || len(data) > wsMaxMessageBytes {
 		ws.logger.Warn("could not encode message.new")
 		return
 	}
@@ -144,6 +149,23 @@ func (ws *wsEndpoint) handleWSCommand(ctx context.Context, socket *socketSession
 	if err := ws.broadcastChat(ws.fanoutCtx, jwtauth.Identity{UserID: socket.userID}, cmd.chatID, data); err != nil && ws.fanoutCtx.Err() == nil {
 		ws.logger.Warn("saved message fanout failed")
 	}
+}
+
+func savedWSAttachments(ids []string, saved []*historyv1.Attachment) ([]messageattachments.Metadata, bool) {
+	if len(saved) != len(ids) {
+		return nil, false
+	}
+	var files []messageattachments.Metadata
+	for i, file := range saved {
+		if file.GetId() != ids[i] || file.GetSizeBytes() < 1 || file.GetSizeBytes() > wsMaxMessageSeq ||
+			len(file.GetFileName()) == 0 || len(file.GetFileName()) > 255 || !messageattachments.IsAllowedMediaType(file.GetMediaType()) {
+			return nil, false
+		}
+		files = append(files, messageattachments.Metadata{
+			ID: file.GetId(), FileName: file.GetFileName(), MediaType: file.GetMediaType(), SizeBytes: file.GetSizeBytes(),
+		})
+	}
+	return files, true
 }
 
 func saveWSErrorCode(code codes.Code) string {
@@ -154,6 +176,8 @@ func saveWSErrorCode(code codes.Code) string {
 		return "forbidden"
 	case codes.AlreadyExists:
 		return "idempotency_conflict"
+	case codes.FailedPrecondition:
+		return "attachment_unavailable"
 	case codes.ResourceExhausted:
 		return wsRateLimited
 	case codes.Canceled, codes.DeadlineExceeded, codes.Unavailable:
@@ -186,7 +210,9 @@ func (ws *wsEndpoint) replyWSErrorPayload(socket *socketSession, cmd wsCommand, 
 	case "invalid_seq":
 		payload.Message = "Курсор вне допустимого диапазона."
 	case "idempotency_conflict":
-		payload.Message = "Этот идентификатор уже использован с другим текстом."
+		payload.Message = "Этот идентификатор уже использован с другим текстом или вложениями."
+	case "attachment_unavailable":
+		payload.Message = "Одно или несколько вложений недоступны."
 	case wsRateLimited:
 		payload.Message = "Сервис перегружен. Повторите позже."
 		payload.Retryable = true

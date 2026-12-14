@@ -512,7 +512,20 @@ func objectKey(s string) bool {
 // Attach must run in the same transaction that inserts the message. An UPDATE
 // row lock serializes attachment with Cleanup and reevaluates expired state.
 func Attach(ctx context.Context, tx *sql.Tx, id, message, chat, user string, position int) (bool, error) {
-	result, err := tx.ExecContext(ctx, `UPDATE history.attachments SET message_id=$2,position=$3 WHERE id=$1 AND chat_id=$4 AND uploader_id=$5 AND state='ready' AND message_id IS NULL AND expires_at > clock_timestamp()`, id, message, position, chat, user)
+	var lockedID string
+	err := tx.QueryRowContext(ctx, `SELECT id FROM history.attachments
+ WHERE id=$1 AND chat_id=$2 AND uploader_id=$3 AND state='ready' AND message_id IS NULL
+ AND size_bytes > 0 AND expires_at > clock_timestamp()
+ FOR UPDATE`, id, chat, user).Scan(&lockedID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	// Check the expiry after obtaining the row lock, including any lock wait.
+	result, err := tx.ExecContext(ctx, `UPDATE history.attachments SET message_id=$2,position=$3
+ WHERE id=$1 AND expires_at > clock_timestamp()`, lockedID, message, position)
 	if err != nil {
 		return false, err
 	}

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/messenger-go-team/messenger/pkg/jwtauth"
+	"github.com/messenger-go-team/messenger/pkg/messageattachments"
+	"github.com/messenger-go-team/messenger/services/history/internal/messages"
 )
 
 type config struct {
@@ -18,6 +20,8 @@ type config struct {
 	ShutdownTimeout                                                      time.Duration
 	AttachmentDir                                                        string
 	AttachmentQuota, AttachmentMinFree                                   int64
+	MaxFilesPerMessage                                                   int
+	MaxMessageAttachmentBytes                                            int64
 	JWTVerifier                                                          *jwtauth.Verifier
 }
 
@@ -41,6 +45,14 @@ func loadConfig(lookup func(string) (string, bool)) (config, error) {
 	c.AttachmentMinFree, err = strconv.ParseInt(value("HISTORY_ATTACHMENTS_MIN_FREE_BYTES", "104857600"), 10, 64)
 	if err != nil || c.AttachmentMinFree < 0 {
 		return config{}, fmt.Errorf("invalid HISTORY_ATTACHMENTS_MIN_FREE_BYTES")
+	}
+	c.MaxFilesPerMessage, err = strconv.Atoi(value("HISTORY_ATTACHMENTS_MAX_FILES_PER_MESSAGE", strconv.Itoa(messages.DefaultMaxFiles)))
+	if err != nil || c.MaxFilesPerMessage < 1 || c.MaxFilesPerMessage > messageattachments.MaxCount {
+		return config{}, fmt.Errorf("invalid HISTORY_ATTACHMENTS_MAX_FILES_PER_MESSAGE")
+	}
+	c.MaxMessageAttachmentBytes, err = strconv.ParseInt(value("HISTORY_ATTACHMENTS_MAX_MESSAGE_BYTES", strconv.FormatInt(messages.DefaultMaxAttachmentBytes, 10)), 10, 64)
+	if err != nil || c.MaxMessageAttachmentBytes < 1 || c.MaxMessageAttachmentBytes > messages.MaxSeq {
+		return config{}, fmt.Errorf("invalid HISTORY_ATTACHMENTS_MAX_MESSAGE_BYTES")
 	}
 	if strings.TrimSpace(c.ServiceName) == "" {
 		return config{}, fmt.Errorf("SERVICE_NAME must not be empty")

@@ -77,6 +77,8 @@ func historyDatabase(t *testing.T) *sql.DB {
 	if _, err = db.ExecContext(ctx, string(migration)); err != nil {
 		t.Fatal(err)
 	}
+	applyHistoryMigration(t, db, "000005_attachments")
+	applyHistoryMigration(t, db, "000006_attachment_messages")
 	return db
 }
 func historyJWT(t *testing.T, user string) string {

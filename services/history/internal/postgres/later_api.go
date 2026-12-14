@@ -7,15 +7,14 @@ import (
 	"time"
 
 	"github.com/messenger-go-team/messenger/services/history/internal/later"
-	"github.com/messenger-go-team/messenger/services/history/internal/reading"
 )
 
 var _ later.APIRepository = (*LaterRepository)(nil)
 
 func projectLater(ctx context.Context, tx *sql.Tx, e later.Entry) (later.Result, error) {
 	var at time.Time
-	var m reading.Message
-	err := tx.QueryRowContext(ctx, `SELECT statement_timestamp(),id,chat_id,seq,sender_id,body,created_at FROM history.messages WHERE id=$1`, e.MessageID).Scan(&at, &m.ID, &m.ChatID, &m.Seq, &m.SenderID, &m.Body, &m.CreatedAt)
+	row := tx.QueryRowContext(ctx, `SELECT statement_timestamp(),`+historyMessageColumns+` FROM history.messages m WHERE m.id=$1`, e.MessageID)
+	m, err := scanHistoryMessage(row.Scan, &at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return later.Result{}, later.ErrNotFound
 	}
@@ -23,7 +22,6 @@ func projectLater(ctx context.Context, tx *sql.Tx, e later.Entry) (later.Result,
 		return later.Result{}, err
 	}
 	at = at.UTC()
-	m.CreatedAt = m.CreatedAt.UTC()
 	return later.Result{ServerTime: at, Entry: later.Project(e, m, at)}, nil
 }
 
@@ -103,7 +101,7 @@ func (r *LaterRepository) ListRecords(ctx context.Context, user string) (later.L
 		return later.List{}, err
 	}
 	out.ServerTime = out.ServerTime.UTC()
-	rows, err := tx.QueryContext(ctx, `SELECT e.id,e.due_at,e.created_at,e.updated_at,m.id,m.chat_id,m.seq,m.sender_id,m.body,m.created_at
+	rows, err := tx.QueryContext(ctx, `SELECT e.id,e.due_at,e.created_at,e.updated_at,`+historyMessageColumns+`
  FROM history.later_entries e
  JOIN history.messages m ON m.id=e.message_id
  JOIN history.chats c ON c.id=m.chat_id
@@ -117,14 +115,13 @@ func (r *LaterRepository) ListRecords(ctx context.Context, user string) (later.L
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var e later.Entry
-		var m reading.Message
 		var due sql.NullTime
-		if err = rows.Scan(&e.ID, &due, &e.CreatedAt, &e.UpdatedAt, &m.ID, &m.ChatID, &m.Seq, &m.SenderID, &m.Body, &m.CreatedAt); err != nil {
+		m, err := scanHistoryMessage(rows.Scan, &e.ID, &due, &e.CreatedAt, &e.UpdatedAt)
+		if err != nil {
 			return later.List{}, err
 		}
 		e.CreatedAt = e.CreatedAt.UTC()
 		e.UpdatedAt = e.UpdatedAt.UTC()
-		m.CreatedAt = m.CreatedAt.UTC()
 		if due.Valid {
 			at := due.Time.UTC()
 			e.DueAt = &at

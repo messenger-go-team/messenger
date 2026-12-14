@@ -291,6 +291,15 @@ func (d *checkedDownDriver) check() error {
 		if version < 0 {
 			return errors.New("not enough applied migrations for requested down steps")
 		}
+		if d.service == "history" && version == 6 {
+			var exists bool
+			if err := d.database.QueryRow("SELECT EXISTS (SELECT 1 FROM history.messages WHERE body = '')").Scan(&exists); err != nil {
+				return fmt.Errorf("check messages without text before rollback: %w", err)
+			}
+			if exists {
+				return errors.New("messages without text prevent rollback")
+			}
+		}
 		if d.service == "history" && version == 5 {
 			var exists bool
 			if err := d.database.QueryRow("SELECT EXISTS (SELECT 1 FROM history.attachments)").Scan(&exists); err != nil {
@@ -319,15 +328,24 @@ func (d *checkedDownDriver) check() error {
 	return nil
 }
 
-// Run restores the previous clean version only for the explicit, transactional
-// History 000005 veto. A writer can commit after preflight but before the SQL
+// Run restores the previous clean version only for explicit, transactional
+// History rollback vetoes. A writer can commit after preflight but before the SQL
 // obtains its table lock. The migrate advisory lock is still held here.
 func (d *checkedDownDriver) Run(body io.Reader) error {
 	err := d.Driver.Run(body)
 	var migrationErr migratedb.Error
 	var pgErr *pq.Error
 	if d.service != "history" || !errors.As(err, &migrationErr) ||
-		!errors.As(migrationErr.OrigErr, &pgErr) || pgErr.Code != "P0248" {
+		!errors.As(migrationErr.OrigErr, &pgErr) {
+		return err
+	}
+	var vetoedVersion int
+	switch pgErr.Code {
+	case "P0248":
+		vetoedVersion = 5
+	case "P0250":
+		vetoedVersion = 6
+	default:
 		return err
 	}
 	if rollbackErr := d.Driver.Run(strings.NewReader("ROLLBACK")); rollbackErr != nil {
@@ -337,8 +355,8 @@ func (d *checkedDownDriver) Run(body io.Reader) error {
 	if versionErr != nil {
 		return errors.Join(err, versionErr)
 	}
-	if version == 4 && dirty {
-		return errors.Join(err, d.SetVersion(5, false))
+	if version == vetoedVersion-1 && dirty {
+		return errors.Join(err, d.SetVersion(vetoedVersion, false))
 	}
 	return err
 }

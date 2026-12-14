@@ -355,7 +355,7 @@ http {{
             assert "applying migrations before switching services (1:false,2:false)" in a_log
             assert "saved DB dump" in a_log
             assert "HTTPS /chats/00000000-0000-4000-8000-000000000001/receipts -> 401" in a_log
-            assert sql("SELECT version,dirty FROM public.history_schema_migrations;") == "5|f"
+            assert sql("SELECT version,dirty FROM public.history_schema_migrations;") == "6|f"
             history_container = out(*compose, "ps", "-q", "history")
             mounts = json.loads(out("docker", "inspect", "--format", "{{json .Mounts}}", history_container))
             assert any(m["Destination"] == "/var/lib/messenger/attachments" and
@@ -416,7 +416,7 @@ http {{
 
             def assert_migrated_data():
                 assert out(*compose, "ps", "-q", "postgres") == db_container
-                assert sql("SELECT version,dirty FROM public.history_schema_migrations") == "5|f"
+                assert sql("SELECT version,dirty FROM public.history_schema_migrations") == "6|f"
                 assert sql(f"""
                     SELECT last_read_seq,last_delivered_seq,public_last_read_seq,public_last_delivered_seq
                     FROM history.chat_members WHERE chat_id='{chat_id}' ORDER BY user_id='{probe_user}' DESC

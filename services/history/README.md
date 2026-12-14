@@ -57,6 +57,8 @@ SaveMessage - к #250.
 | HISTORY_ATTACHMENTS_DIR | /var/lib/messenger/attachments | Каталог на постоянном томе |
 | HISTORY_ATTACHMENTS_QUOTA_BYTES | 1073741824 | Квота байтов, включая резерв загрузок |
 | HISTORY_ATTACHMENTS_MIN_FREE_BYTES | 104857600 | Минимальный запас свободного места |
+| HISTORY_ATTACHMENTS_MAX_FILES_PER_MESSAGE | 3 | Максимум вложений нового сообщения, от 1 до 9 |
+| HISTORY_ATTACHMENTS_MAX_MESSAGE_BYTES | 31457280 | Максимум суммарного размера вложений нового сообщения в байтах |
 
 Для нескольких реплик History нужен единый PostgreSQL и общий том с
 поддержкой межпроцессных блокировок flock на всех узлах; named volume Compose разделяется только на
@@ -236,19 +238,24 @@ HISTORY_TEST_DATABASE_URL='postgres://test_user:test_password@127.0.0.1:15432/po
 Запрос: канонические ненулевые chat_id/sender_id, UUID v4 client_msg_id и
 исходный UTF-8 body (1..4096 code points, не только Unicode White_Space,
 без U+0000). Пробелы, переносы строк и Unicode-последовательность сохраняются.
+Если переданы упорядоченные уникальные `attachment_ids`, текст может быть пустым.
 Chat берёт sender_id только из проверенного JWT. History проверяет запрос
 самостоятельно; Auth при SaveMessage не вызывается, права определяются
 текущей строкой history.chat_members.
 
 Транзакция блокирует чат FOR UPDATE, затем членство FOR KEY SHARE и ищет
 (chat_id,sender_id,client_msg_id). Идентичный повтор возвращает исходные
-message_id/seq/created_at с duplicate=true. Другой body с тем же ключом
-даёт ALREADY_EXISTS. Повторы и конфликты не продвигают last_seq.
+message_id/seq/created_at и метаданные вложений с duplicate=true. Изменение
+текста, состава или порядка вложений даёт ALREADY_EXISTS. Повторы и конфликты
+не продвигают last_seq. Изменение лимитов не влияет на уже сохранённые сообщения.
 
 Только для нового сообщения проверяется предел 9007199254740991,
 увеличивается last_seq и вставляется сообщение с серверным UUID и
-clock_timestamp() БД. Обе записи фиксируются одним commit. PostgreSQL
-sequence не используется. Ответ OK возвращается после успешного commit.
+clock_timestamp() БД. В личном чате готовые загрузки связываются с сообщением
+по порядку запроса. Для каждой загрузки проверяются автор, чат, срок и
+доступность. Привязка всех вложений и продвижение last_seq фиксируются
+вместе с сообщением. При отказе любой части транзакция откатывается.
+Ответ OK возвращается после успешного commit.
 
 Членство проверяется и блокируется при каждом сохранении, включая повтор.
 Предварительный CheckMembership остаётся снимком. Для блокировки строки
@@ -257,9 +264,11 @@ PostgreSQL требует UPDATE хотя бы одного столбца chat_
 Пример минимального дополнения к SELECT/INSERT после #31: UPDATE(last_seq)
 для chats и UPDATE(last_read_seq, last_delivered_seq) для chat_members. Эти права
 также позволяют блокировать членство в SaveMessage. Readiness проверяет их,
-а также наличие полей и SELECT/INSERT таблицы messages.
+наличие полей и SELECT/INSERT таблицы messages, SELECT для attachments и
+UPDATE её столбцов message_id и position.
 
-Ошибки: INVALID_ARGUMENT для входных данных, NOT_FOUND для отсутствующего
+Ошибки: INVALID_ARGUMENT для входных данных и превышения лимитов,
+FAILED_PRECONDITION для недоступной загрузки, NOT_FOUND для отсутствующего
 чата, PERMISSION_DENIED для постороннего, ALREADY_EXISTS для конфликта
 идемпотентности, OUT_OF_RANGE для нового сообщения за пределом seq.
 Отмена/deadline сохраняют CANCELLED/DEADLINE_EXCEEDED; сбой БД даёт UNAVAILABLE.
@@ -267,7 +276,7 @@ PostgreSQL требует UPDATE хотя бы одного столбца chat_
 Некорректные сохранённые metadata не выдаются как OK (DATA_LOSS).
 
 При потере ответа, timeout или разрыве результат commit может быть неизвестен.
-Повторяют прежние chat_id/sender_id/client_msg_id и точный body; новый ключ
+Повторяют прежние chat_id/sender_id/client_msg_id, точный body и порядок attachment_ids; новый ключ
 означает новое сообщение. History не выполняет автоматический повтор записи.
 Политика backoff/jitter вызывающего Chat описана в protobuf-контракте для #35.
 

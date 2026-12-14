@@ -61,7 +61,9 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		go func() { defer close(done); reapAttachments(cleanupCtx, store, logger) }()
 		defer func() { stopCleanup(); <-done }()
 	}
-	repo := &postgres.Repository{DB: db}
+	repo := &postgres.Repository{
+		DB: db, MaxFilesPerMessage: c.MaxFilesPerMessage, MaxMessageAttachmentBytes: c.MaxMessageAttachmentBytes,
+	}
 	savedRepo := &postgres.LaterRepository{DB: db}
 	service := &chats.Service{Repo: repo, Users: authclient.New(c.AuthURL, c.InternalToken)}
 	httpListener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", c.HTTPAddr)
