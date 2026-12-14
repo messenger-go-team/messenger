@@ -87,15 +87,7 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	if attachmentStorage != nil {
 		attachmentRoutes(routes.handle, attachmentStorage, c.AttachmentLimits, c.JWTVerifier)
 	}
-	web := &http.Server{
-		Handler:           newServiceHandlerWithReadiness(&ready, logger, routes, checkReady, collectors...),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      15 * time.Second,
-		IdleTimeout:       60 * time.Second,
-		MaxHeaderBytes:    1 << 20,
-		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
-	}
+	web := newHistoryHTTPServer(newServiceHandlerWithReadiness(&ready, logger, routes, checkReady, collectors...), logger)
 	rpc := grpc.NewServer(
 		grpc.ChainUnaryInterceptor(rpcMetrics.UnaryServerInterceptor(historyv1.HistoryService_ServiceDesc), rpcLogging(logger)),
 		grpc.MaxRecvMsgSize(1<<20),
@@ -115,6 +107,19 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	healthpb.RegisterHealthServer(rpc, &historyHealth{ready: &ready, check: checkReady})
 	return serveHistory(ctx, web, rpc, httpListener, grpcListener, &ready, c.ShutdownTimeout, logger)
 }
+
+func newHistoryHTTPServer(handler http.Handler, logger *slog.Logger) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
+	}
+}
+
 func serveHistory(ctx context.Context, web *http.Server, rpc *grpc.Server, httpListener, grpcListener net.Listener, ready *atomic.Bool, timeout time.Duration, logger *slog.Logger) error {
 	results := make(chan error, 2)
 	go func() {

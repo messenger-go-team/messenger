@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -158,9 +160,9 @@ func TestAttachmentsHTTPIntegration(t *testing.T) {
 		t.Fatal("invalid uploads left files")
 	}
 
-	exact := bytes.Repeat([]byte{'x'}, int(limits.MaxFileBytes)+1)
-	decodeUpload(upload(h, uploadPath, tokenA, "exact.txt", exact[:len(exact)-1], false), limits.MaxFileBytes)
-	requireAttachmentError(t, upload(h, uploadPath, tokenA, "over.txt", exact, false), 413, "attachment_too_large")
+	liveRoutes := newHistoryHTTPRoutes()
+	attachmentRoutes(liveRoutes.handle, store, limits, verifier)
+	assertAttachmentHTTPServerLimits(t, liveRoutes, uploadPath, tokenA, int(limits.MaxFileBytes))
 	if countFiles() != before+1 {
 		t.Fatal("over-limit upload left files")
 	}
@@ -221,10 +223,24 @@ func TestAttachmentsHTTPIntegration(t *testing.T) {
 	requireAttachmentError(t, request(h, "GET", downloadPath, tokenB, nil, ""), 404, "attachment_not_found")
 
 	expectedFiles := countFiles()
-	quotaStore := &attachments.Store{DB: db, Dir: store.Dir, Quota: limits.MaxFileBytes + int64(len(payload))}
+	// With 5 MiB free, the same 1 KiB file is rejected for an unknown-length
+	// stream (reserve the 10 MiB limit) and accepted with a known envelope.
+	quotaStore := &attachments.Store{DB: db, Dir: store.Dir, Quota: limits.MaxFileBytes + int64(len(payload)) + 5<<20}
 	quotaRoutes := newHistoryHTTPRoutes()
 	attachmentRoutes(quotaRoutes.handle, quotaStore, limits, verifier)
-	requireAttachmentError(t, upload(quotaRoutes.mux, uploadPath, tokenA, "quota.txt", []byte("no"), false), 507, "attachment_storage_exhausted")
+	quotaServer := attachmentTestHTTPServer(t, quotaRoutes, 0)
+	small := bytes.Repeat([]byte("s"), 1024)
+	unknown, contentType := attachmentTestBody(t, "unknown.txt", small, false)
+	status, body := postAttachmentTestHTTP(t, quotaServer, uploadPath, tokenA, contentType, unknown, -1)
+	if status != 507 || !bytes.Contains(body, []byte(`"attachment_storage_exhausted"`)) {
+		t.Fatalf("unknown length: got %d %s, want quota rejection", status, body)
+	}
+	known, contentType := attachmentTestBody(t, "known.txt", small, false)
+	status, body = postAttachmentTestHTTP(t, quotaServer, uploadPath, tokenA, contentType, known, int64(known.Len()))
+	var result attachmentUploadResponse
+	if status != 201 || json.Unmarshal(body, &result) != nil || result.Attachment.Size != int64(len(small)) {
+		t.Fatalf("known length: got %d %s, want a 1 KiB attachment", status, body)
+	}
 	assertAttachmentHTTPInterrupted(t, h, uploadPath, tokenA, func() bool {
 		var n int
 		err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM history.attachments WHERE state='uploading'").Scan(&n)
@@ -233,8 +249,80 @@ func TestAttachmentsHTTPIntegration(t *testing.T) {
 		}
 		return n != 0
 	})
-	if countFiles() != expectedFiles {
+	if countFiles() != expectedFiles+1 {
 		t.Fatal("rejected or interrupted upload left files")
+	}
+}
+
+func attachmentTestHTTPServer(t *testing.T, routes *historyHTTPRoutes, ordinaryTimeout time.Duration) *httptest.Server {
+	t.Helper()
+	var ready atomic.Bool
+	ready.Store(true)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	handler := newServiceHandlerWithReadiness(&ready, logger, routes, nil)
+	server := httptest.NewUnstartedServer(handler)
+	server.Config = newHistoryHTTPServer(handler, logger)
+	if ordinaryTimeout > 0 {
+		server.Config.ReadTimeout = ordinaryTimeout
+		server.Config.WriteTimeout = ordinaryTimeout
+	}
+	server.Start()
+	t.Cleanup(server.Close)
+	return server
+}
+
+func postAttachmentTestHTTP(t *testing.T, server *httptest.Server, url, token, contentType string, src io.Reader, length int64) (int, []byte) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL+url, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.ContentLength = length
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := server.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, body
+}
+
+func assertAttachmentHTTPServerLimits(t *testing.T, routes *historyHTTPRoutes, url, token string, maxFileBytes int) {
+	t.Helper()
+	// Use a real net/http server and the production middleware chain. Shrink
+	// its ordinary deadlines so we can exercise the exception without a 15s sleep.
+	const ordinary = 200 * time.Millisecond
+	server := attachmentTestHTTPServer(t, routes, ordinary)
+	exact := bytes.Repeat([]byte{'x'}, maxFileBytes+1)
+	multipartBody, contentType := attachmentTestBody(t, "exact.txt", exact[:maxFileBytes], false)
+	reader, writer := io.Pipe()
+	defer func() { _ = reader.Close() }()
+	payload := multipartBody.Bytes()
+	go func() {
+		const prefix = 16 << 10
+		_, err := writer.Write(payload[:prefix])
+		if err == nil {
+			time.Sleep(3 * ordinary)
+			_, err = writer.Write(payload[prefix:])
+		}
+		_ = writer.CloseWithError(err)
+	}()
+	status, body := postAttachmentTestHTTP(t, server, url, token, contentType, reader, int64(len(payload)))
+	var result attachmentUploadResponse
+	if status != 201 || json.Unmarshal(body, &result) != nil || result.Attachment.Size != int64(maxFileBytes) {
+		t.Fatalf("exact-size slow upload: got %d %s, want 201 and %d bytes", status, body, maxFileBytes)
+	}
+	over, contentType := attachmentTestBody(t, "over.txt", exact, false)
+	status, body = postAttachmentTestHTTP(t, server, url, token, contentType, over, int64(over.Len()))
+	if status != 413 || !bytes.Contains(body, []byte(`"attachment_too_large"`)) {
+		t.Fatalf("actual bytes exceeded limit: got %d %s, want 413", status, body)
 	}
 }
 

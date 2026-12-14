@@ -16,6 +16,11 @@ import (
 	"github.com/messenger-go-team/messenger/services/history/internal/chats"
 )
 
+const (
+	attachmentUploadReadTimeout     = 2 * time.Minute
+	attachmentUploadResponseTimeout = 15 * time.Second
+)
+
 var (
 	errAttachmentPath     = errors.New("invalid attachment path")
 	errAttachmentDisabled = errors.New("new attachment uploads are disabled")
@@ -64,12 +69,35 @@ func attachmentRoutes(register func(string, http.Handler), store attachmentStore
 	handle("GET /chats/{chat_id}/attachments/{attachment_id}", api.download)
 }
 
+// Replace the ordinary History deadlines only on this authenticated route.
+// The response deadline leaves room to finish storage and send JSON after reading.
+func attachmentUploadDeadline(w http.ResponseWriter) (time.Time, error) {
+	controller := http.NewResponseController(w)
+	readUntil := time.Now().Add(attachmentUploadReadTimeout)
+	writeUntil := readUntil.Add(attachmentUploadResponseTimeout)
+	// Some in-process writers (such as httptest.ResponseRecorder) have no connection.
+	if err := controller.SetReadDeadline(readUntil); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return time.Time{}, err
+	}
+	if err := controller.SetWriteDeadline(writeUntil); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		return time.Time{}, err
+	}
+	return writeUntil, nil
+}
+
 func (api attachmentHTTP) upload(w http.ResponseWriter, r *http.Request, user string) error {
 	chat, err := chats.NormalizeID(r.PathValue("chat_id"))
 	if err != nil {
 		return errAttachmentUpload
 	}
-	if err = api.store.CheckUpload(r.Context(), chat, user); err != nil {
+	deadline, err := attachmentUploadDeadline(w)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithDeadline(r.Context(), deadline)
+	defer cancel()
+	r = r.WithContext(ctx)
+	if err = api.store.CheckUpload(ctx, chat, user); err != nil {
 		if errors.Is(err, chats.ErrInvalid) {
 			return errAttachmentUpload
 		}
@@ -82,9 +110,15 @@ func (api attachmentHTTP) upload(w http.ResponseWriter, r *http.Request, user st
 	if err != nil {
 		return err
 	}
-	// The store takes ownership of input (including cancellation) and checks
-	// a byte past the reservation without persisting an over-limit upload.
-	meta, err := api.store.Upload(r.Context(), chat, user, name, kind, api.limits.MaxFileBytes, input)
+	reserve := api.limits.MaxFileBytes
+	if r.ContentLength > 0 {
+		// The entire HTTP body includes the file and its multipart framing, so
+		// a known length is an upper bound, not a trusted file size.
+		reserve = min(reserve, r.ContentLength)
+	}
+	// The store owns input (including cancellation) and checks actual bytes
+	// one past the reservation rather than accepting a declared file size.
+	meta, err := api.store.Upload(ctx, chat, user, name, kind, reserve, input)
 	if err != nil {
 		return err
 	}
