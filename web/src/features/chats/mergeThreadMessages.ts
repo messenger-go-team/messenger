@@ -1,3 +1,4 @@
+import type { MessageAttachment } from '@/api/attachments'
 import type { Message } from '@/api/history'
 import type { PendingMessage, StoredMessage } from '@/ws'
 
@@ -13,8 +14,10 @@ export interface ThreadMessage {
   seq?: number
   senderId: string
   body: string
+  attachments?: readonly MessageAttachment[]
   createdAt?: string
   status: ThreadMessageStatus
+  errorCode?: string
   mine: boolean
 }
 
@@ -48,11 +51,13 @@ export function mergeThreadMessages({
 
   const upsertConfirmed = (message: Message | StoredMessage) => {
     if (message.chat_id !== chatId) return
+    const existing = byId.get(message.id)
     const clientMsgId =
       'client_msg_id' in message && typeof message.client_msg_id === 'string'
         ? message.client_msg_id
-        : undefined
+        : existing?.clientMsgId
     const mine = message.sender_id === currentUserId
+    const attachments = message.attachments ?? existing?.attachments
     const item: ThreadMessage = {
       key: message.id,
       id: message.id,
@@ -61,12 +66,13 @@ export function mergeThreadMessages({
       seq: message.seq,
       senderId: message.sender_id,
       body: message.body,
+      ...(attachments ? { attachments } : {}),
       createdAt: message.created_at,
       status: mine ? statusFromPeerCursor(message.seq, peerReceipts) : 'received',
       mine,
     }
     byId.set(message.id, item)
-    if (clientMsgId) byClientMsgId.set(clientMsgId, message.id)
+    if (mine && clientMsgId) byClientMsgId.set(clientMsgId, message.id)
   }
 
   for (const message of history) upsertConfirmed(message)
@@ -88,8 +94,14 @@ export function mergeThreadMessages({
 
   for (const item of pending) {
     if (item.chatId !== chatId) continue
-    if (item.status === 'sent' && item.messageId && byId.has(item.messageId)) continue
     if (item.status === 'sent' && item.messageId) {
+      const saved = byId.get(item.messageId)
+      if (saved) {
+        if (saved.mine && saved.attachments === undefined && item.attachments) {
+          saved.attachments = item.attachments
+        }
+        continue
+      }
       // Та же нижняя граница окна, что и для WS-кэша (ACK не обходит before_seq).
       if (historyMinSeq != null && item.seq != null && item.seq < historyMinSeq) continue
       if (windowMaxSeq != null && item.seq != null && item.seq > windowMaxSeq) continue
@@ -101,6 +113,7 @@ export function mergeThreadMessages({
         seq: item.seq,
         senderId: currentUserId,
         body: item.body,
+        ...(item.attachments ? { attachments: item.attachments } : {}),
         createdAt: item.createdAt,
         status: item.seq != null ? statusFromPeerCursor(item.seq, peerReceipts) : 'sent',
         mine: true,
@@ -120,8 +133,10 @@ export function mergeThreadMessages({
       seq: item.seq,
       senderId: currentUserId,
       body: item.body,
+      ...(item.attachments ? { attachments: item.attachments } : {}),
       createdAt: item.createdAt,
       status: item.status === 'failed' ? 'failed' : 'sending',
+      ...(item.errorCode ? { errorCode: item.errorCode } : {}),
       mine: true,
     })
   }

@@ -1,3 +1,4 @@
+import type { MessageAttachment } from '@/api/attachments'
 import { findUserById, getAvatarVersion } from './auth'
 import { isUuid } from '../lib/validation'
 
@@ -16,6 +17,7 @@ export interface HistoryMessage {
   sender_id: string
   body: string
   created_at: string
+  attachments?: readonly MessageAttachment[]
 }
 
 /** Полная схема personal chat, возвращаемая при создании или повторном запросе пары. */
@@ -191,7 +193,12 @@ function toHistoryChat(chat: MockChat): HistoryChat {
 
 /** Не позволяет вызывающему изменить сообщение, хранящееся в общем in-memory state. */
 function cloneMessage(message: HistoryMessage): HistoryMessage {
-  return { ...message }
+  return {
+    ...message,
+    ...(message.attachments
+      ? { attachments: message.attachments.map((attachment) => ({ ...attachment })) }
+      : {}),
+  }
 }
 
 /** Возвращает копию сообщений в гарантированном порядке `seq ASC`. */
@@ -490,8 +497,10 @@ export function addMockHistoryMessage(message: HistoryMessage): void {
 
   const bodyLength = [...message.body].length
 
-  if (bodyLength < 1 || bodyLength > MAX_MESSAGE_BODY_LENGTH) {
-    throw new Error(`Mock message body must contain 1 to ${MAX_MESSAGE_BODY_LENGTH} characters`)
+  if ((bodyLength === 0 && !message.attachments?.length) || bodyLength > MAX_MESSAGE_BODY_LENGTH) {
+    throw new Error(
+      `Mock message must have attachments or 1 to ${MAX_MESSAGE_BODY_LENGTH} characters`,
+    )
   }
 
   if (!isRfc3339DateTime(message.created_at)) {

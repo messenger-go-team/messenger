@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import type { MessageAttachment } from '@/api/attachments'
+import type { PendingMessage } from '@/ws'
 import { maxConfirmedSeq, mergeThreadMessages } from './mergeThreadMessages'
 
 const USER = '00000000-0000-4000-8000-000000000001'
@@ -129,6 +131,88 @@ describe('mergeThreadMessages', () => {
     expect(merged).toHaveLength(1)
     expect(merged[0]?.key).toBe('m9')
     expect(merged[0]?.status).toBe('sent')
+  })
+
+  it('retains the file order and one bubble from pending to ACK to history + WS', () => {
+    const attachments: MessageAttachment[] = [
+      { id: 'file-2', file_name: 'note.txt', media_type: 'text/plain', size_bytes: 42 },
+      { id: 'file-1', file_name: 'photo.png', media_type: 'image/png', size_bytes: 1024 },
+    ]
+    const initial: PendingMessage = {
+      chatId: CHAT,
+      clientMsgId: 'c-file',
+      body: '',
+      status: 'pending',
+      attempts: 1,
+      attachments,
+    }
+    const rest = {
+      id: 'm-file',
+      chat_id: CHAT,
+      seq: 4,
+      sender_id: USER,
+      body: '',
+      created_at: '2026-11-01T10:00:00Z',
+    }
+    const ack = { ...initial, status: 'sent' as const, messageId: rest.id, seq: rest.seq }
+    const params = { currentUserId: USER, chatId: CHAT, history: [], wsMessages: [] }
+    expect(mergeThreadMessages({ ...params, pending: [initial] })).toMatchObject([
+      { body: '', status: 'sending', attachments },
+    ])
+    expect(mergeThreadMessages({ ...params, pending: [ack] })).toMatchObject([
+      { id: rest.id, body: '', status: 'sent', attachments },
+    ])
+    expect(mergeThreadMessages({ ...params, history: [rest], pending: [ack] })).toMatchObject([
+      { id: rest.id, body: '', status: 'sent', attachments },
+    ])
+    expect(
+      mergeThreadMessages({
+        ...params,
+        history: [{ ...rest, attachments }],
+        wsMessages: [{ ...rest, client_msg_id: initial.clientMsgId }],
+        pending: [ack],
+      }),
+    ).toMatchObject([{ id: rest.id, body: '', status: 'sent', attachments }])
+    expect(
+      mergeThreadMessages({ ...params, history: [{ ...rest, attachments }], pending: [] }),
+    ).toMatchObject([{ id: rest.id, body: '', status: 'sent', attachments }])
+  })
+
+  it('does not drop a pending message with the same client ID as an incoming file', () => {
+    const attachments: MessageAttachment[] = [
+      { id: 'file-1', file_name: 'note.txt', media_type: 'text/plain', size_bytes: 42 },
+    ]
+    expect(
+      mergeThreadMessages({
+        currentUserId: USER,
+        chatId: CHAT,
+        history: [],
+        wsMessages: [
+          {
+            id: 'peer-file',
+            client_msg_id: 'same-client-id',
+            chat_id: CHAT,
+            seq: 1,
+            sender_id: PEER,
+            body: '',
+            created_at: '2026-11-01T10:00:00Z',
+            attachments,
+          },
+        ],
+        pending: [
+          {
+            chatId: CHAT,
+            clientMsgId: 'same-client-id',
+            body: 'my message',
+            status: 'pending',
+            attempts: 1,
+          },
+        ],
+      }),
+    ).toMatchObject([
+      { status: 'received', body: '', attachments },
+      { status: 'sending', body: 'my message' },
+    ])
   })
 
   it('does not surface pending ACK older than the REST history window', () => {

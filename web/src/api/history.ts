@@ -1,3 +1,4 @@
+import type { MessageAttachment } from './attachments'
 import type { UserSummary } from './auth'
 import { apiRequest, type UnauthorizedHandling } from './client'
 
@@ -8,6 +9,8 @@ export interface Message {
   seq: number
   sender_id: string
   body: string
+  /** Порядок вложений совпадает с порядком attachment_ids; у текста поле отсутствует. */
+  attachments?: MessageAttachment[]
   created_at: string
 }
 

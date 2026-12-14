@@ -1,4 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  getMockSentAttachment,
+  registerMockAttachment,
+  resetMockAttachments,
+} from '../../../mocks/data/attachments'
+import {
+  getHistoryMessagePage,
+  INITIAL_CHAT_ID,
+  resetHistoryData,
+} from '../../../mocks/data/history'
 import { MESSENGER_PROTOCOL } from '../types'
 import { MockWebSocket, MockWebSocketServer } from './server'
 
@@ -292,6 +302,72 @@ describe('MockWebSocketServer input validation', () => {
     expect(server.storedMessages).toHaveLength(1)
     expect(server.storedMessages[0]?.body).toBe('valid body')
     expect(socket.readyState).toBe(1)
+  })
+
+  it('stores the actual uploaded files in order, and does not resolve them again for a duplicate', async () => {
+    const author = '00000000-0000-4000-8000-000000000001'
+    const server = new MockWebSocketServer({ senderId: author })
+    const { socket, received } = await connect(server)
+    const uploads = [
+      registerMockAttachment(
+        INITIAL_CHAT_ID,
+        author,
+        'document.pdf',
+        'application/pdf',
+        new ArrayBuffer(17),
+      ),
+      registerMockAttachment(INITIAL_CHAT_ID, author, 'note.txt', 'text/plain', new ArrayBuffer(4)),
+    ]
+    const attachments = uploads.map((upload) => upload.attachment).reverse()
+    const attachmentIds = attachments.map((file) => file.id)
+    const send = (id: string, ids: string[], clientId = CLIENT_ID) =>
+      socket.send(
+        JSON.stringify({
+          ...validMessageSend(id),
+          payload: { chat_id: INITIAL_CHAT_ID, client_msg_id: clientId, attachment_ids: ids },
+        }),
+      )
+    try {
+      expect(getMockSentAttachment(INITIAL_CHAT_ID, attachmentIds[0])).toBeUndefined()
+      send(VALID_ENVELOPE_ID, attachmentIds)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(received).toContainEqual(
+        expect.objectContaining({
+          type: 'message.new',
+          payload: expect.objectContaining({ body: '', attachments }),
+        }),
+      )
+      expect(getHistoryMessagePage(INITIAL_CHAT_ID, { limit: 20 }).messages.at(-1)).toMatchObject({
+        body: '',
+        attachments,
+      })
+      expect(getMockSentAttachment(INITIAL_CHAT_ID, attachmentIds[0])).toBeDefined()
+
+      send(GENERATED_ERROR_ID, attachmentIds)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(received).toContainEqual(
+        expect.objectContaining({
+          type: 'message.ack',
+          id: GENERATED_ERROR_ID,
+          payload: expect.objectContaining({ client_msg_id: CLIENT_ID }),
+        }),
+      )
+
+      send(INVALID_ENVELOPE_ID, [...attachmentIds].reverse())
+      expect(received.at(-1)).toMatchObject({
+        type: 'error',
+        payload: { code: 'idempotency_conflict' },
+      })
+      send(INVALID_ENVELOPE_ID, attachmentIds, '30000000-0000-4000-8000-000000000002')
+      expect(received.at(-1)).toMatchObject({
+        type: 'error',
+        payload: { code: 'attachment_unavailable' },
+      })
+      expect(server.storedMessages).toHaveLength(1)
+    } finally {
+      resetMockAttachments()
+      resetHistoryData()
+    }
   })
 
   it.each([

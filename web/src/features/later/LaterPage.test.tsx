@@ -13,6 +13,7 @@ import { LaterPage } from '@/features/later/LaterPage'
 import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
 import { expectScrollChainWithinViewport } from '@/test/scrollChain'
 import { expectMainTabs } from '@/test/mainTabs'
+import { imageAttachment, reportAttachment } from '@/test/attachmentFixtures'
 import { createChatListReader } from '@/features/ws/chatListReader'
 import { idleSnapshot, WsContext } from '@/features/ws/ws-context'
 import { server } from '../../../mocks/server'
@@ -89,6 +90,25 @@ function renderLater(auth: AuthContextValue) {
 }
 
 describe('LaterPage', () => {
+  it('shows an attachment-only message as files in both the list and the reminder', async () => {
+    const message = { ...MESSAGE, body: '', attachments: [reportAttachment, imageAttachment] }
+    seedLaterMocks([
+      {
+        id: '98fcaed4-d453-4cba-b561-4100fe7aa314',
+        message,
+        due_at: '2026-11-14T16:00:00Z',
+        created_at: '2026-11-14T15:00:00Z',
+        updated_at: '2026-11-14T15:00:00Z',
+      },
+    ])
+    renderLater(await authValue())
+
+    const toast = await screen.findByRole('region', { name: 'Напоминание' })
+    expect(within(toast).getByText('Файлы (2)')).toBeInTheDocument()
+    await userEvent.click(within(toast).getByRole('button', { name: 'Позже' }))
+    expect(await screen.findByText('Файлы (2)')).toBeInTheDocument()
+  })
+
   it('keeps Later open beside the chat and shows a section alert if the message is unavailable', async () => {
     seedLaterMocks([
       {

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
+import { imageAttachment, reportAttachment } from '@/test/attachmentFixtures'
 import { server } from '../../mocks/server'
 import { addUser } from '../../mocks/data/auth'
 import { INITIAL_CHAT_ID, addMockHistoryMessage, getLastReadSeq } from '../../mocks/data/history'
@@ -55,6 +56,29 @@ async function rawCreatePersonalChat(userId: string, accessToken?: string, extra
 }
 
 describe('History API', () => {
+  it('preserves ordered attachments in chats, reconnect history and message context', async () => {
+    const token = await aliceToken()
+    const message = {
+      id: '20000000-0000-4000-8000-000000000070',
+      chat_id: INITIAL_CHAT_ID,
+      sender_id: BOB_ID,
+      seq: 7,
+      body: '',
+      created_at: '2026-11-25T10:00:00Z',
+      attachments: [reportAttachment, imageAttachment],
+    }
+    addMockHistoryMessage(message)
+
+    const [chats, history, context] = await Promise.all([
+      listChats(token),
+      getMessageHistory(INITIAL_CHAT_ID, token, { afterSeq: 6 }),
+      getMessageContext(INITIAL_CHAT_ID, message.id, token),
+    ])
+    expect(chats.chats[0]?.last_message).toEqual(message)
+    expect(history.messages).toEqual([message])
+    expect(context.messages.find((item) => item.id === message.id)).toEqual(message)
+  })
+
   it('aborts an active receipt fetch so reopening can start a fresh request', async () => {
     const token = await aliceToken()
     let calls = 0

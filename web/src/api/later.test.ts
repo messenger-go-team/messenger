@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { login } from '@/api/auth'
 import { listLater, saveForLater } from '@/api/later'
-import { INITIAL_CHAT_ID } from '../../mocks/data/history'
+import { reportAttachment } from '@/test/attachmentFixtures'
+import { addMockHistoryMessage, INITIAL_CHAT_ID } from '../../mocks/data/history'
 
 const saveBody = {
   chat_id: INITIAL_CHAT_ID,
@@ -21,6 +22,27 @@ function request(path: string, method: string, token?: string, body?: object | s
 }
 
 describe('Later contract on MSW', () => {
+  it('keeps metadata for a saved message without any text', async () => {
+    const message = {
+      chat_id: INITIAL_CHAT_ID,
+      id: '20000000-0000-4000-8000-000000000070',
+      sender_id: '00000000-0000-4000-8000-000000000002',
+      seq: 7,
+      body: '',
+      created_at: '2026-11-25T10:00:00Z',
+      attachments: [reportAttachment],
+    }
+    addMockHistoryMessage(message)
+    const { access_token } = await login({ username: 'alice_1', password: 'correct-horse-battery' })
+
+    const { entry } = await saveForLater(access_token, {
+      ...saveBody,
+      message_id: message.id,
+    })
+    expect(entry.message).toMatchObject({ body: '', attachments: [reportAttachment] })
+    expect((await listLater(access_token)).entries[0]?.message).toEqual(entry.message)
+  })
+
   it('checks authorization before rejecting query strings on all four operations', async () => {
     const { access_token } = await login({ username: 'alice_1', password: 'correct-horse-battery' })
     const { entry } = await saveForLater(access_token, saveBody)

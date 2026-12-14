@@ -4,6 +4,7 @@ import { ApiError } from '@/api/client'
 import { searchChatMessages, type Message } from '@/api/history'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { messagePreview } from '@/features/attachments/messagePreview'
 import { BREAKPOINTS } from '@/lib/breakpoints'
 import { cn } from '@/lib/utils'
 
@@ -399,7 +400,7 @@ export function ChatSearchPanel({
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="truncate font-medium">{author}</span>
-                    <span className="truncate">{message.body}</span>
+                    <span className="truncate">{messagePreview(message)}</span>
                   </span>
                   <time
                     dateTime={message.created_at}

@@ -3,6 +3,7 @@ import { Check, ClockPlus } from 'lucide-react'
 import { Link } from 'react-router'
 import type { LaterEntry } from '@/api/later'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { messagePreview } from '@/features/attachments/messagePreview'
 import { formatReminderDueLabel } from '@/features/chats/formatChatListTime'
 import { cn } from '@/lib/utils'
 
@@ -58,7 +59,7 @@ export function LaterCard({
           ) : null}
         </div>
         <p className="mt-2 line-clamp-3 text-base/6 wrap-anywhere text-muted-foreground lg:mt-1">
-          {message.body}
+          {messagePreview(message)}
         </p>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 min-[350px]:pr-8 md:pr-0 lg:mt-3">
           <Link

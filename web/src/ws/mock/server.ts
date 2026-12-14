@@ -1,3 +1,5 @@
+import type { MessageAttachment } from '@/api/attachments'
+import { getMockAttachments, markMockAttachmentsSent } from '../../../mocks/data/attachments'
 import { addMockHistoryMessage, historyLastSeq } from '../../../mocks/data/history'
 import { isValidOutgoingMessage, isValidUuid } from '../protocol'
 import {
@@ -31,6 +33,7 @@ interface StoredMockMessage {
   senderId: string
   seq: number
   body: string
+  attachments?: readonly MessageAttachment[]
   createdAt: string
 }
 
@@ -42,6 +45,8 @@ export interface MockWebSocketServerOptions {
   ackDelayMs?: number
   newDelayMs?: number
   dropAcks?: number
+  /** Override the upload lookup for transport-only fixtures. */
+  resolveAttachments?: typeof getMockAttachments
 }
 
 export class MockWebSocketServer {
@@ -54,6 +59,7 @@ export class MockWebSocketServer {
   private readonly now: () => Date
   private readonly createId: () => string
   private readonly expectedAccessToken?: string
+  private readonly resolveAttachments: typeof getMockAttachments
   private readonly messages = new Map<string, StoredMockMessage>()
   private readonly nextSequence = new Map<string, number>()
   private readonly receipts = new Map<string, { delivered: number; read: number }>()
@@ -67,6 +73,7 @@ export class MockWebSocketServer {
     this.now = options.now ?? (() => new Date())
     this.createId = options.createId ?? crypto.randomUUID.bind(crypto)
     this.expectedAccessToken = options.expectedAccessToken
+    this.resolveAttachments = options.resolveAttachments ?? getMockAttachments
     this.ackDelayMs = options.ackDelayMs ?? 0
     this.newDelayMs = options.newDelayMs ?? 0
     this.dropAcks = options.dropAcks ?? 0
@@ -256,10 +263,17 @@ export class MockWebSocketServer {
 
     const key = `${this.senderId}:${event.payload.chat_id}:${event.payload.client_msg_id}`
     const existing = this.messages.get(key)
-    if (existing && existing.body !== event.payload.body) {
+    const body = event.payload.body ?? ''
+    const ids = (event.payload.attachment_ids ?? []).map((id) => id.toLowerCase())
+    if (
+      existing &&
+      (existing.body !== body ||
+        (existing.attachments?.length ?? 0) !== ids.length ||
+        ids.some((id, index) => id !== existing.attachments?.[index]?.id))
+    ) {
       this.sendError(socket, event.id, {
         code: 'idempotency_conflict',
-        message: 'client_msg_id is already associated with another body',
+        message: 'client_msg_id is already associated with another body or attachment list',
         retryable: false,
         request_type: 'message.send',
         client_msg_id: event.payload.client_msg_id,
@@ -267,7 +281,22 @@ export class MockWebSocketServer {
       return
     }
 
-    const stored = existing ?? this.storeMessage(event)
+    const attachments =
+      existing?.attachments ??
+      (ids.length > 0 ? this.resolveAttachments(event.payload.chat_id, this.senderId, ids) : [])
+    if (!attachments) {
+      this.sendError(socket, event.id, {
+        code: 'attachment_unavailable',
+        message: 'Attachment upload is unavailable',
+        retryable: false,
+        request_type: 'message.send',
+        client_msg_id: event.payload.client_msg_id,
+      })
+      return
+    }
+
+    const stored = existing ?? this.storeMessage(event, body, attachments)
+    if (!existing && ids.length > 0) markMockAttachmentsSent(ids)
     if (this.dropAcks > 0) this.dropAcks--
     else {
       const ack: MessageAckEvent = {
@@ -297,6 +326,7 @@ export class MockWebSocketServer {
           seq: stored.seq,
           body: stored.body,
           created_at: stored.createdAt,
+          ...(stored.attachments ? { attachments: stored.attachments } : {}),
         },
       }
       setTimeout(() => {
@@ -311,7 +341,11 @@ export class MockWebSocketServer {
     this.connections.delete(socket)
   }
 
-  private storeMessage(event: MessageSendEvent): StoredMockMessage {
+  private storeMessage(
+    event: MessageSendEvent,
+    body: string,
+    attachments: readonly MessageAttachment[],
+  ): StoredMockMessage {
     const chatId = event.payload.chat_id
     const seq = Math.max(this.nextSequence.get(chatId) ?? 0, historyLastSeq(chatId)) + 1
     this.nextSequence.set(chatId, seq)
@@ -321,7 +355,8 @@ export class MockWebSocketServer {
       messageId: this.createId(),
       senderId: this.senderId,
       seq,
-      body: event.payload.body,
+      body,
+      ...(attachments.length ? { attachments } : {}),
       createdAt: this.now().toISOString(),
     }
     this.messages.set(`${this.senderId}:${chatId}:${stored.clientMsgId}`, stored)
@@ -333,6 +368,7 @@ export class MockWebSocketServer {
         sender_id: stored.senderId,
         body: stored.body,
         created_at: stored.createdAt,
+        ...(stored.attachments ? { attachments: stored.attachments } : {}),
       })
     } catch {
       // WS-only fixtures may target a chat that is not in the History mock.
@@ -350,10 +386,8 @@ export class MockWebSocketServer {
     if (!isObject(value)) return false
     const event = value
     const envelopeKeys = Object.keys(value).sort()
-    const payloadKeys = isObject(event.payload) ? Object.keys(event.payload).sort() : []
     return (
       JSON.stringify(envelopeKeys) === JSON.stringify(['id', 'payload', 'ts', 'type']) &&
-      JSON.stringify(payloadKeys) === JSON.stringify(['body', 'chat_id', 'client_msg_id']) &&
       event.type === 'message.send' &&
       typeof event.id === 'string' &&
       isValidUuid(event.id) &&

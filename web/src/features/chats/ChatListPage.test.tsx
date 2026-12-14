@@ -23,6 +23,7 @@ import { useWs } from '@/features/ws/useWs'
 import { MockWebSocketServer } from '@/ws/mock/server'
 import { expectScrollChainWithinViewport } from '@/test/scrollChain'
 import { expectMainTabs } from '@/test/mainTabs'
+import { reportAttachment } from '@/test/attachmentFixtures'
 import { server } from '../../../mocks/server'
 import { addUser } from '../../../mocks/data/auth'
 import { INITIAL_CHAT_ID } from '../../../mocks/data/history'
@@ -498,7 +499,7 @@ describe('ChatListPage', () => {
     'applies the server list after reconnect (missed message: %s)',
     async (missed) => {
       const first = savedMessage(1, 'До разрыва')
-      const second = savedMessage(2, 'Получено во время разрыва')
+      const second = { ...savedMessage(2, ''), attachments: [reportAttachment] }
       let reconnecting = false
       let listCalls = 0
       const afterSequences: Array<string | null> = []
@@ -550,7 +551,7 @@ describe('ChatListPage', () => {
       expect(within(row).getByText('1')).toBeInTheDocument()
       await act(async () => releaseRecovery())
       await waitFor(() => {
-        expect(within(row).getByText(missed ? second.body : first.body)).toBeInTheDocument()
+        expect(within(row).getByText(missed ? 'Файл · отчёт.pdf' : first.body)).toBeInTheDocument()
         expect(Boolean(within(row).queryByText('1'))).toBe(missed)
       })
       expect(listCalls).toBe(2)
@@ -839,16 +840,15 @@ describe('ChatListPage', () => {
     expect(screen.queryByRole('status', { name: 'Загрузка чатов' })).not.toBeInTheDocument()
   })
 
-  it('keeps list and thread as separate panes with a back control when a chat is open', async () => {
+  it('keeps the chat list hidden below desktop and preserves the desktop search width', async () => {
     const auth = await authValue()
     renderChats(auth, `/chats/${INITIAL_CHAT_ID}`)
 
     expect(await screen.findByRole('link', { name: 'К списку чатов' })).toBeInTheDocument()
     const chatsHeading = screen.getByRole('heading', { name: 'Чаты' })
     const listPane = chatsHeading.closest('aside')
-    expect(listPane?.className ?? '').toMatch(/\bhidden\b/)
-    // Split list+thread only at desktop (lg); tablet is list OR thread like Figma.
-    expect(listPane?.className ?? '').toMatch(/\blg:flex\b/)
+    expect(listPane).toHaveClass('hidden', 'lg:flex', 'lg:max-w-[344px]')
+    expect(within(listPane!).getByRole('searchbox').parentElement).toHaveClass('lg:w-[312px]')
   })
 
   it('shows all main tabs with Чаты current on the list and in a thread', async () => {

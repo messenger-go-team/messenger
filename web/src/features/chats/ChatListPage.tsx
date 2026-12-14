@@ -18,6 +18,7 @@ import { WorkspacePlaceholder } from '@/components/ScreenPlaceholders'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { messagePreview } from '@/features/attachments/messagePreview'
 import { useAuth } from '@/features/auth/useAuth'
 import { subscribeToRemoteReads } from '@/features/chats/chatReadSync'
 import { ChatThread } from '@/features/chats/ChatThread'
@@ -538,7 +539,7 @@ function ChatsPanel({
         {chats.map((chat) => {
           const peer = peerMember(chat.members, currentUserId)
           const name = peer?.username ?? 'Чат'
-          const preview = chat.last_message?.body ?? 'Нет сообщений'
+          const preview = chat.last_message ? messagePreview(chat.last_message) : 'Нет сообщений'
           const time = chat.last_message ? formatChatListTime(chat.last_message.created_at) : ''
           const selected = chat.id === selectedChatId
 
@@ -550,6 +551,7 @@ function ChatsPanel({
             >
               <Link
                 to={`/chats/${chat.id}`}
+                aria-current={selected ? 'page' : undefined}
                 className={cn(
                   // Figma Chat Item: 12/16 pad, gap 12, h 76; idle #FFF, hover #E2E8F0 (= --border)
                   'flex h-[76px] items-center gap-3 bg-card px-4 py-3 transition-colors hover:bg-border',

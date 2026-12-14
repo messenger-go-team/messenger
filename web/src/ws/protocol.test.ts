@@ -11,6 +11,7 @@ const ENVELOPE_ID = '10000000-0000-4000-8000-000000000001'
 const CHAT_ID = '20000000-0000-4000-8000-000000000001'
 const CLIENT_ID = '30000000-0000-4000-8000-000000000001'
 const MESSAGE_ID = '40000000-0000-4000-8000-000000000001'
+const FILE_ID = '70000000-0000-4000-8000-00000000000a'
 
 function envelope(type: string, payload: object) {
   return JSON.stringify({ type, id: ENVELOPE_ID, ts: '2026-11-08T12:00:00Z', payload })
@@ -109,6 +110,34 @@ describe('WebSocket protocol', () => {
     expect(result.kind).toBe('known')
   })
 
+  it('accepts file-only message.new and rejects malformed attachment metadata', () => {
+    const basePayload = {
+      chat_id: CHAT_ID,
+      client_msg_id: CLIENT_ID,
+      message_id: MESSAGE_ID,
+      sender_id: '60000000-0000-4000-8000-000000000001',
+      seq: 1,
+      body: '',
+      created_at: '2026-11-08T12:00:00Z',
+    }
+    const file = {
+      id: FILE_ID,
+      file_name: 'отчёт.pdf',
+      media_type: 'application/pdf',
+      size_bytes: 4096,
+    }
+    const parse = (attachments: unknown) =>
+      parseServerMessage(envelope('message.new', { ...basePayload, attachments }))
+    expect(parse([file])).toMatchObject({
+      kind: 'known',
+      event: { payload: { attachments: [file] } },
+    })
+    expect(parse([]).kind).toBe('invalid')
+    expect(parse(null).kind).toBe('invalid')
+    expect(parse([{ ...file, size_bytes: 0 }]).kind).toBe('invalid')
+    expect(parse([file, { ...file, id: FILE_ID.toUpperCase() }]).kind).toBe('invalid')
+  })
+
   it('parses a correlated error', () => {
     const result = parseServerMessage(
       envelope('error', {
@@ -167,6 +196,25 @@ describe('WebSocket protocol', () => {
     expect(isValidOutgoingMessage({ chat_id: CHAT_ID, client_msg_id: CLIENT_ID, body: '\0' })).toBe(
       false,
     )
+  })
+
+  it('validates the ordered IDs with an omitted or empty body only when there are files', () => {
+    const keys = { chat_id: CHAT_ID, client_msg_id: CLIENT_ID }
+    const upload = { ...keys, attachment_ids: [FILE_ID] }
+    expect(isValidOutgoingMessage(upload)).toBe(true)
+    expect(isValidOutgoingMessage({ ...upload, body: '' })).toBe(true)
+    expect(isValidOutgoingMessage({ ...upload, body: '  подпись  ' })).toBe(true)
+    expect(isValidOutgoingMessage({ ...upload, body: ' \n ' })).toBe(false)
+    expect(isValidOutgoingMessage({ ...upload, body: null })).toBe(false)
+    expect(isValidOutgoingMessage({ ...keys, body: '' })).toBe(false)
+    expect(isValidOutgoingMessage({ ...keys, body: '', attachment_ids: [] })).toBe(false)
+    expect(isValidOutgoingMessage({ ...keys, body: 'text', attachment_ids: [] })).toBe(true)
+    expect(isValidOutgoingMessage({ ...keys, body: 'text', attachment_ids: null })).toBe(false)
+    expect(
+      isValidOutgoingMessage({ ...keys, attachment_ids: [FILE_ID, FILE_ID.toUpperCase()] }),
+    ).toBe(false)
+    expect(isValidOutgoingMessage({ ...keys, attachment_ids: ['not-an-upload-id'] })).toBe(false)
+    expect(isValidOutgoingMessage({ ...upload, filename: 'unexpected' })).toBe(false)
   })
 
   it('rejects unpaired UTF-16 surrogates but preserves valid Unicode and literal text', () => {

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ChatSearchPanel } from '@/features/chats/ChatSearchPanel'
+import { reportAttachment } from '@/test/attachmentFixtures'
 import { server } from '../../../mocks/server'
 
 const FIRST_CHAT_ID = '00000000-0000-4000-8000-000000000101'
@@ -81,12 +82,16 @@ describe('ChatSearchPanel', () => {
     expect(cursors).toEqual([null, '12', '12'])
   })
 
-  it('opens a search result through the supplied message callback', async () => {
+  it('shows that the matching caption has an attachment and opens its message context', async () => {
     const user = userEvent.setup()
     const onOpenMessage = vi.fn()
+    const page = resultPage('Найденное сообщение')
     server.use(
       http.get('/chats/:chatId/messages/search', () =>
-        HttpResponse.json(resultPage('Найденное сообщение')),
+        HttpResponse.json({
+          ...page,
+          messages: [{ ...page.messages[0], attachments: [reportAttachment] }],
+        }),
       ),
     )
 
@@ -104,7 +109,7 @@ describe('ChatSearchPanel', () => {
     )
 
     await user.type(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }), 'сообщение')
-    const result = await screen.findByRole('option', { name: /Найденное сообщение/ })
+    const result = await screen.findByRole('option', { name: /Файл · Найденное сообщение/ })
     expect(within(result).getByText('7.12.2026')).toHaveAttribute('datetime', MESSAGE_CREATED_AT)
     await user.click(result)
 

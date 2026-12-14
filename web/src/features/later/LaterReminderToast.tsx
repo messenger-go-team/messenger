@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import toastIcon from '@/assets/toast.svg'
 import { Button } from '@/components/ui/button'
+import { messagePreview } from '@/features/attachments/messagePreview'
 import { formatReminderDueLabel } from '@/features/chats/formatChatListTime'
 import { useLaterReminders } from '@/features/later/useLaterReminders'
 import { cn } from '@/lib/utils'
@@ -75,7 +76,7 @@ export function LaterReminderToast({ chatAnchor }: { chatAnchor: HTMLDivElement 
             author ? 'mt-1' : 'mt-3',
           )}
         >
-          {message.body}
+          {messagePreview(message)}
         </p>
         <div className="mt-4 flex flex-wrap justify-end gap-2 lg:gap-3">
           <Button
