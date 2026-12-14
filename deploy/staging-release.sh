@@ -26,7 +26,11 @@ marker_snippet="$snippets/release-marker.conf"
 [[ -x $wss_probe && -r $wss_credentials ]] || die 'WSS probe executable and staging test credentials required'
 network="${project}_default"
 services=(auth chat history)
-compose=(docker compose --project-name "$project" --project-directory "$root" --file "$root/compose.yaml")
+compose=(docker compose --project-name "$project" --project-directory "$root")
+# CD can be called from outside the Compose directory. Prefer this project's
+# operator settings over an unrelated working-directory .env.
+if [[ -f $root/.env ]]; then compose+=(--env-file "$root/.env"); fi
+compose+=(--file "$root/compose.yaml")
 overlay="$root/compose.release.yaml"
 state="$root/.release-state"
 web_root=${STAGING_WEB_ROOT:-/var/lib/messenger/acme/staging-web}
@@ -93,6 +97,11 @@ write_overlay() {
     for service in "${services[@]}"; do
         printf '  %s:\n    image: %s\n    pull_policy: never\n' "$service" "$project-cd-$service:$tag"
         if [[ $service == history ]]; then
+            # Match both deployed Nginx layers even on installed pre-attachments Compose.
+            printf "    environment:\n      HISTORY_ATTACHMENTS_MAX_FILE_BYTES: '10485760'\n"
+            # Keep interpolation in the saved overlay: the operator must be
+            # able to change the flag without building or redeploying a release.
+            printf '%s\n' '      HISTORY_ATTACHMENTS_UPLOADS_ENABLED: "${HISTORY_ATTACHMENTS_UPLOADS_ENABLED:-true}"'
             printf '    volumes:\n      - attachments_data:/var/lib/messenger/attachments\n'
         fi
         if [[ $service == chat ]]; then
