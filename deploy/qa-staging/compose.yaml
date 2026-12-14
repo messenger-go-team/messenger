@@ -136,6 +136,7 @@ services:
       gateway: {condition: service_started}
     volumes:
       - ./tls-nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../nginx/snippets/attachment-upload.conf:/etc/nginx/messenger/snippets/attachment-upload.conf:ro
       - ${QA_TLS_DIR:-./.env.tls}:/etc/qa-tls:ro
     ports:
       - "127.0.0.1:${QA_TLS_PORT:-19444}:8443"

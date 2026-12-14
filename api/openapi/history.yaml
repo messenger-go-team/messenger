@@ -663,8 +663,18 @@ paths:
                 message: Требуется один непустой файл с допустимым именем.
         '503':
           description: >-
-            Новые загрузки отключены (attachment_uploads_disabled) или
-            History временно недоступен (service_unavailable).
+            Новые загрузки отключены (attachment_uploads_disabled), все слоты
+            загрузки заняты (attachment_upload_busy) или History временно
+            недоступен (service_unavailable).
+          headers:
+            Retry-After:
+              description: >-
+                Число секунд до повторной попытки. Присутствует при
+                attachment_upload_busy.
+              schema:
+                type: integer
+                minimum: 1
+              example: 1
           content:
             application/json:
               schema:

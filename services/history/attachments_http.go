@@ -29,7 +29,7 @@ var (
 
 type attachmentStore interface {
 	CheckUpload(context.Context, string, string) error
-	Upload(context.Context, string, string, string, string, int64, io.ReadCloser) (attachments.Metadata, error)
+	AcquireUploadWriter(context.Context) (*attachments.UploadWriter, error)
 	OpenDownload(context.Context, string, string, string) (attachments.Metadata, io.ReadCloser, error)
 }
 
@@ -90,6 +90,23 @@ func (api attachmentHTTP) upload(w http.ResponseWriter, r *http.Request, user st
 	if err != nil {
 		return errAttachmentUpload
 	}
+	if err = api.store.CheckUpload(r.Context(), chat, user); err != nil {
+		return err
+	}
+	if !api.limits.UploadsEnabled {
+		return errAttachmentDisabled
+	}
+	// Read just the multipart headers and the type preview under the ordinary
+	// deadline. A client that hasn't begun the file can't occupy a writer.
+	name, kind, input, err := readAttachmentPart(w, r, api.limits.MaxFileBytes)
+	if err != nil {
+		return err
+	}
+	writer, err := api.store.AcquireUploadWriter(r.Context())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = writer.Close() }()
 	deadline, err := attachmentUploadDeadline(w)
 	if err != nil {
 		return err
@@ -97,19 +114,6 @@ func (api attachmentHTTP) upload(w http.ResponseWriter, r *http.Request, user st
 	ctx, cancel := context.WithDeadline(r.Context(), deadline)
 	defer cancel()
 	r = r.WithContext(ctx)
-	if err = api.store.CheckUpload(ctx, chat, user); err != nil {
-		if errors.Is(err, chats.ErrInvalid) {
-			return errAttachmentUpload
-		}
-		return err
-	}
-	if !api.limits.UploadsEnabled {
-		return errAttachmentDisabled
-	}
-	name, kind, input, err := readAttachmentPart(w, r, api.limits.MaxFileBytes)
-	if err != nil {
-		return err
-	}
 	reserve := api.limits.MaxFileBytes
 	if r.ContentLength > 0 {
 		// The entire HTTP body includes the file and its multipart framing, so
@@ -118,7 +122,7 @@ func (api attachmentHTTP) upload(w http.ResponseWriter, r *http.Request, user st
 	}
 	// The store owns input (including cancellation) and checks actual bytes
 	// one past the reservation rather than accepting a declared file size.
-	meta, err := api.store.Upload(ctx, chat, user, name, kind, reserve, input)
+	meta, err := writer.Upload(ctx, chat, user, name, kind, reserve, input)
 	if err != nil {
 		return err
 	}
@@ -193,6 +197,14 @@ func writeAttachmentError(w http.ResponseWriter, r *http.Request, err error) {
 	status, code, message := http.StatusServiceUnavailable, "service_unavailable", "Сервис временно недоступен."
 	var envelope *http.MaxBytesError
 	switch {
+	case errors.Is(err, attachments.ErrUploadBusy):
+		code, message = "attachment_upload_busy", "Все слоты загрузки заняты. Повторите попытку позже."
+		w.Header().Set("Retry-After", "1")
+		if r.ProtoMajor == 1 {
+			// A rejected reader did not consume the body; do not make HTTP/1
+			// drain it before sending the retryable response.
+			w.Header().Set("Connection", "close")
+		}
 	case errors.Is(err, errAttachmentDisabled):
 		code, message = "attachment_uploads_disabled", "Загрузка новых файлов временно отключена."
 	case errors.Is(err, attachments.ErrQuota):
@@ -201,7 +213,7 @@ func writeAttachmentError(w http.ResponseWriter, r *http.Request, err error) {
 		status, code, message = 413, "attachment_too_large", "Файл превышает максимальный размер."
 	case errors.Is(err, errAttachmentType):
 		status, code, message = 415, "unsupported_attachment_type", "Формат файла не поддерживается."
-	case errors.Is(err, errAttachmentUpload):
+	case errors.Is(err, errAttachmentUpload), errors.Is(err, chats.ErrInvalid):
 		status, code, message = 422, "invalid_attachment_upload", "Требуется один непустой файл с допустимым именем."
 	case errors.Is(err, errAttachmentPath):
 		status, code, message = 422, "invalid_attachment_path", "Некорректный идентификатор чата или вложения."

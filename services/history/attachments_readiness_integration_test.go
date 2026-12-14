@@ -86,7 +86,7 @@ func TestHistoryAttachmentReadinessRuntimeRole(t *testing.T) {
 	runtime := stdlib.OpenDB(*cfg)
 	t.Cleanup(func() { _ = runtime.Close() })
 	dir := t.TempDir()
-	store, closeStore := newAttachmentStore(config{AttachmentDir: dir}, cfg)
+	store, closeStore := newAttachmentStore(config{AttachmentDir: dir, AttachmentQuota: 1 << 20}, cfg)
 	t.Cleanup(closeStore)
 	repo := &postgres.Repository{DB: runtime}
 	saved := &postgres.LaterRepository{DB: runtime}
@@ -98,7 +98,17 @@ func TestHistoryAttachmentReadinessRuntimeRole(t *testing.T) {
 	var ready atomic.Bool
 	ready.Store(true)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	handler := newServiceHandlerWithReadiness(&ready, logger, newHistoryHTTPRoutes(), historyReadiness(repo, saved, store))
+	verifier, err := jwtauth.New(testSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	limits, err := loadAttachmentLimits(func(_, def string) string { return def })
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := newHistoryHTTPRoutes()
+	attachmentRoutes(routes.handle, store, limits, verifier)
+	handler := newServiceHandlerWithReadiness(&ready, logger, routes, historyReadiness(repo, saved, store))
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	check := func(want int, why string) {
@@ -149,6 +159,14 @@ func TestHistoryAttachmentReadinessRuntimeRole(t *testing.T) {
 	var records int
 	if err := owner.QueryRowContext(t.Context(), "SELECT count(*) FROM history.attachments").Scan(&records); err != nil || records != 0 {
 		t.Fatalf("readiness changed attachment metadata: rows=%d error=%v", records, err)
+	}
+	// The production runtime grants must also allow the reservation's SELECT
+	// row locks, not just the non-mutating readiness checks.
+	chat := messageChat(t, owner, 0, userA, userB)
+	body, media := attachmentTestBody(t, "role-check.txt", []byte("sample content"), false)
+	status, response := postAttachmentTestHTTP(t, server, "/chats/"+chat+"/attachments", historyJWT(t, userA), media, body, int64(body.Len()))
+	if status != http.StatusCreated {
+		t.Fatalf("upload under runtime grants = %d, want 201 (body %s)", status, response)
 	}
 }
 

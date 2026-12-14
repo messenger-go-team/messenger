@@ -39,6 +39,32 @@ func (s *Store) CheckUpload(ctx context.Context, chat, user string) error {
 	return nil
 }
 
+// checkUploadReservation locks the chat type and membership through reservation
+// commit. A concurrent deletion or type change either wins before this check or
+// waits until admission commits. The transaction ends before file streaming.
+func checkUploadReservation(ctx context.Context, tx *sql.Tx, chat, user string) error {
+	var kind string
+	err := tx.QueryRowContext(ctx, `SELECT type FROM history.chats WHERE id=$1 FOR SHARE`, chat).Scan(&kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return chats.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	var member int
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM history.chat_members WHERE chat_id=$1 AND user_id=$2 FOR KEY SHARE`, chat, user).Scan(&member)
+	if errors.Is(err, sql.ErrNoRows) {
+		return chats.ErrForbidden
+	}
+	if err != nil {
+		return err
+	}
+	if kind != "personal" {
+		return chats.ErrInvalid
+	}
+	return nil
+}
+
 // OpenDownload authorizes and looks up the file in one statement. Neither
 // an absent membership nor a mismatched/unattached ID discloses metadata.
 func (s *Store) OpenDownload(ctx context.Context, chat, user, id string) (Metadata, io.ReadCloser, error) {
