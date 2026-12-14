@@ -41,6 +41,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AttachmentPicker } from '@/features/attachments/AttachmentPicker'
 import { MessageAttachments } from '@/features/attachments/MessageAttachments'
+import { areMessageAttachmentsMedia } from '@/features/attachments/mediaKind'
 import { useAttachmentDownload } from '@/features/attachments/useAttachmentDownload'
 import { useAttachmentDraft } from '@/features/attachments/useAttachmentDraft'
 import { useAuth } from '@/features/auth/useAuth'
@@ -1228,6 +1229,7 @@ export function ChatThread({
               const day = message.createdAt
                 ? formatChatDay(message.createdAt, today, yesterday)
                 : ''
+              const isMediaGallery = areMessageAttachmentsMedia(message.attachments)
               const startsDay = day !== '' && day !== previousDay
               if (day) previousDay = day
               const clock = message.createdAt ? formatChatMessageTime(message.createdAt) : ''
@@ -1288,7 +1290,9 @@ export function ChatThread({
                             'border border-border text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
                             highlight === 'search' ? 'bg-[#E2E8F0] dark:text-slate-900' : 'bg-card',
                           ],
-                      message.status === 'failed' && 'ring-2 ring-destructive/60',
+                      message.status === 'failed' &&
+                        !isMediaGallery &&
+                        'ring-2 ring-destructive/60',
                       message.status === 'sending' && 'opacity-80',
                       highlight === 'later' && 'ring-2 ring-primary',
                     )}
@@ -1296,6 +1300,8 @@ export function ChatThread({
                     {message.attachments?.length ? (
                       <MessageAttachments
                         attachments={message.attachments}
+                        mine={message.mine}
+                        sendFailed={message.status === 'failed'}
                         onDownload={
                           message.id && message.status !== 'failed' && accessToken
                             ? (file) => void attachmentDownload.download(file)

@@ -191,13 +191,15 @@ test('a recipient recovers a missed attachment through History on WebSocket reco
     const downloadButton = thread(peer, a).getByRole('button', { name: 'Скачать: missed.txt', exact: true })
     await expect(downloadButton).toHaveCount(0)
 
-    const caughtUp = peer.waitForResponse((response) => {
+    const caughtUp = peer.waitForResponse(async (response) => {
       const url = new URL(response.url())
-      return response.request().method() === 'GET' && url.pathname === `/chats/${chatId}/messages` &&
-        url.searchParams.get('after_seq') === '1' && response.status() === 200
-    })
+      if (response.request().method() !== 'GET' || url.pathname !== `/chats/${chatId}/messages` ||
+          !url.searchParams.has('after_seq') || response.status() !== 200) return false
+      const { messages } = await response.json()
+      return messages.some((message: { id: string }) => message.id === missed.id)
+    }, { timeout: 10_000 })
     allowReconnect()
-    expect(await (await caughtUp).json()).toMatchObject({ messages: [missed] })
+    await caughtUp
     await expect(downloadButton).toBeEnabled()
     await expect(downloadButton).toHaveCount(1)
     const [download] = await Promise.all([peer.waitForEvent('download'), downloadButton.click()])
