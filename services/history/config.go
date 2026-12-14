@@ -18,6 +18,7 @@ type config struct {
 	ShutdownTimeout                                                      time.Duration
 	AttachmentDir                                                        string
 	AttachmentQuota, AttachmentMinFree                                   int64
+	AttachmentLimits                                                     attachmentLimits
 	JWTVerifier                                                          *jwtauth.Verifier
 }
 
@@ -41,6 +42,10 @@ func loadConfig(lookup func(string) (string, bool)) (config, error) {
 	c.AttachmentMinFree, err = strconv.ParseInt(value("HISTORY_ATTACHMENTS_MIN_FREE_BYTES", "104857600"), 10, 64)
 	if err != nil || c.AttachmentMinFree < 0 {
 		return config{}, fmt.Errorf("invalid HISTORY_ATTACHMENTS_MIN_FREE_BYTES")
+	}
+	c.AttachmentLimits, err = loadAttachmentLimits(value)
+	if err != nil {
+		return config{}, err
 	}
 	if strings.TrimSpace(c.ServiceName) == "" {
 		return config{}, fmt.Errorf("SERVICE_NAME must not be empty")

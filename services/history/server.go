@@ -49,12 +49,14 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		return errors.New("connect to history database failed")
 	}
 	// Attachment streams use their own pool and cannot exhaust History RPCs.
+	var attachmentStorage *attachments.Store
 	if c.AttachmentDir != "" {
 		attachmentDB := stdlib.OpenDB(*dbcfg)
 		defer func() { _ = attachmentDB.Close() }()
 		attachmentDB.SetMaxOpenConns(4)
 		attachmentDB.SetMaxIdleConns(2)
 		store := &attachments.Store{DB: attachmentDB, Dir: c.AttachmentDir, Quota: c.AttachmentQuota, MinFree: c.AttachmentMinFree}
+		attachmentStorage = store
 		defer func() { _ = store.Close() }()
 		cleanupCtx, stopCleanup := context.WithCancel(ctx)
 		done := make(chan struct{})
@@ -82,6 +84,9 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		metrics.NewDBPoolCollector("history_presence", presenceDB),
 	)
 	routes := chatRoutes(service, c.JWTVerifier, &reading.Service{Repo: repo, Users: service.Users}, &later.Service{Repo: savedRepo})
+	if attachmentStorage != nil {
+		attachmentRoutes(routes.handle, attachmentStorage, c.AttachmentLimits, c.JWTVerifier)
+	}
 	web := &http.Server{
 		Handler:           newServiceHandlerWithReadiness(&ready, logger, routes, checkReady, collectors...),
 		ReadHeaderTimeout: 5 * time.Second,

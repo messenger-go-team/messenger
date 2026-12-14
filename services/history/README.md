@@ -57,6 +57,27 @@ SaveMessage - к #250.
 | HISTORY_ATTACHMENTS_DIR | /var/lib/messenger/attachments | Каталог на постоянном томе |
 | HISTORY_ATTACHMENTS_QUOTA_BYTES | 1073741824 | Квота байтов, включая резерв загрузок |
 | HISTORY_ATTACHMENTS_MIN_FREE_BYTES | 104857600 | Минимальный запас свободного места |
+| HISTORY_ATTACHMENTS_UPLOADS_ENABLED | true | Разрешить новые загрузки, не отключая скачивание |
+| HISTORY_ATTACHMENTS_MAX_FILES_PER_MESSAGE | 3 | Максимум файлов в новом сообщении (1–9) |
+| HISTORY_ATTACHMENTS_MAX_FILE_BYTES | 10485760 | Максимум байтов в одном файле |
+| HISTORY_ATTACHMENTS_MAX_MESSAGE_BYTES | 31457280 | Независимый суммарный предел байтов в сообщении |
+
+HTTP-операции вложений требуют access JWT в `Authorization`:
+`GET /attachments/limits` отдаёт текущие лимиты и поддерживаемые форматы;
+`POST /chats/{chat_id}/attachments` принимает один непустой multipart-файл
+`file` от участника личного чата и возвращает ID вложения и срок прикрепления.
+History проверяет содержимое, расширение и фактически прочитанные байты.
+До сохранения сообщения вложение скачать нельзя. Загрузки с неизвестным
+размером потока резервируют максимальный размер файла до завершения записи.
+
+`GET /chats/{chat_id}/attachments/{attachment_id}` выдаёт отправленный
+файл только текущим участникам этого чата. Чужой, непривязанный и
+отсутствующий ID дают одинаковый 404. Ответы не кешируются. Скачивания
+остаются доступны, если выключить новые загрузки. Сохранение сообщения с
+вложениями и передача метаданных по WebSocket добавляются в #250.
+
+Проверка с изолированной тестовой PostgreSQL:
+`HISTORY_TEST_DATABASE_URL=... go test -race -count=1 -run TestAttachmentsHTTPIntegration ./services/history`.
 
 Для нескольких реплик History нужен единый PostgreSQL и общий том с
 поддержкой межпроцессных блокировок flock на всех узлах; named volume Compose разделяется только на
