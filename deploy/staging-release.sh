@@ -93,6 +93,8 @@ write_overlay() {
     for service in "${services[@]}"; do
         printf '  %s:\n    image: %s\n    pull_policy: never\n' "$service" "$project-cd-$service:$tag"
         if [[ $service == history ]]; then
+            # Match both deployed Nginx layers even on installed pre-attachments Compose.
+            printf "    environment:\n      HISTORY_ATTACHMENTS_MAX_FILE_BYTES: '10485760'\n"
             printf '    volumes:\n      - attachments_data:/var/lib/messenger/attachments\n'
         fi
         if [[ $service == chat ]]; then
