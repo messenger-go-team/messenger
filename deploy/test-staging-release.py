@@ -442,7 +442,7 @@ http {{
                 with error:
                     assert error.code == 404, error
             assert_migrated_data()
-            print("PASS: rollback to v2 binaries preserves readiness, v5 schema and public cursors", flush=True)
+            print("PASS: rollback to v2 binaries preserves readiness, v6 schema and public cursors", flush=True)
 
             # Model a saved snapshot from the old CD: its hash has no replica-count
             # file. A failed first dual release must keep this marker usable.

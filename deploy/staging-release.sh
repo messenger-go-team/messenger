@@ -436,7 +436,7 @@ migrate() {
         --mount "type=bind,source=$release,target=/release,readonly" --workdir /release \
         --entrypoint /release/migrate "$(docker inspect --format '{{.Image}}' "$postgres")" \
         -service=all -direction=up
-    [[ $(schema) == '2:false,5:false' ]] || die 'expected Auth schema 2 and History schema 5, both clean'
+    [[ $(schema) == '2:false,6:false' ]] || die 'expected Auth schema 2 and History schema 6, both clean'
     local auth_runtime
     auth_runtime=$("${compose[@]}" config --format json | python3 -c '
 import json
@@ -615,13 +615,13 @@ fi
 for service in auth history; do
     files=("$release/services/$service/migrations/"*.up.sql)
     case "$service:${#files[@]}:${files[-1]##*/}" in
-        auth:2:000002_user_avatars.up.sql|history:5:000005_attachments.up.sql) ;;
+        auth:2:000002_user_avatars.up.sql|history:6:000006_attachment_messages.up.sql) ;;
         *) die "unsupported $service migrations in release" ;;
     esac
 done
 before=$(schema)
 case "$before" in
-    1:false,1:false|1:false,2:false|1:false,3:false|1:false,4:false|1:false,5:false|2:false,1:false|2:false,2:false|2:false,3:false|2:false,4:false|2:false,5:false) ;;
+    1:false,1:false|1:false,2:false|1:false,3:false|1:false,4:false|1:false,5:false|1:false,6:false|2:false,1:false|2:false,2:false|2:false,3:false|2:false,4:false|2:false,5:false|2:false,6:false) ;;
     *) die "unexpected DB schema: $before" ;;
 esac
 verify_replica_ingress
@@ -705,7 +705,7 @@ write_overlay "$id-previous" "$previous_replicas" "$previous_send_interval" "$pr
 write_overlay "$id-next" 2 "$next_send_interval" "$next_send_burst" > "$run/next/compose.yaml"
 "${compose[@]}" --file "$run/next/compose.yaml" config --quiet
 
-if [[ $before != '2:false,5:false' ]]; then
+if [[ $before != '2:false,6:false' ]]; then
     "${compose[@]}" exec -T --interactive=false postgres sh -ec \
         'exec pg_dump -Fc -U "$POSTGRES_USER" -d messenger_stage' > "$run/before-migration.dump"
     test -s "$run/before-migration.dump"

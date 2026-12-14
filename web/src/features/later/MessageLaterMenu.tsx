@@ -134,6 +134,7 @@ export function MessageLaterMenu({
   const menuRef = useRef<HTMLDivElement>(null)
   const panelId = useRef<symbol | null>(null)
   const saving = useRef(false)
+  const noticeTimer = useRef<number | null>(null)
   const instanceId = useRef(Symbol('later-menu'))
   const dateId = useId()
   const timeId = useId()
@@ -218,6 +219,7 @@ export function MessageLaterMenu({
     return () => {
       panelId.current = null
       releaseLaterMenu(id)
+      if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current)
     }
   }, [])
 
@@ -261,6 +263,7 @@ export function MessageLaterMenu({
       })
       // Общий список и таймер ближайшего срока должны сразу увидеть новую запись.
       reminders?.replaceEntry(saved.entry, saved.server_time)
+      if (!triggerRef.current) return
       // This response can arrive after dismissal or after another panel opens.
       if (panelId.current === submittedPanel) {
         closePanel(panel === 'menu' && (floating?.contains(document.activeElement) ?? false))
@@ -275,7 +278,9 @@ export function MessageLaterMenu({
         setNoticeCoords(null)
       }
       setNotice(successText)
-      window.setTimeout(() => {
+      if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current)
+      noticeTimer.current = window.setTimeout(() => {
+        noticeTimer.current = null
         setNotice(null)
         setNoticeCoords(null)
       }, 2500)

@@ -28,6 +28,34 @@ describe('MessageLaterMenu', () => {
     expect(list.entries[0]?.status).toBe('unscheduled')
   })
 
+  it('clears the success notice timer on unmount', async () => {
+    const session = await login({ username: 'alice_1', password: 'correct-horse-battery' })
+    const { unmount } = render(
+      <MessageLaterMenu
+        accessToken={session.access_token}
+        chatId={INITIAL_CHAT_ID}
+        messageId="20000000-0000-4000-8000-000000000002"
+      />,
+    )
+    const schedule = vi.spyOn(window, 'setTimeout')
+    const cancel = vi.spyOn(window, 'clearTimeout')
+    try {
+      await userEvent.click(screen.getByRole('button', { name: 'Действия с сообщением' }))
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Просто сохранить' }))
+      expect(await screen.findByRole('status')).toBeInTheDocument()
+      const timerIndex = schedule.mock.calls.findIndex(([, delay]) => delay === 2500)
+      expect(timerIndex).toBeGreaterThanOrEqual(0)
+      const noticeTimer = schedule.mock.results[timerIndex]?.value
+
+      unmount()
+
+      expect(cancel).toHaveBeenCalledWith(noticeTimer)
+    } finally {
+      schedule.mockRestore()
+      cancel.mockRestore()
+    }
+  })
+
   it('opens custom time picker from Выбрать время', async () => {
     const session = await login({ username: 'alice_1', password: 'correct-horse-battery' })
     render(
