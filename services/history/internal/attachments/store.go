@@ -25,6 +25,7 @@ type Store struct {
 	Dir          string
 	Quota        int64
 	MinFree      int64
+	statfs       func(string, *syscall.Statfs_t) error // nil uses syscall.Statfs
 	orphanMu     sync.Mutex
 	orphanDir    *os.File
 	cleanupMu    sync.Mutex
@@ -65,16 +66,36 @@ func (s *Store) Upload(ctx context.Context, chat, user, filename, contentType st
 	if _, err = tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(248,1)"); err != nil {
 		return Metadata{}, err
 	}
-	var used, reserved int64
-	if err = tx.QueryRowContext(ctx, "SELECT coalesce(sum(size_bytes),0),coalesce(sum(reserved_bytes),0) FROM history.attachments").Scan(&used, &reserved); err != nil {
-		return Metadata{}, err
-	}
 	var fs syscall.Statfs_t
-	if err = syscall.Statfs(s.Dir, &fs); err != nil {
+	statfs := s.statfs
+	if statfs == nil {
+		statfs = syscall.Statfs
+	}
+	if err = statfs(s.Dir, &fs); err != nil {
 		return Metadata{}, err
 	}
-	free := fs.Bavail * uint64(fs.Bsize)
-	if used > s.Quota || reserved > s.Quota-used || reserve > s.Quota-used-reserved || free < uint64(s.MinFree) || uint64(reserved) > free-uint64(s.MinFree) || uint64(reserve) > free-uint64(s.MinFree)-uint64(reserved) {
+	block := allocationBlockSize(fs)
+	if block <= 0 {
+		return Metadata{}, errors.New("invalid attachment filesystem block size")
+	}
+	var used, reserved, reservedBlocks int64
+	// Sum per-file ceilings, not the ceiling of the aggregate. Division
+	// and remainder avoid overflow near the maximum logical file size.
+	if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(size_bytes),0),coalesce(sum(reserved_bytes),0),
+		coalesce(sum(reserved_bytes / $1 + CASE WHEN reserved_bytes % $1 = 0 THEN 0 ELSE 1 END),0)
+		FROM history.attachments`, block).Scan(&used, &reserved, &reservedBlocks); err != nil {
+		return Metadata{}, err
+	}
+	// Read available blocks after the reservation snapshot: if an upload
+	// finalized before that snapshot, its fsync must already affect this stat.
+	if err = statfs(s.Dir, &fs); err != nil {
+		return Metadata{}, err
+	}
+	if allocationBlockSize(fs) != block {
+		return Metadata{}, errors.New("attachment filesystem block size changed")
+	}
+	if used > s.Quota || reserved > s.Quota-used || reserve > s.Quota-used-reserved ||
+		!fitsFreeBlocks(fs.Bavail, uint64(block), uint64(s.MinFree), uint64(reservedBlocks), uint64(reserve)) {
 		return Metadata{}, ErrQuota
 	}
 	var m Metadata
@@ -166,6 +187,19 @@ func (s *Store) Upload(ctx context.Context, chat, user, filename, contentType st
 	complete = true
 	m.Size = size
 	return m, nil
+}
+
+// Work in allocation blocks throughout to avoid overflowing byte counts.
+func fitsFreeBlocks(free, block, minFree, reserved, candidate uint64) bool {
+	ceilBlocks := func(bytes uint64) uint64 {
+		n := bytes / block
+		if bytes%block != 0 {
+			n++
+		}
+		return n
+	}
+	keep := ceilBlocks(minFree)
+	return keep <= free && reserved <= free-keep && ceilBlocks(candidate) <= free-keep-reserved
 }
 
 // Cleanup performs one bounded database page and, at the end of a pass,

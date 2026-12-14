@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
 	"net/url"
@@ -209,7 +210,7 @@ func migrateService(service, direction string, steps int, config databaseConfig)
 
 	migrationDriver := migratedb.Driver(driver)
 	if direction == directionDown || direction == "check-down" {
-		migrationDriver = &checkedDownDriver{Driver: driver, source: sourceDriver, steps: steps}
+		migrationDriver = &checkedDownDriver{Driver: driver, source: sourceDriver, steps: steps, database: database, service: service}
 	}
 	if direction == "check-down" {
 		defer func() { resultErr = errors.Join(resultErr, driver.Close()) }()
@@ -259,8 +260,10 @@ func migrateService(service, direction string, steps int, config databaseConfig)
 // migrator cannot change the version between counting steps and applying them.
 type checkedDownDriver struct {
 	migratedb.Driver
-	source source.Driver
-	steps  int
+	source   source.Driver
+	steps    int
+	database *sql.DB
+	service  string
 }
 
 func (d *checkedDownDriver) Lock() error {
@@ -288,6 +291,15 @@ func (d *checkedDownDriver) check() error {
 		if version < 0 {
 			return errors.New("not enough applied migrations for requested down steps")
 		}
+		if d.service == "history" && version == 5 {
+			var exists bool
+			if err := d.database.QueryRow("SELECT EXISTS (SELECT 1 FROM history.attachments)").Scan(&exists); err != nil {
+				return fmt.Errorf("check attachment metadata before rollback: %w", err)
+			}
+			if exists {
+				return errors.New("attachment metadata is not empty")
+			}
+		}
 		body, _, err := d.source.ReadDown(uint(version))
 		if err != nil {
 			return fmt.Errorf("read rollback migration %d: %w", version, err)
@@ -305,4 +317,28 @@ func (d *checkedDownDriver) check() error {
 		}
 	}
 	return nil
+}
+
+// Run restores the previous clean version only for the explicit, transactional
+// History 000005 veto. A writer can commit after preflight but before the SQL
+// obtains its table lock. The migrate advisory lock is still held here.
+func (d *checkedDownDriver) Run(body io.Reader) error {
+	err := d.Driver.Run(body)
+	var migrationErr migratedb.Error
+	var pgErr *pq.Error
+	if d.service != "history" || !errors.As(err, &migrationErr) ||
+		!errors.As(migrationErr.OrigErr, &pgErr) || pgErr.Code != "P0248" {
+		return err
+	}
+	if rollbackErr := d.Driver.Run(strings.NewReader("ROLLBACK")); rollbackErr != nil {
+		return errors.Join(err, rollbackErr)
+	}
+	version, dirty, versionErr := d.Version()
+	if versionErr != nil {
+		return errors.Join(err, versionErr)
+	}
+	if version == 4 && dirty {
+		return errors.Join(err, d.SetVersion(5, false))
+	}
+	return err
 }

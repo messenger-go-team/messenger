@@ -76,6 +76,41 @@ func TestStorageIntegration(t *testing.T) {
 	store := &Store{DB: db, Dir: dir, Quota: 10}
 	const chat = "11111111-1111-1111-1111-111111111111"
 	const user = "22222222-2222-2222-2222-222222222222"
+	t.Run("filesystem reservations use allocation blocks", func(t *testing.T) {
+		volume := &Store{DB: db, Dir: t.TempDir(), Quota: 10, MinFree: 4096,
+			statfs: func(_ string, fs *syscall.Statfs_t) error {
+				fs.Bavail, fs.Bsize = 2, 4096
+				return nil
+			},
+		}
+		testCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		reader, writer := io.Pipe()
+		defer func() { _ = writer.Close() }()
+		started := make(chan struct{})
+		done := make(chan error, 1)
+		go func() {
+			_, e := volume.Upload(testCtx, chat, user, "first", "text/plain", 1,
+				&signalledReader{ReadCloser: reader, started: started})
+			done <- e
+		}()
+		select {
+		case <-started:
+		case e := <-done:
+			t.Fatalf("first one-byte reservation failed: %v", e)
+		case <-testCtx.Done():
+			t.Fatal("first reservation did not reach the reader")
+		}
+		_, e := volume.Upload(testCtx, chat, user, "second", "text/plain", 1,
+			io.NopCloser(strings.NewReader("x")))
+		if !errors.Is(e, ErrQuota) {
+			t.Errorf("second one-byte reservation = %v, want ErrQuota", e)
+		}
+		cancel()
+		if e := <-done; !errors.Is(e, context.Canceled) {
+			t.Errorf("first upload cancellation: %v", e)
+		}
+	})
 	var wg sync.WaitGroup
 	results := make(chan error, 2)
 	metas := make(chan Metadata, 2)

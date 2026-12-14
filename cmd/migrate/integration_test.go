@@ -112,6 +112,7 @@ func TestMigrationsIntegration(t *testing.T) {
 		t.Skip("set MIGRATE_TEST_DATABASE_URL to run PostgreSQL migration tests")
 	}
 	t.Chdir("../..")
+	t.Run("attachment rollback", testHistoryAttachmentRollback)
 
 	t.Run("round trip and constraints", func(t *testing.T) {
 		config, db := newMigrationTestDatabase(t)
