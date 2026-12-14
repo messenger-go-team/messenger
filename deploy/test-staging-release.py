@@ -171,6 +171,10 @@ def main():
         # Simulate the installed pre-attachments Compose configuration.
         fixture["services"]["history"].pop("volumes", None)
         fixture.get("volumes", {}).pop("attachments_data", None)
+        history_env = fixture["services"]["history"]["environment"]
+        for key in list(history_env):
+            if key.startswith("HISTORY_ATTACHMENTS_"):
+                del history_env[key]
         fixture["services"]["chat"]["environment"]["WS_ALLOWED_ORIGINS"] = origin
         fixture["services"]["ingress"]["container_name"] = edge
         del fixture["services"]["ingress"]["ports"]
@@ -272,6 +276,8 @@ http {{
                        STAGING_SNIPPETS=str(snippets), STAGING_URL=origin, STAGING_WEB_ROOT=str(web),
                        STAGING_WSS_PROBE=str(work / "staging-wss-probe"),
                        CURL_CA_BUNDLE=str(cert), SSL_CERT_FILE=str(cert))
+            # Exercise the isolated project's own .env, not a caller override.
+            env.pop("HISTORY_ATTACHMENTS_UPLOADS_ENABLED", None)
             script = ("bash", str(REPO / "deploy/staging-release.sh"))
             state = work / ".release-state"
 
@@ -374,6 +380,94 @@ http {{
                                            {"Content-Type": "application/json"})
             with urllib.request.urlopen(login, context=context, timeout=5) as resp:
                 token = json.load(resp)["access_token"]
+            # The installed Compose fixture has neither an attachment mount nor
+            # any HISTORY_ATTACHMENTS_* settings. The release overlay must
+            # supply the switch, including when .env changes after the release.
+            auth_header = {"Authorization": f"Bearer {token}"}
+            upload_path = f"/chats/{chat_id}/attachments"
+            attachment_bytes = b"staging fixture: previously sent attachment\n"
+            boundary = "messenger-fixture-" + secrets.token_hex(8)
+            multipart = (
+                f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="retained.txt"\r\n'
+                'Content-Type: text/plain\r\n\r\n'
+            ).encode() + attachment_bytes + f"\r\n--{boundary}--\r\n".encode()
+
+            def request_attachment(path, data=None):
+                headers = auth_header.copy()
+                if data is not None:
+                    headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
+                request = urllib.request.Request(origin + path, data=data, headers=headers)
+                return urllib.request.urlopen(request, context=context, timeout=5)
+
+            with request_attachment("/attachments/limits") as response:
+                limits = json.load(response)
+                assert limits["uploads_enabled"] is True, limits
+                assert limits["max_file_bytes"] == 10 * 1024 * 1024, limits
+            with request_attachment(upload_path, multipart) as response:
+                assert response.status == 201
+                attachment_id = json.load(response)["attachment"]["id"]
+            assert re.fullmatch(r"[a-f0-9-]{36}", attachment_id), attachment_id
+            # Seed a sent message for this operational regression; the upload
+            # and both downloads still cross the app and both Nginx layers.
+            # The dedicated WebSocket tests exercise attaching files to a send.
+            assert sql(f"""
+                WITH message AS (
+                    INSERT INTO history.messages(chat_id,seq,sender_id,client_msg_id,body)
+                    SELECT id,last_seq,'{probe_user}',gen_random_uuid(),'fixture message'
+                    FROM history.chats WHERE id='{chat_id}'
+                    RETURNING id
+                )
+                UPDATE history.attachments a SET message_id=message.id, position=0
+                FROM message WHERE a.id='{attachment_id}' RETURNING a.id;
+            """).splitlines()[0] == attachment_id
+            download_path = f"{upload_path}/{attachment_id}"
+
+            def assert_retained_download():
+                with request_attachment(download_path) as response:
+                    assert response.status == 200
+                    assert response.headers["Cache-Control"] == "no-store"
+                    assert response.read() == attachment_bytes
+
+            active_overlay = work / "compose.release.yaml"
+            overlay_before = active_overlay.read_bytes()
+            dot_env = work / ".env"
+            assert not dot_env.exists()
+            active_compose = (*compose, "--env-file", str(dot_env), "-f", str(active_overlay))
+
+            def apply_upload_switch(enabled):
+                dot_env.write_text(f"HISTORY_ATTACHMENTS_UPLOADS_ENABLED={str(enabled).lower()}\n")
+                run(*active_compose, "up", "-d", "--no-deps", "--force-recreate",
+                    "--no-build", "--pull", "never", "history", env=env)
+                assert active_overlay.read_bytes() == overlay_before
+                run("docker", "exec", edge, "nginx", "-t")
+                run("docker", "exec", edge, "nginx", "-s", "reload")
+                for attempt in range(25):
+                    try:
+                        with request_attachment("/attachments/limits") as response:
+                            if json.load(response)["uploads_enabled"] is enabled:
+                                return
+                    except urllib.error.URLError:
+                        if attempt == 24:
+                            raise
+                    time.sleep(.2)
+                raise AssertionError(f"History did not apply .env uploads_enabled={enabled}")
+
+            assert_retained_download()
+            apply_upload_switch(False)
+            try:
+                with request_attachment(upload_path, multipart):
+                    raise AssertionError("disabled History accepted a new upload")
+            except urllib.error.HTTPError as error:
+                with error:
+                    assert error.code == 503
+                    assert json.load(error)["code"] == "attachment_uploads_disabled"
+            assert_retained_download()
+            apply_upload_switch(True)
+            assert_retained_download()
+            dot_env.unlink()
+            print("PASS: legacy Compose honours the live upload switch and preserves sent attachment downloads",
+                  flush=True)
+
             receipts = urllib.request.Request(origin + f"/chats/{chat_id}/receipts",
                                               headers={"Authorization": f"Bearer {token}"})
 
