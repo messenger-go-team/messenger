@@ -157,7 +157,7 @@ func TestStorageIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer observedFile.Close()
+	defer func() { _ = observedFile.Close() }()
 	info, err := observedFile.Stat()
 	if err != nil || info.Size() != 3 {
 		t.Fatalf("before probe: %v %v", info, err)
@@ -358,7 +358,7 @@ func TestStorageIntegration(t *testing.T) {
 		t.Fatalf("cleanup cursor index not used: %s", plan.String())
 	}
 	blockedStore := &Store{DB: db, Dir: blockedDir, Quota: 10}
-	defer blockedStore.Close()
+	defer func() { _ = blockedStore.Close() }()
 	foundLate := false
 	passes := 0
 	for passes < 5 {
@@ -447,7 +447,7 @@ func TestStorageIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer blocker.Close()
+	defer func() { _ = blocker.Close() }()
 	if _, err = blocker.ExecContext(ctx, "SELECT pg_advisory_lock(776,1)"); err != nil {
 		t.Fatal(err)
 	}
@@ -504,7 +504,7 @@ func TestStorageIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	runtimeDB := stdlib.OpenDB(*own)
-	defer runtimeDB.Close()
+	defer func() { _ = runtimeDB.Close() }()
 	runtimeDB.SetMaxOpenConns(1)
 	if _, err = runtimeDB.ExecContext(ctx, "SET ROLE "+quotedRole); err != nil {
 		t.Fatal(err)
@@ -576,7 +576,7 @@ func TestStorageIntegration(t *testing.T) {
 		}
 	}
 	pagedStore := &Store{DB: db, Dir: pagedDir, Quota: 10}
-	defer pagedStore.Close()
+	defer func() { _ = pagedStore.Close() }()
 	pages := 0
 	found := false
 	for pages < 5 {
@@ -667,7 +667,7 @@ func TestStorageIntegration(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		defer ln.Close()
+		defer func() { _ = ln.Close() }()
 		blocked := make(chan struct{})
 		drop := make(chan struct{})
 		var gating atomic.Bool
@@ -676,7 +676,7 @@ func TestStorageIntegration(t *testing.T) {
 			if e != nil {
 				return
 			}
-			defer client.Close()
+			defer func() { _ = client.Close() }()
 			network, address := "tcp", net.JoinHostPort(cfg.Host, strconv.Itoa(int(cfg.Port)))
 			if strings.HasPrefix(cfg.Host, "/") {
 				network = "unix"
@@ -686,7 +686,7 @@ func TestStorageIntegration(t *testing.T) {
 			if e != nil {
 				return
 			}
-			defer backend.Close()
+			defer func() { _ = backend.Close() }()
 			go func() {
 				buf := make([]byte, 32768)
 				var tail string
@@ -743,7 +743,7 @@ func TestStorageIntegration(t *testing.T) {
 		proxyCfg.Fallbacks = nil
 		proxyCfg.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
 		proxyDB := stdlib.OpenDB(*proxyCfg)
-		defer proxyDB.Close()
+		defer func() { _ = proxyDB.Close() }()
 		proxyStore := &Store{DB: proxyDB, Dir: dir, Quota: 10}
 		lost := make(chan error, 1)
 		go func() {
@@ -825,7 +825,7 @@ func TestOrphanCrashHelper(t *testing.T) {
 	}
 	cfg.Database = os.Getenv("ATTACHMENTS_ORPHAN_DB")
 	db := stdlib.OpenDB(*cfg)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	tx, err := db.Begin()
 	if err != nil {
 		t.Fatal(err)

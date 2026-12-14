@@ -55,7 +55,7 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		attachmentDB.SetMaxOpenConns(4)
 		attachmentDB.SetMaxIdleConns(2)
 		store := &attachments.Store{DB: attachmentDB, Dir: c.AttachmentDir, Quota: c.AttachmentQuota, MinFree: c.AttachmentMinFree}
-		defer store.Close()
+		defer func() { _ = store.Close() }()
 		cleanupCtx, stopCleanup := context.WithCancel(ctx)
 		done := make(chan struct{})
 		go func() { defer close(done); reapAttachments(cleanupCtx, store, logger) }()

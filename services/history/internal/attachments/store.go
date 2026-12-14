@@ -56,12 +56,12 @@ func (s *Store) Upload(ctx context.Context, chat, user, filename, contentType st
 	if err != nil {
 		return Metadata{}, err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return Metadata{}, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err = tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(248,1)"); err != nil {
 		return Metadata{}, err
 	}
@@ -100,7 +100,7 @@ func (s *Store) Upload(ctx context.Context, chat, user, filename, contentType st
 	if err != nil {
 		return Metadata{}, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = os.Remove(path)
 		return Metadata{}, err
@@ -244,7 +244,7 @@ func (s *Store) cleanupOne(ctx context.Context, id string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var key, state string
 	err = tx.QueryRowContext(ctx, `SELECT object_key,state FROM history.attachments
   WHERE id=$1 AND message_id IS NULL AND (state IN ('uploading','deleting') OR (state='ready' AND expires_at <= clock_timestamp()))
@@ -265,7 +265,7 @@ func (s *Store) cleanupOne(ctx context.Context, id string) (bool, error) {
 			return false, err
 		}
 	} else {
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 			if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN) {
 				return false, nil
@@ -406,7 +406,7 @@ func (s *Store) removeOrphan(ctx context.Context, key string, cutoff time.Time) 
 	if err != nil {
 		return false, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN) {
 			return false, nil
@@ -424,7 +424,7 @@ func (s *Store) removeOrphan(ctx context.Context, key string, cutoff time.Time) 
 	if err != nil {
 		return false, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err = tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(248,1)"); err != nil {
 		return false, err
 	}
@@ -468,7 +468,7 @@ func objectKey(s string) bool {
 			}
 			continue
 		}
-		if !(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'f') {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return false
 		}
 	}
