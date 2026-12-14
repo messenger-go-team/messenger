@@ -22,7 +22,9 @@
 ```bash
 make migrate-up MIGRATE_SERVICE=history
 make build SERVICE=history
-HTTP_ADDR=127.0.0.1:8082 GRPC_ADDR=127.0.0.1:9090 ./bin/history
+mkdir -p "$HOME/.local/share/messenger/attachments"
+HISTORY_ATTACHMENTS_DIR="$HOME/.local/share/messenger/attachments" \
+  HTTP_ADDR=127.0.0.1:8082 GRPC_ADDR=127.0.0.1:9090 ./bin/history
 ```
 
 Переменные окружения процесса (`.env` автоматически не загружается):
@@ -72,7 +74,9 @@ History проверяет содержимое, расширение и фак�
 Поток с неизвестной длиной резервирует лимит файла. Фактический размер файла
 проверяется в обоих случаях. Только маршрут загрузки получает 2 минуты на чтение
 тела и ещё 15 секунд до крайнего срока отправки ответа; остальные HTTP-таймауты
-не изменены.
+не изменены. Потоковые загрузки удерживают до четырёх выделенных подключений
+к PostgreSQL; проверки доступа, метаданные скачивания, readiness вложений и
+очистка используют отдельный пул из двух подключений.
 
 `GET /chats/{chat_id}/attachments/{attachment_id}` выдаёт отправленный
 файл только текущим участникам этого чата. Чужой, непривязанный и
@@ -81,7 +85,7 @@ History проверяет содержимое, расширение и фак�
 вложениями и передача метаданных по WebSocket добавляются в #250.
 
 Проверка с изолированной тестовой PostgreSQL:
-`HISTORY_TEST_DATABASE_URL=... go test -race -count=1 -run TestAttachmentsHTTPIntegration ./services/history`.
+`HISTORY_TEST_DATABASE_URL=... go test -race -count=1 -run 'TestAttachmentsHTTPIntegration|TestHistoryAttachmentReadinessRuntimeRole|TestAttachmentDownloadKeepsMetadataCapacity' ./services/history`.
 
 Для нескольких реплик History нужен единый PostgreSQL и общий том с
 поддержкой межпроцессных блокировок flock на всех узлах; named volume Compose разделяется только на
@@ -180,8 +184,13 @@ Go/process, HTTP, gRPC и показатели пула БД.
 /healthz проверяет процесс. /readyz проверяет схему четырёх таблиц и SELECT/INSERT,
 UPDATE(last_seq) для chats и UPDATE(last_read_seq, last_delivered_seq)
 для chat_members. Для публичных курсоров нужны миграция v3 и UPDATE двух
-публичных столбцов. Без требуемой схемы или прав readiness даёт 503.
-Готовность восстанавливается после исправления БД без перезапуска.
+публичных столбцов. Для вложений readiness проверяет схему v5, необходимые
+права SELECT/INSERT/UPDATE/DELETE под ролью History и доступность каталога на
+чтение, запись и поиск. Проверки не создают файлов и не меняют данные. Без
+требуемой схемы, прав или доступного тома readiness даёт 503; после исправления
+проблемы он восстанавливается без перезапуска. Внутренний gRPC health,
+который использует Chat, не проверяет хранилище вложений: его отказ не меняет
+готовность текстовых операций Chat.
 Auth вызывается при создании чата; его временный отказ отражается в ответе
 операции 503 и не блокирует чтение членства по gRPC.
 
@@ -235,11 +244,13 @@ gRPC health работает отдельно, HTTP и gRPC счётчики д�
 `history_db_pool_max_open_connections` показывает предел пула. `history_db_pool_waits_total` и
 `history_db_pool_wait_duration_seconds_total` показывают очередь за
 соединением. Scrape читает `database/sql.DBStats` и не занимает соединение.
+Для отдельных пулов вложений используются те же семейства метрик с префиксами
+`history_attachment_metadata_db_pool_` и `history_attachment_upload_db_pool_`.
 
 Проверка с внутренней сети сервиса:
 
 ```bash
-curl -fsS http://127.0.0.1:8080/metrics | grep -E '^history_(http|grpc|db_pool)_'
+curl -fsS http://127.0.0.1:8080/metrics | grep -E '^history_(http|grpc|db_pool|attachment_.*_db_pool)_'
 ```
 
 ## Проверки
@@ -252,6 +263,7 @@ HISTORY_TEST_DATABASE_URL='postgres://test_user:test_password@127.0.0.1:15432/po
 
 Интеграционные тесты требуют отдельный PostgreSQL и роль с CREATEDB.
 Создают и удаляют собственную БД history_test_*, не меняют таблицы БД из URL.
+Проверка прав runtime также требует CREATEROLE и удаляет временную роль после теста.
 Без переменной пропускаются; CI передаёт её вместе с PostgreSQL 18.
 Проверяются реальный HTTP/gRPC, конкурентная пара, отозванное членство,
 ошибки Auth/БД, rollback, deadline под блокировкой, config и lifecycle.

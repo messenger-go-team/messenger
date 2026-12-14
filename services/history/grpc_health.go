@@ -11,7 +11,8 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// historyHealth exposes the same storage readiness over History's private gRPC listener.
+// historyHealth checks History's core storage over its private gRPC listener.
+// The HTTP-only attachment backend is not part of this health scope.
 type historyHealth struct {
 	healthpb.UnimplementedHealthServer
 	ready *atomic.Bool

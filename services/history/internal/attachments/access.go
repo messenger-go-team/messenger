@@ -6,13 +6,18 @@ import (
 	"errors"
 	"io"
 	"os"
+	"time"
 
 	"github.com/messenger-go-team/messenger/services/history/internal/chats"
 )
 
+const metadataTimeout = 5 * time.Second
+
 // CheckUpload distinguishes a missing chat from an existing chat that the
 // caller cannot use. A group is unsupported even for its own members.
 func (s *Store) CheckUpload(ctx context.Context, chat, user string) error {
+	ctx, cancel := context.WithTimeout(ctx, metadataTimeout)
+	defer cancel()
 	var kind string
 	var member bool
 	err := s.DB.QueryRowContext(ctx, `
@@ -37,6 +42,8 @@ func (s *Store) CheckUpload(ctx context.Context, chat, user string) error {
 // OpenDownload authorizes and looks up the file in one statement. Neither
 // an absent membership nor a mismatched/unattached ID discloses metadata.
 func (s *Store) OpenDownload(ctx context.Context, chat, user, id string) (Metadata, io.ReadCloser, error) {
+	ctx, cancel := context.WithTimeout(ctx, metadataTimeout)
+	defer cancel()
 	var m Metadata
 	err := s.DB.QueryRowContext(ctx, `
 		SELECT a.object_key, a.filename, a.size_bytes

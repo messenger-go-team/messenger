@@ -21,7 +21,8 @@ var ErrQuota = errors.New("attachment storage quota exceeded")
 var ErrTooLarge = errors.New("attachment exceeds reservation")
 
 type Store struct {
-	DB           *sql.DB
+	DB           *sql.DB // Short metadata and cleanup operations.
+	UploadDB     *sql.DB // Dedicated to connections pinned by active streams; nil uses DB.
 	Dir          string
 	Quota        int64
 	MinFree      int64
@@ -53,7 +54,11 @@ func (s *Store) Upload(ctx context.Context, chat, user, filename, contentType st
 	if err := os.MkdirAll(s.Dir, 0700); err != nil {
 		return Metadata{}, err
 	}
-	conn, err := s.DB.Conn(ctx)
+	uploadDB := s.UploadDB
+	if uploadDB == nil {
+		uploadDB = s.DB
+	}
+	conn, err := uploadDB.Conn(ctx)
 	if err != nil {
 		return Metadata{}, err
 	}
