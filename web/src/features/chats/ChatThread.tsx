@@ -1128,19 +1128,19 @@ export function ChatThread({
                       getBubbleCornerClasses(messages, index),
                       startsDay && (message.mine ? 'lg:rounded-tr-[16px]' : 'lg:rounded-tl-[16px]'),
                       message.mine ? 'lg:rounded-br-[2px]' : 'lg:rounded-bl-[2px]',
-                      'transition-[box-shadow] duration-1000 ease-out motion-reduce:transition-none',
-                      highlight !== 'search' &&
-                        'group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-2 group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-primary',
-                      message.mine
+                      'border text-foreground',
+                      highlight === 'search'
                         ? [
-                            'border border-[#A5E8F0] text-foreground shadow-[0_4px_12px_rgba(56,189,248,0.15)]',
-                            highlight === 'search'
-                              ? 'bg-[#B2E8EC] dark:text-slate-900'
-                              : 'bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4]',
+                            // A search hit is a solid fill, without the normal border or glow.
+                            'border-transparent shadow-none transition-none dark:text-slate-900',
+                            message.mine ? 'bg-[#B2E8EC]' : 'bg-[#E2E8F0]',
                           ]
                         : [
-                            'border border-border text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
-                            highlight === 'search' ? 'bg-[#E2E8F0] dark:text-slate-900' : 'bg-card',
+                            'transition-[box-shadow] duration-1000 ease-out motion-reduce:transition-none',
+                            'group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-2 group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-primary',
+                            message.mine
+                              ? 'border-[#A5E8F0] bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4] shadow-[0_4px_12px_rgba(56,189,248,0.15)]'
+                              : 'border-border bg-card shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
                           ],
                       message.status === 'failed' && 'ring-2 ring-destructive/60',
                       message.status === 'sending' && 'opacity-80',
