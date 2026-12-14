@@ -92,7 +92,7 @@ type AttachmentPickerState = {
   identity: string
   kind: 'media' | 'file'
   caption: string
-  initialDraft: string
+  source: { initialDraft: string } | { failedClientMsgId: string }
   sending: boolean
   sendError: string | null
 }
@@ -196,6 +196,12 @@ export function ChatThread({
   }
   const searchOpen = searchState.identity === searchIdentity && searchState.open
   const [draft, setDraft] = useState('')
+  const draftIdentity = `${userId}:${sessionEpoch}:${chatId}`
+  const [draftOwner, setDraftOwner] = useState(draftIdentity)
+  if (draftOwner !== draftIdentity) {
+    setDraftOwner(draftIdentity)
+    setDraft('')
+  }
   const [pickerState, setPickerState] = useState<AttachmentPickerState | null>(null)
   if (pickerState && pickerState.identity !== searchIdentity) setPickerState(null)
   const picker = pickerState?.identity === searchIdentity ? pickerState : null
@@ -884,7 +890,11 @@ export function ChatThread({
     }
   }
 
-  const queueMessage = (body: string, attachments?: readonly MessageAttachment[]) => {
+  const queueMessage = (
+    body: string,
+    attachments?: readonly MessageAttachment[],
+    failedClientMsgId?: string,
+  ) => {
     if (
       accessBlocked ||
       !client ||
@@ -897,7 +907,15 @@ export function ChatThread({
     const transport = client.getSnapshot().transport
     if (transport === 'auth_failed' || transport === 'stopped') return 'Нет соединения для отправки'
     try {
-      if (attachments?.length) client.sendMessage(chatId, body, attachments)
+      if (failedClientMsgId) {
+        const replacement = client.replaceUnavailableAttachmentMessage(
+          chatId,
+          failedClientMsgId,
+          body,
+          attachments ?? [],
+        )
+        if (!replacement) return 'Сообщение уже не ожидает повторной отправки.'
+      } else if (attachments?.length) client.sendMessage(chatId, body, attachments)
       else client.sendMessage(chatId, body)
       stickToBottomRef.current = true
       // Отправка из окна контекста возвращает ленту к последним сообщениям.
@@ -926,15 +944,18 @@ export function ChatThread({
     setPickerState(null)
   }
 
-  const openAttachments = (kind: 'media' | 'file') => {
+  const openAttachments = (kind: 'media' | 'file', failed?: ThreadMessage) => {
     if (accessBlocked || !client || !accessToken) return
+    if (failed && (!failed.clientMsgId || failed.chatId !== chatId.toLowerCase())) return
     setSendError(null)
     client.setTyping(chatId, false)
     setPickerState({
       identity: searchIdentity,
       kind,
-      caption: draft,
-      initialDraft: draft,
+      caption: failed?.body ?? draft,
+      source: failed?.clientMsgId
+        ? { failedClientMsgId: failed.clientMsgId }
+        : { initialDraft: draft },
       sending: false,
       sendError: null,
     })
@@ -950,9 +971,17 @@ export function ChatThread({
     try {
       const attachments = await attachmentDraft.prepare()
       if (attachmentSendRef.current !== request || !attachments?.length) return
-      sendFailure = queueMessage(picker.caption.trim(), attachments)
+      const { source } = picker
+      sendFailure = queueMessage(
+        picker.caption.trim(),
+        attachments,
+        'failedClientMsgId' in source ? source.failedClientMsgId : undefined,
+      )
       if (!sendFailure) {
-        setDraft((current) => (current === picker.initialDraft ? '' : current))
+        // An independent composer draft may have been typed after the failed send.
+        if ('initialDraft' in source) {
+          setDraft((current) => (current === source.initialDraft ? '' : current))
+        }
         closeAttachments()
       }
     } catch {
@@ -1016,7 +1045,7 @@ export function ChatThread({
           replace={Boolean(backTo)}
           className={cn(
             'inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent',
-            backTo === 'contacts' ? 'lg:hidden' : !backTo && 'min-[768px]:hidden',
+            backTo !== 'later' && 'lg:hidden',
           )}
           aria-label={
             backTo === 'later'
@@ -1300,7 +1329,25 @@ export function ChatThread({
                       {message.mine ? <StatusLabel status={message.status} /> : null}
                       {message.status === 'failed' &&
                       message.errorCode === 'attachment_unavailable' ? (
-                        <span className="text-destructive">Выберите вложения заново</span>
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 text-destructive underline-offset-2 hover:underline"
+                          onClick={() =>
+                            openAttachments(
+                              message.attachments?.length &&
+                                message.attachments.every((file) =>
+                                  file.media_type.startsWith('image/'),
+                                )
+                                ? 'media'
+                                : 'file',
+                              message,
+                            )
+                          }
+                          disabled={!canAttach}
+                        >
+                          <RotateCcw className="size-3" aria-hidden="true" />
+                          Выбрать вложения заново
+                        </button>
                       ) : message.status === 'failed' ? (
                         <button
                           type="button"

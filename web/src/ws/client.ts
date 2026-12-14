@@ -481,7 +481,54 @@ export class MessengerWebSocketClient {
       if (existing.status === 'failed') this.retryMessage(id)
       return clonePending(existing)
     }
+    return this.enqueueMessage(chatId, id, body, files)
+  }
 
+  /** A rejected upload ID cannot be resent under the old idempotency key. */
+  replaceUnavailableAttachmentMessage(
+    chatId: string,
+    clientMsgId: string,
+    body: string,
+    attachments: readonly MessageAttachment[],
+  ): PendingMessage | null {
+    if (this.stopped) return null
+    chatId = chatId.toLowerCase()
+    const previous = this.pending.get(clientMsgId.toLowerCase())
+    if (
+      !previous ||
+      previous.chatId !== chatId ||
+      previous.status !== 'failed' ||
+      previous.errorCode !== 'attachment_unavailable' ||
+      !previous.attachments?.length
+    ) {
+      return null
+    }
+    const id = this.createId().toLowerCase()
+    if (
+      this.pending.has(id) ||
+      !attachments.length ||
+      !attachments.every(isAttachmentMetadata) ||
+      attachments.some((file) =>
+        previous.attachments?.some((old) => old.id === file.id.toLowerCase()),
+      )
+    ) {
+      throw new Error('Replacement requires newly uploaded attachments')
+    }
+    const files = attachments.map(copyAttachment)
+    if (!isValidOutgoingMessage(messagePayload(chatId, id, body, files))) {
+      throw new Error('Invalid replacement message.send payload')
+    }
+    // Both outbox changes share one snapshot; readers never see two pending bubbles.
+    return this.enqueueMessage(chatId, id, body, files, previous.clientMsgId)
+  }
+
+  private enqueueMessage(
+    chatId: string,
+    id: string,
+    body: string,
+    files: MessageAttachment[],
+    replaceClientMsgId?: string,
+  ): PendingMessage {
     this.setTyping(chatId, false)
 
     const pending: MutablePending = {
@@ -495,6 +542,7 @@ export class MessengerWebSocketClient {
       automaticRetry: true,
       sentEnvelopeIds: new Set(),
     }
+    if (replaceClientMsgId) this.pending.delete(replaceClientMsgId)
     this.pending.set(id, pending)
     this.emit()
     this.flushPending()
@@ -504,7 +552,9 @@ export class MessengerWebSocketClient {
   retryMessage(clientMsgId: string): void {
     if (this.stopped) return
     const pending = this.pending.get(clientMsgId.toLowerCase())
-    if (!pending || pending.status !== 'failed') return
+    if (!pending || pending.status !== 'failed' || pending.errorCode === 'attachment_unavailable') {
+      return
+    }
     pending.status = 'pending'
     pending.errorCode = undefined
     pending.automaticRetry = true
@@ -820,7 +870,11 @@ export class MessengerWebSocketClient {
     }
     this.clearMessageTimers(pending)
     pending.errorCode = event.payload.code
-    if (event.payload.retryable && pending.automaticRetry) {
+    if (
+      event.payload.retryable &&
+      event.payload.code !== 'attachment_unavailable' &&
+      pending.automaticRetry
+    ) {
       this.scheduleMessageRetry(
         pending,
         event.payload.code === 'rate_limited',
