@@ -38,7 +38,7 @@ DO $$ BEGIN
   -- guard and the grants together when preparing a newer schema baseline.
   IF current_database() <> 'messenger_production' OR
      NOT EXISTS (SELECT FROM public.auth_schema_migrations WHERE version = 2 AND NOT dirty) OR
-     NOT EXISTS (SELECT FROM public.history_schema_migrations WHERE version = 4 AND NOT dirty) THEN
+     NOT EXISTS (SELECT FROM public.history_schema_migrations WHERE version = 5 AND NOT dirty) THEN
     RAISE EXCEPTION 'unexpected database or migration version';
   END IF;
   IF EXISTS (SELECT FROM pg_roles WHERE rolname IN ('production_auth', 'production_history')
@@ -67,6 +67,7 @@ GRANT USAGE ON SCHEMA history TO production_history;
 GRANT SELECT, INSERT ON history.chats, history.chat_members, history.personal_chat_pairs,
     history.messages, history.later_entries, history.presence_deliveries TO production_history;
 GRANT DELETE ON history.presence_deliveries TO production_history;
+GRANT SELECT, INSERT, UPDATE, DELETE ON history.attachments TO production_history;
 GRANT UPDATE (last_seq) ON history.chats TO production_history;
 GRANT UPDATE (last_read_seq, last_delivered_seq, public_last_read_seq, public_last_delivered_seq)
     ON history.chat_members TO production_history;

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	historyv1 "github.com/messenger-go-team/messenger/api/gen/history/v1"
 	"github.com/messenger-go-team/messenger/internal/metrics"
+	"github.com/messenger-go-team/messenger/services/history/internal/attachments"
 	"github.com/messenger-go-team/messenger/services/history/internal/authclient"
 	"github.com/messenger-go-team/messenger/services/history/internal/chats"
 	"github.com/messenger-go-team/messenger/services/history/internal/later"
@@ -46,6 +47,19 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	cancel()
 	if err != nil {
 		return errors.New("connect to history database failed")
+	}
+	// Attachment streams use their own pool and cannot exhaust History RPCs.
+	if c.AttachmentDir != "" {
+		attachmentDB := stdlib.OpenDB(*dbcfg)
+		defer func() { _ = attachmentDB.Close() }()
+		attachmentDB.SetMaxOpenConns(4)
+		attachmentDB.SetMaxIdleConns(2)
+		store := &attachments.Store{DB: attachmentDB, Dir: c.AttachmentDir, Quota: c.AttachmentQuota, MinFree: c.AttachmentMinFree}
+		defer store.Close()
+		cleanupCtx, stopCleanup := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); reapAttachments(cleanupCtx, store, logger) }()
+		defer func() { stopCleanup(); <-done }()
 	}
 	repo := &postgres.Repository{DB: db}
 	savedRepo := &postgres.LaterRepository{DB: db}
@@ -166,5 +180,47 @@ func historyReadiness(repo *postgres.Repository, saved *postgres.LaterRepository
 			return err
 		}
 		return saved.Ready(ctx)
+	}
+}
+
+// reapAttachments bounds work per pass and does not occupy History's RPC pool.
+func reapAttachments(ctx context.Context, store *attachments.Store, logger *slog.Logger) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		cleanupCtx, stopCleanup := context.WithTimeout(ctx, 5*time.Second)
+		for page := 0; page < 100; page++ {
+			_, more, err := store.CleanupBatch(cleanupCtx)
+			if err != nil && ctx.Err() == nil {
+				logger.Warn("attachment cleanup failed")
+			}
+			if cleanupCtx.Err() != nil || !more {
+				break
+			}
+		}
+		stopCleanup()
+
+		// Directory traversal has one budget for the entire pass, independently of
+		// a damaged database candidate. The cursor continues on the next pass.
+		scanCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+		for page := 0; page < 50; page++ {
+			_, more, err := store.SweepOrphans(scanCtx)
+			if err != nil {
+				if ctx.Err() == nil {
+					logger.Warn("attachment orphan scan failed")
+				}
+				break
+			}
+			if !more {
+				break
+			}
+		}
+		stop()
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
 }

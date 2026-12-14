@@ -46,8 +46,12 @@ services:
     restart: unless-stopped
 
   history:
+    volumes:
+      - attachments_data:/var/lib/messenger/attachments
     image: messenger36-stage-history:${STAGING_BASE_SHA:?set reviewed baseline SHA}
     environment:
+      HISTORY_ATTACHMENTS_QUOTA_BYTES: ${HISTORY_ATTACHMENTS_QUOTA_BYTES:-1073741824}
+      HISTORY_ATTACHMENTS_MIN_FREE_BYTES: ${HISTORY_ATTACHMENTS_MIN_FREE_BYTES:-104857600}
       HISTORY_DATABASE_URL: ${HISTORY_DATABASE_URL:?set History runtime DSN}
       AUTH_BASE_URL: http://auth:8080
       AUTH_INTERNAL_TOKEN: ${AUTH_INTERNAL_TOKEN:?set staging internal credential}
@@ -74,3 +78,4 @@ networks:
 
 volumes:
   postgres_data:
+  attachments_data:

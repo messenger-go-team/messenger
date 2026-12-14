@@ -57,6 +57,8 @@ services:
     networks: [backend]
 
   history:
+    volumes:
+      - attachments_data:/var/lib/messenger/attachments
     <<: *runtime
     image: messenger-qa-history:${QA_REVISION}
     cpus: 0.20
@@ -65,6 +67,8 @@ services:
     depends_on:
       init: {condition: service_completed_successfully}
     environment:
+      HISTORY_ATTACHMENTS_QUOTA_BYTES: ${HISTORY_ATTACHMENTS_QUOTA_BYTES:-1073741824}
+      HISTORY_ATTACHMENTS_MIN_FREE_BYTES: ${HISTORY_ATTACHMENTS_MIN_FREE_BYTES:-104857600}
       HISTORY_DATABASE_URL: postgres://qa_history:${QA_HISTORY_DB_PASSWORD}@postgres:5432/messenger_qa?sslmode=disable
       AUTH_BASE_URL: http://auth:8080
       AUTH_INTERNAL_TOKEN: ${QA_INTERNAL_TOKEN}
@@ -140,3 +144,4 @@ networks:
 
 volumes:
   qa_data:
+  attachments_data:
