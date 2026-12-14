@@ -28,8 +28,10 @@ describe('MessageAttachments', () => {
     expect(items[0]).toHaveTextContent('план.png')
     expect(items[1]).toHaveTextContent('смета.pdf')
     expect(items[1]).toHaveTextContent('4 КБ')
+    const download = within(items[0]).getByRole('button', { name: 'Скачать: план.png' })
+    expect(download).toHaveTextContent('Скачать')
     expect(container.querySelector('a[href], img[src], video[src]')).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Скачать: план.png' }))
+    await userEvent.click(download)
     expect(onDownload).toHaveBeenCalledExactlyOnceWith(image)
   })
 
@@ -47,5 +49,26 @@ describe('MessageAttachments', () => {
     expect(screen.getByRole('button', { name: 'Скачать: смета.pdf' })).toBeDisabled()
     await userEvent.click(screen.getByRole('button', { name: 'Повторить скачивание: план.png' }))
     expect(onDownload).toHaveBeenCalledExactlyOnceWith(image)
+  })
+
+  it('marks individual media tiles without moving the layout or marking unrelated downloads', () => {
+    const other = { ...image, id: 'other', file_name: 'второе.png' }
+    const { rerender } = render(
+      <MessageAttachments
+        attachments={[image, other]}
+        mine
+        errors={new Map([[other.id, 'Не удалось скачать']])}
+      />,
+    )
+    expect(screen.getByRole('list')).toHaveAttribute('data-mine', 'true')
+    const [first, second] = screen.getAllByRole('listitem')
+    expect(first).not.toHaveAttribute('data-failed')
+    expect(second).toHaveAttribute('data-failed', 'true')
+
+    rerender(<MessageAttachments attachments={[image, other]} mine sendFailed />)
+    // Send failures are message-wide; do not single out an arbitrary attachment.
+    for (const tile of screen.getAllByRole('listitem')) {
+      expect(tile).toHaveAttribute('data-failed', 'true')
+    }
   })
 })

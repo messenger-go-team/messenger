@@ -85,7 +85,11 @@ function DraftFile({
   const video = /^video\/(?:mp4|quicktime|webm)$/i.test(file.type)
   const localPreview = previewUrl?.startsWith('blob:') ? previewUrl : null
   return (
-    <li className="attachment-draft-item" data-status={status}>
+    <li
+      className="attachment-draft-item"
+      data-status={status}
+      data-failed={Boolean(error) || status === 'error' ? true : undefined}
+    >
       {media ? (
         <div className="attachment-preview">
           {localPreview && raster ? (

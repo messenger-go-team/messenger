@@ -1,9 +1,12 @@
 import { Download, File, Image, LoaderCircle, RotateCcw, Video } from 'lucide-react'
 import { formatAttachmentSize, type MessageAttachment } from '@/api/attachments'
+import { areMessageAttachmentsMedia } from './mediaKind'
 import './attachments.css'
 
 interface MessageAttachmentsProps {
   attachments?: readonly MessageAttachment[]
+  mine?: boolean
+  sendFailed?: boolean
   onDownload?: (file: MessageAttachment) => void
   downloadingIds?: ReadonlySet<string>
   errors?: ReadonlyMap<string, string>
@@ -12,18 +15,21 @@ interface MessageAttachmentsProps {
 /** History and WebSocket describe the same cards. Only the download callback fetches bytes. */
 export function MessageAttachments({
   attachments,
+  mine,
+  sendFailed,
   onDownload,
   downloadingIds,
   errors,
 }: MessageAttachmentsProps) {
   if (!attachments?.length) return null
 
-  const allMedia = attachments.every(({ media_type }) => /^(?:image|video)\//i.test(media_type))
+  const allMedia = areMessageAttachmentsMedia(attachments)
   return (
     <ul
       className={allMedia ? 'attachment-message attachment-message-media' : 'attachment-message'}
       aria-label="Вложения к сообщению"
       data-count={attachments.length}
+      data-mine={mine || undefined}
     >
       {attachments.map((file) => {
         const { id, file_name, media_type, size_bytes } = file
@@ -36,7 +42,12 @@ export function MessageAttachments({
             : File
         const DownloadIcon = busy ? LoaderCircle : error ? RotateCcw : Download
         return (
-          <li key={id} className="attachment-message-item">
+          <li
+            key={id}
+            className="attachment-message-item"
+            // A failed send is atomic; the server does not identify a specific failed photo.
+            data-failed={(sendFailed || Boolean(error)) && allMedia ? true : undefined}
+          >
             <div className="attachment-message-content">
               <span className="attachment-file-glyph" aria-hidden="true">
                 <TypeIcon />
@@ -45,12 +56,25 @@ export function MessageAttachments({
                 <p className="attachment-file-name" title={file_name}>
                   {file_name}
                 </p>
-                <p className="attachment-file-meta">
-                  {formatAttachmentSize(size_bytes)}
-                  {busy ? ' · Скачивание…' : null}
-                </p>
+                <div className="attachment-message-meta">
+                  {!allMedia && onDownload ? (
+                    <button
+                      type="button"
+                      className="attachment-download-link"
+                      aria-label={`${error ? 'Повторить скачивание' : 'Скачать'}: ${file_name}`}
+                      disabled={busy}
+                      onClick={() => onDownload(file)}
+                    >
+                      {busy ? 'Скачивание…' : error ? 'Повторить' : 'Скачать'}
+                    </button>
+                  ) : null}
+                  <p className="attachment-file-meta">
+                    {formatAttachmentSize(size_bytes)}
+                    {allMedia && busy ? ' · Скачивание…' : null}
+                  </p>
+                </div>
               </div>
-              {onDownload ? (
+              {allMedia && onDownload ? (
                 <button
                   type="button"
                   className="attachment-action attachment-download"
