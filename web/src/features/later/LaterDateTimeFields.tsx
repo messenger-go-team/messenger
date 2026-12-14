@@ -16,7 +16,11 @@ const dayLabel = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'full' })
 const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
 const inputClass =
   'h-full min-w-0 rounded-md border-0 bg-transparent px-1 py-0 text-xs tabular-nums shadow-none focus-visible:ring-0 md:text-xs dark:bg-transparent'
-const timeInputClass = cn(inputClass, 'text-center focus-visible:bg-muted')
+const timeInputClass = cn(
+  inputClass,
+  'w-0 flex-1 rounded-[4px] px-0 text-center focus-visible:bg-border dark:focus-visible:bg-muted',
+  'forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-solid forced-colors:focus-visible:-outline-offset-2 forced-colors:focus-visible:outline-[Highlight]',
+)
 
 export function LaterDateTimeFields({
   dateId,
@@ -49,9 +53,8 @@ export function LaterDateTimeFields({
   const [dateSelected, setDateSelected] = useState(false)
   const [month, setMonth] = useState<Date | null>(null)
   const fieldClass = cn(
-    'mt-1 flex h-9 items-center rounded-lg border border-border',
+    'mt-1 flex h-9 items-center rounded-[8px] border border-border',
     (compactOnDesktop || desktopChatReminder) && 'lg:h-8',
-    desktopChatReminder && 'lg:rounded-[8px]',
   )
   const today = localDateInputValue()
   const [hours = '', minutes = ''] = time.split(':')
@@ -125,8 +128,8 @@ export function LaterDateTimeFields({
           <span id={`${timeId}-label`} className="block text-sm/5">
             Время
           </span>
-          <div className={fieldClass}>
-            <Clock aria-hidden className="ml-1.5 size-3.5 shrink-0 text-muted-foreground" />
+          <div className={cn(fieldClass, 'gap-0.5 px-[min(8px,8%)] py-[3px]')}>
+            <Clock aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
             <Input
               id={`${timeId}-hours`}
               aria-label="Часы"
