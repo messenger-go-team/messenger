@@ -107,7 +107,11 @@ export function ContactsPage() {
         } catch (error) {
           if (!mountedRef.current || requestId !== listRequestRef.current) return
           setListStatus((status) => (status === 'ready' ? 'ready' : 'error'))
-          setListError(loadErrorMessage(error, 'Не удалось загрузить контакты. Повторите попытку.'))
+          setListError(
+            error instanceof ApiError && error.status === 503
+              ? 'Сервис временно недоступен. Повторите попытку.'
+              : loadErrorMessage(error, 'Не удалось загрузить контакты. Повторите попытку.'),
+          )
         }
       })()
     }, 0)
@@ -467,7 +471,9 @@ export function ContactsPage() {
         <RetryPanel
           overlay
           className={
-            selectedChat ? 'max-lg:hidden lg:left-12 lg:right-auto lg:w-[344px]' : undefined
+            selectedChat
+              ? 'max-lg:hidden lg:left-12 lg:right-auto lg:w-[344px]'
+              : 'max-md:bottom-[72px] max-md:z-[31] max-md:items-end-safe max-md:overflow-y-auto'
           }
           message={listError}
           onRetry={() => setReloadKey((value) => value + 1)}

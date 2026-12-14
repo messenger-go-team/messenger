@@ -592,11 +592,11 @@ export function ChatThread({
   // WS snapshots can rebuild the same rows when only the header or receipts change.
   const messageRowOrder = useMemo(() => messages.map(({ key }) => key).join('\n'), [messages])
   useEffect(() => {
-    if (!stickToBottomRef.current) return
+    if (!showFeed || !stickToBottomRef.current) return
     const list = listRef.current
     if (!list) return
     list.scrollTop = list.scrollHeight
-  }, [history, messageRowOrder])
+  }, [history, messageRowOrder, showFeed])
 
   useEffect(() => {
     if (stickToBottomRef.current) {
@@ -1007,8 +1007,12 @@ export function ChatThread({
         onScroll={onScroll}
         data-testid="chat-thread-scroll"
       >
-        {!showFeed && (viewStatus === 'loading' || viewStatus === 'error') ? (
-          <ThreadPlaceholder decorative={viewStatus === 'error'} />
+        {!showFeed && viewStatus === 'loading' ? <ThreadPlaceholder /> : null}
+        {!showFeed && viewStatus === 'error' ? (
+          // Keep the decorative skeleton from extending the scroll height behind the retry.
+          <div className="pointer-events-none absolute inset-0 overflow-hidden px-3 py-4 md:px-5 lg:px-6">
+            <ThreadPlaceholder decorative />
+          </div>
         ) : null}
 
         {viewStatus === 'error' ? (
@@ -1016,6 +1020,7 @@ export function ChatThread({
             message={viewError ?? 'Не удалось загрузить сообщения. Повторите попытку.'}
             onRetry={() => void loadInitial()}
             overlay={!showFeed}
+            className={!showFeed ? 'items-center-safe overflow-y-auto py-2' : undefined}
           />
         ) : null}
 
