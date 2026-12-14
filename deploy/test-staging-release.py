@@ -167,6 +167,9 @@ def main():
         fixture = json.loads(config.stdout)
         for service in SERVICES:
             fixture["services"][service]["image"] = f"{project}-{service}:{HISTORY_V2_SHA}"
+        # Simulate the installed pre-attachments Compose configuration.
+        fixture["services"]["history"].pop("volumes", None)
+        fixture.get("volumes", {}).pop("attachments_data", None)
         fixture["services"]["chat"]["environment"]["WS_ALLOWED_ORIGINS"] = origin
         fixture["services"]["ingress"]["container_name"] = edge
         del fixture["services"]["ingress"]["ports"]
@@ -352,7 +355,15 @@ http {{
             assert "applying migrations before switching services (1:false,2:false)" in a_log
             assert "saved DB dump" in a_log
             assert "HTTPS /chats/00000000-0000-4000-8000-000000000001/receipts -> 401" in a_log
-            assert sql("SELECT version,dirty FROM public.history_schema_migrations;") == "4|f"
+            assert sql("SELECT version,dirty FROM public.history_schema_migrations;") == "5|f"
+            history_container = out(*compose, "ps", "-q", "history")
+            mounts = json.loads(out("docker", "inspect", "--format", "{{json .Mounts}}", history_container))
+            assert any(m["Destination"] == "/var/lib/messenger/attachments" and
+                       m["Type"] == "volume" and m["Name"] == project + "_attachments_data"
+                       for m in mounts), mounts
+            volume = project + "_attachments_data"
+            run("docker", "run", "--rm", "--mount", f"type=volume,source={volume},target=/data",
+                "--entrypoint", "sh", "postgres:18-alpine", "-c", "printf persistent > /data/sentinel")
             assert sql(f"SELECT last_read_seq,last_delivered_seq FROM history.chat_members WHERE user_id='{probe_user}'") == "3|5"
             login = urllib.request.Request(origin + "/auth/login", json.dumps(credentials).encode(),
                                            {"Content-Type": "application/json"})
@@ -405,13 +416,16 @@ http {{
 
             def assert_migrated_data():
                 assert out(*compose, "ps", "-q", "postgres") == db_container
-                assert sql("SELECT version,dirty FROM public.history_schema_migrations") == "4|f"
+                assert sql("SELECT version,dirty FROM public.history_schema_migrations") == "5|f"
                 assert sql(f"""
                     SELECT last_read_seq,last_delivered_seq,public_last_read_seq,public_last_delivered_seq
                     FROM history.chat_members WHERE chat_id='{chat_id}' ORDER BY user_id='{probe_user}' DESC
                 """).splitlines() == ["3|5|2|6", "2|4|1|4"]
 
             run(*script, "rollback", env=env)
+            run("docker", "run", "--rm", "--mount", f"type=volume,source={volume},target=/data",
+                "--entrypoint", "sh", "postgres:18-alpine", "-c",
+                "test $(cat /data/sentinel) = persistent")
             assert running_revisions() == [HISTORY_V2_SHA] * len(SERVICES)
             assert_web(HISTORY_V2_SHA)
             assert (snippets / "public-locations.conf").read_text() == baseline_snippet
@@ -423,7 +437,7 @@ http {{
                 with error:
                     assert error.code == 404, error
             assert_migrated_data()
-            print("PASS: rollback to v2 binaries preserves readiness, v4 schema and public cursors", flush=True)
+            print("PASS: rollback to v2 binaries preserves readiness, v5 schema and public cursors", flush=True)
 
             # Model a saved snapshot from the old CD: its hash has no replica-count
             # file. A failed first dual release must keep this marker usable.
@@ -756,10 +770,12 @@ fi
                 "./deploy/staging-rootless", env=env | {"STAGING_CHAT_E2E_ORIGIN": origin,
                                                        "STAGING_CHAT_E2E_PROJECT": project})
             print("PASS: changed backend bundle at the same SHA, idempotent retry, and rollback")
-            print("PASS: v2→v4, authenticated HTTPS receipts, A → B → duplicate B → failed Nginx, JS MIME and WSS → B → manual rollback A")
+            print("PASS: v2→v5, authenticated HTTPS receipts, A → B → duplicate B → failed Nginx, JS MIME and WSS → B → manual rollback A")
         finally:
             subprocess.run(["docker", "rm", "-f", outer], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             subprocess.run([*compose, "down", "-v"], check=False, stdout=subprocess.DEVNULL)
+            subprocess.run(["docker", "volume", "rm", project + "_attachments_data"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             for sha in RELEASES:
                 for service in SERVICES:
                     subprocess.run(["docker", "image", "rm", f"{project}-{service}:{sha}"],

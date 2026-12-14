@@ -134,6 +134,11 @@ jobs:
       - name: Run tests with race detector
         run: make test
 
+      - name: Verify attachment storage on PostgreSQL
+        run: |
+          test -n "$HISTORY_TEST_DATABASE_URL"
+          go test -race -count=1 -run '^TestStorageIntegration$' -v ./services/history/internal/attachments
+
       - name: Test real Nginx configurations and routing
         run: make test-nginx
 

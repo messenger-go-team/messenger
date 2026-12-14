@@ -18,6 +18,7 @@ GRANT USAGE ON SCHEMA history TO qa_history;
 GRANT SELECT, INSERT ON history.chats, history.chat_members, history.personal_chat_pairs,
     history.messages, history.later_entries, history.presence_deliveries TO qa_history;
 GRANT DELETE ON history.presence_deliveries TO qa_history;
+GRANT SELECT, INSERT, UPDATE, DELETE ON history.attachments TO qa_history;
 GRANT UPDATE (last_seq) ON history.chats TO qa_history;
 GRANT UPDATE (last_read_seq, last_delivered_seq, public_last_read_seq, public_last_delivered_seq)
     ON history.chat_members TO qa_history;
