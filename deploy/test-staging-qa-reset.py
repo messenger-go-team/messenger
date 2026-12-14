@@ -22,7 +22,12 @@ MIGRATIONS_V4 = (
     "services/history/migrations/000003_public_receipts.up.sql",
     "services/history/migrations/000004_presence_delivery.up.sql",
 )
+MIGRATIONS_V5 = (
+    *MIGRATIONS_V4,
+    "services/history/migrations/000005_attachments.up.sql",
+)
 PRESENCE_TABLE = "history.presence_deliveries"
+ATTACHMENTS_TABLE = "history.attachments"
 TABLES = (
     "auth.users", "history.chats", "history.chat_members",
     "history.personal_chat_pairs", "history.messages", "history.later_entries",
@@ -109,7 +114,7 @@ def snapshot(sql, tables):
     }
 
 
-def verify_reset(sql, reset, *, with_presence):
+def verify_reset(sql, reset, *, with_presence, with_attachments):
     tables = TABLES
     if with_presence:
         tables = (*tables, PRESENCE_TABLE)
@@ -120,10 +125,20 @@ def verify_reset(sql, reset, *, with_presence):
               ('{TARGET}', gen_random_uuid()), ('{CONTROL}', gen_random_uuid());
         """)
 
+    if with_attachments:
+        tables = (*tables, ATTACHMENTS_TABLE)
+        sql(f"""
+            INSERT INTO {ATTACHMENTS_TABLE}
+                (chat_id, uploader_id, filename, content_type, size_bytes, reserved_bytes,
+                 state, expires_at)
+            VALUES ('{CONTROL}', '{ALICE}', 'keep.txt', 'text/plain', 1, 0,
+                    'ready', now() + interval '1 day');
+        """)
+
     before = snapshot(sql, tables)
     preview = reset("--preview")
     assert preview.stdout.splitlines()[-1] == "ROLLBACK", preview.stdout
-    assert any([column.strip() for column in line.split("|")] == [TARGET, "2", "1"]
+    assert any([column.strip() for column in line.split("|")] == [TARGET, "2", "1", "0", "f"]
                for line in preview.stdout.splitlines()), preview.stdout
     assert snapshot(sql, tables) == before, "Preview changed database rows"
     print("PASS: preview reports target and counts and preserves all rows")
@@ -139,6 +154,30 @@ def verify_reset(sql, reset, *, with_presence):
 
     sql(f"DELETE FROM history.later_entries WHERE user_id = '{CAROL}'"
         f" AND message_id = '{TARGET_MESSAGE}';")
+    if with_attachments:
+        sql(f"""
+            INSERT INTO {ATTACHMENTS_TABLE}
+                (chat_id, uploader_id, filename, content_type, size_bytes, reserved_bytes,
+                 state, expires_at, message_id, position)
+            VALUES
+                ('{TARGET}', '{ALICE}', 'pending.txt', 'text/plain', 1, 0,
+                 'ready', now() + interval '1 day', NULL, NULL),
+                ('{TARGET}', '{ALICE}', 'sent.txt', 'text/plain', 1, 0,
+                 'ready', now() + interval '1 day', '{TARGET_MESSAGE}', 0);
+        """)
+        before_attachments_rejection = snapshot(sql, tables)
+        preview = reset("--preview")
+        assert any([column.strip() for column in line.split("|")] == [TARGET, "2", "1", "2", "t"]
+                   for line in preview.stdout.splitlines()), preview.stdout
+        assert snapshot(sql, tables) == before_attachments_rejection
+        rejected = reset("--apply", check=False)
+        assert rejected.returncode != 0, rejected.stdout
+        assert "refusing reset: chat still has attachments" in rejected.stderr, rejected.stderr
+        assert snapshot(sql, tables) == before_attachments_rejection
+        print("PASS: v5 preview counts sent and pending attachments; apply preserves all rows")
+        # These fixtures are rows only: there are no files in this test container.
+        sql(f"DELETE FROM {ATTACHMENTS_TABLE} WHERE chat_id = '{TARGET}';")
+
     applied = reset("--apply")
     assert applied.stdout.splitlines()[-1] == "COMMIT", applied.stdout
     target_messages = {m["id"] for m in before["history.messages"] if m["chat_id"] == TARGET}
@@ -158,14 +197,16 @@ def verify_reset(sql, reset, *, with_presence):
         expected[PRESENCE_TABLE] = [
             row for row in before[PRESENCE_TABLE] if row["chat_id"] != TARGET
         ]
+    if with_attachments:
+        expected[ATTACHMENTS_TABLE] = before[ATTACHMENTS_TABLE]
     assert snapshot(sql, tables) == expected, "Apply must delete only the QA chat and its dependencies"
     print("PASS: apply removes only the QA chat, messages, membership, pair and Later entry")
     if with_presence:
         print("PASS: v4 apply removes only the target presence reservation without a release")
 
 
-def test_reset(migrations, *, with_presence):
-    print(f"Testing QA reset on History {'v4' if with_presence else 'v2'}", flush=True)
+def test_reset(migrations, *, version):
+    print(f"Testing QA reset on History v{version}", flush=True)
     container = "messenger-qa-reset-test-" + secrets.token_hex(6)
     subprocess.run([
         "docker", "run", "--rm", "--detach", "--network", "none", "--name", container,
@@ -199,11 +240,12 @@ def test_reset(migrations, *, with_presence):
                 raise AssertionError(f"{mode} failed ({result.returncode}):\n{result.stdout}{result.stderr}")
             return result
 
-        verify_reset(sql, reset, with_presence=with_presence)
+        verify_reset(sql, reset, with_presence=version >= 4, with_attachments=version >= 5)
     finally:
         subprocess.run(["docker", "rm", "-f", container], check=True, stdout=subprocess.DEVNULL)
 
 
 if __name__ == "__main__":
-    test_reset(MIGRATIONS_V2, with_presence=False)
-    test_reset(MIGRATIONS_V4, with_presence=True)
+    test_reset(MIGRATIONS_V2, version=2)
+    test_reset(MIGRATIONS_V4, version=4)
+    test_reset(MIGRATIONS_V5, version=5)

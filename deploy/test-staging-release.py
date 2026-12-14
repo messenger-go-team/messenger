@@ -52,6 +52,7 @@ def main():
             run("tar", "-xf", "-", "-C", str(baseline), stdin=archive)
         binaries = work / "binaries"
         binaries.mkdir()
+        (binaries / "attachments").mkdir()
         nginx = work / "nginx"
         snippets = nginx / "snippets"
         shutil.copytree(REPO / "deploy/nginx/snippets", snippets)
@@ -188,7 +189,11 @@ def main():
             for sha in RELEASES:
                 for service in SERVICES:
                     filename = f"{service}-v2" if sha == HISTORY_V2_SHA else service
-                    recipe = f'FROM scratch\nCOPY --chmod=0555 {filename} /{service}\nUSER 65532:65532\nENTRYPOINT ["/{service}"]\n'
+                    recipe = f'FROM scratch\nCOPY --chmod=0555 {filename} /{service}\n'
+                    if service == "history" and sha != HISTORY_V2_SHA:
+                        # Match the real History image; Docker initializes the named volume from this directory.
+                        recipe += 'COPY --chown=65532:65532 --chmod=0700 attachments /var/lib/messenger/attachments\n'
+                    recipe += f'USER 65532:65532\nENTRYPOINT ["/{service}"]\n'
                     run("docker", "build", "-q", "-f", "-", "--label",
                         f"org.opencontainers.image.revision={sha}",
                         "-t", f"{project}-{service}:{sha}", str(binaries), input=recipe)

@@ -289,7 +289,7 @@ func TestHistoryReadinessRequiresMigrations(t *testing.T) {
 	if err := base.Ready(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	check := historyReadiness(base, saved)
+	check := historyReadiness(base, saved, nil)
 	if err := check(t.Context()); err == nil {
 		t.Fatal("API ready against v1 schema")
 	}
