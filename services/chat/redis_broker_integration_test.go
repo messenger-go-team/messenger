@@ -457,6 +457,55 @@ func assertRedisTestFence(t *testing.T, ws *wsEndpoint, userID string, tabs ...*
 	}
 }
 
+func TestRedisBrokerAttachmentOnlyAcrossReplicas(t *testing.T) {
+	redisURL, client := redisIntegrationClient(t)
+	prefix := "chat-attachments-" + newWSEventID()
+	first, second := newWSEventID(), newWSEventID()
+	history := startTestHistoryRPC(t, attachmentMessageTestServer{messageTestServer{
+		membershipTestServer: membershipTestServer{members: func(context.Context, *historyv1.GetChatMembersRequest) (*historyv1.GetChatMembersResponse, error) {
+			return &historyv1.GetChatMembersResponse{UserIds: []string{fanoutAlice, fanoutBob}}, nil
+		}},
+		save: func(_ context.Context, req *historyv1.SaveMessageRequest) (*historyv1.SaveMessageResponse, error) {
+			ids := req.GetAttachmentIds()
+			if req.GetBody() != "" || req.GetSenderId() != fanoutAlice || len(ids) != 2 || ids[0] != first || ids[1] != second {
+				t.Errorf("wrong attachment request: %v", req)
+			}
+			return &historyv1.SaveMessageResponse{
+				MessageId: sendTestMessageID, Seq: 1, CreatedAt: timestamppb.Now(),
+				Attachments: []*historyv1.Attachment{
+					{Id: first, FileName: "first.pdf", MediaType: "application/pdf", SizeBytes: 123},
+					{Id: second, FileName: "second.png", MediaType: "image/png", SizeBytes: 456},
+				},
+			}, nil
+		},
+	}})
+	wsA, brokerA, urlA := startRedisTestReplica(t, redisURL, prefix, history)
+	wsB, _, urlB := startRedisTestReplica(t, redisURL, prefix, history)
+	alice, _ := dialTestUser(t, urlA, fanoutAlice)
+	bob, _ := dialTestUser(t, urlB, fanoutBob)
+	waitForConnections(t, wsA, 1)
+	waitForConnections(t, wsB, 1)
+	waitRedisTestSubscribers(t, client, brokerA.userChannel(fanoutBob), 1)
+	id := newWSEventID()
+	if err := alice.WriteJSON(newWSEnvelope(wsSendType, id, map[string]any{
+		"chat_id": fanoutChat, "client_msg_id": sendTestClientID, "attachment_ids": []string{first, second},
+	})); err != nil {
+		t.Fatal(err)
+	}
+	var ack wsAckPayload
+	if got := readTestEvent(t, alice, "message.ack", &ack); got != id || ack.MessageID != sendTestMessageID {
+		t.Fatalf("unexpected ACK %s: %+v", got, ack)
+	}
+	var received wsNewPayload
+	readTestEvent(t, bob, "message.new", &received)
+	files := received.Attachments
+	if received.wsAckPayload != ack || received.Body != "" || received.SenderID != fanoutAlice || len(files) != 2 ||
+		files[0].ID != first || files[0].FileName != "first.pdf" || files[0].MediaType != "application/pdf" || files[0].SizeBytes != 123 ||
+		files[1].ID != second || files[1].FileName != "second.png" || files[1].MediaType != "image/png" || files[1].SizeBytes != 456 {
+		t.Fatalf("wrong attachment-only event on receiving replica: %+v", received)
+	}
+}
+
 func TestRedisBrokerTwoReplicas(t *testing.T) {
 	redisURL, client := redisIntegrationClient(t)
 	proxy := startRedisTestProxy(t, client.Options().Addr)

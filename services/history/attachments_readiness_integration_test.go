@@ -132,18 +132,22 @@ func TestHistoryAttachmentReadinessRuntimeRole(t *testing.T) {
 
 	check(http.StatusServiceUnavailable, "v5 missing")
 	applyHistoryMigration(t, owner, "000005_attachments")
-	applyHistoryMigration(t, owner, "000006_attachment_messages")
 	check(http.StatusServiceUnavailable, "attachments schema installed but grants missing")
 	exec("GRANT SELECT ON history.attachments TO " + role)
 	exec("GRANT UPDATE(message_id,position) ON history.attachments TO " + role)
-	if err := grpcCheck(t.Context()); err != nil {
-		t.Fatalf("gRPC readiness with message attachment grants: %v", err)
-	}
 	check(http.StatusServiceUnavailable, "upload and cleanup grants missing")
 	exec("GRANT DELETE ON history.attachments TO " + role)
 	exec("GRANT INSERT(chat_id,uploader_id,filename,content_type,size_bytes,reserved_bytes,state) ON history.attachments TO " + role)
 	exec("GRANT UPDATE(state,size_bytes,reserved_bytes,expires_at) ON history.attachments TO " + role)
-	check(http.StatusOK, "required attachment grants available")
+	if err := grpcCheck(t.Context()); err == nil {
+		t.Fatal("gRPC readiness must reject v5 even with attachment grants")
+	}
+	check(http.StatusServiceUnavailable, "v5 cannot save attachment-only messages")
+	applyHistoryMigration(t, owner, "000006_attachment_messages")
+	if err := grpcCheck(t.Context()); err != nil {
+		t.Fatalf("gRPC readiness with v6 and message attachment grants: %v", err)
+	}
+	check(http.StatusOK, "v6 and required attachment grants available")
 	exec("REVOKE UPDATE(reserved_bytes) ON history.attachments FROM " + role)
 	check(http.StatusServiceUnavailable, "required column grant missing")
 	exec("GRANT UPDATE(reserved_bytes) ON history.attachments TO " + role)

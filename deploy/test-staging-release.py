@@ -485,8 +485,18 @@ os.execv(probe, [probe, *sys.argv[1:]])
             assert_migrated_data()
             print("PASS: failed first dual release preserves the legacy runtime marker", flush=True)
 
-            deploy(A, a, 0)
+            # Exercise an existing v5 DB as well as the initial v2 upgrade.
+            run("docker", "run", "--rm", "--network", network,
+                "-e", "POSTGRES_DB=messenger_stage", "-e", "POSTGRES_HOST=postgres", "-e", "POSTGRES_PORT=5432",
+                "-e", "POSTGRES_USER=postgres", "-e", "POSTGRES_PASSWORD=lab-owner", "-e", "POSTGRES_SSLMODE=disable",
+                "-v", f"{a}:/release:ro", "-w", "/release", "--entrypoint", "/release/migrate",
+                "postgres:18-alpine", "-service=history", "-direction=down", "-steps=1")
+            assert sql("SELECT version,dirty FROM public.history_schema_migrations") == "5|f"
+            v5_output = deploy(A, a, 0)
+            assert "applying migrations before switching services (2:false,5:false)" in v5_output
+            assert_migrated_data()
             assert_receipts(public_cursors)
+            print("PASS: existing clean History v5 upgrades to v6", flush=True)
             assets_a = captured_assets()
             previous_activation = (state / "current").read_text()
             previous_web = os.readlink(web / "current")

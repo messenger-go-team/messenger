@@ -133,5 +133,19 @@ func (r *Repository) Ready(ctx context.Context) error {
 	if !allowed {
 		return chats.ErrUnavailable
 	}
+	// v5 has every attachment column but still rejects empty message bodies.
+	// Inspect the validated v6 constraint without needing migration-owner grants.
+	const bodyConstraint = `SELECT EXISTS (
+		SELECT 1 FROM pg_catalog.pg_constraint
+		WHERE conrelid = 'history.messages'::regclass
+			AND conname = 'messages_body_length_chk' AND contype = 'c' AND convalidated
+			AND pg_catalog.pg_get_expr(conbin, conrelid) = '(char_length(body) <= 4096)'
+	)`
+	if err := r.DB.QueryRowContext(ctx, bodyConstraint).Scan(&allowed); err != nil {
+		return err
+	}
+	if !allowed {
+		return chats.ErrUnavailable
+	}
 	return nil
 }

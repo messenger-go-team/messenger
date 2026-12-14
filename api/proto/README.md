@@ -44,6 +44,12 @@ created_at - обязательный валидный google.protobuf.Timestamp
 Выход: message_id, seq, created_at, duplicate, attachments.
 Пустые repeated-поля соответствуют сообщению без файлов.
 
+Chat отправляет сообщения с файлами только через SaveMessageWithAttachments.
+Этот метод принимает тот же запрос в обёртке и требует непустой список файлов.
+Если старая версия History отвечает UNIMPLEMENTED, Chat возвращает
+temporarily_unavailable без повтора через SaveMessage. Обычный текст
+продолжает использовать SaveMessage.
+
 1. History валидирует запрос и проверяет существование чата и актуальное участие
    sender_id. Проверка обязательна при каждом вызове, включая повторный.
 2. Уникальны (chat_id, seq) и (chat_id, sender_id, client_msg_id).

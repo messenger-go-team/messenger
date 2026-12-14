@@ -62,7 +62,15 @@ func TestAttachmentMessagesIntegration(t *testing.T) {
 	}
 	call := func(t *testing.T, req *historyv1.SaveMessageRequest, want codes.Code) *historyv1.SaveMessageResponse {
 		t.Helper()
-		out, err := rpc.SaveMessage(t.Context(), req)
+		var out *historyv1.SaveMessageResponse
+		var err error
+		if len(req.GetAttachmentIds()) == 0 {
+			out, err = rpc.SaveMessage(t.Context(), req)
+		} else {
+			var result *historyv1.SaveMessageWithAttachmentsResponse
+			result, err = rpc.SaveMessageWithAttachments(t.Context(), &historyv1.SaveMessageWithAttachmentsRequest{Message: req})
+			out = result.GetSaved()
+		}
 		if status.Code(err) != want || (out != nil) != (want == codes.OK) {
 			t.Fatalf("SaveMessage returned %v, %v; want %v", out, err, want)
 		}
@@ -94,7 +102,12 @@ func TestAttachmentMessagesIntegration(t *testing.T) {
 	assertAttachmentUnlinked(t, f.db, file1)
 	f.repo.MaxMessageAttachmentBytes = 30 << 20
 
-	text := call(t, send("обычный текст"), codes.OK)
+	textRequest := send("обычный текст")
+	if _, err := rpc.SaveMessageWithAttachments(t.Context(), &historyv1.SaveMessageWithAttachmentsRequest{Message: textRequest}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("attachment RPC accepted a message without attachments: %v", err)
+	}
+	assertMessageCounts(t, f.db, chat, 0, 0)
+	text := call(t, textRequest, codes.OK)
 	if len(text.Attachments) != 0 || text.Seq != 1 {
 		t.Fatal(text)
 	}
@@ -182,7 +195,7 @@ func TestAttachmentExpiresWhileSaveWaitsIntegration(t *testing.T) {
 	req := &historyv1.SaveMessageRequest{ChatId: chat, SenderId: userA, ClientMsgId: messageKey(t), AttachmentIds: []string{id}}
 	done := make(chan error, 1)
 	go func() {
-		_, err := rpc.SaveMessage(t.Context(), req)
+		_, err := rpc.SaveMessageWithAttachments(t.Context(), &historyv1.SaveMessageWithAttachmentsRequest{Message: req})
 		done <- err
 	}()
 	waitMessageQuery(t, f.db, "SELECT id FROM history.attachments", true)

@@ -16,6 +16,18 @@ type messageSaver interface {
 	Save(context.Context, messages.Input) (messages.Saved, error)
 }
 
+func (s *historyGRPC) SaveMessageWithAttachments(ctx context.Context, r *historyv1.SaveMessageWithAttachmentsRequest) (*historyv1.SaveMessageWithAttachmentsResponse, error) {
+	message := r.GetMessage()
+	if len(message.GetAttachmentIds()) == 0 {
+		return nil, status.Error(codes.InvalidArgument, "attachments required")
+	}
+	saved, err := s.SaveMessage(ctx, message)
+	if err != nil {
+		return nil, err
+	}
+	return &historyv1.SaveMessageWithAttachmentsResponse{Saved: saved}, nil
+}
+
 func (s *historyGRPC) SaveMessage(ctx context.Context, r *historyv1.SaveMessageRequest) (*historyv1.SaveMessageResponse, error) {
 	if r == nil {
 		return nil, status.Error(codes.InvalidArgument, "invalid message")

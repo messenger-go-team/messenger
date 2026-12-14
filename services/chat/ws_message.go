@@ -78,13 +78,24 @@ func (ws *wsEndpoint) handleWSCommand(ctx context.Context, socket *socketSession
 
 	rpcCtx, cancel := context.WithTimeout(ctx, ws.historyTimeout)
 	saveStarted := time.Now()
-	saved, err := ws.history.SaveMessage(rpcCtx, &historyv1.SaveMessageRequest{
+	request := &historyv1.SaveMessageRequest{
 		ChatId:        cmd.chatID,
 		SenderId:      socket.userID,
 		ClientMsgId:   cmd.clientMsgID,
 		Body:          cmd.body,
 		AttachmentIds: cmd.attachmentIDs,
-	})
+	}
+	var saved *historyv1.SaveMessageResponse
+	var err error
+	if len(cmd.attachmentIDs) != 0 {
+		// Older History versions ignored attachment_ids in SaveMessage.
+		// A distinct RPC fails before any write, even during a rolling rollback.
+		var result *historyv1.SaveMessageWithAttachmentsResponse
+		result, err = ws.history.SaveMessageWithAttachments(rpcCtx, &historyv1.SaveMessageWithAttachmentsRequest{Message: request})
+		saved = result.GetSaved()
+	} else {
+		saved, err = ws.history.SaveMessage(rpcCtx, request)
+	}
 	saveDuration := time.Since(saveStarted).Seconds()
 	cancel()
 	if err != nil {
@@ -94,6 +105,9 @@ func (ws *wsEndpoint) handleWSCommand(ctx context.Context, socket *socketSession
 		}
 		rpcCode := status.Code(err)
 		code := saveWSErrorCode(rpcCode)
+		if rpcCode == codes.Unimplemented && len(cmd.attachmentIDs) != 0 {
+			code = "temporarily_unavailable"
+		}
 		if code == "internal_error" {
 			ws.logger.Warn("history rejected message save", "grpc_code", rpcCode.String())
 		}

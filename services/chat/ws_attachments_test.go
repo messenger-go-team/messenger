@@ -45,6 +45,18 @@ func TestWSAttachmentMessageSize(t *testing.T) {
 	}
 }
 
+type attachmentMessageTestServer struct {
+	messageTestServer
+}
+
+func (s attachmentMessageTestServer) SaveMessageWithAttachments(ctx context.Context, req *historyv1.SaveMessageWithAttachmentsRequest) (*historyv1.SaveMessageWithAttachmentsResponse, error) {
+	out, err := s.save(ctx, req.GetMessage())
+	if err != nil {
+		return nil, err
+	}
+	return &historyv1.SaveMessageWithAttachmentsResponse{Saved: out}, nil
+}
+
 func TestWSAttachmentMessage(t *testing.T) {
 	files := []messageattachments.Metadata{
 		{ID: newWSEventID(), FileName: "первый.pdf", MediaType: "application/pdf", SizeBytes: 12345},
@@ -52,7 +64,7 @@ func TestWSAttachmentMessage(t *testing.T) {
 	}
 	ids := []string{files[0].ID, files[1].ID}
 	var saves atomic.Int32
-	history := startTestHistoryRPC(t, messageTestServer{
+	history := startTestHistoryRPC(t, attachmentMessageTestServer{messageTestServer{
 		membershipTestServer: membershipTestServer{members: func(context.Context, *historyv1.GetChatMembersRequest) (*historyv1.GetChatMembersResponse, error) {
 			return &historyv1.GetChatMembersResponse{UserIds: []string{fanoutAlice, fanoutBob}}, nil
 		}},
@@ -73,7 +85,7 @@ func TestWSAttachmentMessage(t *testing.T) {
 			}
 			return out, nil
 		},
-	})
+	}})
 	ws, url := startTestWSEndpoint(t, defaultWSTiming(), history)
 	alice, _ := dialTestUser(t, url, fanoutAlice)
 	bob, _ := dialTestUser(t, url, fanoutBob)
@@ -115,4 +127,35 @@ func TestWSAttachmentMessage(t *testing.T) {
 	assertNoBroadcast(t, ws, fanoutAlice, alice)
 	assertNoBroadcast(t, ws, fanoutBob, bob)
 	readTestSendError(t, alice, send(ids), "attachment_unavailable", false)
+}
+
+func TestWSAttachmentMessageDoesNotWriteToLegacyHistory(t *testing.T) {
+	var saves atomic.Int32
+	history := startTestHistoryRPC(t, messageTestServer{
+		save: func(_ context.Context, _ *historyv1.SaveMessageRequest) (*historyv1.SaveMessageResponse, error) {
+			// Old History would unconditionally treat a caption as plain text.
+			saves.Add(1)
+			return &historyv1.SaveMessageResponse{MessageId: sendTestMessageID, Seq: 1, CreatedAt: timestamppb.Now(), Duplicate: true}, nil
+		},
+	})
+	_, url := startTestWSEndpoint(t, defaultWSTiming(), history)
+	alice, _ := dialTestUser(t, url, fanoutAlice)
+	for _, body := range []string{"caption", ""} {
+		id := newWSEventID()
+		if err := alice.WriteJSON(newWSEnvelope(wsSendType, id, map[string]any{
+			"chat_id": fanoutChat, "client_msg_id": sendTestClientID, "body": body, "attachment_ids": []string{newWSEventID()},
+		})); err != nil {
+			t.Fatal(err)
+		}
+		readTestSendError(t, alice, id, "temporarily_unavailable", true)
+	}
+	if saves.Load() != 0 {
+		t.Fatal("attachment send reached the legacy SaveMessage method")
+	}
+	id := newWSEventID()
+	sendTestMessage(t, alice, id, sendTestClientID, "ordinary text")
+	var ack wsAckPayload
+	if got := readTestEvent(t, alice, "message.ack", &ack); got != id || ack.MessageID != sendTestMessageID || saves.Load() != 1 {
+		t.Fatalf("ordinary text did not reach legacy History: ack=%+v, saves=%d", ack, saves.Load())
+	}
 }

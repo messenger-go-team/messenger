@@ -16,6 +16,9 @@ service HistoryService {
   // attachment count or total size limit. FAILED_PRECONDITION: an attachment
   // is unavailable for this sender and chat.
   rpc SaveMessage(SaveMessageRequest) returns (SaveMessageResponse);
+  // SaveMessageWithAttachments requires nonempty attachment IDs. Use this
+  // method for all attachment writes: older servers reject it before saving.
+  rpc SaveMessageWithAttachments(SaveMessageWithAttachmentsRequest) returns (SaveMessageWithAttachmentsResponse);
   // GetChatMembers authorizes requester_id and returns current routing targets.
   rpc GetChatMembers(GetChatMembersRequest) returns (GetChatMembersResponse);
   // CheckMembership is a snapshot, not authorization for a subsequent write.
@@ -70,6 +73,14 @@ message SaveMessageResponse {
   bool duplicate = 4;
   // Saved metadata in request order, identical for an identical retry.
   repeated Attachment attachments = 5;
+}
+
+message SaveMessageWithAttachmentsRequest {
+  SaveMessageRequest message = 1;
+}
+
+message SaveMessageWithAttachmentsResponse {
+  SaveMessageResponse saved = 1;
 }
 
 message Attachment {
