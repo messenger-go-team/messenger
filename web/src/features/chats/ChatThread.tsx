@@ -24,6 +24,11 @@ import {
 } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import {
+  attachmentAcceptValue,
+  formatAttachmentSize,
+  type MessageAttachment,
+} from '@/api/attachments'
+import {
   getChatReceipts,
   getMessageContext,
   getMessageHistory,
@@ -34,6 +39,10 @@ import { ThreadPlaceholder } from '@/components/ScreenPlaceholders'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { AttachmentPicker } from '@/features/attachments/AttachmentPicker'
+import { MessageAttachments } from '@/features/attachments/MessageAttachments'
+import { useAttachmentDownload } from '@/features/attachments/useAttachmentDownload'
+import { useAttachmentDraft } from '@/features/attachments/useAttachmentDraft'
 import { useAuth } from '@/features/auth/useAuth'
 import { UserAvatar } from '@/features/avatar/UserAvatar'
 import {
@@ -79,6 +88,14 @@ type HistoryStatus = 'loading' | 'ready' | 'error' | 'empty'
 /** apply — страницу можно применить; stale — окно сменилось; superseded — после старта был новый отказ. */
 type AccessConfirmation = 'apply' | 'stale' | 'superseded'
 type MessageJump = { messageId: string; source: 'later' | 'search' }
+type AttachmentPickerState = {
+  identity: string
+  kind: 'media' | 'file'
+  caption: string
+  initialDraft: string
+  sending: boolean
+  sendError: string | null
+}
 
 interface ChatThreadProps {
   chatId: string
@@ -179,6 +196,24 @@ export function ChatThread({
   }
   const searchOpen = searchState.identity === searchIdentity && searchState.open
   const [draft, setDraft] = useState('')
+  const [pickerState, setPickerState] = useState<AttachmentPickerState | null>(null)
+  if (pickerState && pickerState.identity !== searchIdentity) setPickerState(null)
+  const picker = pickerState?.identity === searchIdentity ? pickerState : null
+  // Keep the transaction identity separate from React state: a second tap,
+  // a session change or closing the dialog can happen while HTTP is pending.
+  const attachmentSendRef = useRef<symbol | null>(null)
+  const [pickerClient, setPickerClient] = useState(client)
+  if (pickerClient !== client) {
+    setPickerClient(client)
+    if (picker?.sending) {
+      setPickerState({ ...picker, sending: false, sendError: 'Соединение изменилось. Повторите.' })
+    }
+  }
+  useLayoutEffect(() => {
+    return () => {
+      attachmentSendRef.current = null
+    }
+  }, [searchIdentity, client])
   const [composerOverFeed, setComposerOverFeed] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [visibilityTick, setVisibilityTick] = useState(0)
@@ -224,6 +259,16 @@ export function ChatThread({
     recordChatAccessDenial(userId, sessionEpoch, chatId)
     showAccessDenied()
   }, [chatId, sessionEpoch, showAccessDenied, userId])
+
+  const attachmentContext = {
+    chatId,
+    userId,
+    accessToken,
+    coordinatorEpoch,
+    disabled: accessBlocked || !userId,
+  }
+  const attachmentDraft = useAttachmentDraft(attachmentContext, denyHistoryAccess)
+  const attachmentDownload = useAttachmentDownload(attachmentContext, denyHistoryAccess)
 
   const denySearchAccess = useCallback(() => {
     setSearchState({ identity: searchIdentity, open: false })
@@ -839,31 +884,88 @@ export function ChatThread({
     }
   }
 
-  const send = (event: FormEvent) => {
-    event.preventDefault()
-    const body = draft.trim()
-    // Пока доступ к чату заблокирован, не отправляем и не очищаем черновик.
-    if (accessBlocked || !body || !client || !user) return
-    if (body.length > MAX_BODY_LENGTH) {
-      setSendError(`Сообщение не длиннее ${MAX_BODY_LENGTH} символов`)
-      return
+  const queueMessage = (body: string, attachments?: readonly MessageAttachment[]) => {
+    if (
+      accessBlocked ||
+      !client ||
+      !user ||
+      getChatAccessSnapshot(userId, sessionEpoch, chatId).blocked
+    ) {
+      return 'Нет доступа к отправке сообщения'
     }
-    if (snapshot.transport === 'auth_failed' || snapshot.transport === 'stopped') {
-      setSendError('Нет соединения для отправки')
-      return
-    }
+    if (body.length > MAX_BODY_LENGTH) return `Сообщение не длиннее ${MAX_BODY_LENGTH} символов`
+    const transport = client.getSnapshot().transport
+    if (transport === 'auth_failed' || transport === 'stopped') return 'Нет соединения для отправки'
     try {
-      client.sendMessage(chatId, body)
-      setDraft('')
-      setSendError(null)
+      if (attachments?.length) client.sendMessage(chatId, body, attachments)
+      else client.sendMessage(chatId, body)
       stickToBottomRef.current = true
       // Отправка из окна контекста возвращает ленту к последним сообщениям.
       if (hasMoreAfter) jumpToLatest()
       if (historyStatus === 'empty') setHistoryStatus('ready')
       // Close the on-screen keyboard while keeping focus for repeated keyboard sends.
       dismissVirtualKeyboardAfterSend()
+      return null
     } catch {
-      setSendError('Не удалось отправить сообщение')
+      return 'Не удалось отправить сообщение'
+    }
+  }
+
+  const send = (event: FormEvent) => {
+    event.preventDefault()
+    const body = draft.trim()
+    if (accessBlocked || picker || !body || !client || !user) return
+    const error = queueMessage(body)
+    if (!error) setDraft('')
+    setSendError(error)
+  }
+
+  const closeAttachments = () => {
+    attachmentSendRef.current = null
+    attachmentDraft.clear()
+    setPickerState(null)
+  }
+
+  const openAttachments = (kind: 'media' | 'file') => {
+    if (accessBlocked || !client || !accessToken) return
+    setSendError(null)
+    client.setTyping(chatId, false)
+    setPickerState({
+      identity: searchIdentity,
+      kind,
+      caption: draft,
+      initialDraft: draft,
+      sending: false,
+      sendError: null,
+    })
+    void attachmentDraft.loadLimits()
+  }
+
+  const sendAttachments = async () => {
+    if (!picker || attachmentSendRef.current || accessBlocked || !client) return
+    const request = Symbol()
+    attachmentSendRef.current = request
+    setPickerState({ ...picker, sending: true, sendError: null })
+    let sendFailure: string | null = null
+    try {
+      const attachments = await attachmentDraft.prepare()
+      if (attachmentSendRef.current !== request || !attachments?.length) return
+      sendFailure = queueMessage(picker.caption.trim(), attachments)
+      if (!sendFailure) {
+        setDraft((current) => (current === picker.initialDraft ? '' : current))
+        closeAttachments()
+      }
+    } catch {
+      sendFailure = 'Не удалось подготовить вложения. Повторите попытку.'
+    } finally {
+      if (attachmentSendRef.current === request) {
+        attachmentSendRef.current = null
+        setPickerState((current) =>
+          current?.identity === picker.identity
+            ? { ...current, sending: false, sendError: sendFailure }
+            : current,
+        )
+      }
     }
   }
 
@@ -874,6 +976,20 @@ export function ChatThread({
 
   const title = peerUsername?.trim() || 'Чат'
   const canSend = Boolean(draft.trim() && client && !accessBlocked)
+  const canAttach = Boolean(
+    accessToken &&
+    client &&
+    !accessBlocked &&
+    snapshot.transport !== 'auth_failed' &&
+    snapshot.transport !== 'stopped',
+  )
+  const attachmentLimits = attachmentDraft.limits
+  const acceptedAttachmentTypes = attachmentLimits?.uploads_enabled
+    ? attachmentAcceptValue(attachmentLimits, picker?.kind ?? 'file')
+    : ''
+  const attachmentLimitDescription = attachmentLimits?.uploads_enabled
+    ? `До ${Math.min(3, attachmentLimits.max_files_per_message)} файлов · ${formatAttachmentSize(attachmentLimits.max_file_bytes)} на файл · ${formatAttachmentSize(attachmentLimits.max_message_bytes)} всего`
+    : undefined
   const peerPresence = accessBlocked
     ? undefined
     : snapshot.presence.find((entry) => entry.user_id === peerId)
@@ -900,7 +1016,7 @@ export function ChatThread({
           replace={Boolean(backTo)}
           className={cn(
             'inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent',
-            backTo !== 'later' && 'lg:hidden',
+            backTo === 'contacts' ? 'lg:hidden' : !backTo && 'min-[768px]:hidden',
           )}
           aria-label={
             backTo === 'later'
@@ -1124,7 +1240,8 @@ export function ChatThread({
                   <div
                     className={cn(
                       // Figma Message / Bubble: top 12, sides 16, bottom 4, gap 8, max 480
-                      'flex max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-1 pl-4 text-sm',
+                      'flex min-w-0 max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-1 pl-4 text-sm',
+                      message.attachments?.length && 'max-w-[min(88%,480px)]',
                       getBubbleCornerClasses(messages, index),
                       startsDay && (message.mine ? 'lg:rounded-tr-[16px]' : 'lg:rounded-tl-[16px]'),
                       message.mine ? 'lg:rounded-br-[2px]' : 'lg:rounded-bl-[2px]',
@@ -1147,7 +1264,21 @@ export function ChatThread({
                       highlight === 'later' && 'ring-2 ring-primary',
                     )}
                   >
-                    <p className="whitespace-pre-wrap break-words">{message.body}</p>
+                    {message.attachments?.length ? (
+                      <MessageAttachments
+                        attachments={message.attachments}
+                        onDownload={
+                          message.id && message.status !== 'failed' && accessToken
+                            ? (file) => void attachmentDownload.download(file)
+                            : undefined
+                        }
+                        downloadingIds={attachmentDownload.downloadingIds}
+                        errors={attachmentDownload.errors}
+                      />
+                    ) : null}
+                    {message.body ? (
+                      <p className="whitespace-pre-wrap break-words">{message.body}</p>
+                    ) : null}
                     <div
                       className={cn(
                         'flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground lg:-mr-1',
@@ -1167,7 +1298,10 @@ export function ChatThread({
                         </time>
                       ) : null}
                       {message.mine ? <StatusLabel status={message.status} /> : null}
-                      {message.status === 'failed' ? (
+                      {message.status === 'failed' &&
+                      message.errorCode === 'attachment_unavailable' ? (
+                        <span className="text-destructive">Выберите вложения заново</span>
+                      ) : message.status === 'failed' ? (
                         <button
                           type="button"
                           className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
@@ -1222,23 +1356,67 @@ export function ChatThread({
         <label htmlFor={composerId} className="sr-only">
           Сообщение
         </label>
-        <Input
-          id={composerId}
-          value={draft}
-          onChange={(event) => {
-            const value = event.target.value
-            setDraft(value)
-            setSendError(null)
-            if (!accessBlocked) client?.setTyping(chatId, Boolean(value.trim()))
-          }}
-          onBlur={() => client?.setTyping(chatId, false)}
-          placeholder="Сообщение"
-          maxLength={MAX_BODY_LENGTH}
-          autoComplete="off"
-          // Figma Input: h 40; focus — border #94A3B8, без ring/glow
-          className="h-10 min-h-10 flex-1 rounded-lg border border-border bg-card px-4 py-0 focus:border-[#94A3B8] focus:ring-0 focus-visible:border-[#94A3B8] focus-visible:ring-0 focus-visible:ring-offset-0"
-          aria-invalid={Boolean(sendError)}
-        />
+        <div className="flex min-h-10 min-w-0 flex-1 items-center rounded-lg border border-border bg-card focus-within:border-[#94A3B8]">
+          <AttachmentPicker
+            key={searchIdentity}
+            disabled={!canAttach}
+            kind={picker?.kind ?? null}
+            files={attachmentDraft.files}
+            loadingLimits={attachmentDraft.loadingLimits}
+            limitsError={attachmentDraft.limitsError}
+            validationError={
+              picker?.sendError ??
+              attachmentDraft.validationError ??
+              attachmentDraft.selectionError ??
+              (attachmentLimits && !attachmentLimits.uploads_enabled
+                ? 'Загрузка новых файлов временно отключена'
+                : null)
+            }
+            totalBytes={attachmentDraft.totalBytes}
+            accept={acceptedAttachmentTypes}
+            mediaLabel="Фото"
+            limitDescription={attachmentLimitDescription}
+            fileLimit={attachmentLimits?.max_files_per_message}
+            canSend={
+              canAttach &&
+              attachmentLimits?.uploads_enabled === true &&
+              attachmentDraft.files.length > 0 &&
+              !attachmentDraft.validationError &&
+              !attachmentDraft.files.some((entry) => entry.status === 'uploading')
+            }
+            sending={picker?.sending}
+            caption={picker?.caption ?? ''}
+            maxCaptionLength={MAX_BODY_LENGTH}
+            onOpen={openAttachments}
+            onPick={attachmentDraft.addFiles}
+            onRemove={attachmentDraft.removeFile}
+            onRetry={(key) => void attachmentDraft.retryFile(key)}
+            onRetryLimits={() => void attachmentDraft.loadLimits()}
+            onCaptionChange={(caption) => {
+              setPickerState((current) =>
+                current ? { ...current, caption, sendError: null } : null,
+              )
+            }}
+            onSend={() => void sendAttachments()}
+            onClose={closeAttachments}
+          />
+          <Input
+            id={composerId}
+            value={draft}
+            onChange={(event) => {
+              const value = event.target.value
+              setDraft(value)
+              setSendError(null)
+              if (!accessBlocked) client?.setTyping(chatId, Boolean(value.trim()))
+            }}
+            onBlur={() => client?.setTyping(chatId, false)}
+            placeholder="Сообщение"
+            maxLength={MAX_BODY_LENGTH}
+            autoComplete="off"
+            className="h-10 min-h-10 min-w-0 flex-1 border-0 bg-transparent py-0 pr-3 pl-1 shadow-none focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent"
+            aria-invalid={Boolean(sendError)}
+          />
+        </div>
         <Button
           type="submit"
           size="icon"

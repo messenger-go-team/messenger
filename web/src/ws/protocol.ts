@@ -1,3 +1,4 @@
+import type { MessageAttachment } from '@/api/attachments'
 import type {
   ErrorEvent,
   KnownServerEvent,
@@ -20,6 +21,8 @@ import type {
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const UTC_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/
 const MAX_SEQUENCE = Number.MAX_SAFE_INTEGER
+// Wire capacity; live limits (including the smaller UI limit) come from History.
+const MAX_ATTACHMENT_IDS = 9
 
 type ParseResult =
   | { kind: 'known'; event: KnownServerEvent }
@@ -71,7 +74,38 @@ function isAckPayload(value: Record<string, unknown>): boolean {
 }
 
 function isNewPayload(value: Record<string, unknown>): boolean {
-  return isAckPayload(value) && isUuid(value.sender_id) && typeof value.body === 'string'
+  const { attachments } = value
+  return (
+    isAckPayload(value) &&
+    isUuid(value.sender_id) &&
+    typeof value.body === 'string' &&
+    (attachments === undefined ||
+      (Array.isArray(attachments) &&
+        attachments.every(isAttachmentMetadata) &&
+        isAttachmentIdList(attachments.map((item) => item.id)))) &&
+    (value.body.length > 0 || (Array.isArray(attachments) && attachments.length > 0))
+  )
+}
+
+export function isAttachmentMetadata(value: unknown): value is MessageAttachment {
+  return (
+    isObject(value) &&
+    isUuid(value.id) &&
+    typeof value.file_name === 'string' &&
+    value.file_name.length > 0 &&
+    typeof value.media_type === 'string' &&
+    value.media_type.length > 0 &&
+    isSequence(value.size_bytes)
+  )
+}
+
+function isAttachmentIdList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= MAX_ATTACHMENT_IDS &&
+    value.every(isUuid) &&
+    new Set(value.map((id) => id.toLowerCase())).size === value.length
+  )
 }
 
 function isReceiptPayload(value: Record<string, unknown>): boolean {
@@ -216,21 +250,21 @@ function hasUnpairedSurrogate(value: string): boolean {
 export function isValidOutgoingMessage(payload: unknown): payload is MessageSendPayload {
   if (
     !isObject(payload) ||
-    typeof payload.chat_id !== 'string' ||
-    typeof payload.client_msg_id !== 'string' ||
-    typeof payload.body !== 'string'
+    !isUuid(payload.chat_id) ||
+    !isUuid(payload.client_msg_id) ||
+    Object.keys(payload).some(
+      (key) => !['chat_id', 'client_msg_id', 'body', 'attachment_ids'].includes(key),
+    ) ||
+    (payload.attachment_ids !== undefined && !isAttachmentIdList(payload.attachment_ids)) ||
+    (payload.body !== undefined && typeof payload.body !== 'string')
   ) {
     return false
   }
-  if (hasUnpairedSurrogate(payload.body)) return false
-  const codePoints = Array.from(payload.body).length
+  const body = payload.body ?? ''
+  if (body === '') return (payload.attachment_ids?.length ?? 0) > 0
+  if (hasUnpairedSurrogate(body)) return false
   return (
-    isUuid(payload.chat_id) &&
-    isUuid(payload.client_msg_id) &&
-    codePoints >= 1 &&
-    codePoints <= 4096 &&
-    !/^\p{White_Space}+$/u.test(payload.body) &&
-    !payload.body.includes('\0')
+    Array.from(body).length <= 4096 && !/^\p{White_Space}+$/u.test(body) && !body.includes('\0')
   )
 }
 

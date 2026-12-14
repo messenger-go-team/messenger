@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { buildOfflineShellSw } from './offlineShellSwSource.ts'
 import { isPrivateHttpPath } from './privatePaths.ts'
 
@@ -44,7 +44,7 @@ describe('buildOfflineShellSw (#152)', () => {
     ).toThrow(/shellUrl/)
   })
 
-  describe('rollback self-removal on navigate (#152)', () => {
+  describe('generated fetch behavior', () => {
     interface FakeFetchEvent {
       request: { url: string; mode: string; method: string }
       respondWith: (promise: Promise<unknown>) => void
@@ -97,27 +97,32 @@ describe('buildOfflineShellSw (#152)', () => {
       ) => void
       runner(fakeSelf, fakeCaches, fetchMock)
 
+      async function dispatchFetch(url: string, mode = 'navigate', method = 'GET') {
+        const handler = listeners.get('fetch')
+        if (!handler) throw new Error('no fetch listener')
+        let responsePromise: Promise<unknown> | undefined
+        const waitPromises: Promise<unknown>[] = []
+        const event: FakeFetchEvent = {
+          request: { url, mode, method },
+          respondWith: (p) => {
+            responsePromise = p
+          },
+          waitUntil: (p) => {
+            waitPromises.push(p)
+          },
+        }
+        handler(event)
+        const response = await responsePromise
+        await Promise.all(waitPromises)
+        return response
+      }
+
       return {
         deletedCaches,
         unregisterCalls,
-        async dispatchNavigate(url = 'https://staging.tidingm.ru/app/') {
-          const handler = listeners.get('fetch')
-          if (!handler) throw new Error('no fetch listener')
-          let responsePromise: Promise<unknown> | undefined
-          const waitPromises: Promise<unknown>[] = []
-          const event: FakeFetchEvent = {
-            request: { url, mode: 'navigate', method: 'GET' },
-            respondWith: (p) => {
-              responsePromise = p
-            },
-            waitUntil: (p) => {
-              waitPromises.push(p)
-            },
-          }
-          handler(event)
-          const response = await responsePromise
-          await Promise.all(waitPromises)
-          return response
+        dispatchFetch,
+        dispatchNavigate(url = 'https://staging.tidingm.ru/app/') {
+          return dispatchFetch(url)
         },
       }
     }
@@ -180,5 +185,25 @@ describe('buildOfflineShellSw (#152)', () => {
       expect(sw.deletedCaches).toEqual([])
       expect(sw.unregisterCalls).toHaveLength(0)
     })
+
+    it.each([
+      ['/attachments/limits', 'cors', 'GET'],
+      ['/chats/abc/attachments', 'cors', 'POST'],
+      ['/chats/abc/attachments/file-id?download=1', 'cors', 'GET'],
+      ['/chats/abc/attachments/file-id', 'navigate', 'GET'],
+    ])(
+      'leaves %s (%s %s) to the browser without caching or shell fallback',
+      async (path, mode, method) => {
+        const fetchMock = vi.fn(async () => {
+          throw new TypeError('Failed to fetch')
+        })
+        const sw = runSw(fetchMock)
+
+        expect(
+          await sw.dispatchFetch(`https://staging.tidingm.ru${path}`, mode, method),
+        ).toBeUndefined()
+        expect(fetchMock).not.toHaveBeenCalled()
+      },
+    )
   })
 })
