@@ -946,7 +946,7 @@ describe('ContactsPage', () => {
     expect(await screen.findByRole('button', { name: /Добавить charlie_3/i })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Добавить charlie_3/i }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/не удалось загрузить контакты/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/сервис временно недоступен/i)
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Добавить charlie_3/i })).toBeInTheDocument()
 
@@ -983,7 +983,7 @@ describe('ContactsPage', () => {
     expect(await screen.findByText('charlie_3')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Удалить charlie_3/i }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/не удалось загрузить контакты/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/сервис временно недоступен/i)
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
     expect(screen.getByText('charlie_3')).toBeInTheDocument()
   })

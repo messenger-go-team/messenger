@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 
 const CARD_ACTION =
   'size-10 rounded-[8px] border-border p-0 text-muted-foreground hover:text-foreground lg:size-8'
+const COMPLETE_DIALOG_ACTION = 'h-8 w-20 rounded-[8px] bg-clip-border px-2'
 const AVATAR_COLORS = ['bg-[#aee6e8]', 'bg-[#c6eab7]', 'bg-[#eee9b5]']
 
 export function LaterCard({
@@ -115,11 +116,16 @@ export function LaterCard({
                   <AlertDialog.Description className="mt-2 text-sm text-muted-foreground">
                     Запись исчезнет из списка. Сообщение в чате останется.
                   </AlertDialog.Description>
-                  <div className="mt-4 flex justify-end gap-2">
-                    <AlertDialog.Close className={cn(buttonVariants({ variant: 'outline' }))}>
+                  <div className="mt-4 flex flex-wrap justify-end gap-2">
+                    <AlertDialog.Close
+                      className={cn(buttonVariants({ variant: 'outline' }), COMPLETE_DIALOG_ACTION)}
+                    >
                       Отмена
                     </AlertDialog.Close>
-                    <AlertDialog.Close className={cn(buttonVariants())} onClick={onComplete}>
+                    <AlertDialog.Close
+                      className={cn(buttonVariants(), COMPLETE_DIALOG_ACTION)}
+                      onClick={onComplete}
+                    >
                       Готово
                     </AlertDialog.Close>
                   </div>

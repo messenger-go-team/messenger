@@ -315,8 +315,17 @@ describe('ChatThread jump to message', () => {
       fireEvent.click(screen.getByRole('option', { name: new RegExp(bodyOf(targetSeq)) }))
 
       await waitFor(() => expect(bubble(targetSeq)).toHaveAttribute('data-highlighted', 'true'))
-      expect(screen.getByText(bodyOf(targetSeq)).parentElement).toHaveClass(selectedBackground)
-      expect(screen.getByText(bodyOf(targetSeq)).parentElement).not.toHaveClass('ring-primary')
+      const selectedBubble = screen.getByText(bodyOf(targetSeq)).parentElement
+      expect(selectedBubble).toHaveClass(
+        selectedBackground,
+        'border-transparent',
+        'shadow-none',
+        'transition-none',
+      )
+      expect(selectedBubble).not.toHaveClass('ring-primary')
+      expect(selectedBubble).not.toHaveClass('border-[#A5E8F0]')
+      expect(selectedBubble).not.toHaveClass('bg-gradient-to-b')
+      expect(selectedBubble).not.toHaveClass('shadow-[0_4px_12px_rgba(56,189,248,0.15)]')
       expect(requestedPaths).toContain(`/chats/${INITIAL_CHAT_ID}/messages/search`)
       expect(requestedPaths).toContain(
         `/chats/${INITIAL_CHAT_ID}/messages/${messageId(targetSeq)}/context`,

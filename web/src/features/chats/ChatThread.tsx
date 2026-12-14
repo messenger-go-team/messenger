@@ -592,11 +592,11 @@ export function ChatThread({
   // WS snapshots can rebuild the same rows when only the header or receipts change.
   const messageRowOrder = useMemo(() => messages.map(({ key }) => key).join('\n'), [messages])
   useEffect(() => {
-    if (!stickToBottomRef.current) return
+    if (!showFeed || !stickToBottomRef.current) return
     const list = listRef.current
     if (!list) return
     list.scrollTop = list.scrollHeight
-  }, [history, messageRowOrder])
+  }, [history, messageRowOrder, showFeed])
 
   useEffect(() => {
     if (stickToBottomRef.current) {
@@ -1007,8 +1007,12 @@ export function ChatThread({
         onScroll={onScroll}
         data-testid="chat-thread-scroll"
       >
-        {!showFeed && (viewStatus === 'loading' || viewStatus === 'error') ? (
-          <ThreadPlaceholder decorative={viewStatus === 'error'} />
+        {!showFeed && viewStatus === 'loading' ? <ThreadPlaceholder /> : null}
+        {!showFeed && viewStatus === 'error' ? (
+          // Keep the decorative skeleton from extending the scroll height behind the retry.
+          <div className="pointer-events-none absolute inset-0 overflow-hidden px-3 py-4 md:px-5 lg:px-6">
+            <ThreadPlaceholder decorative />
+          </div>
         ) : null}
 
         {viewStatus === 'error' ? (
@@ -1016,6 +1020,7 @@ export function ChatThread({
             message={viewError ?? 'Не удалось загрузить сообщения. Повторите попытку.'}
             onRetry={() => void loadInitial()}
             overlay={!showFeed}
+            className={!showFeed ? 'items-center-safe overflow-y-auto py-2' : undefined}
           />
         ) : null}
 
@@ -1128,19 +1133,19 @@ export function ChatThread({
                       getBubbleCornerClasses(messages, index),
                       startsDay && (message.mine ? 'lg:rounded-tr-[16px]' : 'lg:rounded-tl-[16px]'),
                       message.mine ? 'lg:rounded-br-[2px]' : 'lg:rounded-bl-[2px]',
-                      'transition-[box-shadow] duration-1000 ease-out motion-reduce:transition-none',
-                      highlight !== 'search' &&
-                        'group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-2 group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-primary',
-                      message.mine
+                      'border text-foreground',
+                      highlight === 'search'
                         ? [
-                            'border border-[#A5E8F0] text-foreground shadow-[0_4px_12px_rgba(56,189,248,0.15)]',
-                            highlight === 'search'
-                              ? 'bg-[#B2E8EC] dark:text-slate-900'
-                              : 'bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4]',
+                            // A search hit is a solid fill, without the normal border or glow.
+                            'border-transparent shadow-none transition-none dark:text-slate-900',
+                            message.mine ? 'bg-[#B2E8EC]' : 'bg-[#E2E8F0]',
                           ]
                         : [
-                            'border border-border text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
-                            highlight === 'search' ? 'bg-[#E2E8F0] dark:text-slate-900' : 'bg-card',
+                            'transition-[box-shadow] duration-1000 ease-out motion-reduce:transition-none',
+                            'group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-2 group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-primary',
+                            message.mine
+                              ? 'border-[#A5E8F0] bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4] shadow-[0_4px_12px_rgba(56,189,248,0.15)]'
+                              : 'border-border bg-card shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
                           ],
                       message.status === 'failed' && 'ring-2 ring-destructive/60',
                       message.status === 'sending' && 'opacity-80',
@@ -1211,9 +1216,9 @@ export function ChatThread({
       <ChatReminderAnchor />
       <form
         onSubmit={send}
-        // Figma Composer ~72 hug: input 40 + вертикальные отступы
+        // Figma: 44 px controls on compact layouts, 40 px on desktop.
         className={cn(
-          'flex shrink-0 items-center gap-2 border-t border-border bg-card px-3 py-4 max-md:peer-data-[slot=chat-search-navigation]/search-navigation:hidden md:px-5 lg:relative lg:z-10 lg:h-(--chat-composer-height) lg:border-t-0 lg:bg-background lg:px-6',
+          'flex shrink-0 items-center gap-3 bg-background px-4 py-4 max-md:peer-data-[slot=chat-search-navigation]/search-navigation:hidden md:px-6 lg:relative lg:z-10 lg:h-(--chat-composer-height)',
           feedOverlapsComposer &&
             composerOverFeed &&
             'lg:bg-background/70 lg:backdrop-blur-md lg:backdrop-saturate-50',
@@ -1235,8 +1240,8 @@ export function ChatThread({
           placeholder="Сообщение"
           maxLength={MAX_BODY_LENGTH}
           autoComplete="off"
-          // Figma Input: h 40; focus — border #94A3B8, без ring/glow
-          className="h-10 min-h-10 flex-1 rounded-lg border border-border bg-card px-4 py-0 focus:border-[#94A3B8] focus:ring-0 focus-visible:border-[#94A3B8] focus-visible:ring-0 focus-visible:ring-offset-0"
+          // Preserve the border-only focus treatment from the mockup.
+          className="h-11 min-h-11 flex-1 rounded-lg border border-border bg-card px-4 py-0 focus:border-[#94A3B8] focus:ring-0 focus-visible:border-[#94A3B8] focus-visible:ring-0 focus-visible:ring-offset-0 lg:h-10 lg:min-h-10"
           aria-invalid={Boolean(sendError)}
         />
         <Button
@@ -1244,10 +1249,10 @@ export function ChatThread({
           size="icon"
           // Active: brand cyan + glow; idle: pale circle + muted arrow
           className={cn(
-            'size-10 shrink-0 rounded-full border-0 bg-none from-transparent to-transparent shadow-none disabled:opacity-100',
+            'size-11 shrink-0 rounded-full border-0 bg-none from-transparent to-transparent shadow-none disabled:opacity-100 lg:size-10',
             canSend
               ? 'bg-[var(--brand-button-to)] text-white shadow-[0_4px_16px_color-mix(in_oklab,var(--brand-button-to)_55%,transparent)] hover:opacity-95'
-              : 'bg-[#e8eef2] text-[#8fa0b0]',
+              : 'bg-border text-[#8fa0b0]',
           )}
           disabled={!canSend}
           aria-label="Отправить"

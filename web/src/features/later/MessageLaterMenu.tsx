@@ -26,11 +26,12 @@ import { cn } from '@/lib/utils'
 type Panel = 'closed' | 'menu' | 'picker'
 const PANEL_GAP = 8
 const PANEL_WIDTH = 216
+const DESKTOP_PICKER_WIDTH = 214
 const MOBILE_MENU_WIDTH = 244
 
 /** Hover ряда: Figma 426:22967 — серо-голубой muted, не cyan accent. */
 const menuItemClass =
-  'mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring max-md:mx-0 max-md:h-9 max-md:w-full'
+  'mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-foreground hover:bg-muted focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring max-md:mx-0 max-md:h-9 max-md:w-full lg:h-7 lg:rounded-[4px] lg:py-0 lg:hover:bg-border'
 
 type MenuCloser = (returnFocus: boolean) => void
 
@@ -168,10 +169,11 @@ export function MessageLaterMenu({
       const isMobile = window.matchMedia?.(`(width < ${BREAKPOINTS.tablet}px)`).matches
       const menuWidth =
         (isMobile ?? window.innerWidth < BREAKPOINTS.tablet) ? MOBILE_MENU_WIDTH : PANEL_WIDTH
+      const pickerWidth = isDesktop ? DESKTOP_PICKER_WIDTH : PANEL_WIDTH
       placePanel(
         rect,
         floating,
-        panel === 'menu' ? menuWidth : PANEL_WIDTH,
+        panel === 'menu' ? menuWidth : pickerWidth,
         panel === 'picker' &&
           (isMobile ?? (viewport?.width ?? window.innerWidth) < BREAKPOINTS.tablet),
         pane,
@@ -314,7 +316,7 @@ export function MessageLaterMenu({
           <div
             ref={setFloating}
             style={{ width: PANEL_WIDTH }}
-            className="fixed z-50 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card shadow-md"
+            className="fixed z-50 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card shadow-md lg:rounded-[8px] lg:border-0"
             aria-busy={busy}
           >
             <div
@@ -324,12 +326,7 @@ export function MessageLaterMenu({
               className="py-1 max-md:p-[3px]"
               onKeyDown={onMenuKeyDown}
             >
-              <p
-                className={cn(
-                  'border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground max-md:flex max-md:h-9 max-md:items-center',
-                  align === 'start' && 'lg:text-sm lg:text-foreground',
-                )}
-              >
+              <p className="mb-1 border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground max-md:flex max-md:h-9 max-md:items-center lg:mx-1 lg:flex lg:h-7 lg:items-center lg:px-2 lg:py-0 lg:text-sm/5 lg:text-foreground">
                 Вернуться позже
               </p>
               <button
@@ -443,18 +440,19 @@ export function MessageLaterMenu({
             ref={setFloating}
             aria-busy={busy}
             style={{ width: PANEL_WIDTH }}
-            className="fixed z-50 overflow-y-auto overscroll-contain rounded-lg border border-border bg-card px-3 pt-2.5 pb-3.5 shadow-md"
+            className="fixed z-50 overflow-y-auto overscroll-contain rounded-lg border border-border bg-card px-3 pt-2.5 pb-3.5 shadow-md lg:rounded-[8px] lg:px-2 lg:pt-3 lg:pb-2"
           >
-            <Dialog.Title className="border-b border-border pb-2 text-sm/5 font-medium">
+            <Dialog.Title className="border-b border-border pb-2 text-sm/5 font-medium lg:-mx-1 lg:px-1">
               Напомнить
             </Dialog.Title>
-            <div className="mt-3.5">
+            <div className="mt-3.5 lg:mt-[11px]">
               <LaterDateTimeFields
                 dateId={dateId}
                 timeId={timeId}
                 date={picker.date}
                 time={picker.time}
                 dateRef={dateRef}
+                desktopChatReminder
                 onDateChange={(date) => {
                   setError(null)
                   setPicker((value) => ({ ...value, date }))
@@ -465,11 +463,11 @@ export function MessageLaterMenu({
                 }}
               />
             </div>
-            <div className="mt-[13px] flex justify-center">
+            <div className="mt-[13px] flex justify-center lg:mt-4">
               <Button
                 type="button"
                 variant="outline"
-                className="h-9 w-20"
+                className="h-9 w-20 lg:h-8"
                 aria-disabled={busy}
                 onClick={submitPicker}
               >
