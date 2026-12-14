@@ -326,7 +326,7 @@ export function MessageLaterMenu({
               className="py-1 max-md:p-[3px]"
               onKeyDown={onMenuKeyDown}
             >
-              <p className="border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground max-md:flex max-md:h-9 max-md:items-center lg:mx-1 lg:mb-1 lg:flex lg:h-7 lg:items-center lg:px-2 lg:py-0 lg:text-sm/5 lg:text-foreground">
+              <p className="mb-1 border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground max-md:flex max-md:h-9 max-md:items-center lg:mx-1 lg:flex lg:h-7 lg:items-center lg:px-2 lg:py-0 lg:text-sm/5 lg:text-foreground">
                 Вернуться позже
               </p>
               <button
