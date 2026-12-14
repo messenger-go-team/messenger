@@ -43,6 +43,7 @@ import { AttachmentPicker } from '@/features/attachments/AttachmentPicker'
 import { MessageAttachments } from '@/features/attachments/MessageAttachments'
 import { areMessageAttachmentsMedia } from '@/features/attachments/mediaKind'
 import { useAttachmentDownload } from '@/features/attachments/useAttachmentDownload'
+import { useAttachmentPreview } from '@/features/attachments/useAttachmentPreview'
 import { useAttachmentDraft } from '@/features/attachments/useAttachmentDraft'
 import { useAuth } from '@/features/auth/useAuth'
 import { UserAvatar } from '@/features/avatar/UserAvatar'
@@ -276,6 +277,7 @@ export function ChatThread({
   }
   const attachmentDraft = useAttachmentDraft(attachmentContext, denyHistoryAccess)
   const attachmentDownload = useAttachmentDownload(attachmentContext, denyHistoryAccess)
+  const attachmentPreview = useAttachmentPreview(attachmentContext)
 
   const denySearchAccess = useCallback(() => {
     setSearchState({ identity: searchIdentity, open: false })
@@ -1307,6 +1309,11 @@ export function ChatThread({
                         attachments={message.attachments}
                         mine={message.mine}
                         sendFailed={message.status === 'failed'}
+                        preview={
+                          message.id && message.status !== 'failed' && message.status !== 'sending'
+                            ? attachmentPreview
+                            : undefined
+                        }
                         onDownload={
                           message.id && message.status !== 'failed' && accessToken
                             ? (file) => void attachmentDownload.download(file)
