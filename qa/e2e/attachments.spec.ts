@@ -1,6 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { expect } from '@playwright/test'
-import { history, login, openPersonalChat, register, reloadAndReadHistory, test, thread } from './fixtures'
+import type { WebSocketRoute } from '@playwright/test'
+import {
+  chatSocket, history, login, messageRow, openPersonalChat, register, reloadAndReadHistory,
+  sendMessage, test, thread,
+} from './fixtures'
 
 const chosen = [
   { name: 'one.txt', mimeType: 'text/plain', buffer: Buffer.from('Первый файл Tiding') },
@@ -120,4 +124,87 @@ test('a chat access denial stops remaining uploads and does not reopen the disca
   await page.getByRole('button', { name: 'Повторить', exact: true }).click()
   await expect(thread(page, b).getByRole('button', { name: 'Прикрепить' })).toBeEnabled()
   await expect(dialog).toHaveCount(0)
+})
+
+
+test('a recipient recovers a missed attachment through History on WebSocket reconnect without reload', async ({
+  page, peer, request, baseURL,
+}) => {
+  if (!baseURL) throw new Error('Configure the E2E baseURL')
+  let connected = 0
+  let upstream: WebSocketRoute | undefined
+  let allowReconnect!: () => void
+  const reconnectGate = new Promise<void>((resolve) => { allowReconnect = resolve })
+  await peer.routeWebSocket((url) => chatSocket(url, baseURL), async (client) => {
+    connected++
+    if (connected > 1) await reconnectGate
+    const server = client.connectToServer()
+    upstream = server
+    let closing = false
+    server.onClose((code, reason) => {
+      if (closing) return
+      closing = true
+      void client.close({ code, reason })
+    })
+    client.onClose((code, reason) => {
+      if (closing) return
+      closing = true
+      void server.close({ code, reason })
+    })
+  })
+
+  try {
+    const [a, b] = [await register(request), await register(request)]
+    await login(page, a)
+    const peerToken = await login(peer, b)
+    const chatId = await openPersonalChat(page, a, b, 201)
+    expect(await openPersonalChat(peer, b, a, 200)).toBe(chatId)
+    await sendMessage(page, b, 'Последнее сообщение перед отключением')
+    const before = messageRow(peer, a, 'Последнее сообщение перед отключением')
+    await expect(before).toHaveAttribute('data-seq', '1')
+    expect(connected).toBe(1)
+    if (!upstream) throw new Error('Recipient never connected to the upstream WebSocket')
+    const documentUrl = peer.url()
+    const navigations: string[] = []
+    peer.on('framenavigated', (frame) => {
+      if (frame === peer.mainFrame()) navigations.push(frame.url())
+    })
+
+    await upstream.close({ code: 4001, reason: 'E2E controlled recipient disconnect' })
+    await expect.poll(() => connected).toBe(2)
+
+    const file = { name: 'missed.txt', mimeType: 'text/plain', buffer: Buffer.from('Пропущенное вложение') }
+    const attach = thread(page, b).getByRole('button', { name: 'Прикрепить', exact: true })
+    await attach.click()
+    await page.getByRole('button', { name: 'Файл', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Отправить файл' })
+    await dialog.getByTestId('attachment-input').setInputFiles(file)
+    await dialog.getByRole('button', { name: 'Отправить вложения' }).click()
+    await expect.poll(async () => (await history(request, chatId, peerToken)).length).toBe(2)
+    const missed = (await history(request, chatId, peerToken))[1]
+    expect(missed).toMatchObject({
+      seq: 2,
+      attachments: [{
+        id: expect.any(String), file_name: file.name, size_bytes: file.buffer.length, media_type: file.mimeType,
+      }],
+    })
+    const downloadButton = thread(peer, a).getByRole('button', { name: 'Скачать: missed.txt', exact: true })
+    await expect(downloadButton).toHaveCount(0)
+
+    const caughtUp = peer.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return response.request().method() === 'GET' && url.pathname === `/chats/${chatId}/messages` &&
+        url.searchParams.get('after_seq') === '1' && response.status() === 200
+    })
+    allowReconnect()
+    expect(await (await caughtUp).json()).toMatchObject({ messages: [missed] })
+    await expect(downloadButton).toBeEnabled()
+    await expect(downloadButton).toHaveCount(1)
+    const [download] = await Promise.all([peer.waitForEvent('download'), downloadButton.click()])
+    expect(await readFile(await download.path())).toEqual(file.buffer)
+    expect(navigations).toEqual([])
+    await expect(peer).toHaveURL(documentUrl)
+  } finally {
+    allowReconnect()
+  }
 })
