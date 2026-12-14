@@ -26,6 +26,7 @@ export function LaterDateTimeFields({
   dateRef,
   disabled,
   compactOnDesktop,
+  desktopChatReminder,
   onClearDate,
   onCancel,
   onDateChange,
@@ -38,6 +39,7 @@ export function LaterDateTimeFields({
   dateRef?: Ref<HTMLInputElement>
   disabled?: boolean
   compactOnDesktop?: boolean
+  desktopChatReminder?: boolean
   onClearDate?: () => void
   onCancel?: () => void
   onDateChange: (value: string) => void
@@ -48,7 +50,8 @@ export function LaterDateTimeFields({
   const [month, setMonth] = useState<Date | null>(null)
   const fieldClass = cn(
     'mt-1 flex h-9 items-center rounded-lg border border-border',
-    compactOnDesktop && 'lg:h-8',
+    (compactOnDesktop || desktopChatReminder) && 'lg:h-8',
+    desktopChatReminder && 'lg:rounded-[8px]',
   )
   const today = localDateInputValue()
   const [hours = '', minutes = ''] = time.split(':')
@@ -68,7 +71,7 @@ export function LaterDateTimeFields({
 
   return (
     <Popover.Root open={month !== null} onOpenChange={openCalendar}>
-      <div className="grid grid-cols-2 gap-4">
+      <div className={cn('grid grid-cols-2 gap-4', desktopChatReminder && 'lg:gap-3')}>
         <div className="min-w-0">
           <label htmlFor={dateId} className="block text-sm/5">
             Дата

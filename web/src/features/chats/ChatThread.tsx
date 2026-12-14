@@ -1211,9 +1211,9 @@ export function ChatThread({
       <ChatReminderAnchor />
       <form
         onSubmit={send}
-        // Figma Composer ~72 hug: input 40 + вертикальные отступы
+        // Figma: 44 px controls on compact layouts, 40 px on desktop.
         className={cn(
-          'flex shrink-0 items-center gap-2 border-t border-border bg-card px-3 py-4 max-md:peer-data-[slot=chat-search-navigation]/search-navigation:hidden md:px-5 lg:relative lg:z-10 lg:h-(--chat-composer-height) lg:border-t-0 lg:bg-background lg:px-6',
+          'flex shrink-0 items-center gap-3 bg-background px-4 py-4 max-md:peer-data-[slot=chat-search-navigation]/search-navigation:hidden md:px-6 lg:relative lg:z-10 lg:h-(--chat-composer-height)',
           feedOverlapsComposer &&
             composerOverFeed &&
             'lg:bg-background/70 lg:backdrop-blur-md lg:backdrop-saturate-50',
@@ -1235,8 +1235,8 @@ export function ChatThread({
           placeholder="Сообщение"
           maxLength={MAX_BODY_LENGTH}
           autoComplete="off"
-          // Figma Input: h 40; focus — border #94A3B8, без ring/glow
-          className="h-10 min-h-10 flex-1 rounded-lg border border-border bg-card px-4 py-0 focus:border-[#94A3B8] focus:ring-0 focus-visible:border-[#94A3B8] focus-visible:ring-0 focus-visible:ring-offset-0"
+          // Preserve the border-only focus treatment from the mockup.
+          className="h-11 min-h-11 flex-1 rounded-lg border border-border bg-card px-4 py-0 focus:border-[#94A3B8] focus:ring-0 focus-visible:border-[#94A3B8] focus-visible:ring-0 focus-visible:ring-offset-0 lg:h-10 lg:min-h-10"
           aria-invalid={Boolean(sendError)}
         />
         <Button
@@ -1244,10 +1244,10 @@ export function ChatThread({
           size="icon"
           // Active: brand cyan + glow; idle: pale circle + muted arrow
           className={cn(
-            'size-10 shrink-0 rounded-full border-0 bg-none from-transparent to-transparent shadow-none disabled:opacity-100',
+            'size-11 shrink-0 rounded-full border-0 bg-none from-transparent to-transparent shadow-none disabled:opacity-100 lg:size-10',
             canSend
               ? 'bg-[var(--brand-button-to)] text-white shadow-[0_4px_16px_color-mix(in_oklab,var(--brand-button-to)_55%,transparent)] hover:opacity-95'
-              : 'bg-[#e8eef2] text-[#8fa0b0]',
+              : 'bg-border text-[#8fa0b0]',
           )}
           disabled={!canSend}
           aria-label="Отправить"
