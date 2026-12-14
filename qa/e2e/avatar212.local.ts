@@ -6,6 +6,8 @@ import { login, loginFromForm, openPersonalChat, register, test, thread, waitFor
 const origins = process.env.E2E_AVATAR_FIXTURES ?? '/fixtures'
 const file = (name: string) => path.join(origins, name)
 const avatars = 'img[src^="blob:"]'
+const profileAvatarInput = 'input[type=file][accept="image/jpeg,image/png"]'
+const profileAvatarGroup = 'main div:has(> ' + profileAvatarInput + ')'
 
 interface DeferredAvatarUpload {
   backend: { status: number; version: string | null } | null
@@ -14,9 +16,15 @@ interface DeferredAvatarUpload {
   restore: () => void
 }
 
+interface ProfileAvatarWatch {
+  report: () => { groupsSeen: number; imagesSeen: number }
+  stop: () => void
+}
+
 declare global {
   interface Window {
     avatar212DeferredUpload?: DeferredAvatarUpload
+    avatar212ProfileWatch?: ProfileAvatarWatch
   }
 }
 
@@ -62,6 +70,88 @@ async function deferAvatarSuccess(page: Page) {
   })
 }
 
+async function watchProfileAvatar(page: Page) {
+  await page.evaluate((inputSelector) => {
+    const groups = new Set<Element>()
+    const images = new Set<HTMLImageElement>()
+
+    const rememberGroup = (group: Element | null) => {
+      if (!group || group.localName !== 'div') return
+      const main = group.closest('main')
+      // The exact file picker anchors the avatar group. The heading excludes
+      // any connected picker in another view; removed groups can be detached.
+      if ((group.isConnected || main) && main?.querySelector('h1')?.textContent?.trim() !== 'Профиль') return
+      groups.add(group)
+    }
+    const rememberPickers = (root: Node) => {
+      if (!(root instanceof Element)) return
+      if (root.matches(inputSelector)) rememberGroup(root.parentElement)
+      for (const input of root.querySelectorAll(inputSelector)) rememberGroup(input.parentElement)
+    }
+    const rememberImages = (root: Node) => {
+      if (!(root instanceof Element)) return
+      if (root instanceof HTMLImageElement) images.add(root)
+      for (const img of root.querySelectorAll('img')) images.add(img)
+    }
+
+    const process = (records: MutationRecord[]) => {
+      if (!/^\/app\/profile\/?$/.test(location.pathname)) return
+
+      // Mutation records keep nodes that have already been removed. Recover
+      // their parent links too, so image changes in a branch detached in the
+      // very same delivery batch don't disappear from the observation.
+      const previousParents = new Map<Node, Set<Node>>()
+      for (const record of records) {
+        for (const node of [...record.addedNodes, ...record.removedNodes]) {
+          let parents = previousParents.get(node)
+          if (!parents) previousParents.set(node, parents = new Set())
+          parents.add(record.target)
+          if (node instanceof Element && node.matches(inputSelector)) {
+            rememberGroup(record.target instanceof Element ? record.target : null)
+          }
+          rememberPickers(node)
+        }
+      }
+      const inAvatarGroup = (node: Node) => {
+        const pending = [node]
+        const visited = new Set<Node>()
+        for (const part of pending) {
+          if (part instanceof Element && groups.has(part)) return true
+          if (visited.has(part)) continue
+          visited.add(part)
+          if (part.parentNode) pending.push(part.parentNode)
+          pending.push(...(previousParents.get(part) ?? []))
+        }
+        return false
+      }
+      for (const group of groups) rememberImages(group)
+      for (const record of records) {
+        if (!inAvatarGroup(record.target)) continue
+        if (record.target instanceof HTMLImageElement) images.add(record.target)
+        for (const node of [...record.addedNodes, ...record.removedNodes]) rememberImages(node)
+      }
+    }
+
+    const observer = new MutationObserver(process)
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['src', 'srcset'],
+    })
+    window.avatar212ProfileWatch = {
+      report: () => {
+        process(observer.takeRecords())
+        return { groupsSeen: groups.size, imagesSeen: images.size }
+      },
+      stop: () => {
+        observer.disconnect()
+        delete window.avatar212ProfileWatch
+      },
+    }
+  }, profileAvatarInput)
+}
+
 async function expectColor(img: Locator, color: 'red' | 'blue') {
   await expect(img).toBeVisible()
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => {
@@ -99,8 +189,11 @@ test('avatar A/B: initials, upload, replacement across screens, failures and acc
 }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 810 })
   await peer.setViewportSize({ width: 360, height: 810 })
-  const a = await register(request)
-  const b = await register(request)
+  const a = await register(request, 'a212_')
+  const b = await register(request, 'b212_')
+  const aInitial = a.username[0].toUpperCase()
+  const bInitial = b.username[0].toUpperCase()
+  expect(aInitial).not.toBe(bInitial)
   const aToken = await login(page, a)
   const bToken = await login(peer, b)
   const headers = { Authorization: 'Bearer ' + aToken }
@@ -131,7 +224,7 @@ test('avatar A/B: initials, upload, replacement across screens, failures and acc
   }
 
   await test.step('initials before upload, red PNG visible to A and B', async () => {
-    await expect(header().getByText(a.username[0].toUpperCase(), { exact: true })).toBeVisible()
+    await expect(header().getByText(aInitial, { exact: true })).toBeVisible()
     await expect(header().locator(avatars)).toHaveCount(0)
     await page.goto('/app/profile')
     await expect(page.getByRole('button', { name: 'Загрузить фото профиля' })).toBeAttached()
@@ -202,12 +295,23 @@ test('avatar A/B: initials, upload, replacement across screens, failures and acc
       await page.getByRole('button', { name: 'Выйти', exact: true }).click()
       await page.getByRole('alertdialog').getByRole('button', { name: 'Выйти', exact: true }).click()
       const currentToken = await loginFromForm(page, b)
-      // Use a SPA link so the original JavaScript upload continuation is
-      // still alive. A full navigation would discard the evidence.
+      // Watch before the SPA mount; in B's chat list, A's photo is legitimate.
+      // Avoid a full navigation so the old upload continuation stays alive.
+      await watchProfileAvatar(page)
       await page.getByRole('link', { name: 'Профиль', exact: true }).click()
-      await expect(page.getByText(b.username, { exact: true })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Загрузить фото профиля' })).toBeVisible()
-      await expect(profileAvatar).toHaveCount(0)
+      const bAvatar = page.locator(profileAvatarGroup)
+      const expectBInitial = async () => {
+        await expect(page.getByText(b.username, { exact: true })).toBeVisible()
+        await expect(bAvatar.getByText(bInitial, { exact: true })).toBeVisible()
+        await expect(bAvatar.getByText(aInitial, { exact: true })).toHaveCount(0)
+        await expect(bAvatar.getByRole('button', { name: 'Загрузить фото профиля' })).toBeVisible()
+        await expect(bAvatar.locator('img')).toHaveCount(0)
+      }
+      await expectBInitial()
+      const report = () => page.evaluate(() => window.avatar212ProfileWatch?.report())
+      const mount = await report()
+      expect(mount?.groupsSeen, 'the observer saw B’s profile mount').toBeGreaterThan(0)
+      expect(mount?.imagesSeen, 'no image appeared while mounting B’s profile').toBe(0)
 
       await page.evaluate(() => window.avatar212DeferredUpload!.release())
       await expect.poll(
@@ -215,15 +319,19 @@ test('avatar A/B: initials, upload, replacement across screens, failures and acc
         { message: 'the browser read A’s successful response after B logged in' },
       ).toBe(uploaded?.version)
 
-      await expect(page.getByText(b.username, { exact: true })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Загрузить фото профиля' })).toBeVisible()
-      await expect(profileAvatar).toHaveCount(0)
+      await expectBInitial()
       const current = await request.get('/me', { headers: { Authorization: 'Bearer ' + currentToken } })
       expect(current.status()).toBe(200)
       expect(await current.json()).toMatchObject({ id: b.id, avatar_version: null })
       await page.screenshot({ path: testInfo.outputPath('A-browser-now-B-profile.png') })
+      const history = await report()
+      expect(history?.groupsSeen, 'the observer saw B’s profile avatar group').toBeGreaterThan(0)
+      expect(history?.imagesSeen, 'no image appeared even transiently in B’s avatar group').toBe(0)
     } finally {
-      await page.evaluate(() => window.avatar212DeferredUpload?.restore())
+      await page.evaluate(() => {
+        window.avatar212ProfileWatch?.stop()
+        window.avatar212DeferredUpload?.restore()
+      })
     }
   })
 })
