@@ -351,22 +351,20 @@ export function ChatListPage() {
   const selectedPeer = chatId ? (selectedPeerMember?.username ?? null) || peerFromState : null
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground [--chat-list-width:clamp(240px,calc(16vw_+_113px),344px)] md:flex-row">
-      {/* На телефоне открыт один экран, с 768px переписка видна рядом со списком. */}
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground md:flex-row">
+      {/* Mobile/tablet: hide nav in thread (Figma full-bleed chat). Desktop keeps rail. */}
       <AppNav
         active="chats"
         onLogout={() => void logout()}
-        className={cn(
-          'order-last md:order-first min-[768px]:w-12 min-[768px]:bg-card min-[768px]:py-4',
-          chatId && 'max-[768px]:hidden',
-        )}
+        className={cn('order-last md:order-first', chatId && 'max-lg:hidden')}
       />
 
       <aside
         className={cn(
           'relative z-10 min-h-0 min-w-0 flex-1 flex-col bg-card',
-          'min-[768px]:w-(--chat-list-width) min-[768px]:flex-none min-[768px]:border-r min-[768px]:border-border',
-          chatId ? 'hidden min-[768px]:flex' : 'flex',
+          // Tablet: full width after rail. Desktop: narrow list + split.
+          'lg:max-w-[344px] lg:border-r lg:border-border',
+          chatId ? 'hidden lg:flex' : 'flex',
         )}
       >
         <header className="flex items-center justify-between gap-3 px-4 pt-5 pb-3 lg:pt-3">
@@ -390,7 +388,7 @@ export function ChatListPage() {
             Поиск по логину
           </label>
           {/* Figma Input: 312×40 stretch; radius 12 */}
-          <div className="relative h-10 w-full self-stretch">
+          <div className="relative h-10 w-full self-stretch lg:w-[312px]">
             <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               id={searchId}
@@ -445,7 +443,8 @@ export function ChatListPage() {
       <main
         className={cn(
           'min-h-0 min-w-0 flex-1 bg-background',
-          chatId ? 'flex' : 'hidden items-center justify-center min-[768px]:flex',
+          // Empty «Выберите чат» only on desktop split (Figma tablet = list OR thread).
+          chatId ? 'flex' : 'hidden items-center justify-center lg:flex',
         )}
       >
         {chatId ? (
@@ -470,10 +469,7 @@ export function ChatListPage() {
       {!searching && listStatus === 'error' ? (
         <RetryPanel
           overlay
-          className={cn(
-            'min-[768px]:left-12 min-[768px]:right-auto min-[768px]:w-(--chat-list-width)',
-            chatId && 'max-[768px]:hidden',
-          )}
+          className={chatId ? 'max-lg:hidden lg:left-12 lg:right-auto lg:w-[344px]' : undefined}
           message={listError ?? 'Не удалось загрузить чаты. Повторите попытку.'}
           onRetry={reloadChats}
         />

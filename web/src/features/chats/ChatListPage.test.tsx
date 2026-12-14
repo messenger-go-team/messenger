@@ -840,14 +840,15 @@ describe('ChatListPage', () => {
     expect(screen.queryByRole('status', { name: 'Загрузка чатов' })).not.toBeInTheDocument()
   })
 
-  it('keeps list and thread as separate panes with a back control when a chat is open', async () => {
+  it('keeps the chat list hidden below desktop and preserves the desktop search width', async () => {
     const auth = await authValue()
     renderChats(auth, `/chats/${INITIAL_CHAT_ID}`)
 
     expect(await screen.findByRole('link', { name: 'К списку чатов' })).toBeInTheDocument()
     const chatsHeading = screen.getByRole('heading', { name: 'Чаты' })
     const listPane = chatsHeading.closest('aside')
-    expect(listPane).toHaveClass('hidden', 'min-[768px]:flex')
+    expect(listPane).toHaveClass('hidden', 'lg:flex', 'lg:max-w-[344px]')
+    expect(within(listPane!).getByRole('searchbox').parentElement).toHaveClass('lg:w-[312px]')
   })
 
   it('shows all main tabs with Чаты current on the list and in a thread', async () => {
