@@ -499,7 +499,7 @@ func TestHistoryPageSnapshot(t *testing.T) {
 		p, e := f.repo.History(t.Context(), chat, userA, reading.Query{After: &after, Limit: 4})
 		done <- result{p, e}
 	}()
-	waitMessageQuery(t, f.db, "SELECT id,chat_id,seq,sender_id,body,created_at FROM history.messages", true)
+	waitMessageQuery(t, f.db, "SELECT m.id,m.chat_id,m.seq,m.sender_id,m.body,m.created_at,", true)
 	if _, err = gate.Exec(`INSERT INTO history.messages(chat_id,sender_id,client_msg_id,seq,body) VALUES($1,$2,gen_random_uuid(),5,'concurrent message');`, chat, userB); err != nil {
 		t.Fatal(err)
 	}

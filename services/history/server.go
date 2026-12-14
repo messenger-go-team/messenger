@@ -64,7 +64,11 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		go func() { defer close(done); reapAttachments(cleanupCtx, store, logger) }()
 		defer func() { stopCleanup(); <-done }()
 	}
-	repo := &postgres.Repository{DB: db}
+	repo := &postgres.Repository{
+		DB:                        db,
+		MaxFilesPerMessage:        c.AttachmentLimits.MaxFilesPerMessage,
+		MaxMessageAttachmentBytes: c.AttachmentLimits.MaxMessageBytes,
+	}
 	savedRepo := &postgres.LaterRepository{DB: db}
 	service := &chats.Service{Repo: repo, Users: authclient.New(c.AuthURL, c.InternalToken)}
 	httpListener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", c.HTTPAddr)
@@ -78,8 +82,8 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	}
 	defer func() { _ = grpcListener.Close() }()
 	var ready atomic.Bool
-	// Chat's gRPC health probe must stay healthy when only the HTTP-only
-	// attachment backend is unavailable. The deploy probe still checks it.
+	// Saving a message needs attachment metadata in PostgreSQL. Readiness
+	// of the upload and download storage is checked separately by HTTP.
 	checkRPCReady := historyReadiness(repo, savedRepo, nil)
 	checkHTTPReady := historyReadiness(repo, savedRepo, attachmentStorage)
 	rpcMetrics := metrics.NewRequests("history", "grpc")

@@ -18,8 +18,11 @@ import (
 	"testing"
 	"time"
 
+	historyv1 "github.com/messenger-go-team/messenger/api/gen/history/v1"
 	"github.com/messenger-go-team/messenger/pkg/jwtauth"
 	"github.com/messenger-go-team/messenger/services/history/internal/attachments"
+	"github.com/messenger-go-team/messenger/services/history/internal/messages"
+	"github.com/messenger-go-team/messenger/services/history/internal/postgres"
 )
 
 const attachmentChat = "5b43ef2f-76f4-4d15-a5eb-2b46facc0784"
@@ -61,13 +64,6 @@ func requireAttachmentError(t *testing.T, resp *httptest.ResponseRecorder, statu
 
 func TestAttachmentsHTTPIntegration(t *testing.T) {
 	db := historyDatabase(t)
-	sql, err := os.ReadFile("migrations/000005_attachments.up.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.ExecContext(t.Context(), string(sql)); err != nil {
-		t.Fatal(err)
-	}
 	for _, entry := range []struct {
 		id, kind, user string
 	}{
@@ -178,25 +174,18 @@ func TestAttachmentsHTTPIntegration(t *testing.T) {
 	requireAttachmentError(t, request(h, "GET", downloadPath, tokenA, nil, ""), 404, "attachment_not_found")
 	requireAttachmentError(t, request(h, "GET", downloadPath, tokenB, nil, ""), 404, "attachment_not_found")
 
-	// #250 owns message attachment integration. Seed a persisted message and
-	// attach through the #248 primitive to exercise the published HTTP GET.
-	tx, err := db.BeginTx(t.Context(), nil)
-	if err != nil {
-		t.Fatal(err)
+	repo := &postgres.Repository{
+		DB:                        db,
+		MaxFilesPerMessage:        limits.MaxFilesPerMessage,
+		MaxMessageAttachmentBytes: limits.MaxMessageBytes,
 	}
-	defer func() { _ = tx.Rollback() }()
-	var message string
-	if err := tx.QueryRowContext(t.Context(), `
-		INSERT INTO history.messages(chat_id,seq,sender_id,client_msg_id,body)
-		VALUES($1,1,$2,gen_random_uuid(),'fixture') RETURNING id`, attachmentChat, userA).Scan(&message); err != nil {
-		t.Fatal(err)
-	}
-	ok, err := attachments.Attach(t.Context(), tx, uploaded.Attachment.ID, message, attachmentChat, userA, 0)
-	if !ok || err != nil {
-		t.Fatalf("attach fixture: %t %v", ok, err)
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
+	rpc := &historyGRPC{messages: messages.New(repo)}
+	saved, err := rpc.SaveMessage(t.Context(), &historyv1.SaveMessageRequest{
+		ChatId: attachmentChat, SenderId: userA, ClientMsgId: messageKey(t),
+		AttachmentIds: []string{uploaded.Attachment.ID},
+	})
+	if err != nil || len(saved.GetAttachments()) != 1 || saved.Attachments[0].GetId() != uploaded.Attachment.ID {
+		t.Fatalf("save message with HTTP upload: %v, %v", saved, err)
 	}
 	resp = request(h, "GET", downloadPath, tokenB, nil, "")
 	disposition := resp.Header().Get("Content-Disposition")

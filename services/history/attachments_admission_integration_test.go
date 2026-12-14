@@ -23,7 +23,6 @@ import (
 func attachmentAdmissionTestStore(t *testing.T) (*attachments.Store, *sql.DB, string) {
 	t.Helper()
 	db := historyDatabase(t)
-	applyHistoryMigration(t, db, "000005_attachments")
 	chat := messageChat(t, db, 0, userA, userB)
 	store, closeStore := newAttachmentStore(config{
 		AttachmentDir:   t.TempDir(),

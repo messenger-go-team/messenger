@@ -37,7 +37,7 @@ func TestHistoryAttachmentReadinessRuntimeRole(t *testing.T) {
 	adminDSN := os.Getenv("HISTORY_TEST_DATABASE_URL")
 	role := "history_attachment_test_" + strings.ToLower(rand.Text()[:16])
 	roleCreated := false
-	// Register first so laterDatabase drops its database and all its grants
+	// Register first so the fixture drops its database and all its grants
 	// before we drop the runtime role. The creator need not inherit that role.
 	t.Cleanup(func() {
 		if !roleCreated {
@@ -56,7 +56,8 @@ func TestHistoryAttachmentReadinessRuntimeRole(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	owner := laterDatabase(t)
+	owner := historyDatabaseBeforeAttachments(t)
+	applyHistoryMigration(t, owner, "000002_later_entries")
 	applyHistoryMigration(t, owner, "000003_public_receipts")
 	var canCreateRole bool
 	if err := owner.QueryRowContext(t.Context(), "SELECT rolsuper OR rolcreaterole FROM pg_roles WHERE rolname=current_user").Scan(&canCreateRole); err != nil {
@@ -90,9 +91,9 @@ func TestHistoryAttachmentReadinessRuntimeRole(t *testing.T) {
 	t.Cleanup(closeStore)
 	repo := &postgres.Repository{DB: runtime}
 	saved := &postgres.LaterRepository{DB: runtime}
-	legacyCheck := historyReadiness(repo, saved, nil)
-	if err := legacyCheck(t.Context()); err != nil {
-		t.Fatalf("check without attachments must pass: %v", err)
+	grpcCheck := historyReadiness(repo, saved, nil)
+	if err := grpcCheck(t.Context()); err == nil {
+		t.Fatal("gRPC readiness must require the attachments schema")
 	}
 
 	var ready atomic.Bool
@@ -131,11 +132,22 @@ func TestHistoryAttachmentReadinessRuntimeRole(t *testing.T) {
 
 	check(http.StatusServiceUnavailable, "v5 missing")
 	applyHistoryMigration(t, owner, "000005_attachments")
-	check(http.StatusServiceUnavailable, "v5 installed but grants missing")
-	exec("GRANT SELECT, DELETE ON history.attachments TO " + role)
+	check(http.StatusServiceUnavailable, "attachments schema installed but grants missing")
+	exec("GRANT SELECT ON history.attachments TO " + role)
+	exec("GRANT UPDATE(message_id,position) ON history.attachments TO " + role)
+	check(http.StatusServiceUnavailable, "upload and cleanup grants missing")
+	exec("GRANT DELETE ON history.attachments TO " + role)
 	exec("GRANT INSERT(chat_id,uploader_id,filename,content_type,size_bytes,reserved_bytes,state) ON history.attachments TO " + role)
 	exec("GRANT UPDATE(state,size_bytes,reserved_bytes,expires_at) ON history.attachments TO " + role)
-	check(http.StatusOK, "required attachment grants available")
+	if err := grpcCheck(t.Context()); err == nil {
+		t.Fatal("gRPC readiness must reject v5 even with attachment grants")
+	}
+	check(http.StatusServiceUnavailable, "v5 cannot save attachment-only messages")
+	applyHistoryMigration(t, owner, "000006_attachment_messages")
+	if err := grpcCheck(t.Context()); err != nil {
+		t.Fatalf("gRPC readiness with v6 and message attachment grants: %v", err)
+	}
+	check(http.StatusOK, "v6 and required attachment grants available")
 	exec("REVOKE UPDATE(reserved_bytes) ON history.attachments FROM " + role)
 	check(http.StatusServiceUnavailable, "required column grant missing")
 	exec("GRANT UPDATE(reserved_bytes) ON history.attachments TO " + role)
@@ -172,7 +184,6 @@ func TestHistoryAttachmentReadinessRuntimeRole(t *testing.T) {
 
 func TestAttachmentDownloadKeepsMetadataCapacity(t *testing.T) {
 	db := laterDatabase(t)
-	applyHistoryMigration(t, db, "000005_attachments")
 	chat, message := laterMessage(t, db)
 	store, closeStore := newAttachmentStore(config{AttachmentDir: t.TempDir(), AttachmentQuota: 1 << 20}, attachmentTestConfig(t, db))
 	t.Cleanup(closeStore)

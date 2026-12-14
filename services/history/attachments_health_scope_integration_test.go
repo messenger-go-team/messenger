@@ -23,7 +23,8 @@ type historyTestLogWriter func([]byte) (int, error)
 func (w historyTestLogWriter) Write(p []byte) (int, error) { return w(p) }
 
 func TestHistoryAttachmentHealthScope(t *testing.T) {
-	db := laterDatabase(t)
+	db := historyDatabaseBeforeAttachments(t)
+	applyHistoryMigration(t, db, "000002_later_entries")
 	applyHistoryMigration(t, db, "000003_public_receipts")
 	applyHistoryMigration(t, db, "000004_presence_delivery")
 	testDB := attachmentTestConfig(t, db).Database
@@ -103,7 +104,7 @@ func TestHistoryAttachmentHealthScope(t *testing.T) {
 	rpc := healthpb.NewHealthClient(grpcConn)
 	client := &http.Client{Timeout: 5 * time.Second}
 	t.Cleanup(client.CloseIdleConnections)
-	check := func(wantHTTP int, reason string) {
+	check := func(wantHTTP int, wantRPC healthpb.HealthCheckResponse_ServingStatus, reason string) {
 		t.Helper()
 		resp, err := client.Get("http://" + addr.http + "/readyz")
 		if err != nil {
@@ -117,13 +118,14 @@ func TestHistoryAttachmentHealthScope(t *testing.T) {
 		defer cancel()
 		probe := &healthpb.HealthCheckRequest{Service: historyv1.HistoryService_ServiceDesc.ServiceName}
 		got, err := rpc.Check(checkCtx, probe)
-		if err != nil || got.GetStatus() != healthpb.HealthCheckResponse_SERVING {
-			t.Fatalf("%s: HistoryService gRPC health = %v, %v; want SERVING", reason, got, err)
+		if err != nil || got.GetStatus() != wantRPC {
+			t.Fatalf("%s: HistoryService gRPC health = %v, %v; want %s", reason, got, err, wantRPC)
 		}
 	}
-	check(http.StatusServiceUnavailable, "attachments schema missing")
+	check(http.StatusServiceUnavailable, healthpb.HealthCheckResponse_NOT_SERVING, "attachments schema missing")
 	applyHistoryMigration(t, db, "000005_attachments")
-	check(http.StatusOK, "attachments schema and directory available")
+	applyHistoryMigration(t, db, "000006_attachment_messages")
+	check(http.StatusOK, healthpb.HealthCheckResponse_SERVING, "attachments schema and directory available")
 
 	// Replace the configured directory with a regular file, even though its
 	// permissions are otherwise writable. The HTTP probe must detect this.
@@ -134,12 +136,12 @@ func TestHistoryAttachmentHealthScope(t *testing.T) {
 	if err := os.WriteFile(dir, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	check(http.StatusServiceUnavailable, "configured attachment path is no longer a directory")
+	check(http.StatusServiceUnavailable, healthpb.HealthCheckResponse_SERVING, "configured attachment path is no longer a directory")
 	if err := os.Remove(dir); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Rename(heldDir, dir); err != nil {
 		t.Fatal(err)
 	}
-	check(http.StatusOK, "directory restored")
+	check(http.StatusOK, healthpb.HealthCheckResponse_SERVING, "directory restored")
 }

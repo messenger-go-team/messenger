@@ -41,6 +41,14 @@ const serviceSecret = "history-test-internal-credential-32-bytes"
 
 func historyDatabase(t *testing.T) *sql.DB {
 	t.Helper()
+	db := historyDatabaseBeforeAttachments(t)
+	applyHistoryMigration(t, db, "000005_attachments")
+	applyHistoryMigration(t, db, "000006_attachment_messages")
+	return db
+}
+
+func historyDatabaseBeforeAttachments(t *testing.T) *sql.DB {
+	t.Helper()
 	raw := os.Getenv("HISTORY_TEST_DATABASE_URL")
 	if raw == "" {
 		t.Skip("set HISTORY_TEST_DATABASE_URL for isolated PostgreSQL tests")

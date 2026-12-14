@@ -102,7 +102,7 @@ func assertMigrationTestInt(t *testing.T, db *sql.DB, query string, want int) {
 
 func migrationTestVersion(service string) int {
 	if service == "history" {
-		return 5
+		return 6
 	}
 	return 2
 }
@@ -113,6 +113,7 @@ func TestMigrationsIntegration(t *testing.T) {
 	}
 	t.Chdir("../..")
 	t.Run("attachment rollback", testHistoryAttachmentRollback)
+	t.Run("rollback preserves messages without text", testAttachmentMessageRollback)
 
 	t.Run("round trip and constraints", func(t *testing.T) {
 		config, db := newMigrationTestDatabase(t)
@@ -196,7 +197,6 @@ WHERE c.user_id = '00000000-0000-4000-8000-000000000001'`).Scan(&usernames); err
 			{"negative public read", `UPDATE history.chat_members SET public_last_read_seq = -1`, "23514"},
 			{"public delivery above safe integer", `UPDATE history.chat_members SET public_last_delivered_seq = 9007199254740992`, "23514"},
 			{"public read exceeds delivery", `UPDATE history.chat_members SET public_last_read_seq = 1`, "23514"},
-			{"empty message", fmt.Sprintf(messageInsert, "2", alice, "gen_random_uuid()", "''"), "23514"},
 			{"4097 code points", fmt.Sprintf(messageInsert, "2", alice, "gen_random_uuid()", "repeat('😀', 4097)"), "23514"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -219,8 +219,8 @@ WHERE c.user_id = '00000000-0000-4000-8000-000000000001'`).Scan(&usernames); err
 		assertMigrationTestInt(t, db, "SELECT count(*) FROM history.messages", 2)
 		assertMigrationTestInt(t, db, "SELECT count(*) FROM history.chat_members", 2)
 
-		// Revert the empty attachment migration first, then v4 separately.
-		if err := migrateService("history", directionDown, 1, config); err != nil {
+		// Revert the message and storage migrations, then v4 separately.
+		if err := migrateService("history", directionDown, 2, config); err != nil {
 			t.Fatal(err)
 		}
 		assertMigrationTestInt(t, db, "SELECT count(*) FROM history_schema_migrations WHERE version = 4 AND NOT dirty", 1)
@@ -237,7 +237,7 @@ WHERE c.user_id = '00000000-0000-4000-8000-000000000001'`).Scan(&usernames); err
 
 		apply("auth", directionDown)
 		assertMigrationTestInt(t, db, "SELECT count(*) FROM history.messages", 2)
-		assertMigrationTestInt(t, db, "SELECT count(*) FROM history_schema_migrations WHERE version = 5 AND NOT dirty", 1)
+		assertMigrationTestInt(t, db, "SELECT count(*) FROM history_schema_migrations WHERE version = 6 AND NOT dirty", 1)
 		apply("history", directionDown)
 		assertMigrationTestInt(t, db, "SELECT count(*) FROM information_schema.tables WHERE table_schema IN ('auth', 'history')", 0)
 		for _, service := range services {

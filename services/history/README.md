@@ -51,8 +51,8 @@ HISTORY_ATTACHMENTS_DIR="$HOME/.local/share/messenger/attachments" \
 Миграция 000005 создаёт метаданные и состояния загрузок в PostgreSQL. Байты
 хранятся по случайному внутреннему ключу в отдельном каталоге. Процессу History
 нужны права записи на каталог и доступ к таблице history.attachments.
-HTTP-маршруты загрузки и скачивания относятся к #249, а подключение к
-SaveMessage - к #250.
+HTTP-маршруты загрузки и скачивания относятся к #249, а привязка файлов к
+сообщениям - к #250.
 
 | Переменная | Значение по умолчанию | Назначение |
 | --- | --- | --- |
@@ -86,8 +86,9 @@ readiness вложений и очистка используют отдельн
 `GET /chats/{chat_id}/attachments/{attachment_id}` выдаёт отправленный
 файл только текущим участникам этого чата. Чужой, непривязанный и
 отсутствующий ID дают одинаковый 404. Ответы не кешируются. Скачивания
-остаются доступны, если выключить новые загрузки. Сохранение сообщения с
-вложениями и передача метаданных по WebSocket добавляются в #250.
+остаются доступны, если выключить новые загрузки. Лимиты количества и
+суммарного размера из ответа `GET /attachments/limits` действуют при отправке
+нового сообщения с вложениями.
 
 Проверка с изолированной тестовой PostgreSQL:
 `HISTORY_TEST_DATABASE_URL=... go test -race -count=1 -run 'TestAttachmentsHTTPIntegration|TestHistoryAttachmentReadinessRuntimeRole|TestAttachmentDownloadKeepsMetadataCapacity' ./services/history`.
@@ -189,7 +190,7 @@ Go/process, HTTP, gRPC и показатели пула БД.
 /healthz проверяет процесс. /readyz проверяет схему четырёх таблиц и SELECT/INSERT,
 UPDATE(last_seq) для chats и UPDATE(last_read_seq, last_delivered_seq)
 для chat_members. Для публичных курсоров нужны миграция v3 и UPDATE двух
-публичных столбцов. Для вложений readiness проверяет схему v5, необходимые
+публичных столбцов. Для вложений readiness проверяет схему v6 (включая поддержку пустого текста), необходимые
 права SELECT/INSERT/UPDATE/DELETE под ролью History и доступность каталога на
 чтение, запись и поиск. Проверки не создают файлов и не меняют данные. Без
 требуемой схемы, прав или доступного тома readiness даёт 503; после исправления
@@ -278,19 +279,24 @@ HISTORY_TEST_DATABASE_URL='postgres://test_user:test_password@127.0.0.1:15432/po
 Запрос: канонические ненулевые chat_id/sender_id, UUID v4 client_msg_id и
 исходный UTF-8 body (1..4096 code points, не только Unicode White_Space,
 без U+0000). Пробелы, переносы строк и Unicode-последовательность сохраняются.
+Если переданы упорядоченные уникальные `attachment_ids`, текст может быть пустым.
 Chat берёт sender_id только из проверенного JWT. History проверяет запрос
 самостоятельно; Auth при SaveMessage не вызывается, права определяются
 текущей строкой history.chat_members.
 
 Транзакция блокирует чат FOR UPDATE, затем членство FOR KEY SHARE и ищет
 (chat_id,sender_id,client_msg_id). Идентичный повтор возвращает исходные
-message_id/seq/created_at с duplicate=true. Другой body с тем же ключом
-даёт ALREADY_EXISTS. Повторы и конфликты не продвигают last_seq.
+message_id/seq/created_at и метаданные вложений с duplicate=true. Изменение
+текста, состава или порядка вложений даёт ALREADY_EXISTS. Повторы и конфликты
+не продвигают last_seq. Изменение лимитов не влияет на уже сохранённые сообщения.
 
 Только для нового сообщения проверяется предел 9007199254740991,
 увеличивается last_seq и вставляется сообщение с серверным UUID и
-clock_timestamp() БД. Обе записи фиксируются одним commit. PostgreSQL
-sequence не используется. Ответ OK возвращается после успешного commit.
+clock_timestamp() БД. В личном чате готовые загрузки связываются с сообщением
+по порядку запроса. Для каждой загрузки проверяются автор, чат, срок и
+доступность. Привязка всех вложений и продвижение last_seq фиксируются
+вместе с сообщением. При отказе любой части транзакция откатывается.
+Ответ OK возвращается после успешного commit.
 
 Членство проверяется и блокируется при каждом сохранении, включая повтор.
 Предварительный CheckMembership остаётся снимком. Для блокировки строки
@@ -299,9 +305,11 @@ PostgreSQL требует UPDATE хотя бы одного столбца chat_
 Пример минимального дополнения к SELECT/INSERT после #31: UPDATE(last_seq)
 для chats и UPDATE(last_read_seq, last_delivered_seq) для chat_members. Эти права
 также позволяют блокировать членство в SaveMessage. Readiness проверяет их,
-а также наличие полей и SELECT/INSERT таблицы messages.
+наличие полей и SELECT/INSERT таблицы messages, SELECT для attachments и
+UPDATE её столбцов message_id и position.
 
-Ошибки: INVALID_ARGUMENT для входных данных, NOT_FOUND для отсутствующего
+Ошибки: INVALID_ARGUMENT для входных данных и превышения лимитов,
+FAILED_PRECONDITION для недоступной загрузки, NOT_FOUND для отсутствующего
 чата, PERMISSION_DENIED для постороннего, ALREADY_EXISTS для конфликта
 идемпотентности, OUT_OF_RANGE для нового сообщения за пределом seq.
 Отмена/deadline сохраняют CANCELLED/DEADLINE_EXCEEDED; сбой БД даёт UNAVAILABLE.
@@ -309,7 +317,7 @@ PostgreSQL требует UPDATE хотя бы одного столбца chat_
 Некорректные сохранённые metadata не выдаются как OK (DATA_LOSS).
 
 При потере ответа, timeout или разрыве результат commit может быть неизвестен.
-Повторяют прежние chat_id/sender_id/client_msg_id и точный body; новый ключ
+Повторяют прежние chat_id/sender_id/client_msg_id, точный body и порядок attachment_ids; новый ключ
 означает новое сообщение. History не выполняет автоматический повтор записи.
 Политика backoff/jitter вызывающего Chat описана в protobuf-контракте для #35.
 
