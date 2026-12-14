@@ -33,7 +33,7 @@ func newLaterHTTPFixture(t *testing.T) *readingFixture {
 	ready.Store(true)
 	// No Users adapter: Later must not depend on Auth directory availability.
 	routes := chatRoutes(&chats.Service{}, verifier, &reading.Service{Repo: f.repo}, &later.Service{Repo: saved})
-	f.web = httptest.NewServer(newServiceHandlerWithReadiness(&ready, newLogger(&f.logs, "history", 0), routes, historyReadiness(f.repo, saved)))
+	f.web = httptest.NewServer(newServiceHandlerWithReadiness(&ready, newLogger(&f.logs, "history", 0), routes, historyReadiness(f.repo, saved, nil)))
 	t.Cleanup(f.web.Close)
 	return f
 }

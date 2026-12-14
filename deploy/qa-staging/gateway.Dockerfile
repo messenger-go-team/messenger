@@ -10,5 +10,5 @@ ARG QA_REVISION
 LABEL org.opencontainers.image.revision=$QA_REVISION
 COPY --from=build /src/dist/ /srv/www/app/
 COPY deploy/qa-staging/nginx.conf /etc/nginx/nginx.conf
-COPY deploy/nginx/snippets/auth-locations.conf /etc/nginx/messenger/snippets/
+COPY deploy/nginx/snippets/auth-locations.conf deploy/nginx/snippets/attachment-upload.conf /etc/nginx/messenger/snippets/
 RUN printf '%s\n' "$QA_REVISION" > /srv/www/revision.txt

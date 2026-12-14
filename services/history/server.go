@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"sync/atomic"
 	"time"
 
@@ -48,21 +49,25 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	if err != nil {
 		return errors.New("connect to history database failed")
 	}
-	// Attachment streams use their own pool and cannot exhaust History RPCs.
+	var attachmentStorage *attachments.Store
 	if c.AttachmentDir != "" {
-		attachmentDB := stdlib.OpenDB(*dbcfg)
-		defer func() { _ = attachmentDB.Close() }()
-		attachmentDB.SetMaxOpenConns(4)
-		attachmentDB.SetMaxIdleConns(2)
-		store := &attachments.Store{DB: attachmentDB, Dir: c.AttachmentDir, Quota: c.AttachmentQuota, MinFree: c.AttachmentMinFree}
-		defer func() { _ = store.Close() }()
+		// Prepare once so a fresh local directory can become ready without
+		// requiring an upload to hit an endpoint behind the readiness gate.
+		if err := os.MkdirAll(c.AttachmentDir, 0700); err != nil {
+			logger.Warn("attachment directory could not be prepared", "error", err)
+		}
+		store, closeStore := newAttachmentStore(c, dbcfg)
+		attachmentStorage = store
+		defer closeStore()
 		cleanupCtx, stopCleanup := context.WithCancel(ctx)
 		done := make(chan struct{})
 		go func() { defer close(done); reapAttachments(cleanupCtx, store, logger) }()
 		defer func() { stopCleanup(); <-done }()
 	}
 	repo := &postgres.Repository{
-		DB: db, MaxFilesPerMessage: c.MaxFilesPerMessage, MaxMessageAttachmentBytes: c.MaxMessageAttachmentBytes,
+		DB:                        db,
+		MaxFilesPerMessage:        c.AttachmentLimits.MaxFilesPerMessage,
+		MaxMessageAttachmentBytes: c.AttachmentLimits.MaxMessageBytes,
 	}
 	savedRepo := &postgres.LaterRepository{DB: db}
 	service := &chats.Service{Repo: repo, Users: authclient.New(c.AuthURL, c.InternalToken)}
@@ -77,22 +82,26 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	}
 	defer func() { _ = grpcListener.Close() }()
 	var ready atomic.Bool
-	checkReady := historyReadiness(repo, savedRepo)
+	// Saving a message needs attachment metadata in PostgreSQL. Readiness
+	// of the upload and download storage is checked separately by HTTP.
+	checkRPCReady := historyReadiness(repo, savedRepo, nil)
+	checkHTTPReady := historyReadiness(repo, savedRepo, attachmentStorage)
 	rpcMetrics := metrics.NewRequests("history", "grpc")
 	collectors := append(rpcMetrics.Collectors(),
 		metrics.NewDBPoolCollector("history", db),
 		metrics.NewDBPoolCollector("history_presence", presenceDB),
 	)
-	routes := chatRoutes(service, c.JWTVerifier, &reading.Service{Repo: repo, Users: service.Users}, &later.Service{Repo: savedRepo})
-	web := &http.Server{
-		Handler:           newServiceHandlerWithReadiness(&ready, logger, routes, checkReady, collectors...),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      15 * time.Second,
-		IdleTimeout:       60 * time.Second,
-		MaxHeaderBytes:    1 << 20,
-		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
+	if attachmentStorage != nil {
+		collectors = append(collectors,
+			metrics.NewDBPoolCollector("history_attachment_metadata", attachmentStorage.DB),
+			metrics.NewDBPoolCollector("history_attachment_upload", attachmentStorage.UploadDB),
+		)
 	}
+	routes := chatRoutes(service, c.JWTVerifier, &reading.Service{Repo: repo, Users: service.Users}, &later.Service{Repo: savedRepo})
+	if attachmentStorage != nil {
+		attachmentRoutes(routes.handle, attachmentStorage, c.AttachmentLimits, c.JWTVerifier)
+	}
+	web := newHistoryHTTPServer(newServiceHandlerWithReadiness(&ready, logger, routes, checkHTTPReady, collectors...), logger)
 	rpc := grpc.NewServer(
 		grpc.ChainUnaryInterceptor(rpcMetrics.UnaryServerInterceptor(historyv1.HistoryService_ServiceDesc), rpcLogging(logger)),
 		grpc.MaxRecvMsgSize(1<<20),
@@ -109,9 +118,42 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		stopReaper()
 		<-reaperDone
 	}()
-	healthpb.RegisterHealthServer(rpc, &historyHealth{ready: &ready, check: checkReady})
+	healthpb.RegisterHealthServer(rpc, &historyHealth{ready: &ready, check: checkRPCReady})
 	return serveHistory(ctx, web, rpc, httpListener, grpcListener, &ready, c.ShutdownTimeout, logger)
 }
+
+// Uploads pin a PostgreSQL session for their advisory lock. Keep those slots
+// separate from short attachment queries and cleanup, as well as History RPCs.
+func newAttachmentStore(c config, dbcfg *pgx.ConnConfig) (*attachments.Store, func()) {
+	metadataDB := stdlib.OpenDB(*dbcfg)
+	metadataDB.SetMaxOpenConns(2)
+	metadataDB.SetMaxIdleConns(2)
+	uploadDB := stdlib.OpenDB(*dbcfg)
+	uploadDB.SetMaxOpenConns(4)
+	uploadDB.SetMaxIdleConns(2)
+	store := &attachments.Store{
+		DB: metadataDB, UploadDB: uploadDB, Dir: c.AttachmentDir,
+		Quota: c.AttachmentQuota, MinFree: c.AttachmentMinFree,
+	}
+	return store, func() {
+		_ = store.Close()
+		_ = uploadDB.Close()
+		_ = metadataDB.Close()
+	}
+}
+
+func newHistoryHTTPServer(handler http.Handler, logger *slog.Logger) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
+	}
+}
+
 func serveHistory(ctx context.Context, web *http.Server, rpc *grpc.Server, httpListener, grpcListener net.Listener, ready *atomic.Bool, timeout time.Duration, logger *slog.Logger) error {
 	results := make(chan error, 2)
 	go func() {
@@ -173,7 +215,7 @@ func serveHistory(ctx context.Context, web *http.Server, rpc *grpc.Server, httpL
 
 // Readiness checks the schema and grants used by History's active endpoints.
 // Keep the checks on the same runtime role rather than a migration-owner DSN.
-func historyReadiness(repo *postgres.Repository, saved *postgres.LaterRepository) func(context.Context) error {
+func historyReadiness(repo *postgres.Repository, saved *postgres.LaterRepository, storage *attachments.Store) func(context.Context) error {
 	return func(ctx context.Context) error {
 		if err := repo.Ready(ctx); err != nil {
 			return err
@@ -181,7 +223,13 @@ func historyReadiness(repo *postgres.Repository, saved *postgres.LaterRepository
 		if err := repo.ReceiptsReady(ctx); err != nil {
 			return err
 		}
-		return saved.Ready(ctx)
+		if err := saved.Ready(ctx); err != nil {
+			return err
+		}
+		if storage != nil {
+			return storage.Ready(ctx)
+		}
+		return nil
 	}
 }
 

@@ -22,7 +22,9 @@
 ```bash
 make migrate-up MIGRATE_SERVICE=history
 make build SERVICE=history
-HTTP_ADDR=127.0.0.1:8082 GRPC_ADDR=127.0.0.1:9090 ./bin/history
+mkdir -p "$HOME/.local/share/messenger/attachments"
+HISTORY_ATTACHMENTS_DIR="$HOME/.local/share/messenger/attachments" \
+  HTTP_ADDR=127.0.0.1:8082 GRPC_ADDR=127.0.0.1:9090 ./bin/history
 ```
 
 Переменные окружения процесса (`.env` автоматически не загружается):
@@ -49,16 +51,47 @@ HTTP_ADDR=127.0.0.1:8082 GRPC_ADDR=127.0.0.1:9090 ./bin/history
 Миграция 000005 создаёт метаданные и состояния загрузок в PostgreSQL. Байты
 хранятся по случайному внутреннему ключу в отдельном каталоге. Процессу History
 нужны права записи на каталог и доступ к таблице history.attachments.
-HTTP-маршруты загрузки и скачивания относятся к #249, а подключение к
-SaveMessage - к #250.
+HTTP-маршруты загрузки и скачивания относятся к #249, а привязка файлов к
+сообщениям - к #250.
 
 | Переменная | Значение по умолчанию | Назначение |
 | --- | --- | --- |
 | HISTORY_ATTACHMENTS_DIR | /var/lib/messenger/attachments | Каталог на постоянном томе |
 | HISTORY_ATTACHMENTS_QUOTA_BYTES | 1073741824 | Квота байтов, включая резерв загрузок |
 | HISTORY_ATTACHMENTS_MIN_FREE_BYTES | 104857600 | Минимальный запас свободного места |
-| HISTORY_ATTACHMENTS_MAX_FILES_PER_MESSAGE | 3 | Максимум вложений нового сообщения, от 1 до 9 |
-| HISTORY_ATTACHMENTS_MAX_MESSAGE_BYTES | 31457280 | Максимум суммарного размера вложений нового сообщения в байтах |
+| HISTORY_ATTACHMENTS_UPLOADS_ENABLED | true | Разрешить новые загрузки, не отключая скачивание |
+| HISTORY_ATTACHMENTS_MAX_FILES_PER_MESSAGE | 3 | Максимум файлов в новом сообщении (1–9) |
+| HISTORY_ATTACHMENTS_MAX_FILE_BYTES | 10485760 | Максимум байтов в одном файле |
+| HISTORY_ATTACHMENTS_MAX_MESSAGE_BYTES | 31457280 | Независимый суммарный предел байтов в сообщении |
+
+HTTP-операции вложений требуют access JWT в `Authorization`:
+`GET /attachments/limits` отдаёт текущие лимиты и поддерживаемые форматы;
+`POST /chats/{chat_id}/attachments` принимает один непустой multipart-файл
+`file` от участника личного чата и возвращает ID вложения и срок прикрепления.
+History проверяет содержимое, расширение и фактически прочитанные байты.
+До сохранения сообщения вложение скачать нельзя. С известным `Content-Length`
+резерв ограничен размером всего multipart-тела или лимитом файла, если он меньше.
+Поток с неизвестной длиной резервирует лимит файла. Фактический размер файла
+проверяется в обоих случаях. Только маршрут загрузки получает 2 минуты на чтение
+тела и ещё 15 секунд до крайнего срока отправки ответа; остальные HTTP-таймауты
+не изменены. Потоковые загрузки удерживают до четырёх выделенных подключений
+к PostgreSQL. History проверяет заголовки multipart и первые байты файла под
+обычным таймаутом, а затем ждёт свободное подключение не более одной секунды.
+Если все подключения заняты, отвечает 503 с кодом attachment_upload_busy и
+Retry-After: 1. После получения слота запрос получает полный бюджет чтения.
+Членство повторно проверяется внутри транзакции создания резерва; её блокировки
+отпускаются до записи потока на диск. Проверки доступа, метаданные скачивания,
+readiness вложений и очистка используют отдельный пул из двух подключений.
+
+`GET /chats/{chat_id}/attachments/{attachment_id}` выдаёт отправленный
+файл только текущим участникам этого чата. Чужой, непривязанный и
+отсутствующий ID дают одинаковый 404. Ответы не кешируются. Скачивания
+остаются доступны, если выключить новые загрузки. Лимиты количества и
+суммарного размера из ответа `GET /attachments/limits` действуют при отправке
+нового сообщения с вложениями.
+
+Проверка с изолированной тестовой PostgreSQL:
+`HISTORY_TEST_DATABASE_URL=... go test -race -count=1 -run 'TestAttachmentsHTTPIntegration|TestHistoryAttachmentReadinessRuntimeRole|TestAttachmentDownloadKeepsMetadataCapacity' ./services/history`.
 
 Для нескольких реплик History нужен единый PostgreSQL и общий том с
 поддержкой межпроцессных блокировок flock на всех узлах; named volume Compose разделяется только на
@@ -157,8 +190,13 @@ Go/process, HTTP, gRPC и показатели пула БД.
 /healthz проверяет процесс. /readyz проверяет схему четырёх таблиц и SELECT/INSERT,
 UPDATE(last_seq) для chats и UPDATE(last_read_seq, last_delivered_seq)
 для chat_members. Для публичных курсоров нужны миграция v3 и UPDATE двух
-публичных столбцов. Без требуемой схемы или прав readiness даёт 503.
-Готовность восстанавливается после исправления БД без перезапуска.
+публичных столбцов. Для вложений readiness проверяет схему v5, необходимые
+права SELECT/INSERT/UPDATE/DELETE под ролью History и доступность каталога на
+чтение, запись и поиск. Проверки не создают файлов и не меняют данные. Без
+требуемой схемы, прав или доступного тома readiness даёт 503; после исправления
+проблемы он восстанавливается без перезапуска. Внутренний gRPC health,
+который использует Chat, не проверяет хранилище вложений: его отказ не меняет
+готовность текстовых операций Chat.
 Auth вызывается при создании чата; его временный отказ отражается в ответе
 операции 503 и не блокирует чтение членства по gRPC.
 
@@ -212,11 +250,13 @@ gRPC health работает отдельно, HTTP и gRPC счётчики д�
 `history_db_pool_max_open_connections` показывает предел пула. `history_db_pool_waits_total` и
 `history_db_pool_wait_duration_seconds_total` показывают очередь за
 соединением. Scrape читает `database/sql.DBStats` и не занимает соединение.
+Для отдельных пулов вложений используются те же семейства метрик с префиксами
+`history_attachment_metadata_db_pool_` и `history_attachment_upload_db_pool_`.
 
 Проверка с внутренней сети сервиса:
 
 ```bash
-curl -fsS http://127.0.0.1:8080/metrics | grep -E '^history_(http|grpc|db_pool)_'
+curl -fsS http://127.0.0.1:8080/metrics | grep -E '^history_(http|grpc|db_pool|attachment_.*_db_pool)_'
 ```
 
 ## Проверки
@@ -229,6 +269,7 @@ HISTORY_TEST_DATABASE_URL='postgres://test_user:test_password@127.0.0.1:15432/po
 
 Интеграционные тесты требуют отдельный PostgreSQL и роль с CREATEDB.
 Создают и удаляют собственную БД history_test_*, не меняют таблицы БД из URL.
+Проверка прав runtime также требует CREATEROLE и удаляет временную роль после теста.
 Без переменной пропускаются; CI передаёт её вместе с PostgreSQL 18.
 Проверяются реальный HTTP/gRPC, конкурентная пара, отозванное членство,
 ошибки Auth/БД, rollback, deadline под блокировкой, config и lifecycle.

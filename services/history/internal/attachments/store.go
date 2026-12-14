@@ -21,7 +21,8 @@ var ErrQuota = errors.New("attachment storage quota exceeded")
 var ErrTooLarge = errors.New("attachment exceeds reservation")
 
 type Store struct {
-	DB           *sql.DB
+	DB           *sql.DB // Short metadata and cleanup operations.
+	UploadDB     *sql.DB // Dedicated to connections pinned by active streams; nil uses DB.
 	Dir          string
 	Quota        int64
 	MinFree      int64
@@ -40,9 +41,15 @@ type Metadata struct {
 }
 
 // Upload reserves the maximum number of bytes before consuming the stream.
-// A session advisory lock distinguishes a live upload from a crashed process.
-// The source must unblock Read when Close is called; Upload owns and closes it.
+// This low-level entry point is for trusted callers; HTTP uses AcquireUploadWriter
+// and its authorized Upload method. The source must unblock Read when Close is
+// called; Upload owns and closes it.
 func (s *Store) Upload(ctx context.Context, chat, user, filename, contentType string, reserve int64, src io.ReadCloser) (Metadata, error) {
+	return s.upload(ctx, nil, chat, user, filename, contentType, reserve, src)
+}
+
+// A session advisory lock distinguishes a live upload from a crashed process.
+func (s *Store) upload(ctx context.Context, admitted *sql.Conn, chat, user, filename, contentType string, reserve int64, src io.ReadCloser) (Metadata, error) {
 	closeSource := sync.OnceFunc(func() { _ = src.Close() })
 	defer closeSource()
 	stopClose := context.AfterFunc(ctx, closeSource)
@@ -53,17 +60,27 @@ func (s *Store) Upload(ctx context.Context, chat, user, filename, contentType st
 	if err := os.MkdirAll(s.Dir, 0700); err != nil {
 		return Metadata{}, err
 	}
-	conn, err := s.DB.Conn(ctx)
-	if err != nil {
-		return Metadata{}, err
+	conn := admitted
+	if conn == nil {
+		var err error
+		conn, err = s.writerDB().Conn(ctx)
+		if err != nil {
+			return Metadata{}, err
+		}
+		defer func() { _ = conn.Close() }()
 	}
-	defer func() { _ = conn.Close() }()
-	tx, err := conn.BeginTx(ctx, nil)
+	reservationCtx := ctx
+	cancelReservation := func() {}
+	if admitted != nil {
+		reservationCtx, cancelReservation = context.WithTimeout(ctx, reservationTimeout)
+		defer cancelReservation()
+	}
+	tx, err := conn.BeginTx(reservationCtx, nil)
 	if err != nil {
 		return Metadata{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err = tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(248,1)"); err != nil {
+	if _, err = tx.ExecContext(reservationCtx, "SELECT pg_advisory_xact_lock(248,1)"); err != nil {
 		return Metadata{}, err
 	}
 	var fs syscall.Statfs_t
@@ -81,7 +98,7 @@ func (s *Store) Upload(ctx context.Context, chat, user, filename, contentType st
 	var used, reserved, reservedBlocks int64
 	// Sum per-file ceilings, not the ceiling of the aggregate. Division
 	// and remainder avoid overflow near the maximum logical file size.
-	if err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(size_bytes),0),coalesce(sum(reserved_bytes),0),
+	if err = tx.QueryRowContext(reservationCtx, `SELECT coalesce(sum(size_bytes),0),coalesce(sum(reserved_bytes),0),
 		coalesce(sum(reserved_bytes / $1 + CASE WHEN reserved_bytes % $1 = 0 THEN 0 ELSE 1 END),0)
 		FROM history.attachments`, block).Scan(&used, &reserved, &reservedBlocks); err != nil {
 		return Metadata{}, err
@@ -94,17 +111,22 @@ func (s *Store) Upload(ctx context.Context, chat, user, filename, contentType st
 	if allocationBlockSize(fs) != block {
 		return Metadata{}, errors.New("attachment filesystem block size changed")
 	}
+	if admitted != nil {
+		if err = checkUploadReservation(reservationCtx, tx, chat, user); err != nil {
+			return Metadata{}, err
+		}
+	}
 	if used > s.Quota || reserved > s.Quota-used || reserve > s.Quota-used-reserved ||
 		!fitsFreeBlocks(fs.Bavail, uint64(block), uint64(s.MinFree), uint64(reservedBlocks), uint64(reserve)) {
 		return Metadata{}, ErrQuota
 	}
 	var m Metadata
 	m.ChatID, m.UploaderID, m.Filename, m.ContentType = chat, user, filename, contentType
-	err = tx.QueryRowContext(ctx, "INSERT INTO history.attachments(chat_id,uploader_id,filename,content_type,size_bytes,reserved_bytes,state) VALUES($1,$2,$3,$4,0,$5,'uploading') RETURNING id,object_key", chat, user, filename, contentType, reserve).Scan(&m.ID, &m.ObjectKey)
+	err = tx.QueryRowContext(reservationCtx, "INSERT INTO history.attachments(chat_id,uploader_id,filename,content_type,size_bytes,reserved_bytes,state) VALUES($1,$2,$3,$4,0,$5,'uploading') RETURNING id,object_key", chat, user, filename, contentType, reserve).Scan(&m.ID, &m.ObjectKey)
 	if err != nil {
 		return Metadata{}, err
 	}
-	if _, err = tx.ExecContext(ctx, "SELECT pg_advisory_lock(hashtextextended($1, 248))", m.ID); err != nil {
+	if _, err = tx.ExecContext(reservationCtx, "SELECT pg_advisory_lock(hashtextextended($1, 248))", m.ID); err != nil {
 		_ = conn.Raw(func(any) error { return driver.ErrBadConn })
 		return Metadata{}, err
 	}
@@ -150,6 +172,7 @@ func (s *Store) Upload(ctx context.Context, chat, user, filename, contentType st
 	if err = tx.Commit(); err != nil {
 		return Metadata{}, err
 	}
+	cancelReservation()
 	committed = true
 	size, copyErr := io.Copy(f, io.LimitReader(src, reserve))
 	if copyErr == nil && size == reserve {

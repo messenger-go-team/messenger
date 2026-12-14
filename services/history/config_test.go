@@ -15,7 +15,7 @@ func TestHistoryConfig(t *testing.T) {
 		t.Fatal(c.ServiceName, err)
 	}
 	if c.AttachmentDir != "/var/lib/messenger/attachments" || c.AttachmentQuota != 1073741824 || c.AttachmentMinFree != 104857600 ||
-		c.MaxFilesPerMessage != 3 || c.MaxMessageAttachmentBytes != 30<<20 {
+		c.AttachmentLimits.MaxFilesPerMessage != 3 || c.AttachmentLimits.MaxMessageBytes != 30<<20 {
 		t.Fatalf("unexpected attachment defaults: %+v", c)
 	}
 	for k, values := range map[string][]string{"AUTH_INTERNAL_TOKEN": {"", testSecret, "short", strings.Repeat("a", 32) + " "}, "AUTH_BASE_URL": {"http://user:password@auth:8080", "file:///auth", "http://auth/path", "http://auth?secret=value"}, "GRPC_ADDR": {"bad", ":65536"}, "SHUTDOWN_TIMEOUT": {"0s"}, "HISTORY_DATABASE_URL": {""}, "HISTORY_ATTACHMENTS_DIR": {"", "  "}, "HISTORY_ATTACHMENTS_QUOTA_BYTES": {"0", "-1", "x", "9223372036854775808"}, "HISTORY_ATTACHMENTS_MIN_FREE_BYTES": {"-1", "x"}, "HISTORY_ATTACHMENTS_MAX_FILES_PER_MESSAGE": {"0", "10", "x"}, "HISTORY_ATTACHMENTS_MAX_MESSAGE_BYTES": {"0", "9007199254740992", "x"}} {
