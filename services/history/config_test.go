@@ -14,7 +14,10 @@ func TestHistoryConfig(t *testing.T) {
 	if err != nil || c.ServiceName != "history" || c.GRPCAddr != ":9090" {
 		t.Fatal(c.ServiceName, err)
 	}
-	for k, values := range map[string][]string{"AUTH_INTERNAL_TOKEN": {"", testSecret, "short", strings.Repeat("a", 32) + " "}, "AUTH_BASE_URL": {"http://user:password@auth:8080", "file:///auth", "http://auth/path", "http://auth?secret=value"}, "GRPC_ADDR": {"bad", ":65536"}, "SHUTDOWN_TIMEOUT": {"0s"}, "HISTORY_DATABASE_URL": {""}} {
+	if c.AttachmentDir != "/var/lib/messenger/attachments" || c.AttachmentQuota != 1073741824 || c.AttachmentMinFree != 104857600 {
+		t.Fatalf("unexpected attachment defaults: %+v", c)
+	}
+	for k, values := range map[string][]string{"AUTH_INTERNAL_TOKEN": {"", testSecret, "short", strings.Repeat("a", 32) + " "}, "AUTH_BASE_URL": {"http://user:password@auth:8080", "file:///auth", "http://auth/path", "http://auth?secret=value"}, "GRPC_ADDR": {"bad", ":65536"}, "SHUTDOWN_TIMEOUT": {"0s"}, "HISTORY_DATABASE_URL": {""}, "HISTORY_ATTACHMENTS_DIR": {"", "  "}, "HISTORY_ATTACHMENTS_QUOTA_BYTES": {"0", "-1", "x", "9223372036854775808"}, "HISTORY_ATTACHMENTS_MIN_FREE_BYTES": {"-1", "x"}} {
 		for _, v := range values {
 			cfg := map[string]string{}
 			for key, value := range base {

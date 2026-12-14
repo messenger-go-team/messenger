@@ -33,9 +33,13 @@ services:
     restart: unless-stopped
 
   history:
+    volumes:
+      - attachments_data:/var/lib/messenger/attachments
     image: ${HISTORY_IMAGE:?set verified History image digest}
     logging: *production-logging
     environment:
+      HISTORY_ATTACHMENTS_QUOTA_BYTES: ${HISTORY_ATTACHMENTS_QUOTA_BYTES:-1073741824}
+      HISTORY_ATTACHMENTS_MIN_FREE_BYTES: ${HISTORY_ATTACHMENTS_MIN_FREE_BYTES:-104857600}
       HISTORY_DATABASE_URL: ${HISTORY_DATABASE_URL:?set production History DSN}
       AUTH_BASE_URL: http://auth:8080
       AUTH_INTERNAL_TOKEN: ${AUTH_INTERNAL_TOKEN:?set production internal token}
@@ -87,6 +91,7 @@ services:
 
 volumes:
   postgres_data:
+  attachments_data:
 
 networks:
   chat-redis:

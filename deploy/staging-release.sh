@@ -92,6 +92,9 @@ write_overlay() {
     printf 'services:\n'
     for service in "${services[@]}"; do
         printf '  %s:\n    image: %s\n    pull_policy: never\n' "$service" "$project-cd-$service:$tag"
+        if [[ $service == history ]]; then
+            printf '    volumes:\n      - attachments_data:/var/lib/messenger/attachments\n'
+        fi
         if [[ $service == chat ]]; then
             printf "    environment:\n      WS_SEND_INTERVAL: '%s'\n      WS_SEND_BURST: '%s'\n" \
                 "$send_interval" "$send_burst"
@@ -110,6 +113,7 @@ write_overlay() {
 YAML
         fi
     done
+    printf 'volumes:\n  attachments_data:\n'
 }
 
 running_chat_setting() {
@@ -143,6 +147,10 @@ print(value)
 ' "$setting"
 }
 
+history_volume_mounted() {
+    docker inspect --format '{{range .Mounts}}{{if and (eq .Destination "/var/lib/messenger/attachments") (eq .Type "volume") .RW}}{{println .Name}}{{end}}{{end}}' "$1" |
+        grep -Fx "${project}_attachments_data" >/dev/null
+}
 health() {
     local revision=$1 service path attempt replicas chat_count containers container data name sha address
     shift
@@ -153,6 +161,12 @@ health() {
         if [[ $service == chat ]]; then replicas=$chat_count; fi
         containers=$(running_containers "$service" "$replicas") || return 1
         while IFS= read -r container; do
+            if [[ $service == history ]]; then
+                history_volume_mounted "$container" || {
+                    log 'History attachment volume missing or not writable' >&2
+                    return 1
+                }
+            fi
             data=$(docker inspect --format "{{.Name}} {{(index .NetworkSettings.Networks \"$network\").IPAddress}} {{index .Config.Labels \"org.opencontainers.image.revision\"}}" "$container") || return 1
             read -r name address sha <<< "$data"
             [[ $address =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
@@ -366,7 +380,9 @@ activate() {
     if [[ $mode == recover ]]; then
         local service
         for service in auth history; do
-            if ! runtime_matches "$revision" "$service"; then
+            if ! runtime_matches "$revision" "$service" || {
+                [[ $service == history ]] && ! history_volume_mounted "$(running_containers history 1)"
+            }; then
                 "${target[@]}" "${recover_up[@]}" "$service" || return 1
             fi
         done
@@ -420,7 +436,7 @@ migrate() {
         --mount "type=bind,source=$release,target=/release,readonly" --workdir /release \
         --entrypoint /release/migrate "$(docker inspect --format '{{.Image}}' "$postgres")" \
         -service=all -direction=up
-    [[ $(schema) == '2:false,4:false' ]] || die 'expected Auth schema 2 and History schema 4, both clean'
+    [[ $(schema) == '2:false,5:false' ]] || die 'expected Auth schema 2 and History schema 5, both clean'
     local auth_runtime
     auth_runtime=$("${compose[@]}" config --format json | python3 -c '
 import json
@@ -442,6 +458,7 @@ GRANT SELECT, INSERT ON auth.user_avatars TO :"auth_runtime";
 GRANT UPDATE (version, content_type, content) ON auth.user_avatars TO :"auth_runtime";
 GRANT DELETE ON auth.user_avatars TO :"auth_runtime";
 GRANT SELECT, INSERT ON history.later_entries TO messenger36_history;
+GRANT SELECT, INSERT, UPDATE, DELETE ON history.attachments TO messenger36_history;
 GRANT SELECT, INSERT, DELETE ON history.presence_deliveries TO messenger36_history;
 GRANT UPDATE (due_at, state, updated_at) ON history.later_entries TO messenger36_history;
 GRANT UPDATE (id) ON history.messages TO messenger36_history;
@@ -598,13 +615,13 @@ fi
 for service in auth history; do
     files=("$release/services/$service/migrations/"*.up.sql)
     case "$service:${#files[@]}:${files[-1]##*/}" in
-        auth:2:000002_user_avatars.up.sql|history:4:000004_presence_delivery.up.sql) ;;
+        auth:2:000002_user_avatars.up.sql|history:5:000005_attachments.up.sql) ;;
         *) die "unsupported $service migrations in release" ;;
     esac
 done
 before=$(schema)
 case "$before" in
-    1:false,1:false|1:false,2:false|1:false,3:false|1:false,4:false|2:false,1:false|2:false,2:false|2:false,3:false|2:false,4:false) ;;
+    1:false,1:false|1:false,2:false|1:false,3:false|1:false,4:false|1:false,5:false|2:false,1:false|2:false,2:false|2:false,3:false|2:false,4:false|2:false,5:false) ;;
     *) die "unexpected DB schema: $before" ;;
 esac
 verify_replica_ingress
@@ -688,7 +705,7 @@ write_overlay "$id-previous" "$previous_replicas" "$previous_send_interval" "$pr
 write_overlay "$id-next" 2 "$next_send_interval" "$next_send_burst" > "$run/next/compose.yaml"
 "${compose[@]}" --file "$run/next/compose.yaml" config --quiet
 
-if [[ $before != '2:false,4:false' ]]; then
+if [[ $before != '2:false,5:false' ]]; then
     "${compose[@]}" exec -T --interactive=false postgres sh -ec \
         'exec pg_dump -Fc -U "$POSTGRES_USER" -d messenger_stage' > "$run/before-migration.dump"
     test -s "$run/before-migration.dump"
