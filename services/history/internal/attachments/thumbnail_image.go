@@ -24,10 +24,13 @@ const (
 
 var errThumbnailSize = errors.New("thumbnail exceeds output budget")
 
-type boundedThumbnailBuffer struct{ buf bytes.Buffer }
+type boundedThumbnailBuffer struct {
+	buf   bytes.Buffer
+	limit int
+}
 
 func (w *boundedThumbnailBuffer) Write(p []byte) (int, error) {
-	if len(p) > maxThumbnailBytes-w.buf.Len() {
+	if len(p) > w.limit-w.buf.Len() {
 		return 0, errThumbnailSize
 	}
 	return w.buf.Write(p)
@@ -62,7 +65,7 @@ func thumbnailFormat(kind string) string {
 // the existing original bytes; pixels are re-encoded without input metadata.
 func encodeThumbnail(ctx context.Context, source io.ReaderAt, size int64, kind string) (string, []byte) {
 	format := thumbnailFormat(kind)
-	if format == "" || size < 1 || size > maxThumbnailSourceBytes {
+	if format == "" || size < 2 || size > maxThumbnailSourceBytes {
 		return "", nil
 	}
 	newReader := func() io.Reader {
@@ -89,20 +92,27 @@ func encodeThumbnail(ctx context.Context, source io.ReaderAt, size int64, kind s
 		original.Bounds().Dx() != cfg.Width || original.Bounds().Dy() != cfg.Height {
 		return "", nil
 	}
-	// Resize directly to each output size so even a hard-to-compress alpha
-	// image can usually fit. Never enlarge or crop the original.
+	// The derivative must save bytes, not just fit the absolute ceiling.
+	// Try smaller unique sizes for less compressible photos, without cropping.
+	limit := min(maxThumbnailBytes, int(size)-1)
+	var previous image.Point
 	for _, edge := range []int{maxThumbnailEdge, 256, 192, 128, 96} {
 		width, height := cfg.Width, cfg.Height
 		if longest := max(width, height); longest > edge {
 			width, height = max(1, width*edge/longest), max(1, height*edge/longest)
 		}
-		resized := image.NewRGBA(image.Rect(0, 0, width, height))
+		dimensions := image.Pt(width, height)
+		if dimensions == previous {
+			continue
+		}
+		previous = dimensions
+		resized := image.NewRGBA(image.Rectangle{Max: dimensions})
 		draw.ApproxBiLinear.Scale(resized, resized.Bounds(), original, original.Bounds(), draw.Src, nil)
 		rotated := orientThumbnail(resized, orientation)
 		if ctx.Err() != nil {
 			return "", nil
 		}
-		var out boundedThumbnailBuffer
+		out := boundedThumbnailBuffer{limit: limit}
 		media := "image/jpeg"
 		if rotated.Opaque() {
 			err = jpeg.Encode(&out, rotated, &jpeg.Options{Quality: 78})

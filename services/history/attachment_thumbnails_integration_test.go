@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -11,10 +12,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	historyv1 "github.com/messenger-go-team/messenger/api/gen/history/v1"
 	"github.com/messenger-go-team/messenger/pkg/jwtauth"
 	"github.com/messenger-go-team/messenger/services/history/internal/attachments"
@@ -25,6 +28,7 @@ import (
 
 func TestAttachmentThumbnailsIntegration(t *testing.T) {
 	db := historyDatabase(t)
+	db.SetMaxOpenConns(1) // Exercise both legacy and modern transactions on one session.
 	if _, err := db.ExecContext(t.Context(), `
 		INSERT INTO history.chats (id, type) VALUES ($1,'personal'),($2,'personal');
 		`, attachmentChat, attachmentOtherChat); err != nil {
@@ -135,14 +139,42 @@ func TestAttachmentThumbnailsIntegration(t *testing.T) {
 	if err := png.Encode(&pngImage, picture); err != nil {
 		t.Fatal(err)
 	}
-	webp, err := base64.StdEncoding.DecodeString("UklGRkwAAABXRUJQVlA4IEAAAABQAwCdASooABQAPpFGnkslo6KhpWgAsBIJZwDO3oAAK/fDcAD+8KXX/+1of+rQ/9Wh/Ld/0fmXJzup7p/iAAAA")
+	tinyWebP, err := base64.StdEncoding.DecodeString("UklGRkwAAABXRUJQVlA4IEAAAABQAwCdASooABQAPpFGnkslo6KhpWgAsBIJZwDO3oAAK/fDcAD+8KXX/+1of+rQ/9Wh/Ld/0fmXJzup7p/iAAAA")
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A synthetic textured WebP with room to re-encode at a smaller size.
+	webp, err := os.ReadFile("testdata/thumbnail-source.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyReserve := func(n int64) error {
+		// Pre-thumbnail History obtains this lock and inserts a reservation
+		// without opting in to derivative-aware accounting. Roll back the
+		// successful control as we have not written an original file.
+		t.Helper()
+		tx, err := db.BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.ExecContext(t.Context(), `SELECT pg_advisory_xact_lock(248,1)`); err != nil {
+			t.Fatal(err)
+		}
+		_, err = tx.ExecContext(t.Context(), `INSERT INTO history.attachments
+			(chat_id,uploader_id,filename,content_type,size_bytes,reserved_bytes,state)
+			VALUES ($1,$2,'legacy.txt','text/plain',0,$3,'uploading')`, attachmentChat, userA, n)
+		return err
+	}
+	if err := legacyReserve(1); err != nil {
+		t.Fatalf("pre-thumbnail History must be compatible before the first derivative: %v", err)
+	}
+
 	// A valid JPEG with padded trailing bytes reaches the exact original
 	// size cap; the optimized response stays small and the download unchanged.
 	exactCap := make([]byte, limits.MaxFileBytes)
 	copy(exactCap, jpg.Bytes())
+	var photoPath string
 	for _, tc := range []struct {
 		name, media string
 		original    []byte
@@ -150,7 +182,7 @@ func TestAttachmentThumbnailsIntegration(t *testing.T) {
 	}{
 		{"photo.jpg", "image/jpeg", exactCap, image.Rect(0, 0, 320, 160)},
 		{"transparent.png", "image/png", pngImage.Bytes(), image.Rect(0, 0, 320, 160)},
-		{"photo.webp", "image/jpeg", webp, image.Rect(0, 0, 40, 20)},
+		{"photo.webp", "image/jpeg", webp, image.Rect(0, 0, 320, 160)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			id := upload(server, tc.name, tc.original, true)
@@ -162,7 +194,7 @@ func TestAttachmentThumbnailsIntegration(t *testing.T) {
 			save(id, true)
 			for _, token := range []string{tokenA, tokenB} {
 				code, headers, data := request(server, http.MethodGet, path, token, "", nil)
-				if code != http.StatusOK || len(data) == 0 || len(data) > 48<<10 ||
+				if code != http.StatusOK || len(data) == 0 || len(data) > 48<<10 || len(data) >= len(tc.original) ||
 					headers.Get("Content-Type") != tc.media || headers.Get("Cache-Control") != "no-store" ||
 					headers.Get("Content-Disposition") != "inline" || headers.Get("X-Content-Type-Options") != "nosniff" ||
 					headers.Get("Content-Length") != strconv.Itoa(len(data)) {
@@ -183,10 +215,53 @@ func TestAttachmentThumbnailsIntegration(t *testing.T) {
 			expectMissing(path, tokenC, http.StatusNotFound, "attachment_not_found")
 			expectMissing("/chats/"+attachmentOtherChat+"/attachments/"+id+"/thumbnail", tokenB, http.StatusNotFound, "attachment_not_found")
 			assertOriginal(originalPath, tokenB, tc.original)
+			if tc.name == "photo.jpg" {
+				photoPath = originalPath
+			}
 		})
 	}
 
-	t.Run("old or invalid image has no thumbnail", func(t *testing.T) {
+	t.Run("legacy rollback cannot reserve against the original bytes alone", func(t *testing.T) {
+		var originalBytes, derivativeBytes int64
+		if err := db.QueryRowContext(t.Context(), `SELECT sum(size_bytes),
+			sum(octet_length(thumbnail_data)) FROM history.attachments`).Scan(&originalBytes, &derivativeBytes); err != nil || derivativeBytes <= 0 {
+			t.Fatalf("expected sent originals and derivatives: %d / %d: %v", originalBytes, derivativeBytes, err)
+		}
+		// With one byte of combined headroom, a legacy admission would see
+		// room for two bytes. PostgreSQL blocks the reservation instead.
+		const candidate = int64(2)
+		if candidate > derivativeBytes+1 {
+			t.Fatal("invalid near-quota rollback fixture")
+		}
+		var pgErr *pgconn.PgError
+		if err := legacyReserve(candidate); !errors.As(err, &pgErr) || pgErr.Code != "23514" || pgErr.ConstraintName != "attachments_thumbnail_quota" {
+			t.Fatalf("legacy reservation must be blocked by the quota guard, got %v", err)
+		}
+		assertOriginal(photoPath, tokenB, exactCap)
+		status, _, preview := request(server, http.MethodGet, photoPath+"/thumbnail", tokenB, "", nil)
+		if status != http.StatusOK || len(preview) == 0 {
+			t.Fatalf("rollback guard must preserve the stored derivative: %d/%d", status, len(preview))
+		}
+		// The modern binary can resume without changing schema or flags,
+		// reserving exactly the one byte left on its combined quota ledger.
+		tight := limits
+		tight.MaxFileBytes = candidate
+		restricted := &attachments.Store{DB: db, Dir: store.Dir, Quota: originalBytes + derivativeBytes + 1}
+		body, mime := attachmentTestBody(t, "too-big.txt", []byte("ab"), false)
+		status, _, data := request(route(tight, restricted), http.MethodPost, uploadPath, tokenA, mime, body)
+		if status != 507 || !bytes.Contains(data, []byte(`"attachment_storage_exhausted"`)) {
+			t.Fatalf("modern reservation must include derivatives in quota: %d %s", status, data)
+		}
+		tight.MaxFileBytes = 1
+		original := []byte("a")
+		id := upload(route(tight, restricted), "after.txt", original, false)
+		save(id, false)
+		assertOriginal(uploadPath+"/"+id, tokenB, original)
+		if err := legacyReserve(candidate); !errors.As(err, &pgErr) || pgErr.ConstraintName != "attachments_thumbnail_quota" {
+			t.Fatalf("quota marker must not leak into a later legacy transaction: %v", err)
+		}
+	})
+	t.Run("old, invalid or already optimized image has no thumbnail", func(t *testing.T) {
 		original := jpg.Bytes()
 		old, err := store.Upload(t.Context(), attachmentChat, userA, "old.jpg", "image/jpeg", int64(len(original)), io.NopCloser(bytes.NewReader(original)))
 		if err != nil {
@@ -196,7 +271,11 @@ func TestAttachmentThumbnailsIntegration(t *testing.T) {
 		for _, tc := range []struct {
 			id string
 			b  []byte
-		}{{old.ID, original}, {upload(server, "incomplete.jpg", incomplete, false), incomplete}} {
+		}{
+			{old.ID, original},
+			{upload(server, "incomplete.jpg", incomplete, false), incomplete},
+			{upload(server, "already-small.webp", tinyWebP, false), tinyWebP},
+		} {
 			path := uploadPath + "/" + tc.id
 			save(tc.id, false)
 			expectMissing(path+"/thumbnail", tokenB, http.StatusNotFound, "attachment_not_found")

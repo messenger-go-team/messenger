@@ -81,7 +81,11 @@ func (s *Store) upload(ctx context.Context, admitted *sql.Conn, chat, user, file
 		return Metadata{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err = tx.ExecContext(reservationCtx, "SELECT pg_advisory_xact_lock(248,1)"); err != nil {
+	// All upload writers share this admission lock, including pre-v8
+	// History. The transaction-local marker tells the v8 database guard
+	// that this writer includes any stored derivatives in its budget.
+	if _, err = tx.ExecContext(reservationCtx, `SELECT pg_advisory_xact_lock(248,1),
+		set_config('messenger.attachment_quota_version','8',true)`); err != nil {
 		return Metadata{}, err
 	}
 	var fs syscall.Statfs_t
