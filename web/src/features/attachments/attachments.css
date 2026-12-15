@@ -826,6 +826,7 @@
 @media (pointer: fine) and (min-width: 768px) {
   .attachment-photo-viewer {
     --photo-frame-gutters: 144px;
+    --photo-frame-block-extra: 8px;
   }
 
   .attachment-photo-stage {
@@ -917,10 +918,12 @@
       calc(var(--photo-frame-height) * var(--photo-ratio) + var(--photo-frame-gutters, 16px)),
       min(84vw, 1280px)
     );
-    --photo-tablet-height: clamp(
-      360px,
+    --photo-content-width: calc(var(--photo-dialog-width) - var(--photo-frame-gutters, 16px) - 2px);
+    --photo-compact-height: clamp(
+      var(--photo-compact-min-height, min(240px, var(--photo-dialog-height))),
       calc(
-        (var(--photo-dialog-width) - 18px) / var(--photo-ratio) + var(--photo-tablet-chrome, 84px)
+        var(--photo-content-width) / var(--photo-ratio) + var(--photo-compact-chrome, 84px) +
+          var(--photo-frame-block-extra, 0px)
       ),
       var(--photo-dialog-height)
     );
@@ -934,8 +937,12 @@
     box-shadow: 0 18px 64px rgb(15 23 42 / 25%);
   }
 
+  .attachment-photo-viewer[data-panorama] {
+    height: var(--photo-compact-height);
+  }
+
   .attachment-photo-viewer:has(.attachment-photo-caption) {
-    --photo-tablet-chrome: 140px;
+    --photo-compact-chrome: 140px;
   }
 
   .attachment-photo-caption {
@@ -947,7 +954,8 @@
 @media (pointer: coarse) {
   .attachment-photo-viewer {
     /* A wide photo should not open a tall empty frame on a portrait tablet. */
-    height: var(--photo-tablet-height, 100dvh);
+    --photo-compact-min-height: 360px;
+    height: var(--photo-compact-height, 100dvh);
   }
 }
 

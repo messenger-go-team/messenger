@@ -52,6 +52,7 @@ interface ViewerProps {
   reuse?: Blob
   load: AttachmentPreviewLoader
   onMove: (key: string) => void
+  onDecoded: (key: string, blob: Blob) => void
   onClose: () => void
   onDownload?: (file: MessageAttachment) => void
   downloadingIds?: ReadonlySet<string>
@@ -63,12 +64,14 @@ function ViewerImage({
   load,
   reuse,
   onMeasure,
+  onDecoded,
   onRetry,
 }: {
   photo: ViewerPhoto
   load: AttachmentPreviewLoader
   reuse?: Blob
   onMeasure: (ratio: number) => void
+  onDecoded: (key: string, blob: Blob) => void
   onRetry: () => void
 }) {
   const source = useAttachmentPhotoSource(photo.file, photo.mediaType, load, reuse)
@@ -102,6 +105,7 @@ function ViewerImage({
           onLoad={({ currentTarget }) => {
             const ratio = currentTarget.naturalWidth / currentTarget.naturalHeight
             if (Number.isFinite(ratio) && ratio > 0) onMeasure(ratio)
+            onDecoded(photo.key, source.blob)
             setDecoded(source.url)
           }}
           onError={() => setFailed(source.url)}
@@ -119,6 +123,7 @@ export function AttachmentPhotoViewer({
   reuse,
   load,
   onMove,
+  onDecoded,
   onClose,
   onDownload,
   downloadingIds,
@@ -232,6 +237,7 @@ export function AttachmentPhotoViewer({
         <Dialog.Backdrop ref={backdropRef} className="attachment-photo-backdrop" />
         <Dialog.Popup
           className="attachment-photo-viewer"
+          data-panorama={imageRatio !== undefined && imageRatio >= 2.5 ? '' : undefined}
           style={
             imageRatio ? ({ '--attachment-photo-ratio': imageRatio } as CSSProperties) : undefined
           }
@@ -298,6 +304,7 @@ export function AttachmentPhotoViewer({
                     load={load}
                     reuse={attempt ? undefined : reuse}
                     onMeasure={setImageRatio}
+                    onDecoded={onDecoded}
                     onRetry={() => setRetry({ key: photo.key, attempt: (attempt ?? 0) + 1 })}
                   />
                 </div>

@@ -1,11 +1,13 @@
 import { Download, File, Image, LoaderCircle, RotateCcw, Video } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { formatAttachmentSize, type MessageAttachment } from '@/api/attachments'
 import { AttachmentMessagePreview } from './AttachmentMessagePreview'
 import { AttachmentPhotoViewer, type ViewerPhoto } from './AttachmentPhotoViewer'
 import type { AttachmentPreviewLoader } from './useAttachmentPhotoSource'
 import { areMessageAttachmentsMedia, attachmentRasterType, MAX_PREVIEW_BYTES } from './mediaKind'
 import './attachments.css'
+
+const MAX_RETAINED_VIEWER_PHOTOS = 3
 
 interface MessageAttachmentsProps {
   attachments?: readonly MessageAttachment[]
@@ -36,16 +38,26 @@ function MessageAttachmentCards({
 }: MessageAttachmentsProps) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [selected, setSelected] = useState<{ key: string; reuse?: Blob }>()
+  // This component is keyed by the authenticated chat scope. Hold only decoded
+  // gallery photos for one open viewer, never their short-lived object URLs.
+  const openedPhotos = useRef(new Map<string, Blob>())
+  const photos: ViewerPhoto[] =
+    preview && attachments
+      ? attachments.flatMap((file) => {
+          const mediaType = attachmentRasterType(file.media_type)
+          return mediaType && file.size_bytes > 0 && file.size_bytes <= MAX_PREVIEW_BYTES
+            ? [{ key: JSON.stringify([file.id, mediaType, file.size_bytes]), file, mediaType }]
+            : []
+        })
+      : []
+  const viewerOpen = photos.some((photo) => photo.key === selected?.key)
+  useEffect(() => {
+    if (!viewerOpen) return
+    const sessionPhotos = openedPhotos.current
+    return () => sessionPhotos.clear()
+  }, [viewerOpen])
   if (!attachments?.length) return null
 
-  const photos: ViewerPhoto[] = preview
-    ? attachments.flatMap((file) => {
-        const mediaType = attachmentRasterType(file.media_type)
-        return mediaType && file.size_bytes > 0 && file.size_bytes <= MAX_PREVIEW_BYTES
-          ? [{ key: JSON.stringify([file.id, mediaType, file.size_bytes]), file, mediaType }]
-          : []
-      })
-    : []
   const byID = new Map(photos.map((photo) => [photo.file.id, photo]))
   const allMedia = areMessageAttachmentsMedia(attachments)
   const cards = (
@@ -82,6 +94,7 @@ function MessageAttachmentCards({
                   load={preview.load}
                   onOpen={(button, reuse) => {
                     trigger.current = button
+                    openedPhotos.current.clear()
                     setSelected({ key: photo.key, reuse })
                   }}
                 />
@@ -145,8 +158,17 @@ function MessageAttachmentCards({
           trigger={trigger}
           reuse={selected?.reuse}
           load={preview.load}
-          onMove={(key) => setSelected({ key })}
-          onClose={() => setSelected(undefined)}
+          onMove={(key) => setSelected({ key, reuse: openedPhotos.current.get(key) })}
+          onDecoded={(key, blob) => {
+            const sessionPhotos = openedPhotos.current
+            if (sessionPhotos.has(key) || sessionPhotos.size < MAX_RETAINED_VIEWER_PHOTOS) {
+              sessionPhotos.set(key, blob)
+            }
+          }}
+          onClose={() => {
+            openedPhotos.current.clear()
+            setSelected(undefined)
+          }}
           onDownload={onDownload}
           downloadingIds={downloadingIds}
           errors={errors}

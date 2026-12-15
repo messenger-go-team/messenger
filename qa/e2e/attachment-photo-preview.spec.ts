@@ -110,6 +110,56 @@ test('a sent photo decodes for both sides on a phone viewport and stays download
   await expect(trigger).toBeFocused()
 })
 
+test('a super-wide desktop panorama uses a compact frame without cropping', async ({
+  page, request,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const a = await register(request)
+  const b = await register(request)
+  await login(page, a)
+  await openPersonalChat(page, a, b, 201)
+  const panorama = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1600
+    canvas.height = 400
+    const context = canvas.getContext('2d')!
+    context.fillStyle = '#64d6db'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    return Array.from(atob(canvas.toDataURL('image/png').split(',')[1]), (value) => value.charCodeAt(0))
+  }))
+  const caption = 'Горизонтальный кадр'
+  await thread(page, b).getByRole('button', { name: 'Прикрепить', exact: true }).click()
+  await page.getByRole('button', { name: 'Фото', exact: true }).click()
+  const compose = page.getByRole('dialog', { name: 'Отправить медиа' })
+  await expect(compose.getByRole('button', { name: 'Добавить фото' })).toBeEnabled()
+  await compose.getByTestId('attachment-input').setInputFiles({
+    name: 'qa-panorama.png', mimeType: 'image/png', buffer: panorama,
+  })
+  await compose.getByLabel('Добавить подпись').fill(caption)
+  await compose.getByRole('button', { name: 'Отправить вложения', exact: true }).click()
+  await messageRow(page, b, caption).getByRole('button', {
+    name: 'Открыть фото: qa-panorama.png', exact: true,
+  }).click()
+
+  const viewer = page.getByRole('dialog', { name: 'Просмотр фото' })
+  const image = viewer.getByRole('img', { name: 'qa-panorama.png', exact: true })
+  const text = viewer.getByRole('region', { name: 'Подпись к фото' }).locator('p')
+  await expect(image).toBeVisible()
+  await expect(text).toHaveText(caption)
+  const windowBox = await viewer.boundingBox()
+  expect(windowBox!.height).toBeLessThan(500)
+  expect(windowBox!.width).toBeGreaterThan(1100)
+  const renderedBottom = await image.evaluate((img: HTMLImageElement) => {
+    const bounds = img.getBoundingClientRect()
+    const scale = Math.min(bounds.width / img.naturalWidth, bounds.height / img.naturalHeight)
+    return bounds.y + (bounds.height + img.naturalHeight * scale) / 2
+  })
+  expect(await image.evaluate((img) => getComputedStyle(img).objectFit)).toBe('contain')
+  const captionTextBox = await text.boundingBox()
+  expect(captionTextBox!.y - renderedBottom).toBeLessThan(32)
+  expect(windowBox!.y + windowBox!.height - captionTextBox!.y - captionTextBox!.height).toBeCloseTo(29, 0)
+})
+
 test('mixed photo and PDF keep their height and recheck access after scrolling on mobile', async ({
   page, peer, request,
 }) => {
@@ -279,6 +329,13 @@ test('large photo preview and download have separate targets at 320 and 360 px',
     expect(requested).toHaveLength(2)
     expect(requested[1]).not.toBe(requested[0])
     expect(downloads).toEqual([])
+
+    // Revisiting decoded photos uses the open viewer's memory, not new GETs.
+    await client.keyboard.press('ArrowLeft')
+    await expect(viewer.getByRole('img', { name: 'large-1.png', exact: true })).toBeVisible()
+    await client.keyboard.press('ArrowRight')
+    await expect(viewer.getByRole('img', { name: 'large-2.png', exact: true })).toBeVisible()
+    expect(requested).toHaveLength(2)
 
     const [original] = await Promise.all([
       client.waitForEvent('download'),

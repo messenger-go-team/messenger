@@ -231,7 +231,7 @@ describe('sent photos', () => {
     expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:viewer')
   })
 
-  it('navigates only between photos of this message and never prefetches other large originals', async () => {
+  it('reuses decoded photos only within the open scoped gallery, without prefetch', async () => {
     const size = MAX_AUTO_PREVIEW_BYTES + 1
     const photos = [
       { ...photo, id: 'one', file_name: 'one.jpeg', size_bytes: size },
@@ -253,6 +253,8 @@ describe('sent photos', () => {
       .mockReturnValueOnce('blob:two')
       .mockReturnValueOnce('blob:three')
       .mockReturnValueOnce('blob:back')
+      .mockReturnValueOnce('blob:reopened')
+      .mockReturnValueOnce('blob:new-scope')
     const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
     const { rerender } = render(
       <MessageAttachments
@@ -264,11 +266,14 @@ describe('sent photos', () => {
     expect(load).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Показать фото: two.png' }))
     const viewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
-    await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(viewer.querySelector('img')).toHaveAttribute('src', 'blob:two'))
+    fireEvent.load(viewer.querySelector('img')!)
+    expect(create).toHaveBeenCalledTimes(1)
     expect(viewer).toHaveTextContent('2 из 3')
     expect(load).toHaveBeenCalledExactlyOnceWith('two', expect.any(AbortSignal))
     fireEvent.keyDown(viewer, { key: 'ArrowRight' })
     await waitFor(() => expect(viewer.querySelector('img')).toHaveAttribute('src', 'blob:three'))
+    fireEvent.load(viewer.querySelector('img')!)
     expect(viewer).toHaveTextContent('3 из 3')
     expect(screen.getByRole('button', { name: 'Следующее фото' })).toHaveAttribute(
       'aria-disabled',
@@ -283,10 +288,36 @@ describe('sent photos', () => {
     })
     await waitFor(() => expect(viewer.querySelector('img')).toHaveAttribute('src', 'blob:back'))
     expect(viewer).toHaveTextContent('2 из 3')
-    expect(load.mock.calls.map(([id]) => id)).toEqual(['two', 'three', 'two'])
-    rerender(<MessageAttachments attachments={photos} preview={{ key: 'new-chat', load }} />)
-    expect(viewer).not.toBeInTheDocument()
+    expect(load.mock.calls.map(([id]) => id)).toEqual(['two', 'three'])
+    expect(revoke).toHaveBeenCalledWith('blob:three')
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть просмотр фото' }))
+    await waitFor(() => expect(viewer).not.toBeInTheDocument())
     expect(revoke).toHaveBeenCalledWith('blob:back')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Показать фото: two.png' }))
+    const reopened = await screen.findByRole('dialog', { name: 'Просмотр фото' })
+    await waitFor(() =>
+      expect(reopened.querySelector('img')).toHaveAttribute('src', 'blob:reopened'),
+    )
+    fireEvent.load(reopened.querySelector('img')!)
+    expect(load.mock.calls.map(([id]) => id)).toEqual(['two', 'three', 'two'])
+
+    // A user/chat/epoch change remounts this gallery even with matching file IDs.
+    const countBefore = observers.length
+    rerender(<MessageAttachments attachments={photos} preview={{ key: 'new-scope', load }} />)
+    expect(reopened).not.toBeInTheDocument()
+    expect(revoke).toHaveBeenCalledWith('blob:reopened')
+    for (let index = countBefore; index < observers.length; index += 1) intersect(index)
+    fireEvent.click(screen.getByRole('button', { name: 'Показать фото: two.png' }))
+    const otherScope = await screen.findByRole('dialog', { name: 'Просмотр фото' })
+    await waitFor(() =>
+      expect(otherScope.querySelector('img')).toHaveAttribute('src', 'blob:new-scope'),
+    )
+    expect(load.mock.calls.map(([id]) => id)).toEqual(['two', 'three', 'two', 'two'])
+
+    rerender(<MessageAttachments attachments={photos} />)
+    expect(otherScope).not.toBeInTheDocument()
+    expect(revoke).toHaveBeenCalledWith('blob:new-scope')
   })
 
   it('uses touch edge buttons and closes only on a deliberate downward swipe', async () => {
@@ -449,6 +480,7 @@ describe('sent photos', () => {
     })
     fireEvent.load(portrait)
     expect(viewer.style.getPropertyValue('--attachment-photo-ratio')).toBe('0.5')
+    expect(viewer).not.toHaveAttribute('data-panorama')
     const caption = screen.getByRole('region', { name: 'Подпись к фото' })
     fireEvent.click(caption)
     fireEvent.click(viewer.querySelector('.attachment-photo-image')!)

@@ -49,8 +49,8 @@ export function useAttachmentPhotoSource(
   useEffect(() => {
     const controller = new AbortController()
     let objectURL: string | undefined
-    // A selected, decoded inline image can be reused without tying the dialog to
-    // a URL that scrolling may revoke. No cached data is kept after closing.
+    // The viewer may reuse a decoded inline/session Blob with its own object URL,
+    // independent of the previous image or tile's lifetime.
     const result = reuse
       ? Promise.resolve(reuse)
       : previewSlot(controller.signal, () => load(id, controller.signal))
