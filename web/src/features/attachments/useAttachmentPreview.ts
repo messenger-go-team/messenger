@@ -54,8 +54,8 @@ export function useAttachmentPreview(scope: AttachmentScope, onChatDenied?: () =
         throw unavailable()
       }
 
-      // History checks current membership on every request. Keep bytes only for this tile's
-      // current display, and cancel the transfer if the tile leaves or the chat scope ends.
+      // History checks membership on every request; responses are never stored persistently.
+      // Cancel the transfer if this display leaves or the authenticated chat scope ends.
       const controller = new AbortController()
       const abort = () => controller.abort()
       const chatSignal = run.controller.signal

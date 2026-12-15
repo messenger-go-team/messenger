@@ -146,6 +146,73 @@ describe('ChatThread', () => {
     expect(await within(bubble as HTMLElement).findByText('просмотрено')).toBeInTheDocument()
   })
 
+  it('shows only the sending message text in the photo viewer, after gallery navigation too', async () => {
+    const caption = 'Первая строка.\nВторая <b>показывается как текст</b>.'
+    const longPhotoSize = 700 * 1024
+    function photo(id: string, file_name: string) {
+      return { id, file_name, media_type: 'image/png', size_bytes: longPhotoSize }
+    }
+    const bobId = '00000000-0000-4000-8000-000000000002'
+    const historyMessage = (id: string, seq: number, body: string) => ({
+      id,
+      chat_id: INITIAL_CHAT_ID,
+      seq,
+      sender_id: bobId,
+      body,
+      created_at: '2026-11-19T10:01:00Z',
+    })
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, () =>
+        HttpResponse.json({
+          messages: [
+            {
+              ...historyMessage('20000000-0000-4000-8000-000000000001', 1, caption),
+              attachments: [
+                photo('60000000-0000-4000-8000-000000000001', 'one.png'),
+                photo('60000000-0000-4000-8000-000000000002', 'two.png'),
+              ],
+            },
+            historyMessage('20000000-0000-4000-8000-000000000002', 2, 'Текст другого сообщения'),
+            {
+              ...historyMessage('20000000-0000-4000-8000-000000000003', 3, '  \n  '),
+              attachments: [photo('60000000-0000-4000-8000-000000000003', 'three.png')],
+            },
+          ],
+          next_before_seq: null,
+          next_after_seq: 3,
+          has_more_before: false,
+          has_more_after: false,
+        }),
+      ),
+      http.get(
+        `/chats/${INITIAL_CHAT_ID}/attachments/:fileId`,
+        () =>
+          new HttpResponse(new Uint8Array(longPhotoSize), {
+            headers: { 'Content-Type': 'application/octet-stream' },
+          }),
+      ),
+    )
+    const user = userEvent.setup()
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    renderThread(auth, mockWs)
+
+    await user.click(await screen.findByRole('button', { name: 'Показать фото: one.png' }))
+    const viewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
+    const captionRegion = within(viewer).getByRole('region', { name: 'Подпись к фото' })
+    expect(captionRegion.textContent).toBe(caption)
+    expect(captionRegion.querySelector('b')).toBeNull()
+    expect(within(viewer).queryByText('Текст другого сообщения')).toBeNull()
+    await user.click(within(viewer).getByRole('button', { name: 'Следующее фото' }))
+    expect(within(viewer).getByText('2 из 2')).toBeInTheDocument()
+    expect(captionRegion.textContent).toBe(caption)
+    await user.click(within(viewer).getByRole('button', { name: 'Закрыть просмотр фото' }))
+
+    await user.click(await screen.findByRole('button', { name: 'Показать фото: three.png' }))
+    const anotherViewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
+    expect(within(anotherViewer).queryByRole('region', { name: 'Подпись к фото' })).toBeNull()
+  })
+
   it('updates outgoing ticks from the peer public delivered and read events', async () => {
     const auth = await authValue()
     const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
