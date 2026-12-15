@@ -103,6 +103,101 @@ describe('history recovery', () => {
     expect(incoming).toHaveBeenCalledExactlyOnceWith(CHAT_ID)
     client.stop()
   })
+  it('sounds once for a live frame during a routine GET even when History merges it first', async () => {
+    const server = new MockWebSocketServer({ senderId: USER_ID })
+    const incoming = vi.fn()
+    const first = deferred<HistoryPage>()
+    const last = deferred<HistoryPage>()
+    const history: HistoryAdapter = {
+      listChats: async () => [{ id: CHAT_ID }],
+      getMessages: vi
+        .fn()
+        .mockResolvedValueOnce({ messages: [message(1)], next_after_seq: 1, has_more_after: false })
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(last.promise),
+    }
+    const client = new MessengerWebSocketClient({
+      accessToken: 'access',
+      currentUserId: USER_ID,
+      webSocketFactory: server.webSocketFactory,
+      history,
+      onNewIncoming: incoming,
+    })
+    client.start()
+    await flushMicrotasks()
+    expect(client.getSnapshot().history).toBe('ready')
+    const connection = Array.from(server.connections)[0]
+    const sync = client.synchronizeHistory()
+    await flushMicrotasks()
+    // Incoming live frame arrives before History. Its duplicate later in the
+    // same sync has a different envelope id but describes the same message.
+    connection.serverMessage(JSON.stringify(wsMessage(2)))
+    first.resolve({ messages: [message(2), message(3)], next_after_seq: 3, has_more_after: true })
+    await flushMicrotasks()
+    expect(history.getMessages).toHaveBeenLastCalledWith(CHAT_ID, 'access', {
+      afterSeq: 3,
+      limit: 100,
+    })
+    connection.serverMessage(JSON.stringify({ ...wsMessage(2), id: CLIENT_ID }))
+    connection.serverMessage(JSON.stringify(wsMessage(3)))
+    connection.serverMessage(JSON.stringify(wsMessage(3)))
+    connection.serverMessage(JSON.stringify(wsMessage(1)))
+    last.resolve({ messages: [message(4)], next_after_seq: 4, has_more_after: false })
+    await sync
+    connection.serverMessage(JSON.stringify(wsMessage(4)))
+    expect(incoming.mock.calls).toEqual([[CHAT_ID], [CHAT_ID]])
+    expect(client.getSnapshot().messages.map((message) => message.seq)).toEqual([1, 2, 3, 4])
+    client.stop()
+  })
+
+  it('keeps new frames silent during both initial hydration and reconnect recovery', async () => {
+    vi.useFakeTimers()
+    try {
+      const server = new MockWebSocketServer({ senderId: USER_ID })
+      const incoming = vi.fn()
+      const initial = deferred<HistoryPage>()
+      const recovered = deferred<HistoryPage>()
+      const history: HistoryAdapter = {
+        listChats: vi.fn().mockResolvedValue([{ id: CHAT_ID }]),
+        getMessages: vi
+          .fn()
+          .mockReturnValueOnce(initial.promise)
+          .mockReturnValueOnce(recovered.promise),
+      }
+      const client = new MessengerWebSocketClient({
+        accessToken: 'access',
+        currentUserId: USER_ID,
+        webSocketFactory: server.webSocketFactory,
+        history,
+        onNewIncoming: incoming,
+        random: () => 0,
+      })
+      try {
+        client.start()
+        await flushMicrotasks()
+        Array.from(server.connections)[0].serverMessage(JSON.stringify(wsMessage(1)))
+        initial.resolve({ messages: [], next_after_seq: null, has_more_after: false })
+        await flushMicrotasks()
+        expect(incoming).not.toHaveBeenCalled()
+        server.disconnectAll(1013)
+        await vi.advanceTimersByTimeAsync(2000)
+        expect(history.listChats).toHaveBeenLastCalledWith('access', 'reconnect')
+        const connection = Array.from(server.connections)[0]
+        connection.serverMessage(JSON.stringify(wsMessage(2)))
+        recovered.resolve({ messages: [message(1)], next_after_seq: 1, has_more_after: false })
+        await flushMicrotasks()
+        connection.serverMessage(JSON.stringify(wsMessage(2)))
+        expect(incoming).not.toHaveBeenCalled()
+        connection.serverMessage(JSON.stringify(wsMessage(3)))
+        expect(incoming).toHaveBeenCalledExactlyOnceWith(CHAT_ID)
+      } finally {
+        client.stop()
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('completes an empty history without advancing a cursor', async () => {
     const server = new MockWebSocketServer({ senderId: USER_ID })
     const history: HistoryAdapter = {

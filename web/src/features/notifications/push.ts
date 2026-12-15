@@ -94,9 +94,32 @@ function usesVapidKey(subscription: PushSubscription, encoded: string) {
   return actual.length === expected.length && actual.every((byte, i) => byte === expected[i])
 }
 
-export async function pushStatus(session: Binding, token: string, signal: AbortSignal) {
+export interface PushStatus {
+  config: Awaited<ReturnType<typeof getPushConfig>> | null
+  manager: PushManager | null
+  active: boolean
+}
+
+async function currentPushConfig(token: string, signal: AbortSignal) {
+  try {
+    const config = await getPushConfig(token, signal)
+    if (typeof config.enabled !== 'boolean' || !Array.isArray(config.endpoint_hashes)) return null
+    if (config.enabled) vapidKey(config.public_key)
+    return config
+  } catch {
+    // Network, server and malformed responses cannot revoke local consent.
+    return null
+  }
+}
+
+export async function pushStatus(
+  session: Binding,
+  token: string,
+  signal: AbortSignal,
+  onLocal?: (status: PushStatus) => void,
+): Promise<PushStatus> {
   function checkSession() {
-    if (!current(session) || signal.aborted) throw new Error('Session changed')
+    if (!current(session)) throw new Error('Session changed')
   }
   checkSession()
   const manager = (await getRegistration()).pushManager
@@ -110,8 +133,16 @@ export async function pushStatus(session: Binding, token: string, signal: AbortS
         endpoint: (await manager.getSubscription())?.endpoint,
       }
     })
-    // An HTTP check can stall; never hold the device lock needed by local logout.
-    const config = await getPushConfig(token, signal)
+    // Publish the browser's independently verified switch even while the API
+    // is stalled. Local opt-out must not wait for a successful HTTP request.
+    const local = {
+      config: null,
+      manager,
+      active: matches(before.binding, session) && !!before.endpoint,
+    }
+    onLocal?.(local)
+    if (signal.aborted) return local
+    const config = await currentPushConfig(token, signal)
     const status = await serial(async () => {
       checkSession()
       const saved = await deviceBinding()
@@ -123,15 +154,18 @@ export async function pushStatus(session: Binding, token: string, signal: AbortS
         subscription?.endpoint !== before.endpoint
       )
         return null
-      if (!matches(saved, session) || !subscription || !config.enabled)
-        return { active: false, retired: undefined }
-      if (!Array.isArray(config.endpoint_hashes)) throw new Error('No push status')
+      if (!config || !config.enabled || !local.active || !subscription)
+        return { active: local.active, retired: undefined }
       const active =
         usesVapidKey(subscription, config.public_key) &&
         config.endpoint_hashes.includes(await endpointHash(subscription.endpoint))
-      // Revoked endpoints and keys cannot recover by themselves. Never prompt
-      // on focus; the next explicit gesture will create a fresh subscription.
-      if (!active && !signal.aborted && current(session)) {
+      // Check the browser once more: subscribe itself needs a user gesture and
+      // starts outside Web Locks. Never mutate a replacement endpoint.
+      checkSession()
+      if (!active && !signal.aborted) {
+        if ((await manager.getSubscription())?.endpoint !== subscription.endpoint) return null
+        checkSession()
+        if (signal.aborted) return { active: local.active, retired: undefined }
         await deviceBinding(null)
         const removed = await subscription.unsubscribe().catch(() => false)
         return { active, retired: removed ? subscription.endpoint : undefined }
@@ -189,13 +223,11 @@ export async function enablePush(
   } catch (error) {
     if (error instanceof DOMException && error.name === 'NotAllowedError') return false
     if (error instanceof DOMException && error.name === 'InvalidStateError') {
-      // For example, a VAPID rotation. A fresh subscription requires a new gesture.
-      await serial(async () => {
-        if (!current(session)) return
-        const stale = await manager.getSubscription()
-        if (stale) await stale.unsubscribe()
-        await deviceBinding(null)
-      })
+      // What failed may be this tab's stale key, not another tab's working
+      // subscription. Only fresh, snapshot-checked server data can retire it.
+      const status = await pushStatus(session, token, AbortSignal.timeout(10000)).catch(() => null)
+      if (status?.config?.enabled && status.active && current(session)) return true
+      // A replacement can only be created on another explicit user gesture.
     }
     throw error
   }

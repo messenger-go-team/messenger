@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
-import type { PushConfig } from '@/api/push'
 import { useAuth } from '@/features/auth/useAuth'
-import { disablePush, enablePush, pushStatus, supportsPush } from './push'
+import { disablePush, enablePush, pushStatus, supportsPush, type PushStatus } from './push'
 
-type Status = { config: PushConfig | null; active: boolean; manager: PushManager | null }
 export function PushControl() {
   const { user, coordinatorEpoch, accessToken } = useAuth()
-  const [state, setState] = useState<Status | null>(null)
+  const [state, setState] = useState<PushStatus | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const owner = user?.id
@@ -22,12 +20,13 @@ export function PushControl() {
       pending = request
       // Do not block a logout or another tab behind a hung configuration request.
       const timeout = window.setTimeout(() => request.abort(), 10000)
-      void pushStatus(session, token, request.signal)
-        .catch(() => ({ config: null, active: false, manager: null }))
-        .then((result) => {
-          window.clearTimeout(timeout)
-          if (pending === request) setState(result)
-        })
+      const show = (result: PushStatus) => {
+        if (pending === request) setState(result)
+      }
+      void pushStatus(session, token, request.signal, show)
+        .then(show)
+        .catch(() => show({ config: null, active: false, manager: null }))
+        .finally(() => window.clearTimeout(timeout))
     }
     check()
     window.addEventListener('focus', check)
@@ -94,11 +93,15 @@ export function PushControl() {
             ? 'Уведомления запрещены в настройках браузера.'
             : !state
               ? 'Проверяем доступность…'
-              : !state.config || !state.manager
-                ? 'Не удалось проверить push. Откройте настройки ещё раз.'
-                : !state.config.enabled
-                  ? 'Сервер пока не поддерживает push.'
-                  : 'Звук фоновых уведомлений задаёт система.')}
+              : !state.manager
+                ? 'Не удалось проверить подписку браузера.'
+                : !state.config
+                  ? active
+                    ? 'Серверный статус неизвестен. Push можно отключить на этом устройстве.'
+                    : 'Серверный статус неизвестен. Попробуйте позже.'
+                  : !state.config.enabled
+                    ? 'Сервер пока не поддерживает push.'
+                    : 'Звук фоновых уведомлений задаёт система.')}
       </p>
     </>
   )

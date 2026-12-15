@@ -23,9 +23,10 @@ import (
 )
 
 type fakeDelivery struct {
-	active bool
-	status int
-	events []push.Event
+	active       bool
+	status       int
+	events       []push.Event
+	beforeReturn func()
 }
 
 func (d *fakeDelivery) PushSessionActive(context.Context, string, string) (bool, error) {
@@ -33,6 +34,9 @@ func (d *fakeDelivery) PushSessionActive(context.Context, string, string) (bool,
 }
 func (d *fakeDelivery) Send(_ context.Context, _ push.Subscription, e push.Event, _ int) (int, error) {
 	d.events = append(d.events, e)
+	if d.beforeReturn != nil {
+		d.beforeReturn()
+	}
 	return d.status, nil
 }
 
@@ -289,4 +293,82 @@ type pushTestSessions map[string]error
 func (sessions pushTestSessions) PushSessionActive(_ context.Context, _, sid string) (bool, error) {
 	err, exists := sessions[sid]
 	return exists && err == nil, err
+}
+
+func TestWebPushRetryBudgetSurvivesUnrecordedFinalAttempt(t *testing.T) {
+	db := historyDatabase(t)
+	applyHistoryMigration(t, db, "000002_later_entries")
+	applyHistoryMigration(t, db, "000007_web_push")
+	ctx := t.Context()
+	repo := &postgres.Repository{DB: db, WebPush: true}
+	chat, _, err := repo.Personal(ctx, userA, userB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delivery := &fakeDelivery{active: true, status: 503}
+	svc := &push.Service{DB: db, Sessions: delivery, Sender: delivery}
+	if err := svc.Subscribe(ctx, userB, userB, push.Subscription{Endpoint: "https://fcm.googleapis.com/fcm/send/budget"}); err != nil {
+		t.Fatal(err)
+	}
+	save := func(clientID string) string {
+		t.Helper()
+		m, err := repo.Save(ctx, messages.Input{ChatID: chat.ID, SenderID: userA, ClientID: clientID, Body: "test"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.ID
+	}
+	run := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	msg := save(userA)
+	makeDue := func(messageID string) {
+		t.Helper()
+		run("UPDATE history.push_outbox SET next_at=now()-interval '1 second' WHERE message_id=$1", messageID)
+	}
+	for i := 1; i <= 5; i++ {
+		makeDue(msg)
+		if found, err := svc.Dispatch(ctx); !found || err == nil || len(delivery.events) != i {
+			t.Fatalf("want transient failure on attempt %d, got %v, %v", i, found, err)
+		}
+	}
+	// The provider accepts attempt six, but a worker deadline before the
+	// finish update leaves an outstanding lease in real PostgreSQL.
+	visit, cancel := context.WithCancel(ctx)
+	defer cancel()
+	delivery.status = 201
+	delivery.beforeReturn = cancel
+	makeDue(msg)
+	if found, err := svc.Dispatch(visit); !found || !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected unrecorded final attempt, got %v, %v", found, err)
+	}
+	delivery.beforeReturn = nil
+	if len(delivery.events) != 6 || delivery.events[0].ID != delivery.events[5].ID {
+		t.Fatal("six stable attempts did not reach provider")
+	}
+	var attempts int
+	var unfinished bool
+	if err := db.QueryRowContext(ctx, "SELECT attempts,next_at IS NOT NULL FROM history.push_outbox WHERE message_id=$1", msg).Scan(&attempts, &unfinished); err != nil || attempts != 6 || !unfinished {
+		t.Fatalf("last lease was not preserved: attempts=%d unfinished=%v err=%v", attempts, unfinished, err)
+	}
+	makeDue(msg) // let the last lease expire
+	if found, err := svc.Dispatch(ctx); found || err != nil || len(delivery.events) != 6 {
+		t.Fatalf("exhausted row was reclaimed: found=%v err=%v", found, err)
+	}
+	other := save(userB)
+	makeDue(other)
+	if found, err := svc.Dispatch(ctx); !found || err != nil || len(delivery.events) != 7 || delivery.events[6].Message != other {
+		t.Fatalf("exhausted row blocked later work: found=%v err=%v", found, err)
+	}
+	run("UPDATE history.push_outbox SET expires_at=now()-interval '1 second' WHERE message_id=$1", msg)
+	if err := svc.Schedule(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var remains bool
+	if err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM history.push_outbox WHERE message_id=$1)", msg).Scan(&remains); err != nil || remains {
+		t.Fatalf("exhausted row did not expire: remains=%v err=%v", remains, err)
+	}
 }

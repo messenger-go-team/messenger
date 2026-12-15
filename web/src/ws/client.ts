@@ -236,6 +236,7 @@ export class MessengerWebSocketClient {
   private transport: TransportState = 'idle'
   private historyState: HistorySyncState = 'not_started'
   private recoveringHistory = false
+  private hydratedHistory = false
   private authFailure: AuthFailureReason | undefined
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private stableTimer: ReturnType<typeof setTimeout> | null = null
@@ -251,6 +252,9 @@ export class MessengerWebSocketClient {
   private visibilityDocument: Document | null = null
   private bufferingMessages = false
   private bufferedMessages: MessageNewEvent[] = []
+  // These sets live only for one sync, not for the lifetime of the client.
+  private readonly receivedLiveDuringSync = new Set<string>()
+  private readonly mergedHistoryDuringSync = new Set<string>()
   private readonly handleVisibilityChange = (): void => {
     if (this.stopped || !this.history) return
     if (!this.isPageVisible()) {
@@ -311,6 +315,8 @@ export class MessengerWebSocketClient {
     this.clearChatActivity()
     this.bufferingMessages = false
     this.bufferedMessages = []
+    this.receivedLiveDuringSync.clear()
+    this.mergedHistoryDuringSync.clear()
     this.detachVisibilityListener()
     const socket = this.socket
     this.socket = null
@@ -848,13 +854,30 @@ export class MessengerWebSocketClient {
     ) {
       this.markSent(pending, event.payload)
     }
-    if (this.bufferingMessages) this.bufferedMessages.push(event)
-    else {
+    // Let History hydrate or recover silently. In an already hydrated client
+    // a live frame may race a routine GET containing that exact message.
+    const { message_id, chat_id, sender_id, seq } = event.payload
+    const id = message_id.toLowerCase()
+    const chat = chat_id.toLowerCase()
+    const bySequence = this.messageIdBySequence.get(chat + ':' + seq)
+    const knownBeforeSync = this.messagesById.has(id) && !this.mergedHistoryDuringSync.has(id)
+    const notify =
+      (!this.history || (this.hydratedHistory && !this.recoveringHistory)) &&
+      sender_id.toLowerCase() !== this.currentUserId &&
+      seq > this.getSyncedCursor(chat) &&
+      !knownBeforeSync &&
+      !this.receivedLiveDuringSync.has(id) &&
+      (!bySequence || bySequence === id)
+    if (this.bufferingMessages) {
+      this.receivedLiveDuringSync.add(id)
+      this.bufferedMessages.push(event)
+    } else {
       this.mergeNew(event)
       this.queueDeliveredForKnownRange(event.payload.chat_id)
       this.liveMessageVersion += 1
       this.emit()
     }
+    if (notify && !this.stopped) this.onNewIncoming?.(chat_id)
   }
 
   private handleError(event: ErrorEvent): void {
@@ -1217,6 +1240,7 @@ export class MessengerWebSocketClient {
       for (const chatId of stagedCursors.keys()) this.queueDeliveredForKnownRange(chatId)
       if (this.recoveringHistory) this.recoveryVersion += 1
       this.recoveringHistory = false
+      this.hydratedHistory = true
       this.setHistoryState('ready')
       this.historyRetryBackoff.reset()
       this.flushPending()
@@ -1287,13 +1311,14 @@ export class MessengerWebSocketClient {
     const messages = this.bufferedMessages
     this.bufferedMessages = []
     this.bufferingMessages = false
+    this.receivedLiveDuringSync.clear()
+    this.mergedHistoryDuringSync.clear()
     for (const event of messages) this.mergeNew(event)
     if (messages.length > 0) this.liveMessageVersion += 1
     this.emit()
   }
 
   private mergeNew(event: MessageNewEvent): void {
-    const count = this.messagesById.size
     this.mergeMessage({
       id: event.payload.message_id,
       chat_id: event.payload.chat_id,
@@ -1306,17 +1331,13 @@ export class MessengerWebSocketClient {
         ? { attachments: event.payload.attachments.map(copyAttachment) }
         : {}),
     })
-    // History and retransmits do not trigger a live incoming notification.
-    if (
-      this.messagesById.size > count &&
-      event.payload.sender_id.toLowerCase() !== this.currentUserId
-    ) {
-      this.onNewIncoming?.(event.payload.chat_id)
-    }
   }
 
   private mergeHistory(message: HistoryMessage): void {
+    const count = this.messagesById.size
     this.mergeMessage(message)
+    if (this.hydratedHistory && !this.recoveringHistory && this.messagesById.size > count)
+      this.mergedHistoryDuringSync.add(message.id.toLowerCase())
   }
 
   private mergeMessage(message: StoredMessage): void {

@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createHash, webcrypto } from 'node:crypto'
-import { enablePush, pushStatus, deviceBinding, vapidKey, releasePushSession } from './push'
+import {
+  enablePush,
+  disablePush,
+  pushStatus,
+  deviceBinding,
+  vapidKey,
+  releasePushSession,
+} from './push'
 import {
   getSharedRefreshCoordinator,
   resetSharedRefreshCoordinatorForTests,
@@ -172,12 +179,59 @@ describe('server-backed push state', () => {
     const { request, subscription } = device()
     await deviceBinding(session)
     request.mockResolvedValueOnce(new Response(null, { status: 503 }))
-    await expect(pushStatus(session, 'bearer', new AbortController().signal)).rejects.toMatchObject(
-      { status: 503 },
+    const show = vi.fn()
+    await expect(
+      pushStatus(session, 'bearer', new AbortController().signal, show),
+    ).resolves.toMatchObject({ config: null, active: true })
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ config: null, active: true }))
+    expect(subscription.unsubscribe).not.toHaveBeenCalled()
+    await expect(deviceBinding()).resolves.toEqual(session)
+    request.mockRejectedValueOnce(new Error('offline'))
+    await expect(disablePush(session, 'bearer')).resolves.toBeUndefined()
+    expect(subscription.unsubscribe).toHaveBeenCalledOnce()
+    await expect(deviceBinding()).resolves.toBeUndefined()
+  })
+  it('an old VAPID gesture cannot tear down the new key activated by another tab', async () => {
+    const { request, manager, subscription } = device()
+    const oldKey = btoa(String.fromCharCode(4, ...Array(64).fill(17))).replaceAll('=', '')
+    const hash = createHash('sha256').update(subscription.endpoint).digest('hex')
+    const currentConfig = () =>
+      Response.json({ enabled: true, public_key: key, endpoint_hashes: [hash] })
+    let rejectOld!: (reason: unknown) => void
+    vi.mocked(manager.subscribe).mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectOld = reject
+        }),
     )
+    request
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(currentConfig())
+    const oldTab = enablePush(session, 'bearer', oldKey, manager)
+    await expect(enablePush(session, 'bearer', key, manager)).resolves.toBe(true)
+    const validBinding = await deviceBinding()
+    rejectOld(new DOMException('Stale VAPID key', 'InvalidStateError'))
+    await expect(oldTab).resolves.toBe(true)
+    expect(await deviceBinding()).toEqual(validBinding)
+    expect(subscription.unsubscribe).not.toHaveBeenCalled()
+    expect(manager.subscribe).toHaveBeenCalledTimes(2)
+    expect(request.mock.calls.map(([, options]) => options.method)).toEqual(['PUT', undefined])
+  })
+
+  it('does not unsubscribe after InvalidStateError when the authoritative check fails', async () => {
+    const { request, manager, subscription } = device()
+    await deviceBinding(session)
+    vi.mocked(manager.subscribe).mockRejectedValueOnce(
+      new DOMException('Stale key', 'InvalidStateError'),
+    )
+    request.mockResolvedValueOnce(new Response(null, { status: 503 }))
+    await expect(enablePush(session, 'bearer', key, manager)).rejects.toMatchObject({
+      name: 'InvalidStateError',
+    })
     expect(subscription.unsubscribe).not.toHaveBeenCalled()
     await expect(deviceBinding()).resolves.toEqual(session)
   })
+
   it('marks a rotated VAPID key off even when the server still knows the endpoint', async () => {
     const { request, manager, subscription } = device()
     const otherKey = btoa(String.fromCharCode(4, ...Array(64).fill(17))).replaceAll('=', '')

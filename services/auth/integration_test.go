@@ -72,12 +72,17 @@ func emptyAuthTestDatabase(t *testing.T) *sql.DB {
 
 func applyAuthTestSchema(t *testing.T, db *sql.DB) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 	migrations, err := filepath.Glob("migrations/*.up.sql")
 	if err != nil || len(migrations) == 0 {
 		t.Fatalf("find Auth migrations: %v", err)
 	}
+	applyAuthTestMigrations(t, db, migrations...)
+}
+
+func applyAuthTestMigrations(t *testing.T, db *sql.DB, migrations ...string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
 	for _, path := range migrations {
 		migration, err := os.ReadFile(path)
 		if err != nil {

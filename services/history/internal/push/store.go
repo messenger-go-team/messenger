@@ -183,6 +183,8 @@ func (s *Service) Schedule(ctx context.Context) error {
 	return err
 }
 
+const maxDeliveryAttempts = 6
+
 type delivery struct {
 	Event
 	Subscription
@@ -192,15 +194,18 @@ type delivery struct {
 
 func (s *Service) claim(ctx context.Context) (delivery, error) {
 	var d delivery
+	// Each claim consumes one attempt. Reclaiming a lease after an error
+	// writing the outcome must not permit a seventh send.
 	err := s.DB.QueryRowContext(ctx, `WITH first AS (
- SELECT id FROM history.push_outbox WHERE next_at<=statement_timestamp() AND expires_at>statement_timestamp()
+ SELECT id FROM history.push_outbox
+ WHERE next_at<=statement_timestamp() AND expires_at>statement_timestamp() AND attempts<$1
  ORDER BY next_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
  )
  UPDATE history.push_outbox o SET attempts=attempts+1,next_at=statement_timestamp()+interval '30 seconds'
  FROM first, history.push_subscriptions s,history.messages m
  WHERE first.id=o.id AND s.id=o.subscription_id AND m.id=o.message_id
  RETURNING o.id,o.attempts,s.id,s.user_id,s.session_id,s.endpoint,s.auth_secret,s.p256dh,m.chat_id,m.id,
- CASE WHEN o.later_id IS NULL THEN 'message' ELSE 'later' END`).
+ CASE WHEN o.later_id IS NULL THEN 'message' ELSE 'later' END`, maxDeliveryAttempts).
 		Scan(&d.ID, &d.attempt, &d.subscriptionID, &d.User, &d.session, &d.Endpoint, &d.Keys.Auth, &d.Keys.P256dh, &d.Chat, &d.Message, &d.Type)
 	return d, err
 }
@@ -251,10 +256,10 @@ func (s *Service) Dispatch(ctx context.Context) (bool, error) {
 		_, err = s.DB.ExecContext(ctx, `DELETE FROM history.push_subscriptions WHERE id=$1 AND auth_secret=$2 AND p256dh=$3`, d.subscriptionID, d.Keys.Auth, d.Keys.P256dh)
 		return true, err
 	}
-	retry := (failure != nil || status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= 500) && d.attempt < 6
+	retry := (failure != nil || status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= 500) && d.attempt < maxDeliveryAttempts
 	_, err = s.DB.ExecContext(ctx, `UPDATE history.push_outbox SET next_at=
  CASE WHEN $3 THEN statement_timestamp()+$4 * interval '1 second' END WHERE id=$1 AND attempts=$2`,
-		d.ID, d.attempt, retry, 1<<min(d.attempt, 6))
+		d.ID, d.attempt, retry, 1<<min(d.attempt, maxDeliveryAttempts))
 	if err == nil && (failure != nil || status < 200 || status >= 300) {
 		err = errors.New("notification attempt failed")
 	}
