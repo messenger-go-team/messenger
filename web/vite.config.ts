@@ -51,28 +51,8 @@ export default defineConfig(({ command, mode }) => {
           if (staticBuild) assertBuildProfile(config.mode, config.base, config.env)
         },
       },
-      ...(mode === 'android'
-        ? [
-            {
-              name: 'mark-android-build',
-              apply: 'build' as const,
-              generateBundle(this: {
-                emitFile: (asset: { type: 'asset'; fileName: string; source: string }) => void
-              }) {
-                this.emitFile({
-                  type: 'asset',
-                  fileName: 'tiding-android-build.json',
-                  source: JSON.stringify({
-                    profile: 'android',
-                    base,
-                    api: 'same-origin',
-                    version: 1,
-                  }),
-                })
-              },
-            },
-          ]
-        : [copyPwaAssetsPlugin(), pwaHeadTagsPlugin()]),
+      copyPwaAssetsPlugin(),
+      pwaHeadTagsPlugin(),
       react(),
       tailwindcss(),
     ],

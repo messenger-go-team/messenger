@@ -1,3 +1,4 @@
+import { isAndroidTwa } from '@/android/twa'
 import { useId, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { EyeIcon, EyeOffIcon } from 'lucide-react'
@@ -88,7 +89,7 @@ export function RegisterPage() {
         noValidate
       >
         <div data-slot="android-register-fields" className="flex flex-col gap-3">
-          {import.meta.env.MODE !== 'android' ? (
+          {!isAndroidTwa() ? (
             <div className="flex flex-col gap-1">
               <Label htmlFor={emailId}>Email</Label>
               <Input

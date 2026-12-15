@@ -1,3 +1,4 @@
+import { isAndroidTwa } from '@/android/twa'
 import { useId, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { EyeIcon, EyeOffIcon } from 'lucide-react'
@@ -185,7 +186,7 @@ export function LoginPage() {
               <Link
                 to="/forgot-password"
                 onClick={(event) => {
-                  if (import.meta.env.MODE === 'android') {
+                  if (isAndroidTwa()) {
                     event.preventDefault()
                     setFormError('Восстановление пароля недоступно в тестовой Android-сборке.')
                   }

@@ -1,4 +1,4 @@
-import { installAndroidIntegration } from '@/android/native'
+import { initializeAndroidTwa } from '@/android/twa'
 import { BrowserRouter } from 'react-router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -43,24 +43,12 @@ async function enableMocking() {
 
 /** Запускает MSW до React render, чтобы первые API-запросы компонентов не ушли в сеть. */
 async function bootstrap() {
+  initializeAndroidTwa(import.meta.env.MODE, import.meta.env.BASE_URL)
   await enableMocking()
   // Staging/prod: офлайн-оболочка; в DEV и mock-режиме SW не регистрируем (#152).
   // Первая загрузка офлайн: register() reject — глушим, чтобы не шуметь в консоли.
-  if (import.meta.env.MODE === 'android') {
-    document.documentElement.dataset.androidPilot = ''
-    const base = import.meta.env.BASE_URL
-    if (location.pathname === base.slice(0, -1)) {
-      history.replaceState(history.state, '', base + location.search + location.hash)
-    }
-    installAndroidIntegration()
-  } else {
-    void registerOfflineShell().catch(() => undefined)
-  }
-
-  const basename =
-    import.meta.env.MODE === 'android'
-      ? import.meta.env.BASE_URL
-      : appBasename(import.meta.env.BASE_URL)
+  void registerOfflineShell().catch(() => undefined)
+  const basename = appBasename(import.meta.env.BASE_URL)
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

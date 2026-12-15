@@ -1,4 +1,4 @@
-import { useAndroidBack } from '@/android/native'
+import { useTwaBack } from '@/android/useTwaBack'
 import { useId, useRef, useState } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { Popover } from '@base-ui/react/popover'
@@ -189,7 +189,7 @@ export function AttachmentPicker({
   const chooseRef = useRef<HTMLInputElement>(null)
   const describedBy = useId()
   const modalOpen = kind !== null
-  useAndroidBack(menuOpen && !modalOpen && !disabled, 55, () => setMenuOpen(false))
+  useTwaBack(menuOpen && !modalOpen && !disabled, 55, () => setMenuOpen(false))
   const media = kind === 'media'
   const chooseDisabled = Boolean(
     disabled ||

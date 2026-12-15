@@ -1,3 +1,4 @@
+import { isAndroidTwa } from '@/android/twa'
 import type { ReactNode } from 'react'
 import tidingLogo from '@/assets/tiding-logo.svg'
 import androidWordmark from '@/assets/android-tiding-wordmark.png'
@@ -25,7 +26,7 @@ export function AuthLayout({ title, footer, children }: AuthLayoutProps) {
           data-slot="auth-brand"
           className="flex w-full max-w-[272px] flex-col items-center gap-2 text-center"
         >
-          {import.meta.env.MODE === 'android' ? (
+          {isAndroidTwa() ? (
             <img src={androidWordmark} alt="Tiding" width={160} height={64} className="shrink-0" />
           ) : (
             <img
@@ -38,7 +39,7 @@ export function AuthLayout({ title, footer, children }: AuthLayoutProps) {
             />
           )}
           <div className="flex w-full flex-col items-center gap-2">
-            {import.meta.env.MODE !== 'android' ? (
+            {!isAndroidTwa() ? (
               <p className="text-[40px] leading-[66px] font-bold tracking-[0.8px] text-primary">
                 Tiding
               </p>

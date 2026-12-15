@@ -1,4 +1,4 @@
-import { useAndroidBack } from '@/android/native'
+import { useTwaBack } from '@/android/useTwaBack'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { Dialog } from '@base-ui/react/dialog'
 import { Menu } from '@base-ui/react/menu'
@@ -109,13 +109,13 @@ function ProfilePageContent({
   const compact = !isDesktop
   // Derived: closing on desktop without setState-in-effect (eslint react-hooks).
   const showCompactSheet = compact && compactSheetOpen
-  useAndroidBack(avatarMenuOpen && !compact && hasPhoto, 55, () => setAvatarMenuOpen(false))
-  useAndroidBack(showCompactSheet, 60, () => setCompactSheetOpen(false))
-  useAndroidBack(logoutOpen, 70, () => setLogoutOpen(false))
-  useAndroidBack(deleteOpen, 70, () => {
+  useTwaBack(avatarMenuOpen && !compact && hasPhoto, 55, () => setAvatarMenuOpen(false))
+  useTwaBack(showCompactSheet, 60, () => setCompactSheetOpen(false))
+  useTwaBack(logoutOpen, 70, () => setLogoutOpen(false))
+  useTwaBack(deleteOpen, 70, () => {
     if (!deleting) setDeleteOpen(false)
   })
-  useAndroidBack(notice !== null, 90, () => setNotice(null))
+  useTwaBack(notice !== null, 90, () => setNotice(null))
 
   const openPicker = () => {
     setNotice(null)

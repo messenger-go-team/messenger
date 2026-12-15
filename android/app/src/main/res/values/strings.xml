@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Tiding Staging</string>
+    <string name="tiding_start_url" translatable="false">https://staging.tidingm.ru/app/?android=twa</string>
+    <string name="asset_statements" translatable="false">[{\&quot;relation\&quot;:[\&quot;delegate_permission/common.handle_all_urls\&quot;],\&quot;target\&quot;:{\&quot;namespace\&quot;:\&quot;web\&quot;,\&quot;site\&quot;:\&quot;https://staging.tidingm.ru\&quot;}}]</string>
+</resources>

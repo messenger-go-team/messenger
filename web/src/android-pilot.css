@@ -73,7 +73,7 @@
 }
 
 /* The mock text starts at y=66 including the 24px Android status bar.
- * The WebView excludes those system insets; Inter ink starts 5px into a 24px line.
+ * The browser viewport excludes system bars; Inter ink starts 5px into a 24px line.
  */
 [data-android-pilot] {
   --android-section-inset: 16px;

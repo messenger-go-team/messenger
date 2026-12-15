@@ -332,6 +332,56 @@ reload_ingress() {
         docker exec "$ingress" nginx -s reload
 }
 
+probe_assetlinks() {
+    local snippet=$1 output metadata
+    output=$(curl --silent --show-error --proto '=https' --max-time 5 \
+        --header 'Host: staging.tidingm.ru' --write-out '\n%{http_code} %{content_type}' \
+        "$url/.well-known/assetlinks.json") || return 1
+    metadata=${output##*$'\n'}
+    if [[ $metadata == '200 application/json' ]] &&
+        printf '%s' "${output%$'\n'*}" | python3 -c '
+import json, re, sys
+from pathlib import Path
+
+def unique_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate key")
+    return obj
+
+def fingerprint(payload):
+    statement, = json.loads(payload, object_pairs_hook=unique_object)
+    target = statement["target"]
+    fingerprints = target["sha256_cert_fingerprints"]
+    value, = fingerprints
+    if not (
+        statement["relation"] == ["delegate_permission/common.handle_all_urls"]
+        and target["namespace"] == "android_app"
+        and target["package_name"] == "ru.tidingm.staging"
+        and isinstance(fingerprints, list)
+        and re.fullmatch(r"[0-9A-F]{2}(?::[0-9A-F]{2}){31}", value)
+    ):
+        raise ValueError("invalid association")
+    return value
+
+try:
+    snippet = Path(sys.argv[1]).read_text()
+    location, = re.findall(
+        r"^location = /\.well-known/assetlinks\.json \{\n(.*?)^\}", snippet, re.M | re.S
+    )
+    association, = re.findall(r"^[ \t]*return 200 \x27(.*?)\x27;[ \t]*$", location, re.M | re.S)
+    ok = fingerprint(association) == fingerprint(sys.stdin.read())
+except (OSError, KeyError, TypeError, ValueError):
+    ok = False
+sys.exit(not ok)
+' "$snippet"; then
+        log 'HTTPS /.well-known/assetlinks.json -> 200 application/json'
+        return 0
+    fi
+    log 'staging Android association failed public HTTPS smoke' >&2
+    return 1
+}
+
 verify_runtime() {
     local revision=$1 expected actual attempt later_status receipts_status=404 web_ref
     runtime_matches "$revision" && cmp -s "$revision/public-locations.conf" "$active_snippet" || return 1
@@ -356,6 +406,10 @@ verify_runtime() {
         receipts_status=$(<"$revision/receipts.status") || return 1
     fi
     https_status /chats/00000000-0000-4000-8000-000000000001/receipts "$receipts_status" || return 1
+    # Snapshots from before the Android pilot do not expose this endpoint.
+    if grep -Fqx 'location = /.well-known/assetlinks.json {' "$revision/public-locations.conf"; then
+        probe_assetlinks "$revision/public-locations.conf" || return 1
+    fi
     if [[ -f $revision/web.release ]]; then
         web_ref=$(<"$revision/web.release") || return 1
         [[ $(readlink "$web_root/current") == "$web_ref" ]] && probe_web "$web_ref" || return 1
@@ -577,6 +631,8 @@ release=$(realpath -e "$3")
 [[ -f $release/REVISION && $(<"$release/REVISION") == "$sha" && -x $release/migrate ]] || die 'release SHA or migrator missing'
 candidate="$release/deploy/nginx/snippets/public-locations.conf"
 [[ -s $candidate ]] || die 'release is missing the public Nginx snippet'
+assetlinks="$release/deploy/staging-rootless/assetlinks-location.conf"
+[[ -s $assetlinks ]] || die 'release is missing the staging Android association'
 with_web=false
 if [[ -e $release/web.zip || -e $release/web.digest ]]; then
     [[ -s $release/web.zip && -s $release/web.digest ]] || die 'incomplete staging web artifact'
@@ -660,6 +716,9 @@ if [[ $with_web == true ]]; then
 fi
 install -m 0600 "$active_snippet" "$run/previous/public-locations.conf"
 install -m 0600 "$candidate" "$run/next/public-locations.conf"
+# Keep the stage-only endpoint in the same activation/rollback snapshot as
+# public routing; the shared snippet and production ingress remain unchanged.
+{ printf '\n'; cat "$assetlinks"; } >> "$run/next/public-locations.conf"
 previous_revision=unknown
 previous_replicas=1
 if [[ -n ${current:-} ]]; then

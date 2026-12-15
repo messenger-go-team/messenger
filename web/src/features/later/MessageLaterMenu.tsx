@@ -1,4 +1,4 @@
-import { useAndroidBack } from '@/android/native'
+import { useTwaBack } from '@/android/useTwaBack'
 import {
   useCallback,
   useEffect,
@@ -148,7 +148,7 @@ export function MessageLaterMenu({
     if (returnFocus) triggerRef.current?.focus()
   }, [])
 
-  useAndroidBack(panel !== 'closed', 60, () => {
+  useTwaBack(panel !== 'closed', 60, () => {
     if (!busy) closePanel(true)
   })
 

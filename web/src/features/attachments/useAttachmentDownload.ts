@@ -1,4 +1,3 @@
-import { saveAndroidAttachment } from '@/android/native'
 import { useLayoutEffect, useRef, useState } from 'react'
 import {
   type AttachmentScope,
@@ -88,10 +87,6 @@ export function useAttachmentDownload(scope: AttachmentScope, onChatDenied?: () 
       )
       if (!current()) return
       const name = validAttachmentFileName(file.file_name) ? file.file_name : 'Вложение'
-      if (import.meta.env.MODE === 'android') {
-        await saveAndroidAttachment(blob, name, file.media_type, controller.signal)
-        return
-      }
       const url = URL.createObjectURL(blob)
       // Give the browser a turn to claim the download before revoking its URL.
       run.urls.set(

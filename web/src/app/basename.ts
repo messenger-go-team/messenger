@@ -25,7 +25,7 @@ export function normalizeViteBase(base: string): string {
 export function resolveAppBase(mode: string, env: Record<string, string>): string {
   const explicit = env.VITE_APP_BASE?.trim() ?? ''
   const mock = mode === 'test' || env.VITE_API_MOCK === 'true'
-  let base = mode === 'android' ? '/android-pilot/' : '/app/'
+  let base = '/app/'
   if (explicit) {
     base = normalizeViteBase(explicit)
   } else if (mock) {
@@ -46,17 +46,7 @@ export function assertBuildProfile(mode: string, base: string, env: Record<strin
   }
 
   if (mode === 'android') {
-    if (
-      base !== '/android-pilot/' ||
-      env.VITE_API_MOCK !== 'false' ||
-      env.VITE_API_BASE_URL ||
-      env.VITE_WS_ORIGIN
-    ) {
-      throw new Error(
-        'Android requires /android-pilot/, VITE_API_MOCK=false and same-origin REST/WS.',
-      )
-    }
-    return
+    throw new Error('Android TWA использует обычную staging-сборку: npm run build:staging.')
   }
 
   if (mode !== 'staging') return

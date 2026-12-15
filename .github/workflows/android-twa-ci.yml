@@ -1,0 +1,60 @@
+name: Android TWA CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-twa-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-twa-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build unsigned staging APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Java 17
+        uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9 # v4.8.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK packages
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.1'
+
+      - name: Build release APK without signing keys
+        run: bash ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Verify the staging package and launcher
+        run: |
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          aapt2="${ANDROID_HOME}/build-tools/35.0.1/aapt2"
+          "$aapt2" dump badging "$apk" > apk-badging.txt
+          grep -F "package: name='ru.tidingm.staging'" apk-badging.txt
+          grep -F "launchable-activity: name='ru.tidingm.staging.TidingLauncherActivity'" apk-badging.txt
+          "$aapt2" dump xmltree "$apk" --file AndroidManifest.xml > apk-manifest.txt
+          if grep -E 'POST_NOTIFICATIONS|DelegationService|TrustedWebActivityService' apk-manifest.txt; then
+            echo "Staging APK must not delegate notifications"
+            exit 1
+          fi
+          "$aapt2" dump resources "$apk" > apk-resources.txt
+          grep -F '"https://staging.tidingm.ru/app/?android=twa"' apk-resources.txt

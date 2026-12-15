@@ -6,6 +6,8 @@ and a temporary database. Run from the repository root.
 import base64
 import concurrent.futures
 import hashlib
+import http.client
+import http.server
 import json
 import re
 import os
@@ -14,8 +16,10 @@ import secrets
 import shutil
 import socket
 import ssl
+import sys
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -37,8 +41,91 @@ def out(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
+def test_assetlinks_smoke():
+    # Execute the real production function and curl against a private TLS edge.
+    # This catches a stale certificate returned with valid DAL JSON and HTTP 200.
+    script = (REPO / "deploy/staging-release.sh").read_text()
+    probe, = re.findall(r"^probe_assetlinks\(\) \{\n.*?^\}", script, re.M | re.S)
+    dal = (REPO / "deploy/staging-rootless/assetlinks-location.conf").read_text()
+    expected, = re.findall(r'"([0-9A-F]{2}(?::[0-9A-F]{2}){31})"', dal)
+    stale = ("00" if expected[:2] != "00" else "FF") + expected[2:]
+
+    def association(fingerprints):
+        return json.dumps([{
+            "relation": ["delegate_permission/common.handle_all_urls"],
+            "target": {
+                "namespace": "android_app",
+                "package_name": "ru.tidingm.staging",
+                "sha256_cert_fingerprints": fingerprints,
+            },
+        }]).encode()
+
+    response = {"status": 200, "body": association([expected])}
+    calls = []
+
+    class Edge(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            calls.append((self.headers.get("Host"), self.path))
+            self.send_response(response["status"])
+            self.send_header("Content-Type", "application/json")
+            if response["status"] == 302:
+                self.send_header("Location", "/redirect")
+            self.end_headers()
+            self.wfile.write(response["body"])
+
+        def log_message(self, *_):
+            pass
+
+    with tempfile.TemporaryDirectory(prefix="messenger-dal-test-") as directory:
+        work = Path(directory)
+        cert, key = work / "cert.pem", work / "key.pem"
+        run("openssl", "req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+            "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
+            "-keyout", str(key), "-out", str(cert), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        snippet = work / "public-locations.conf"
+        snippet.write_text(dal)
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Edge) as edge:
+            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            tls.load_cert_chain(cert, key)
+            edge.socket = tls.wrap_socket(edge.socket, server_side=True)
+            server = threading.Thread(target=edge.serve_forever)
+            server.start()
+            try:
+                def check(expected_code):
+                    env = dict(os.environ, CURL_CA_BUNDLE=str(cert), NO_PROXY="127.0.0.1",
+                               no_proxy="127.0.0.1")
+                    bash = (
+                        'set -euo pipefail\nurl="$1"\nlog() { printf "%s\\n" "$*"; }\n'
+                        + probe + '\nprobe_assetlinks "$2"'
+                    )
+                    result = subprocess.run(
+                        ["bash", "-c", bash, "assetlinks-test",
+                         f"https://127.0.0.1:{edge.server_port}", str(snippet)],
+                        env=env, text=True, capture_output=True, timeout=8,
+                    )
+                    assert result.returncode == expected_code, result.stdout + result.stderr
+
+                check(0)
+                response["body"] = association([stale])
+                check(1)  # Syntactically valid old cert from the TLS edge.
+                response["body"] = association([expected, stale])
+                check(1)
+                response["body"] = association([expected])
+                snippet.write_text(dal + "\n" + dal)
+                check(1)  # An ambiguous release snippet must fail closed.
+                snippet.write_text(dal)
+                response["status"] = 302
+                check(1)
+                assert calls == [("staging.tidingm.ru", "/.well-known/assetlinks.json")] * 5, calls
+            finally:
+                edge.shutdown()
+                server.join()
+    print("PASS: DAL smoke rejects valid stale fingerprints, multiple pins, ambiguous release snapshots and redirects")
+
+
 def main():
     os.umask(0o077)
+    test_assetlinks_smoke()
     project = "messenger36-stage-test" + secrets.token_hex(4)
     edge, outer = project + "-inner", project + "-public"
     go = os.environ.get("GO_BIN", "go")
@@ -115,6 +202,9 @@ def main():
 
         run("python3", str(REPO / "deploy/staging-web.py"), "seed", str(web), f"releases/{HISTORY_V2_SHA}")
 
+        dal_path = Path("deploy/staging-rootless/assetlinks-location.conf")
+        dal_source = (REPO / dal_path).read_text()
+
         def release(sha, snippet):
             path = work / f"release-{sha[0]}"
             for folder in ("services/auth/migrations", "services/history/migrations"):
@@ -122,6 +212,9 @@ def main():
             dest = path / "deploy/nginx/snippets/public-locations.conf"
             dest.parent.mkdir(parents=True)
             dest.write_text(snippet)
+            association = path / dal_path
+            association.parent.mkdir(parents=True)
+            association.write_text(dal_source)
             (path / "REVISION").write_text(sha + "\n")
             shutil.copy2(work / "migrate", path / "migrate")
             bundle(path, sha)
@@ -292,6 +385,17 @@ http {{
                 assert result.returncode == expect, result.stdout
                 return result.stdout
 
+            def association(host="staging.tidingm.ru", method="GET", path="/.well-known/assetlinks.json"):
+                # The client does not follow redirects, so an SPA fallback or
+                # redirect to /app/ cannot satisfy Digital Asset Links.
+                connection = http.client.HTTPSConnection("127.0.0.1", port, context=context, timeout=5)
+                try:
+                    connection.request(method, path, headers={"Host": host})
+                    with connection.getresponse() as response:
+                        return response.status, response.getheader("Content-Type"), response.read()
+                finally:
+                    connection.close()
+
             def assert_web(sha, variant=""):
                 release_path = web / os.readlink(web / "current")
                 assert (release_path / "REVISION").read_text().strip() == sha
@@ -356,7 +460,25 @@ http {{
             """)
             assert sql("SELECT version,dirty FROM public.history_schema_migrations") == "2|f"
             run("docker", "exec", edge, "wget", "-qO", "/dev/null", "http://history:8080/readyz")
+            assert association()[0] == 404
             a_log = deploy(A, a, 0)
+            assert "HTTPS /.well-known/assetlinks.json -> 200 application/json" in a_log
+            status, content_type, body = association()
+            assert (status, content_type) == (200, "application/json")
+            assert json.loads(body) == [{
+                "relation": ["delegate_permission/common.handle_all_urls"],
+                "target": {
+                    "namespace": "android_app",
+                    "package_name": "ru.tidingm.staging",
+                    "sha256_cert_fingerprints": [
+                        "A2:7A:AF:CE:C6:E9:D3:83:D8:CA:B9:25:5D:7F:01:89:C4:9A:A5:EE:45:1D:94:30:8F:90:61:9E:BC:D6:3B:A5"
+                    ],
+                },
+            }]
+            assert association(method="HEAD") == (200, "application/json", b"")
+            assert association(method="POST")[0] == 405
+            assert association(host="tidingm.ru")[0] == 404
+            assert association(path="/.well-known/assetlinks.json/")[0] == 404
             a_activation = (state / "current").read_text().strip()
             assert a_log.splitlines()[-1] == f"STAGING_RESULT deployed {A} {a_activation}"
             assert f"web SHA {A} passed HTTPS smoke" in a_log
@@ -528,6 +650,7 @@ http {{
             assert running_revisions() == [HISTORY_V2_SHA] * len(SERVICES)
             assert_web(HISTORY_V2_SHA)
             assert (snippets / "public-locations.conf").read_text() == baseline_snippet
+            assert association()[0] == 404
             run("docker", "exec", edge, "wget", "-qO", "/dev/null", "http://history:8080/readyz")
             try:
                 with open_receipts():
@@ -826,7 +949,8 @@ fi
             print("PASS: manual rollback repaired previous HTML, already_active repaired verified JS")
             assert_web(A)
             assert {path: asset(path) for path in assets_b} == assets_b
-            assert (snippets / "public-locations.conf").read_text() == original
+            assert (snippets / "public-locations.conf").read_text() == original + "\n" + dal_source
+            assert association()[0] == 200
             assert sql("SELECT count(*) FROM history.chats") == "1"
             assert_migrated_data()
             assert_receipts(public_cursors)
@@ -897,4 +1021,7 @@ fi
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--assetlinks-smoke"]:
+        test_assetlinks_smoke()
+    else:
+        main()

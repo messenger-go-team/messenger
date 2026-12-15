@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useAndroidBack } from '@/android/native'
+import { useTwaBack } from '@/android/useTwaBack'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { Check, ClockPlus } from 'lucide-react'
 import { Link } from 'react-router'
@@ -32,7 +32,7 @@ export function LaterCard({
   onOpenInline: () => boolean
 }) {
   const [confirming, setConfirming] = useState(false)
-  useAndroidBack(confirming, 70, () => setConfirming(false))
+  useTwaBack(confirming, 70, () => setConfirming(false))
   const { message, due_at: dueAt } = entry
   const avatarColor =
     AVATAR_COLORS[message.sender_id.charCodeAt(message.sender_id.length - 1) % AVATAR_COLORS.length]

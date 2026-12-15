@@ -1,4 +1,4 @@
-import { useAndroidBack } from '@/android/native'
+import { useTwaBack } from '@/android/useTwaBack'
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { Dialog } from '@base-ui/react/dialog'
@@ -127,7 +127,7 @@ function LaterList({
   const [rescheduleBusy, setRescheduleBusy] = useState(false)
   const [rescheduleError, setRescheduleError] = useState<string | null>(null)
   const [reschedulePopup, setReschedulePopup] = useState<HTMLDivElement | null>(null)
-  useAndroidBack(reschedulingId !== null, 60, () => {
+  useTwaBack(reschedulingId !== null, 60, () => {
     if (!rescheduleBusy) {
       setReschedulingId(null)
       setRescheduleError(null)

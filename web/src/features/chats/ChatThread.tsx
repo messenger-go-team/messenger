@@ -1,4 +1,4 @@
-import { useAndroidBack } from '@/android/native'
+import { useTwaBack } from '@/android/useTwaBack'
 import {
   useCallback,
   useEffect,
@@ -948,8 +948,8 @@ export function ChatThread({
     setPickerState(null)
   }
 
-  useAndroidBack(searchOpen, 20, () => setSearchState({ identity: searchIdentity, open: false }))
-  useAndroidBack(picker !== null, 50, () => {
+  useTwaBack(searchOpen, 20, () => setSearchState({ identity: searchIdentity, open: false }))
+  useTwaBack(picker !== null, 50, () => {
     if (!picker?.sending) closeAttachments()
   })
 
