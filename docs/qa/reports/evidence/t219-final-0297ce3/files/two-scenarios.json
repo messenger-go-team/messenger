@@ -1,0 +1,19 @@
+{
+  "filter": "none",
+  "asset": "/app/assets/index-iSDH0I-W.js",
+  "reviewSha": "190c50509364d8e2089e5da8bf0f78f6c1b53168",
+  "endUTC": "2026-12-15T18:35:36.4453263Z",
+  "expected": "99d888f9ce5dff93310f6f4db65998e1c7b77ed98d4b6a00b18c49c5e122c48c",
+  "startedUTC": "2026-12-15T18:34:26.0414908Z",
+  "log": [
+    "Running 2 tests using 1 worker",
+    "QA frontend: /app/assets/index-iSDH0I-W.js, sha256=99d888f9ce5dff93310f6f4db65998e1c7b77ed98d4b6a00b18c49c5e122c48c",
+    "QA browser: chromium 159.0.8154.6",
+    "ok 1 attachments-qa.ts:112:1 › published attachments: three exact-size files, validation, reload, downloads, and text (28.4s)",
+    "QA browser: chromium 159.0.8154.6",
+    "ok 2 attachments-qa.ts:279:1 › one broken upload retries without duplicate upload or message (16.2s)",
+    "2 passed (1.2m)"
+  ],
+  "exitCode": 0,
+  "target": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+}
