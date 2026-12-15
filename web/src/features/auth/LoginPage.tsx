@@ -1,3 +1,4 @@
+import { isAndroidTwa } from '@/android/twa'
 import { useId, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { EyeIcon, EyeOffIcon } from 'lucide-react'
@@ -83,7 +84,12 @@ export function LoginPage() {
       title="Вход"
       footer="Нажимая «Вход» вы принимаете политику конфиденциальности, пользовательское соглашение и правило персональных рекомендаций"
     >
-      <form className="flex flex-col gap-8" onSubmit={onSubmit} noValidate>
+      <form
+        data-slot="android-login-form"
+        className="flex flex-col gap-8"
+        onSubmit={onSubmit}
+        noValidate
+      >
         {sessionExpired ? (
           <p className="text-sm text-destructive" role="alert" data-testid="session-expired-notice">
             Сессия истекла. Войдите снова.
@@ -104,7 +110,7 @@ export function LoginPage() {
             </Button>
           </div>
         ) : null}
-        <div className="flex flex-col gap-3">
+        <div data-slot="android-login-fields" className="flex flex-col gap-3">
           <div className="flex flex-col gap-1">
             <Label htmlFor={usernameId}>Логин</Label>
             <Input
@@ -124,7 +130,7 @@ export function LoginPage() {
             ) : null}
           </div>
 
-          <div className="flex flex-col gap-4">
+          <div data-slot="android-login-password" className="flex flex-col gap-4">
             <div className="flex flex-col gap-1">
               <Label htmlFor={passwordId}>Пароль</Label>
               <div className="relative">
@@ -179,6 +185,12 @@ export function LoginPage() {
               </div>
               <Link
                 to="/forgot-password"
+                onClick={(event) => {
+                  if (isAndroidTwa()) {
+                    event.preventDefault()
+                    setFormError('Восстановление пароля недоступно в тестовой Android-сборке.')
+                  }
+                }}
                 className="shrink-0 text-xs leading-4 tracking-[0.024px] text-primary hover:underline"
               >
                 Забыли пароль
@@ -193,7 +205,7 @@ export function LoginPage() {
           </p>
         ) : null}
 
-        <div className="flex flex-col items-center gap-1">
+        <div data-slot="android-login-actions" className="flex flex-col items-center gap-1">
           <Button type="submit" size="lg" className="w-full rounded-lg" disabled={submitting}>
             {submitting ? 'Вход…' : 'Войти'}
           </Button>

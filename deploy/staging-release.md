@@ -14,6 +14,11 @@ bash "$RELEASE_DIR/deploy/staging-release.sh" deploy "$SHA" "$RELEASE_DIR"
 `SHA` - полный SHA разрешённого коммита. В каталоге релиза лежат
 `REVISION`, статические `migrate` и `staging-wss-probe`, SQL из
 `services/{auth,history}/migrations` и публичный snippet Nginx.
+Публикация Android TWA использует
+[`assetlinks-location.conf`](staging-rootless/assetlinks-location.conf).
+CD добавляет его только во внутренний staging snippet, сохраняет вместе
+с ним в снимке отката и проверяет публичный HTTPS-ответ перед завершением
+активации. Production и общий Nginx-конфиг не меняются.
 В веб-режиме там также находятся `web.zip` и `web.digest`
 (64 знака SHA-256), полученные из Frontend CI для того же SHA. В rootless
 Docker уже должны быть образы

@@ -1,3 +1,4 @@
+import { useTwaBack } from '@/android/useTwaBack'
 import {
   useContext,
   useCallback,
@@ -953,6 +954,11 @@ export function ChatThread({
     attachmentDraft.clear()
     setPickerState(null)
   }
+
+  useTwaBack(searchOpen, 20, () => setSearchState({ identity: searchIdentity, open: false }))
+  useTwaBack(picker !== null, 50, () => {
+    if (!picker?.sending) closeAttachments()
+  })
 
   const openAttachments = (kind: 'media' | 'file', failed?: ThreadMessage) => {
     if (accessBlocked || !client || !accessToken) return
