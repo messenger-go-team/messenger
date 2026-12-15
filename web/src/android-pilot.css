@@ -67,22 +67,6 @@
     background: white;
     padding-inline: 34px;
   }
-  [data-android-pilot] [data-slot='android-chatlist-header'] {
-    padding-block: 24px 14px;
-  }
-  [data-android-pilot] [data-slot='android-contacts-header'] {
-    height: 78px;
-  }
-  [data-android-pilot] [data-slot='android-later-header'] {
-    height: 129px;
-    border-bottom: 2px solid #f0f3f7;
-  }
-  [data-android-pilot] [data-slot='android-later-header'] > p {
-    color: #94a3b8;
-  }
-  [data-android-pilot] [data-slot='android-profile-title'] {
-    height: 127px;
-  }
   [data-android-pilot] [data-slot='chat-thread'] > header {
     min-height: 76px;
   }
@@ -92,11 +76,13 @@
  * The WebView excludes those system insets; Inter ink starts 5px into a 24px line.
  */
 [data-android-pilot] {
+  --android-section-inset: 16px;
   --android-section-title-top: 37px;
   --android-section-title-line: 24px;
-  --android-section-header-min-height: calc(
-    var(--android-section-title-top) + var(--android-section-title-line) + 11px
-  );
+  --android-section-support-top: 76px;
+  --android-section-search-height: 44px;
+  --android-section-rule-top: 127px;
+  --android-section-rule-color: #f0f3f7;
 }
 [data-android-pilot]
   :is(
@@ -113,34 +99,77 @@
 }
 [data-android-pilot]
   :is(
+    [data-slot='android-chatlist-header'],
+    [data-slot='android-contacts-header'],
+    [data-slot='android-later-header'],
+    [data-slot='android-profile-title'],
+    [data-slot='android-section-search'],
+    [data-android-later-inset]
+  ) {
+  padding-inline: var(--android-section-inset);
+}
+[data-android-pilot]
+  :is(
     [data-slot='android-contacts-header'],
     [data-slot='android-later-header'],
     [data-slot='android-profile-title']
   ) {
   padding-block-start: var(--android-section-title-top);
 }
-[data-android-pilot] [data-slot='android-profile-title'] {
-  /* Do not vertically center the title at the web tablet breakpoint. */
-  align-items: flex-start;
-}
 [data-android-pilot]
   :is([data-slot='android-chatlist-header'], [data-slot='android-contacts-header']) {
-  min-height: var(--android-section-header-min-height);
+  flex-shrink: 0;
+  height: var(--android-section-support-top);
 }
 [data-android-pilot] [data-slot='android-chatlist-header'] {
   position: relative;
+  padding-block: 0;
 }
 [data-android-pilot] [data-slot='android-chatlist-header'] > h1 {
   /* Align the title independently of the adjacent new-chat button. */
   position: absolute;
   inset-block-start: var(--android-section-title-top);
-  inset-inline-start: 1rem;
+  inset-inline-start: var(--android-section-inset);
   margin: 0;
 }
 [data-android-pilot] [data-slot='android-chatlist-header'] > button {
   align-self: flex-start;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  margin-block-start: 32px;
   margin-inline-start: auto;
 }
+[data-android-pilot] [data-slot='android-section-search'] {
+  flex-shrink: 0;
+  padding-block-end: 11px;
+  border-bottom: 1px solid var(--android-section-rule-color);
+  box-shadow: none;
+}
+[data-android-pilot] [data-slot='android-contacts-header'] + [data-slot='android-section-search'] {
+  border-bottom-width: 2px;
+}
+[data-android-pilot] [data-slot='android-section-search'] > div,
+[data-android-pilot] [data-slot='android-section-search'] [data-slot='input'] {
+  height: var(--android-section-search-height);
+}
+[data-android-pilot] [data-slot='android-profile-title'] {
+  /* Do not vertically center the title at the web tablet breakpoint. */
+  align-items: flex-start;
+  height: calc(var(--android-section-rule-top) + 1px);
+  border-bottom: 1px solid var(--android-section-rule-color);
+}
+[data-android-pilot] [data-slot='android-later-header'] {
+  height: calc(var(--android-section-rule-top) + 2px);
+  border-bottom: 2px solid var(--android-section-rule-color);
+}
 [data-android-pilot] [data-slot='android-later-header'] > p {
-  margin-block-start: 14px;
+  margin-block-start: calc(
+    var(--android-section-support-top) - var(--android-section-title-top) -
+      var(--android-section-title-line)
+  );
+  color: #94a3b8;
+  font-family: var(--font-auth);
+  font-size: 13px;
+  line-height: 20px;
 }

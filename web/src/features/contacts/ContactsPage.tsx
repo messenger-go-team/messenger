@@ -298,7 +298,7 @@ export function ContactsPage() {
           </h1>
         </header>
 
-        <div className="border-b border-border px-4 pb-3">
+        <div data-slot="android-section-search" className="border-b border-border px-4 pb-3">
           <label htmlFor={searchId} className="sr-only">
             Поиск контактов и людей
           </label>

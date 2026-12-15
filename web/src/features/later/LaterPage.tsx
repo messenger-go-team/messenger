@@ -349,7 +349,10 @@ function LaterList({
           ) : null}
 
           {visibleStatus === 'ready' && !showGroups ? (
-            <p className="px-4 py-3 text-sm text-muted-foreground md:px-6 lg:px-4">
+            <p
+              data-android-later-inset
+              className="px-4 py-3 text-sm text-muted-foreground md:px-6 lg:px-4"
+            >
               Пока ничего не отложено
             </p>
           ) : null}
@@ -365,6 +368,7 @@ function LaterList({
                     <h2 id={`later-group-${group.key}`} className="text-sm font-medium">
                       <button
                         type="button"
+                        data-android-later-inset
                         className="flex min-h-[46px] w-full items-center gap-4 border-b border-border px-4 text-left text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-6 lg:px-4"
                         aria-expanded={open}
                         aria-description={`Напоминаний: ${group.items.length}`}

@@ -386,7 +386,10 @@ export function ChatListPage() {
           </Button>
         </header>
 
-        <div className="flex w-full flex-col gap-1 self-stretch border-b border-border px-4 pb-3 lg:border-b-0 lg:inset-shadow-[0_-1px_0_var(--border)]">
+        <div
+          data-slot="android-section-search"
+          className="flex w-full flex-col gap-1 self-stretch border-b border-border px-4 pb-3 lg:border-b-0 lg:inset-shadow-[0_-1px_0_var(--border)]"
+        >
           <label htmlFor={searchId} className="sr-only">
             Поиск по логину
           </label>
