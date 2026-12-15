@@ -28,11 +28,13 @@ export function installAndroidIntegration() {
     // The local page is the only main frame permitted; no frames/windows are used.
     if (
       location.origin !== ORIGIN ||
-      (location.pathname !== '/android-pilot' && !location.pathname.startsWith('/android-pilot/')) ||
+      (location.pathname !== '/android-pilot' &&
+        !location.pathname.startsWith('/android-pilot/')) ||
       event.source !== null ||
       event.data !== READY_EVENT ||
       event.ports.length !== 1
-    ) return
+    )
+      return
     pending?.fail()
     port?.close()
     port = event.ports[0]
@@ -41,7 +43,11 @@ export function installAndroidIntegration() {
       try {
         const response = JSON.parse(data) as Partial<Response>
         if (response.id !== pending?.id) return
-        if (response.status === 'ok' || response.status === 'cancelled' || response.status === 'error') {
+        if (
+          response.status === 'ok' ||
+          response.status === 'cancelled' ||
+          response.status === 'error'
+        ) {
           pending?.succeed(response.status)
         }
       } catch {
@@ -69,7 +75,9 @@ export function useAndroidBack(active: boolean, priority: number, close: () => v
     if (import.meta.env.MODE !== 'android' || !active) return
     const key = Symbol()
     backHandlers.set(key, { priority, close: () => closeRef.current() })
-    return () => { backHandlers.delete(key) }
+    return () => {
+      backHandlers.delete(key)
+    }
   }, [active, priority])
 }
 
@@ -81,9 +89,19 @@ function ask(channel: MessagePort, payload: Payload, signal: AbortSignal, timeou
       signal.removeEventListener('abort', fail)
       if (pending?.id === payload.id) pending = undefined
     }
-    const fail = () => { clean(); reject(new Error('Android save did not finish')) }
+    const fail = () => {
+      clean()
+      reject(new Error('Android save did not finish'))
+    }
     const timer = window.setTimeout(fail, timeout)
-    pending = { id: payload.id, succeed: (result) => { clean(); resolve(result) }, fail }
+    pending = {
+      id: payload.id,
+      succeed: (result) => {
+        clean()
+        resolve(result)
+      },
+      fail,
+    }
     signal.addEventListener('abort', fail, { once: true })
     try {
       channel.postMessage(JSON.stringify(payload))
@@ -94,7 +112,12 @@ function ask(channel: MessagePort, payload: Payload, signal: AbortSignal, timeou
 }
 
 /** Network and bearer credentials stay in React; native receives only bounded document bytes. */
-export async function saveAndroidAttachment(blob: Blob, name: string, mime: string, signal: AbortSignal) {
+export async function saveAndroidAttachment(
+  blob: Blob,
+  name: string,
+  mime: string,
+  signal: AbortSignal,
+) {
   const channel = port
   if (!channel || busy || blob.size < 1 || blob.size > MAX_BYTES) {
     throw new Error('Android save unavailable')
@@ -117,7 +140,11 @@ export async function saveAndroidAttachment(blob: Blob, name: string, mime: stri
     if (result === 'error') throw new Error('Android save failed')
     // Closing the Android file chooser is not a download error.
   } catch (error) {
-    try { channel.postMessage(JSON.stringify({ action: 'cancel', id } satisfies Payload)) } catch { /* closed */ }
+    try {
+      channel.postMessage(JSON.stringify({ action: 'cancel', id } satisfies Payload))
+    } catch {
+      /* closed */
+    }
     throw error
   } finally {
     busy = false

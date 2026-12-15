@@ -321,7 +321,10 @@ function LaterList({
           selectedChat && 'max-lg:hidden',
         )}
       >
-        <header data-slot="android-later-header" className="h-[100px] shrink-0 border-b border-border px-4 pt-5 md:h-[132px] md:px-6 md:pt-[52px] lg:h-[108px] lg:px-4 lg:pt-[17px]">
+        <header
+          data-slot="android-later-header"
+          className="h-[100px] shrink-0 border-b border-border px-4 pt-5 md:h-[132px] md:px-6 md:pt-[52px] lg:h-[108px] lg:px-4 lg:pt-[17px]"
+        >
           <h1
             ref={headingRef}
             tabIndex={-1}

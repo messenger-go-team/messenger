@@ -112,7 +112,9 @@ function ProfilePageContent({
   useAndroidBack(avatarMenuOpen && !compact && hasPhoto, 55, () => setAvatarMenuOpen(false))
   useAndroidBack(showCompactSheet, 60, () => setCompactSheetOpen(false))
   useAndroidBack(logoutOpen, 70, () => setLogoutOpen(false))
-  useAndroidBack(deleteOpen, 70, () => { if (!deleting) setDeleteOpen(false) })
+  useAndroidBack(deleteOpen, 70, () => {
+    if (!deleting) setDeleteOpen(false)
+  })
   useAndroidBack(notice !== null, 90, () => setNotice(null))
 
   const openPicker = () => {

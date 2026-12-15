@@ -52,17 +52,26 @@ export default defineConfig(({ command, mode }) => {
         },
       },
       ...(mode === 'android'
-        ? [{
-            name: 'mark-android-build',
-            apply: 'build' as const,
-            generateBundle(this: { emitFile: (asset: { type: 'asset'; fileName: string; source: string }) => void }) {
-              this.emitFile({
-                type: 'asset',
-                fileName: 'tiding-android-build.json',
-                source: JSON.stringify({ profile: 'android', base, api: 'same-origin', version: 1 }),
-              })
+        ? [
+            {
+              name: 'mark-android-build',
+              apply: 'build' as const,
+              generateBundle(this: {
+                emitFile: (asset: { type: 'asset'; fileName: string; source: string }) => void
+              }) {
+                this.emitFile({
+                  type: 'asset',
+                  fileName: 'tiding-android-build.json',
+                  source: JSON.stringify({
+                    profile: 'android',
+                    base,
+                    api: 'same-origin',
+                    version: 1,
+                  }),
+                })
+              },
             },
-          }]
+          ]
         : [copyPwaAssetsPlugin(), pwaHeadTagsPlugin()]),
       react(),
       tailwindcss(),

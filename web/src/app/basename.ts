@@ -46,8 +46,15 @@ export function assertBuildProfile(mode: string, base: string, env: Record<strin
   }
 
   if (mode === 'android') {
-    if (base !== '/android-pilot/' || env.VITE_API_MOCK !== 'false' || env.VITE_API_BASE_URL || env.VITE_WS_ORIGIN) {
-      throw new Error('Android requires /android-pilot/, VITE_API_MOCK=false and same-origin REST/WS.')
+    if (
+      base !== '/android-pilot/' ||
+      env.VITE_API_MOCK !== 'false' ||
+      env.VITE_API_BASE_URL ||
+      env.VITE_WS_ORIGIN
+    ) {
+      throw new Error(
+        'Android requires /android-pilot/, VITE_API_MOCK=false and same-origin REST/WS.',
+      )
     }
     return
   }

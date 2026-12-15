@@ -947,7 +947,9 @@ export function ChatThread({
   }
 
   useAndroidBack(searchOpen, 20, () => setSearchState({ identity: searchIdentity, open: false }))
-  useAndroidBack(picker !== null, 50, () => { if (!picker?.sending) closeAttachments() })
+  useAndroidBack(picker !== null, 50, () => {
+    if (!picker?.sending) closeAttachments()
+  })
 
   const openAttachments = (kind: 'media' | 'file', failed?: ThreadMessage) => {
     if (accessBlocked || !client || !accessToken) return

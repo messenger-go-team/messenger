@@ -148,7 +148,9 @@ export function MessageLaterMenu({
     if (returnFocus) triggerRef.current?.focus()
   }, [])
 
-  useAndroidBack(panel !== 'closed', 60, () => { if (!busy) closePanel(true) })
+  useAndroidBack(panel !== 'closed', 60, () => {
+    if (!busy) closePanel(true)
+  })
 
   function openPanel(next: Panel) {
     claimLaterMenu(instanceId.current, closePanel)

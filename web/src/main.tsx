@@ -57,9 +57,10 @@ async function bootstrap() {
     void registerOfflineShell().catch(() => undefined)
   }
 
-  const basename = import.meta.env.MODE === 'android'
-    ? import.meta.env.BASE_URL
-    : appBasename(import.meta.env.BASE_URL)
+  const basename =
+    import.meta.env.MODE === 'android'
+      ? import.meta.env.BASE_URL
+      : appBasename(import.meta.env.BASE_URL)
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
