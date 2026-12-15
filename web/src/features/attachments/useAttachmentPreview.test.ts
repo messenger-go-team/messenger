@@ -36,9 +36,9 @@ describe('useAttachmentPreview', () => {
     const tile = new AbortController()
     await expect(result.current?.load('photo', tile.signal)).resolves.toBe(resultFile.blob)
     tile.abort()
-    await expect(
-      result.current?.load('photo', new AbortController().signal),
-    ).rejects.toMatchObject({ status: 404, code: 'attachment_not_found' })
+    await expect(result.current?.load('photo', new AbortController().signal)).rejects.toMatchObject(
+      { status: 404, code: 'attachment_not_found' },
+    )
     expect(fetch).toHaveBeenCalledTimes(2)
     expect(deny).not.toHaveBeenCalled()
   })
@@ -82,9 +82,9 @@ describe('useAttachmentPreview', () => {
 
   it('rejects a completed fetch from a chat which was left', async () => {
     let finish!: (value: typeof resultFile) => void
-    const fetch = vi.spyOn(api, 'downloadAttachment').mockReturnValue(
-      new Promise((resolve) => (finish = resolve)),
-    )
+    const fetch = vi
+      .spyOn(api, 'downloadAttachment')
+      .mockReturnValue(new Promise((resolve) => (finish = resolve)))
     const { result, rerender } = renderHook(useAttachmentPreview, { initialProps: scope })
     const pending = result.current?.load('photo', new AbortController().signal)
     rerender({ ...scope, chatId: 'another-chat' })
