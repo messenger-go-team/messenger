@@ -9,6 +9,7 @@ import (
 )
 
 type Repository struct {
+	WebPush                   bool
 	DB                        *sql.DB
 	MaxFilesPerMessage        int
 	MaxMessageAttachmentBytes int64

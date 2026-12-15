@@ -195,6 +195,17 @@ func TestAuthIntegration(t *testing.T) {
 	response, data = request("/auth/refresh", "", first)
 	checkStatus(response, data, 200)
 	second := cookieOf(response)
+	var successor auth.AccessToken
+	if err := json.Unmarshal(data, &successor); err != nil {
+		t.Fatal(err)
+	}
+	rotated, err := verifier.Verify(successor.AccessToken)
+	if err != nil || rotated.SessionID == "" || identity.SessionID != rotated.SessionID {
+		t.Fatal("session ID changed at rotation")
+	}
+	if ok, err := postgres.New(db).PushSessionActive(t.Context(), user.ID, identity.SessionID); err != nil || !ok {
+		t.Fatal("inactive session after rotation", err)
+	}
 	if second.Value == first.Value {
 		t.Fatal("refresh not rotated")
 	}
@@ -207,6 +218,9 @@ func TestAuthIntegration(t *testing.T) {
 	otherSession := cookieOf(response)
 	response, data = request("/auth/logout", "", second)
 	checkStatus(response, data, 204)
+	if ok, err := postgres.New(db).PushSessionActive(t.Context(), user.ID, identity.SessionID); err != nil || ok {
+		t.Fatal("logged-out session is still active", err)
+	}
 	cleared := cookieOf(response)
 	if cleared.MaxAge != -1 || cleared.Value != "" || len(data) != 0 {
 		t.Fatal("logout did not clear cookie with empty 204")
@@ -312,18 +326,18 @@ func TestAuthIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := repo.CreateRefresh(ctx, user.ID, hash, auth.RefreshLifetime); err != nil {
+		if _, err := repo.CreateRefresh(ctx, user.ID, hash, auth.RefreshLifetime); err != nil {
 			t.Fatal(err)
 		}
 		return hash
 	}
 	t.Run("rotation rollback keeps old token", func(t *testing.T) {
 		old, existing := newToken(), newToken()
-		if _, err := repo.RotateRefresh(ctx, old, existing, auth.RefreshLifetime); err == nil {
+		if _, _, err := repo.RotateRefresh(ctx, old, existing, auth.RefreshLifetime); err == nil {
 			t.Fatal("successor uniqueness violation should fail")
 		}
 		_, next, _ := auth.GenerateRefresh()
-		if _, err := repo.RotateRefresh(ctx, old, next, auth.RefreshLifetime); err != nil {
+		if _, _, err := repo.RotateRefresh(ctx, old, next, auth.RefreshLifetime); err != nil {
 			t.Fatal("old token was not restored by rollback", err)
 		}
 	})
@@ -333,7 +347,7 @@ func TestAuthIntegration(t *testing.T) {
 			_, next, _ := auth.GenerateRefresh()
 			start := make(chan struct{})
 			results := make(chan error, 2)
-			go func() { <-start; _, err := repo.RotateRefresh(ctx, old, next, auth.RefreshLifetime); results <- err }()
+			go func() { <-start; _, _, err := repo.RotateRefresh(ctx, old, next, auth.RefreshLifetime); results <- err }()
 			go func() { <-start; results <- repo.RevokeRefresh(ctx, old) }()
 			close(start)
 			a, b := <-results, <-results
@@ -356,7 +370,7 @@ func TestAuthIntegration(t *testing.T) {
 		defer cancel()
 		_, next, _ := auth.GenerateRefresh()
 		result := make(chan error, 1)
-		go func() { _, err := repo.RotateRefresh(cancelled, old, next, auth.RefreshLifetime); result <- err }()
+		go func() { _, _, err := repo.RotateRefresh(cancelled, old, next, auth.RefreshLifetime); result <- err }()
 		select {
 		case err := <-result:
 			if err == nil || cancelled.Err() == nil {
@@ -368,7 +382,7 @@ func TestAuthIntegration(t *testing.T) {
 		if err := blocker.Rollback(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := repo.RotateRefresh(ctx, old, next, auth.RefreshLifetime); err != nil {
+		if _, _, err := repo.RotateRefresh(ctx, old, next, auth.RefreshLifetime); err != nil {
 			t.Fatal("cancelled rotation consumed old token", err)
 		}
 	})
@@ -390,7 +404,7 @@ func TestAuthIntegration(t *testing.T) {
 					return
 				}
 				_, next, _ := auth.GenerateRefresh()
-				_, err := repo.RotateRefresh(ctx, old, next, auth.RefreshLifetime)
+				_, _, err := repo.RotateRefresh(ctx, old, next, auth.RefreshLifetime)
 				result <- err
 			}()
 			// Observe the actual lock wait instead of guessing with sleep.

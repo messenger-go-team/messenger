@@ -54,6 +54,21 @@ func (r *Repository) Save(ctx context.Context, in messages.Input) (messages.Save
 	default:
 		return messages.Saved{}, err
 	}
+	if r.WebPush && !saved.Duplicate {
+		// Subscriptions are captured at message creation, never on a retry of the
+		// same client_msg_id or on a later sign-in. Lock the subscription before
+		// inserting so a concurrent unsubscribe cannot cause an FK violation and
+		// abort the message. Provider I/O is outside this tx.
+		_, err = tx.ExecContext(ctx, `INSERT INTO history.push_outbox
+ (subscription_id,message_id,due_at,expires_at,next_at)
+ SELECT s.id,$1,statement_timestamp(),statement_timestamp()+interval '10 minutes',
+ statement_timestamp()+interval '2 seconds'
+ FROM history.chat_members cm JOIN history.push_subscriptions s ON s.user_id=cm.user_id
+ WHERE cm.chat_id=$2 AND cm.user_id<>$3 FOR KEY SHARE OF s`, saved.ID, in.ChatID, in.SenderID)
+		if err != nil {
+			return messages.Saved{}, err
+		}
+	}
 	if err = tx.Commit(); err != nil {
 		return messages.Saved{}, err
 	}

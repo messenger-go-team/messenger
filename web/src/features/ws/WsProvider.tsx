@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { SoundContext } from '@/features/notifications/sound-context'
 import { refresh as refreshRequest } from '@/api/auth'
 import { ApiError } from '@/api/client'
 import { getMessageHistory } from '@/api/history'
@@ -40,6 +41,7 @@ export function WsProvider({
   disableApiMockSocket = false,
 }: WsProviderProps) {
   const { user, accessToken, isAuthenticated, coordinatorEpoch } = useAuth()
+  const sounds = useContext(SoundContext)
   const clientRef = useRef<MessengerWebSocketClient | null>(null)
   const mockServerRef = useRef<MockWebSocketServer | null>(null)
   const [connection, setConnection] = useState<{
@@ -132,6 +134,7 @@ export function WsProvider({
       const next = new MessengerWebSocketClient({
         accessToken,
         currentUserId: user.id,
+        onNewIncoming: sounds?.incoming,
         auth: authAdapter,
         history: historyAdapter,
         webSocketFactory: factory,
@@ -164,6 +167,7 @@ export function WsProvider({
     historyAdapter,
     isAuthenticated,
     user?.id,
+    sounds,
     webSocketFactory,
   ])
 

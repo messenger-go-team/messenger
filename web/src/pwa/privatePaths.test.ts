@@ -17,6 +17,7 @@ describe('isPrivateHttpPath (#152)', () => {
     '/chats/abc/attachments/file-id',
     '/attachments/limits',
     '/later',
+    '/notifications/push',
     '/later/id/done',
     '/ws',
     '/internal/users/x',

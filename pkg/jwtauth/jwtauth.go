@@ -33,6 +33,7 @@ type identityKey struct{}
 // limit the lifetime of its authenticated connection to the token's expiry.
 type Identity struct {
 	UserID    string
+	SessionID string // Optional for pre-push JWTs; never a refresh credential.
 	ExpiresAt time.Time
 }
 
@@ -67,6 +68,7 @@ func NewFromEnv() (*Verifier, error) {
 }
 
 type accessClaims struct {
+	SessionID string
 	jwt.RegisteredClaims
 }
 
@@ -94,6 +96,10 @@ func (c *accessClaims) UnmarshalJSON(data []byte) error {
 			return ErrInvalidToken
 		}
 		switch name {
+		case "sid":
+			if json.Unmarshal(value, &c.SessionID) != nil || !uuidPattern.MatchString(c.SessionID) {
+				return ErrInvalidToken
+			}
 		case "sub":
 			if err := json.Unmarshal(value, &c.Subject); err != nil {
 				return ErrInvalidToken
@@ -205,7 +211,7 @@ func (v *Verifier) Verify(raw string) (Identity, error) {
 	if err != nil || token == nil || !token.Valid {
 		return Identity{}, ErrInvalidToken
 	}
-	return Identity{UserID: strings.ToLower(claims.Subject), ExpiresAt: claims.ExpiresAt.Time}, nil
+	return Identity{SessionID: strings.ToLower(claims.SessionID), UserID: strings.ToLower(claims.Subject), ExpiresAt: claims.ExpiresAt.Time}, nil
 }
 
 // FromContext returns the identity installed by Middleware after verification.

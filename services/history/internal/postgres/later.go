@@ -100,7 +100,9 @@ func (r *LaterRepository) save(ctx context.Context, in later.SaveInput, project 
 	e, err := scanLater(tx.QueryRowContext(ctx, `INSERT INTO history.later_entries(id,user_id,message_id,due_at)
  VALUES($1,$2,$3,$4)
  ON CONFLICT (user_id,message_id) WHERE state='active'
- DO UPDATE SET due_at=EXCLUDED.due_at,updated_at=clock_timestamp()
+ DO UPDATE SET due_at=EXCLUDED.due_at,updated_at=
+ CASE WHEN later_entries.due_at IS DISTINCT FROM EXCLUDED.due_at
+ THEN clock_timestamp() ELSE later_entries.updated_at END
  RETURNING id,user_id,message_id,due_at,state,created_at,updated_at`, candidate, in.UserID, in.MessageID, in.DueAt))
 	if err != nil {
 		return later.Entry{}, false, err

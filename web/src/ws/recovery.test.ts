@@ -73,6 +73,36 @@ function rateLimitNextMessage(server: MockWebSocketServer, retryAfterMs?: number
 }
 
 describe('history recovery', () => {
+  it('only signals a new live incoming message once, never History, replay or my own', async () => {
+    const server = new MockWebSocketServer({ senderId: USER_ID })
+    const incoming = vi.fn()
+    const history: HistoryAdapter = {
+      listChats: async () => [{ id: CHAT_ID }],
+      getMessages: async () => ({
+        messages: [message(1)],
+        next_after_seq: 1,
+        has_more_after: false,
+      }),
+    }
+    const client = new MessengerWebSocketClient({
+      accessToken: 'access',
+      currentUserId: USER_ID,
+      webSocketFactory: server.webSocketFactory,
+      history,
+      onNewIncoming: incoming,
+    })
+    client.start()
+    await flushMicrotasks()
+    expect(client.getSnapshot().history).toBe('ready')
+    const connection = Array.from(server.connections)[0]
+    const own = wsMessage(2)
+    own.payload.sender_id = USER_ID
+    for (const event of [wsMessage(1), own, wsMessage(3), wsMessage(3)]) {
+      connection.serverMessage(JSON.stringify(event))
+    }
+    expect(incoming).toHaveBeenCalledExactlyOnceWith(CHAT_ID)
+    client.stop()
+  })
   it('completes an empty history without advancing a cursor', async () => {
     const server = new MockWebSocketServer({ senderId: USER_ID })
     const history: HistoryAdapter = {

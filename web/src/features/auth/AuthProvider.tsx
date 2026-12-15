@@ -27,6 +27,7 @@ import {
   RefreshTimeoutError,
 } from '@/features/auth/refreshCoordinator'
 import { markSessionExpired } from '@/features/auth/sessionEnded'
+import { releasePushSession } from '@/features/notifications/push'
 import { clearAvatarCache } from '@/features/avatar/avatarCache'
 import { bumpAvatarSessionEpoch } from '@/features/auth/avatarSessionEpoch'
 import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
@@ -114,6 +115,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const clearSession = useCallback(() => {
     clearRefreshTimer()
+    releasePushSession(
+      avatarSessionUserIdRef.current,
+      publishedCoordinatorEpochRef.current,
+      accessTokenRef.current,
+    )
     accessTokenRef.current = null
     publishedCoordinatorEpochRef.current = null
     bootstrapRetryRef.current = null

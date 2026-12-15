@@ -108,6 +108,7 @@ export interface WebSocketClientOptions {
   /** @deprecated Retained for compatibility; temporary failures retry until success or stop. */
   maxRefreshAttempts?: number
   onServerEvent?: (event: KnownServerEvent) => void
+  onNewIncoming?: (chatId: string) => void
   onUnknownEvent?: (event: UnknownServerEvent) => void
   onProtocolIssue?: (issue: ProtocolIssue) => void
 }
@@ -208,6 +209,7 @@ export class MessengerWebSocketClient {
   private readonly stableConnectionMs: number
   private readonly maxAutomaticAttempts: number
   private readonly onServerEvent?: (event: KnownServerEvent) => void
+  private readonly onNewIncoming?: (chatId: string) => void
   private readonly onUnknownEvent?: (event: UnknownServerEvent) => void
   private readonly onProtocolIssue?: (issue: ProtocolIssue) => void
   private readonly reconnectBackoff: ExponentialBackoff
@@ -274,6 +276,7 @@ export class MessengerWebSocketClient {
     this.stableConnectionMs = options.stableConnectionMs ?? 30_000
     this.maxAutomaticAttempts = options.maxAutomaticAttempts ?? 5
     this.onServerEvent = options.onServerEvent
+    this.onNewIncoming = options.onNewIncoming
     this.onUnknownEvent = options.onUnknownEvent
     this.onProtocolIssue = options.onProtocolIssue
     this.reconnectBackoff = new ExponentialBackoff({ random: this.random })
@@ -1290,6 +1293,7 @@ export class MessengerWebSocketClient {
   }
 
   private mergeNew(event: MessageNewEvent): void {
+    const count = this.messagesById.size
     this.mergeMessage({
       id: event.payload.message_id,
       chat_id: event.payload.chat_id,
@@ -1302,6 +1306,13 @@ export class MessengerWebSocketClient {
         ? { attachments: event.payload.attachments.map(copyAttachment) }
         : {}),
     })
+    // History and retransmits do not trigger a live incoming notification.
+    if (
+      this.messagesById.size > count &&
+      event.payload.sender_id.toLowerCase() !== this.currentUserId
+    ) {
+      this.onNewIncoming?.(event.payload.chat_id)
+    }
   }
 
   private mergeHistory(message: HistoryMessage): void {
