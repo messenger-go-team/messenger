@@ -79,3 +79,25 @@ describe('assertBuildProfile', () => {
     ).not.toThrow()
   })
 })
+
+describe('Android build profile', () => {
+  const valid = { VITE_API_MOCK: 'false' }
+
+  it('uses the path intercepted by the packaged WebView', () => {
+    expect(resolveAppBase('android', valid)).toBe('/android-pilot/')
+    expect(() => assertBuildProfile('android', '/android-pilot/', valid)).not.toThrow()
+  })
+
+  it('rejects web bases, mocked APIs, and separate REST or WS origins', () => {
+    for (const [base, env] of [
+      ['/app/', valid],
+      ['/incorrect/', valid],
+      ['/android-pilot/', {}],
+      ['/android-pilot/', { VITE_API_MOCK: 'true' }],
+      ['/android-pilot/', { ...valid, VITE_API_BASE_URL: 'https://other.invalid' }],
+      ['/android-pilot/', { ...valid, VITE_WS_ORIGIN: 'wss://other.invalid' }],
+    ] as const) {
+      expect(() => assertBuildProfile('android', base, env)).toThrow()
+    }
+  })
+})

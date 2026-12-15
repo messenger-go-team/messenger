@@ -367,7 +367,10 @@ export function ChatListPage() {
           chatId ? 'hidden lg:flex' : 'flex',
         )}
       >
-        <header className="flex items-center justify-between gap-3 px-4 pt-5 pb-3 lg:pt-3">
+        <header
+          data-slot="android-chatlist-header"
+          className="flex items-center justify-between gap-3 px-4 pt-5 pb-3 lg:pt-3"
+        >
           <h1 className="self-start text-xl font-semibold tracking-tight lg:mt-[5px] lg:font-auth lg:text-lg/6 lg:tracking-normal">
             Чаты
           </h1>

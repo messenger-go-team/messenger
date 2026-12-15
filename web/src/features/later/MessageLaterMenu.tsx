@@ -1,3 +1,4 @@
+import { useAndroidBack } from '@/android/native'
 import {
   useCallback,
   useEffect,
@@ -146,6 +147,8 @@ export function MessageLaterMenu({
     releaseLaterMenu(instanceId.current)
     if (returnFocus) triggerRef.current?.focus()
   }, [])
+
+  useAndroidBack(panel !== 'closed', 60, () => { if (!busy) closePanel(true) })
 
   function openPanel(next: Panel) {
     claimLaterMenu(instanceId.current, closePanel)

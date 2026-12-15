@@ -289,7 +289,10 @@ export function ContactsPage() {
           selectedChat && 'max-lg:hidden',
         )}
       >
-        <header className="h-[72px] shrink-0 px-4 pt-5 lg:h-14 lg:pt-[17px]">
+        <header
+          data-slot="android-contacts-header"
+          className="h-[72px] shrink-0 px-4 pt-5 lg:h-14 lg:pt-[17px]"
+        >
           <h1 className="text-xl font-semibold tracking-tight lg:font-auth lg:text-lg/6 lg:tracking-normal">
             Контакты
           </h1>

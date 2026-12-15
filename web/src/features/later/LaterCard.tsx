@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { useAndroidBack } from '@/android/native'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { Check, ClockPlus } from 'lucide-react'
 import { Link } from 'react-router'
@@ -29,6 +31,8 @@ export function LaterCard({
   onComplete: () => void
   onOpenInline: () => boolean
 }) {
+  const [confirming, setConfirming] = useState(false)
+  useAndroidBack(confirming, 70, () => setConfirming(false))
   const { message, due_at: dueAt } = entry
   const avatarColor =
     AVATAR_COLORS[message.sender_id.charCodeAt(message.sender_id.length - 1) % AVATAR_COLORS.length]
@@ -99,7 +103,7 @@ export function LaterCard({
             >
               <ClockPlus aria-hidden className="size-6 lg:size-[18px]" />
             </Button>
-            <AlertDialog.Root>
+            <AlertDialog.Root open={confirming} onOpenChange={setConfirming}>
               <AlertDialog.Trigger
                 className={cn(buttonVariants({ variant: 'outline', size: 'icon' }), CARD_ACTION)}
                 aria-label="Готово"

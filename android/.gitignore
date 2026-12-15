@@ -1,0 +1,11 @@
+build/
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.pass
+*.password
+__pycache__/

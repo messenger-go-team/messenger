@@ -25,7 +25,7 @@ export function normalizeViteBase(base: string): string {
 export function resolveAppBase(mode: string, env: Record<string, string>): string {
   const explicit = env.VITE_APP_BASE?.trim() ?? ''
   const mock = mode === 'test' || env.VITE_API_MOCK === 'true'
-  let base = '/app/'
+  let base = mode === 'android' ? '/android-pilot/' : '/app/'
   if (explicit) {
     base = normalizeViteBase(explicit)
   } else if (mock) {
@@ -43,6 +43,13 @@ export function resolveAppBase(mode: string, env: Record<string, string>): strin
 export function assertBuildProfile(mode: string, base: string, env: Record<string, string>): void {
   if (env.VITE_API_MOCK === 'true') {
     throw new Error('Сборка с VITE_API_MOCK=true запрещена. Для MSW используйте npm run dev.')
+  }
+
+  if (mode === 'android') {
+    if (base !== '/android-pilot/' || env.VITE_API_MOCK !== 'false' || env.VITE_API_BASE_URL || env.VITE_WS_ORIGIN) {
+      throw new Error('Android requires /android-pilot/, VITE_API_MOCK=false and same-origin REST/WS.')
+    }
+    return
   }
 
   if (mode !== 'staging') return

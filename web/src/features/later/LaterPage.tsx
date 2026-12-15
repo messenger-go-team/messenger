@@ -1,3 +1,4 @@
+import { useAndroidBack } from '@/android/native'
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { Dialog } from '@base-ui/react/dialog'
@@ -126,6 +127,12 @@ function LaterList({
   const [rescheduleBusy, setRescheduleBusy] = useState(false)
   const [rescheduleError, setRescheduleError] = useState<string | null>(null)
   const [reschedulePopup, setReschedulePopup] = useState<HTMLDivElement | null>(null)
+  useAndroidBack(reschedulingId !== null, 60, () => {
+    if (!rescheduleBusy) {
+      setReschedulingId(null)
+      setRescheduleError(null)
+    }
+  })
   const rescheduleTriggerId = useRef('')
   const headingRef = useRef<HTMLHeadingElement>(null)
   const dateId = useId()
@@ -314,7 +321,7 @@ function LaterList({
           selectedChat && 'max-lg:hidden',
         )}
       >
-        <header className="h-[100px] shrink-0 border-b border-border px-4 pt-5 md:h-[132px] md:px-6 md:pt-[52px] lg:h-[108px] lg:px-4 lg:pt-[17px]">
+        <header data-slot="android-later-header" className="h-[100px] shrink-0 border-b border-border px-4 pt-5 md:h-[132px] md:px-6 md:pt-[52px] lg:h-[108px] lg:px-4 lg:pt-[17px]">
           <h1
             ref={headingRef}
             tabIndex={-1}
