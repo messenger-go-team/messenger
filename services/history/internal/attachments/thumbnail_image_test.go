@@ -28,6 +28,9 @@ func TestThumbnailImageOrientation(t *testing.T) {
 	marker := []byte{0xff, 0xe1, 0, 34, 'E', 'x', 'i', 'f', 0, 0,
 		'I', 'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0}
 	input := append(append(append([]byte(nil), raw.Bytes()[:2]...), marker...), raw.Bytes()[2:]...)
+	if orientation, baseline, compact := jpegThumbnailInfo(bytes.NewReader(input)); orientation != 6 || !baseline || !compact {
+		t.Fatalf("ordinary 4:2:0 JPEG with EXIF classified as orientation=%d baseline=%v compact=%v", orientation, baseline, compact)
+	}
 	mime, thumbnail := encodeThumbnail(t.Context(), bytes.NewReader(input), int64(len(input)), "image/jpeg")
 	if mime != "image/jpeg" || len(thumbnail) == 0 || len(thumbnail) > maxThumbnailBytes || bytes.Contains(thumbnail, []byte("Exif\x00\x00")) {
 		t.Fatalf("incorrect normalized thumbnail: %s (%d B)", mime, len(thumbnail))
@@ -50,19 +53,16 @@ func TestThumbnailImageOrientation(t *testing.T) {
 
 func TestJPEGThumbnailPixelBudgets(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		model    color.Model
-		baseline bool
-		want     int
+		name              string
+		baseline, compact bool
+		want              int
 	}{
-		{"phone", color.YCbCrModel, true, 13_000_000},
-		{"grayscale", color.GrayModel, true, 13_000_000},
-		{"converted RGB", color.RGBAModel, true, 6_000_000},
-		{"converted CMYK", color.CMYKModel, true, 6_000_000},
-		{"progressive YCbCr", color.YCbCrModel, false, 4_000_000},
-		{"progressive CMYK", color.CMYKModel, false, 2_500_000},
+		{"baseline 4:2:0 or gray", true, true, 13_000_000},
+		{"other baseline sampling", true, false, 6_000_000},
+		{"progressive 4:2:0 or gray", false, true, 4_000_000},
+		{"other progressive sampling", false, false, 2_500_000},
 	} {
-		if got := jpegThumbnailMaxPixels(tc.model, tc.baseline); got != tc.want {
+		if got := jpegThumbnailMaxPixels(tc.baseline, tc.compact); got != tc.want {
 			t.Errorf("%s input allows %d pixels; want %d", tc.name, got, tc.want)
 		}
 	}

@@ -7,7 +7,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"image"
-	"image/color"
 	"image/jpeg"
 	"image/png"
 	"io"
@@ -78,9 +77,9 @@ func encodeThumbnail(ctx context.Context, source io.ReaderAt, size int64, kind s
 	maxPixels := 6_000_000
 	orientation := 1
 	if format == "jpeg" {
-		var baseline bool
-		orientation, baseline = jpegThumbnailInfo(newReader())
-		maxPixels = jpegThumbnailMaxPixels(cfg.ColorModel, baseline)
+		var baseline, compact bool
+		orientation, baseline, compact = jpegThumbnailInfo(newReader())
+		maxPixels = jpegThumbnailMaxPixels(baseline, compact)
 	}
 	if cfg.Width*cfg.Height > maxPixels || ctx.Err() != nil {
 		return "", nil
@@ -121,27 +120,27 @@ func encodeThumbnail(ctx context.Context, source io.ReaderAt, size int64, kind s
 	return "", nil
 }
 
-// A baseline YCbCr or grayscale picture from a common 12 MP mobile camera
-// fits. RGB/CMYK conversion needs both decoded and final pixel buffers;
-// progressive JPEG also retains DCT coefficients until reconstruction.
-func jpegThumbnailMaxPixels(model color.Model, baseline bool) int {
-	standard := model == color.YCbCrModel || model == color.GrayModel
+// A baseline 4:2:0 or grayscale picture from a common 12 MP mobile camera
+// fits even if the decoder later converts pixels. Other sampling and CMYK
+// can require larger buffers; progressive JPEG also retains coefficients.
+func jpegThumbnailMaxPixels(baseline, compact bool) int {
 	switch {
-	case baseline && standard:
+	case baseline && compact:
 		return 13_000_000
 	case baseline:
 		return 6_000_000
-	case standard:
+	case compact:
 		return 4_000_000
 	default:
 		return 2_500_000
 	}
 }
 
-// jpegThumbnailInfo reads only JPEG marker segments, up to 256 KiB. Only
-// baseline SOF0 qualifies for the larger pixel budget. Orientation defaults
-// to identity when standard EXIF IFD0 data is absent or unreadable.
-func jpegThumbnailInfo(src io.Reader) (orientation int, baseline bool) {
+// jpegThumbnailInfo reads only JPEG marker segments, up to 256 KiB. Use SOF
+// sampling factors rather than the early DecodeConfig color model: later
+// APP markers may change conversion without changing the decoded plane sizes.
+// Orientation defaults to identity if standard EXIF IFD0 data is unavailable.
+func jpegThumbnailInfo(src io.Reader) (orientation int, baseline, compact bool) {
 	orientation = 1
 	r := bufio.NewReader(io.LimitReader(src, 256<<10))
 	var marker [2]byte
@@ -167,10 +166,18 @@ func jpegThumbnailInfo(src io.Reader) (orientation int, baseline bool) {
 			return
 		}
 		switch code {
-		case 0xc0:
-			baseline = true
-		case 0xc1, 0xc2:
-			baseline = false
+		case 0xc0, 0xc1, 0xc2:
+			var frame [18]byte
+			if n < 6 || n > len(frame) {
+				return
+			}
+			if _, err := io.ReadFull(r, frame[:n]); err != nil {
+				return
+			}
+			baseline = code == 0xc0
+			compact = (n == 9 && frame[5] == 1) ||
+				(n == 15 && frame[5] == 3 && frame[7] == 0x22 && frame[10] == 0x11 && frame[13] == 0x11)
+			continue
 		case 0xe1:
 			segment := make([]byte, n)
 			if _, err := io.ReadFull(r, segment); err != nil {
