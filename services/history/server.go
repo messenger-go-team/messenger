@@ -21,6 +21,7 @@ import (
 	"github.com/messenger-go-team/messenger/services/history/internal/later"
 	"github.com/messenger-go-team/messenger/services/history/internal/messages"
 	"github.com/messenger-go-team/messenger/services/history/internal/postgres"
+	"github.com/messenger-go-team/messenger/services/history/internal/push"
 	"github.com/messenger-go-team/messenger/services/history/internal/reading"
 	"google.golang.org/grpc"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
@@ -65,12 +66,15 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		defer func() { stopCleanup(); <-done }()
 	}
 	repo := &postgres.Repository{
+		WebPush:                   c.WebPush.PublicKey != "",
 		DB:                        db,
 		MaxFilesPerMessage:        c.AttachmentLimits.MaxFilesPerMessage,
 		MaxMessageAttachmentBytes: c.AttachmentLimits.MaxMessageBytes,
 	}
 	savedRepo := &postgres.LaterRepository{DB: db}
-	service := &chats.Service{Repo: repo, Users: authclient.New(c.AuthURL, c.InternalToken)}
+	authClient := authclient.New(c.AuthURL, c.InternalToken)
+	service := &chats.Service{Repo: repo, Users: authClient}
+	pushes := &push.Service{DB: db, Sessions: authClient, Sender: push.NewProvider(c.WebPush)}
 	httpListener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", c.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listen HTTP: %w", err)
@@ -98,6 +102,19 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		)
 	}
 	routes := chatRoutes(service, c.JWTVerifier, &reading.Service{Repo: repo, Users: service.Users}, &later.Service{Repo: savedRepo})
+	pushRoutes(routes.handle, pushes, c.JWTVerifier, c.WebPush.PublicKey)
+	if repo.WebPush {
+		check, stop := context.WithTimeout(ctx, 3*time.Second)
+		err = push.CheckReady(check, db)
+		stop()
+		if err != nil {
+			return err
+		}
+		worker, stopWorker := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); pushes.Run(worker, logger) }()
+		defer func() { stopWorker(); <-done }()
+	}
 	if attachmentStorage != nil {
 		attachmentRoutes(routes.handle, attachmentStorage, c.AttachmentLimits, c.JWTVerifier)
 	}
@@ -225,6 +242,13 @@ func historyReadiness(repo *postgres.Repository, saved *postgres.LaterRepository
 		}
 		if err := saved.Ready(ctx); err != nil {
 			return err
+		}
+		// With Push enabled, regular message creation also depends on the
+		// outbox. Both HTTP and gRPC must notice lost schema or role access.
+		if repo.WebPush {
+			if err := push.CheckReady(ctx, repo.DB); err != nil {
+				return err
+			}
 		}
 		if storage != nil {
 			return storage.Ready(ctx)

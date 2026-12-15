@@ -1,5 +1,6 @@
 import { useTwaBack } from '@/android/useTwaBack'
 import {
+  useContext,
   useCallback,
   useEffect,
   useId,
@@ -11,6 +12,7 @@ import {
   type FormEvent,
   type UIEvent,
 } from 'react'
+import { SoundContext } from '@/features/notifications/sound-context'
 import { Link } from 'react-router'
 import {
   ArrowLeft,
@@ -167,6 +169,11 @@ export function ChatThread({
     subscribeChatAccess,
     () => getChatAccessSnapshot(userId, sessionEpoch, chatId).blocked,
     () => false,
+  )
+  const sounds = useContext(SoundContext)
+  useEffect(
+    () => (accessBlocked ? undefined : sounds?.openChat(chatId)),
+    [accessBlocked, chatId, sounds],
   )
   const searchIdentity = `${userId}:${sessionEpoch}:${chatId}:${accessBlocked ? 'blocked' : 'active'}`
   useLayoutEffect(() => {

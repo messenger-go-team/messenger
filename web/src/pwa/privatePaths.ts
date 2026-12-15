@@ -10,6 +10,7 @@ export const PRIVATE_PATH_PREFIXES = [
   '/chats',
   '/attachments',
   '/later',
+  '/notifications',
   '/ws',
   '/internal',
   '/readyz',

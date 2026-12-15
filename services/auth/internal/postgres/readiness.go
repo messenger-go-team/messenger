@@ -12,7 +12,7 @@ import (
 func (r *Repository) CheckReady(ctx context.Context) error {
 	_, err := r.db.ExecContext(ctx, `SELECT
   u.id, u.username, u.username_normalized, u.password_hash, u.created_at,
-  rt.id, rt.user_id, rt.token_hash, rt.expires_at, rt.revoked_at,
+  rt.id, rt.user_id, rt.token_hash, rt.expires_at, rt.revoked_at, rt.session_id,
   c.user_id, c.contact_id, a.user_id, a.version, a.content_type, a.content
  FROM auth.users AS u CROSS JOIN auth.refresh_tokens AS rt CROSS JOIN auth.contacts AS c
  CROSS JOIN auth.user_avatars AS a LIMIT 0`)

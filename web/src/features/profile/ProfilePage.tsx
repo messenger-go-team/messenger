@@ -26,6 +26,7 @@ import {
   subscribeAvatarOperation,
 } from '@/features/auth/avatarSessionEpoch'
 import { BREAKPOINTS } from '@/lib/breakpoints'
+import { NotificationSettings } from '@/features/notifications/NotificationSettings'
 import { cn } from '@/lib/utils'
 
 const profileAction = 'h-11 w-[145px] lg:h-8 lg:w-[130px]'
@@ -376,6 +377,7 @@ function ProfilePageContent({
               </p>
             ) : null}
 
+            {user ? <NotificationSettings owner={user.id} /> : null}
             <div ref={actionsRef} className="relative mt-6 flex flex-col items-center gap-4">
               <Link
                 to="/change-password"

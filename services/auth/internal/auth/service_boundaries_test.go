@@ -25,7 +25,7 @@ func TestAccessTokenUsesInjectedClock(t *testing.T) {
 	// Non-UTC and fractional seconds expose accidental local-time/rounding changes.
 	at := time.Date(2024, 2, 29, 23, 59, 59, 987654321, time.FixedZone("device", 3*3600))
 	s.clock = fixedClock{at: at}
-	access, err := s.issue("8f4f2c3a-9ad8-4c6a-8f90-3d24b54a21a0")
+	access, err := s.issue("8f4f2c3a-9ad8-4c6a-8f90-3d24b54a21a0", "")
 	if err != nil {
 		t.Fatal(err)
 	}
