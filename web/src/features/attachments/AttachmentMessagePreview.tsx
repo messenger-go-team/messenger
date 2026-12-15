@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { type MessageAttachment } from '@/api/attachments'
 
-import type { RasterType } from './mediaKind'
+import { MAX_AUTO_PREVIEW_BYTES, type RasterType } from './mediaKind'
 
 export type AttachmentPreviewLoader = (id: string, signal: AbortSignal) => Promise<Blob>
 
@@ -40,7 +40,12 @@ interface PreviewProps {
   load: AttachmentPreviewLoader
 }
 
-function VisibleAttachmentImage({ file, mediaType, load }: PreviewProps) {
+function VisibleAttachmentImage({
+  file,
+  mediaType,
+  load,
+  onResult,
+}: PreviewProps & { onResult?: (status: 'ready' | 'failed') => void }) {
   const [url, setURL] = useState<string>()
   const [decoded, setDecoded] = useState(false)
   const { id, size_bytes: expectedSize } = file
@@ -50,7 +55,9 @@ function VisibleAttachmentImage({ file, mediaType, load }: PreviewProps) {
     let objectURL: string | undefined
     void previewSlot(controller.signal, () => load(id, controller.signal))
       .then((blob) => {
-        if (!blob || controller.signal.aborted || blob.size !== expectedSize || blob.size === 0) {
+        if (controller.signal.aborted) return
+        if (!blob || blob.size !== expectedSize || blob.size === 0) {
+          onResult?.('failed')
           return
         }
         // Downloads deliberately use octet-stream. Only use History's verified raster MIME
@@ -59,13 +66,14 @@ function VisibleAttachmentImage({ file, mediaType, load }: PreviewProps) {
         setURL(objectURL)
       })
       .catch(() => {
+        if (!controller.signal.aborted) onResult?.('failed')
         // A preview is optional; the regular download controls stay available.
       })
     return () => {
       controller.abort()
       if (objectURL) URL.revokeObjectURL(objectURL)
     }
-  }, [expectedSize, id, load, mediaType])
+  }, [expectedSize, id, load, mediaType, onResult])
 
   return url ? (
     <img
@@ -73,13 +81,49 @@ function VisibleAttachmentImage({ file, mediaType, load }: PreviewProps) {
       alt=""
       decoding="async"
       data-ready={decoded || undefined}
-      onLoad={() => setDecoded(true)}
-      onError={() => setURL(undefined)}
+      onLoad={() => {
+        setDecoded(true)
+        onResult?.('ready')
+      }}
+      onError={() => {
+        setURL(undefined)
+        onResult?.('failed')
+      }}
     />
   ) : null
 }
 
+function ManualAttachmentImage(props: PreviewProps) {
+  const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle')
+  const label =
+    status === 'loading'
+      ? 'Загрузка фото…'
+      : status === 'failed'
+        ? 'Повторить просмотр'
+        : 'Показать фото'
+
+  return (
+    <>
+      {status === 'loading' || status === 'ready' ? (
+        <VisibleAttachmentImage {...props} onResult={setStatus} />
+      ) : null}
+      {status !== 'ready' ? (
+        <button
+          type="button"
+          className="attachment-preview-trigger"
+          disabled={status === 'loading'}
+          aria-label={`${label}: ${props.file.file_name}`}
+          onClick={() => setStatus('loading')}
+        >
+          {label}
+        </button>
+      ) : null}
+    </>
+  )
+}
+
 export function AttachmentMessagePreview(props: PreviewProps) {
+  const automatic = props.file.size_bytes <= MAX_AUTO_PREVIEW_BYTES
   const container = useRef<HTMLSpanElement>(null)
   const [visible, setVisible] = useState(false)
 
@@ -94,8 +138,17 @@ export function AttachmentMessagePreview(props: PreviewProps) {
   }, [])
 
   return (
-    <span ref={container} className="attachment-message-preview" aria-hidden="true">
-      {visible ? <VisibleAttachmentImage {...props} /> : null}
+    <span
+      ref={container}
+      className="attachment-message-preview"
+      data-manual={!automatic || undefined}
+      aria-hidden={automatic || undefined}
+    >
+      {automatic ? (
+        visible && <VisibleAttachmentImage {...props} />
+      ) : visible || typeof IntersectionObserver === 'undefined' ? (
+        <ManualAttachmentImage {...props} />
+      ) : null}
     </span>
   )
 }

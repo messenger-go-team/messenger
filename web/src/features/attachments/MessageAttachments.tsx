@@ -1,11 +1,7 @@
 import { Download, File, Image, LoaderCircle, RotateCcw, Video } from 'lucide-react'
 import { formatAttachmentSize, type MessageAttachment } from '@/api/attachments'
 import { AttachmentMessagePreview, type AttachmentPreviewLoader } from './AttachmentMessagePreview'
-import {
-  areMessageAttachmentsMedia,
-  attachmentRasterType,
-  MAX_AUTO_PREVIEW_BYTES,
-} from './mediaKind'
+import { areMessageAttachmentsMedia, attachmentRasterType, MAX_PREVIEW_BYTES } from './mediaKind'
 import './attachments.css'
 
 interface MessageAttachmentsProps {
@@ -41,7 +37,7 @@ export function MessageAttachments({
       {attachments.map((file) => {
         const { id, file_name, media_type, size_bytes } = file
         const rasterType =
-          preview && size_bytes > 0 && size_bytes <= MAX_AUTO_PREVIEW_BYTES
+          preview && size_bytes > 0 && size_bytes <= MAX_PREVIEW_BYTES
             ? attachmentRasterType(media_type)
             : null
         const busy = downloadingIds?.has(id)

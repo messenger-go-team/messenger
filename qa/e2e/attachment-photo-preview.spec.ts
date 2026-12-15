@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { crc32 } from 'node:zlib'
 import { expect } from '@playwright/test'
 import { login, messageRow, openPersonalChat, register, reloadAndReadHistory, test, thread } from './fixtures'
 
@@ -131,5 +132,69 @@ test('mixed photo and PDF keep their height and recheck access after scrolling o
     await expect(row.getByRole('button', { name: 'Скачать: qa-document.pdf' })).toBeEnabled()
   } finally {
     release()
+  }
+})
+
+test('large photo preview and download have separate targets at 320 and 360 px', async ({
+  page, peer, request,
+}) => {
+  await page.setViewportSize({ width: 360, height: 844 })
+  await peer.setViewportSize({ width: 320, height: 844 })
+  const a = await register(request)
+  const b = await register(request)
+  await login(page, a)
+  await login(peer, b)
+  const chat = await openPersonalChat(page, a, b, 201)
+  await openPersonalChat(peer, b, a, 200)
+
+  // Add a valid PNG ancillary chunk so History stores a real image above 512 KiB.
+  const icon = await readFile(path.resolve(__dirname, '../../web/public/icons/icon-192.png'))
+  const chunk = Buffer.alloc(700 * 1024 - icon.length, 0x78)
+  chunk.writeUInt32BE(chunk.length - 12, 0)
+  chunk.write('tEXt', 4, 'ascii')
+  chunk.write('Comment', 8, 'ascii')
+  chunk[15] = 0
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), chunk.length - 4)
+  const photo = Buffer.concat([icon.subarray(0, -12), chunk, icon.subarray(-12)])
+  const names = ['large-1.png', 'large-2.png', 'large-3.png']
+  const caption = 'Три больших фотографии'
+  await thread(page, b).getByRole('button', { name: 'Прикрепить', exact: true }).click()
+  await page.getByRole('button', { name: 'Фото', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Отправить медиа', exact: true })
+  await expect(dialog.getByRole('button', { name: 'Добавить фото' })).toBeEnabled()
+  await dialog.getByTestId('attachment-input').setInputFiles(
+    names.map((name) => ({ name, mimeType: 'image/png', buffer: photo })),
+  )
+  await dialog.getByLabel('Добавить подпись').fill(caption)
+  await dialog.getByRole('button', { name: 'Отправить вложения', exact: true }).click()
+
+  for (const [client, user] of [[page, b], [peer, a]] as const) {
+    const row = messageRow(client, user, caption)
+    for (const name of names) {
+      const preview = row.getByRole('button', { name: `Показать фото: ${name}`, exact: true })
+      const download = row.getByRole('button', { name: `Скачать: ${name}`, exact: true })
+      await expect(preview).toBeVisible()
+      await expect(download).toBeVisible()
+      const previewBox = await preview.boundingBox()
+      const downloadBox = await download.boundingBox()
+      expect(previewBox).not.toBeNull()
+      expect(downloadBox).not.toBeNull()
+      expect(previewBox!.y + previewBox!.height).toBeLessThanOrEqual(downloadBox!.y)
+      expect(previewBox!.height).toBeGreaterThanOrEqual(44)
+      expect(downloadBox!.height).toBeGreaterThanOrEqual(44)
+    }
+
+    const [download] = await Promise.all([
+      client.waitForEvent('download'),
+      row.getByRole('button', { name: 'Скачать: large-1.png', exact: true }).click({
+        position: { x: 4, y: 4 },
+      }),
+    ])
+    expect(download.suggestedFilename()).toBe('large-1.png')
+    expect(await readFile(await download.path())).toEqual(photo)
+    await expect(row.locator('.attachment-message-preview img')).toHaveCount(0)
+
+    await row.getByRole('button', { name: 'Показать фото: large-1.png', exact: true }).click()
+    await expect(row.locator('.attachment-message-preview img[data-ready]')).toBeVisible()
   }
 })
