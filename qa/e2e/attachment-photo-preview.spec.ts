@@ -46,6 +46,11 @@ test('a sent photo decodes for both sides on a phone viewport and stays download
     const image = viewer.getByRole('img', { name: 'qa-photo.png', exact: true })
     await expect(image).toBeVisible()
     expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(192)
+    const photoCaption = viewer.getByRole('region', { name: 'Подпись к фото' })
+    await expect(photoCaption).toHaveText(caption)
+    const captionBox = await photoCaption.boundingBox()
+    const photoBox = await image.boundingBox()
+    expect(captionBox!.y).toBeGreaterThanOrEqual(photoBox!.y + photoBox!.height)
     await image.click()
     await expect(viewer).toBeVisible()
     if (client === page) {
@@ -258,7 +263,7 @@ test.describe('photo viewer on touch devices', () => {
     await login(page, a)
     await openPersonalChat(page, a, b, 201)
     const photo = await readFile(path.resolve(__dirname, '../../web/public/icons/icon-192.png'))
-    const caption = 'Галерея для сенсорных жестов'
+    const caption = `Галерея для сенсорных жестов. ${'Длинная подпись для проверки прокрутки. '.repeat(24)}${'ОченьДлинноеСлово'.repeat(12)}`
     await thread(page, b).getByRole('button', { name: 'Прикрепить', exact: true }).tap()
     await page.getByRole('button', { name: 'Фото', exact: true }).tap()
     const compose = page.getByRole('dialog', { name: 'Отправить медиа', exact: true })
@@ -271,14 +276,18 @@ test.describe('photo viewer on touch devices', () => {
     await compose.getByLabel('Добавить подпись').fill(caption)
     await compose.getByRole('button', { name: 'Отправить вложения', exact: true }).tap()
 
-    const trigger = messageRow(page, b, caption).getByRole('button', {
-      name: 'Открыть фото: touch-1.png', exact: true,
-    })
+    const gallery = messageRow(page, b, caption)
+    // The long caption can push the thumbnails out of the initial chat viewport.
+    await gallery.getByRole('button', { name: 'Скачать: touch-1.png', exact: true }).scrollIntoViewIfNeeded()
+    const trigger = gallery.getByRole('button', { name: 'Открыть фото: touch-1.png', exact: true })
     await trigger.tap()
     const viewer = page.getByRole('dialog', { name: 'Просмотр фото' })
     const photoFrame = viewer.locator('.attachment-photo-image')
     const next = viewer.getByRole('button', { name: 'Следующее фото' })
     const previous = viewer.getByRole('button', { name: 'Предыдущее фото' })
+    const captionArea = viewer.getByRole('region', { name: 'Подпись к фото' })
+    await expect(captionArea).toHaveText(caption)
+    expect(await captionArea.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
     await expect(next.locator('svg')).toBeHidden()
     const frame = await photoFrame.boundingBox()
     expect(frame!.width).toBeGreaterThan(365)
@@ -286,6 +295,7 @@ test.describe('photo viewer on touch devices', () => {
     await expect(viewer.getByText('1 из 3')).toBeVisible()
     await next.tap()
     await expect(viewer.getByText('2 из 3')).toBeVisible()
+    await expect(captionArea).toHaveText(caption)
     // A real tap can leave Chromium's :hover on the invisible edge zone.
     expect(await next.evaluate((button) => getComputedStyle(button).backgroundColor))
       .toBe('rgba(0, 0, 0, 0)')
@@ -302,6 +312,16 @@ test.describe('photo viewer on touch devices', () => {
       }
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     }
+    const initialScroll = await captionArea.evaluate((element) => {
+      element.scrollTop = element.scrollHeight
+      return element.scrollTop
+    })
+    expect(initialScroll).toBeGreaterThan(100)
+    const captionBox = await captionArea.boundingBox()
+    await swipe(captionBox!.x + captionBox!.width / 2, captionBox!.y + 22, 3, 100)
+    await expect.poll(() => captionArea.evaluate((element) => element.scrollTop)).toBeLessThan(initialScroll)
+    await expect(viewer.getByText('1 из 3')).toBeVisible()
+
     // Begin on the invisible right button; the same swipe must not also tap it.
     await swipe(frame!.x + frame!.width - 18, frame!.y + 230, -125, 6)
     await expect(viewer.getByText('2 из 3')).toBeVisible()

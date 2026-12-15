@@ -39,6 +39,7 @@ export interface ViewerPhoto {
 
 interface ViewerProps {
   photos: readonly ViewerPhoto[]
+  caption?: string
   activeKey?: string
   trigger: RefObject<HTMLButtonElement | null>
   reuse?: Blob
@@ -99,6 +100,7 @@ function ViewerImage({
 
 export function AttachmentPhotoViewer({
   photos,
+  caption,
   activeKey,
   trigger,
   reuse,
@@ -196,6 +198,7 @@ export function AttachmentPhotoViewer({
 
   const downloading = photo && downloadingIds?.has(photo.file.id)
   const downloadError = photo && errors?.get(photo.file.id)
+  const showCaption = Boolean(caption?.trim())
   return (
     <Dialog.Root
       open={Boolean(photo)}
@@ -294,10 +297,24 @@ export function AttachmentPhotoViewer({
                   </>
                 ) : null}
               </div>
-              {downloadError ? (
-                <p className="attachment-photo-download-error" role="status">
-                  {downloadError}
-                </p>
+              {showCaption || downloadError ? (
+                <footer className="attachment-photo-footer">
+                  {showCaption ? (
+                    <div
+                      className="attachment-photo-caption"
+                      role="region"
+                      aria-label="Подпись к фото"
+                      tabIndex={0}
+                    >
+                      <p>{caption}</p>
+                    </div>
+                  ) : null}
+                  {downloadError ? (
+                    <p className="attachment-photo-download-error" role="status">
+                      {downloadError}
+                    </p>
+                  ) : null}
+                </footer>
               ) : null}
             </>
           ) : null}

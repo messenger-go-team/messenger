@@ -9,6 +9,7 @@ import './attachments.css'
 
 interface MessageAttachmentsProps {
   attachments?: readonly MessageAttachment[]
+  caption?: string
   mine?: boolean
   sendFailed?: boolean
   preview?: { key: string; load: AttachmentPreviewLoader }
@@ -25,6 +26,7 @@ export function MessageAttachments(props: MessageAttachmentsProps) {
 
 function MessageAttachmentCards({
   attachments,
+  caption,
   mine,
   sendFailed,
   preview,
@@ -138,6 +140,7 @@ function MessageAttachmentCards({
       {preview && photos.length ? (
         <AttachmentPhotoViewer
           photos={photos}
+          caption={caption}
           activeKey={selected?.key}
           trigger={trigger}
           reuse={selected?.reuse}
