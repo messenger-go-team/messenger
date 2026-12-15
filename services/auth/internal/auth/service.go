@@ -80,11 +80,12 @@ func (s *Service) Login(ctx context.Context, username, password string) (Session
 	if err != nil {
 		return Session{}, err
 	}
-	access, err := s.issue(account.ID)
+	sid, err := s.repo.CreateRefresh(ctx, account.ID, digest, RefreshLifetime)
 	if err != nil {
 		return Session{}, err
 	}
-	if err := s.repo.CreateRefresh(ctx, account.ID, digest, RefreshLifetime); err != nil {
+	access, err := s.issue(account.ID, sid)
+	if err != nil {
 		return Session{}, err
 	}
 	return Session{Access: access, Refresh: raw}, nil
@@ -99,11 +100,11 @@ func (s *Service) Refresh(ctx context.Context, raw string) (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	user, err := s.repo.RotateRefresh(ctx, previous, digest, RefreshLifetime)
+	user, sid, err := s.repo.RotateRefresh(ctx, previous, digest, RefreshLifetime)
 	if err != nil {
 		return Session{}, err
 	}
-	access, err := s.issue(user.ID)
+	access, err := s.issue(user.ID, sid)
 	if err != nil {
 		return Session{}, err
 	}
@@ -118,9 +119,12 @@ func (s *Service) Logout(ctx context.Context, raw string) error {
 	return s.repo.RevokeRefresh(ctx, digest)
 }
 
-func (s *Service) issue(userID string) (AccessToken, error) {
+func (s *Service) issue(userID, sid string) (AccessToken, error) {
 	now := s.clock.Now().UTC().Truncate(time.Second)
-	claims := jwt.RegisteredClaims{Subject: userID, IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(now.Add(AccessLifetime))}
+	claims := struct {
+		jwt.RegisteredClaims
+		SessionID string `json:"sid,omitempty"`
+	}{jwt.RegisteredClaims{Subject: userID, IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(now.Add(AccessLifetime))}, sid}
 	raw, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.key)
 	if err != nil {
 		return AccessToken{}, err

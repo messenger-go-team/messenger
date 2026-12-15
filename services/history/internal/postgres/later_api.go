@@ -67,7 +67,9 @@ func (r *LaterRepository) Reschedule(ctx context.Context, user, id string, due *
 		return later.Result{}, err
 	}
 	// WHERE state is re-evaluated after a concurrent Complete releases the row.
-	e, err := scanLater(tx.QueryRowContext(ctx, `UPDATE history.later_entries SET due_at=$3,updated_at=clock_timestamp() WHERE id=$1 AND user_id=$2 AND state='active' RETURNING id,user_id,message_id,due_at,state,created_at,updated_at`, id, user, due))
+	e, err := scanLater(tx.QueryRowContext(ctx, `UPDATE history.later_entries SET due_at=$3,
+ updated_at=CASE WHEN due_at IS DISTINCT FROM $3 THEN clock_timestamp() ELSE updated_at END
+ WHERE id=$1 AND user_id=$2 AND state='active' RETURNING id,user_id,message_id,due_at,state,created_at,updated_at`, id, user, due))
 	if errors.Is(err, sql.ErrNoRows) {
 		return later.Result{}, later.ErrNotFound
 	}

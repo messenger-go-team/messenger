@@ -102,6 +102,8 @@ write_overlay() {
             # Keep interpolation in the saved overlay: the operator must be
             # able to change the flag without building or redeploying a release.
             printf '%s\n' '      HISTORY_ATTACHMENTS_UPLOADS_ENABLED: "${HISTORY_ATTACHMENTS_UPLOADS_ENABLED:-true}"'
+            printf '%s\n' '      HISTORY_WEBPUSH_PRIVATE_KEY: "${HISTORY_WEBPUSH_PRIVATE_KEY:-}"'
+            printf '%s\n' '      HISTORY_WEBPUSH_SUBJECT: "${HISTORY_WEBPUSH_SUBJECT:-}"'
             printf '    volumes:\n      - attachments_data:/var/lib/messenger/attachments\n'
         fi
         if [[ $service == chat ]]; then
@@ -445,7 +447,7 @@ migrate() {
         --mount "type=bind,source=$release,target=/release,readonly" --workdir /release \
         --entrypoint /release/migrate "$(docker inspect --format '{{.Image}}' "$postgres")" \
         -service=all -direction=up
-    [[ $(schema) == '2:false,6:false' ]] || die 'expected Auth schema 2 and History schema 6, both clean'
+    [[ $(schema) == '3:false,7:false' ]] || die 'expected Auth schema 3 and History schema 7, both clean'
     local auth_runtime
     auth_runtime=$("${compose[@]}" config --format json | python3 -c '
 import json
@@ -467,6 +469,7 @@ GRANT SELECT, INSERT ON auth.user_avatars TO :"auth_runtime";
 GRANT UPDATE (version, content_type, content) ON auth.user_avatars TO :"auth_runtime";
 GRANT DELETE ON auth.user_avatars TO :"auth_runtime";
 GRANT SELECT, INSERT ON history.later_entries TO messenger36_history;
+GRANT SELECT, INSERT, UPDATE, DELETE ON history.push_subscriptions, history.push_outbox TO messenger36_history;
 GRANT SELECT, INSERT, UPDATE, DELETE ON history.attachments TO messenger36_history;
 GRANT SELECT, INSERT, DELETE ON history.presence_deliveries TO messenger36_history;
 GRANT UPDATE (due_at, state, updated_at) ON history.later_entries TO messenger36_history;
@@ -624,13 +627,13 @@ fi
 for service in auth history; do
     files=("$release/services/$service/migrations/"*.up.sql)
     case "$service:${#files[@]}:${files[-1]##*/}" in
-        auth:2:000002_user_avatars.up.sql|history:6:000006_attachment_messages.up.sql) ;;
+        auth:3:000003_push_session.up.sql|history:7:000007_web_push.up.sql) ;;
         *) die "unsupported $service migrations in release" ;;
     esac
 done
 before=$(schema)
 case "$before" in
-    1:false,1:false|1:false,2:false|1:false,3:false|1:false,4:false|1:false,5:false|1:false,6:false|2:false,1:false|2:false,2:false|2:false,3:false|2:false,4:false|2:false,5:false|2:false,6:false) ;;
+    [123]:false,[1234567]:false) ;;
     *) die "unexpected DB schema: $before" ;;
 esac
 verify_replica_ingress
@@ -714,7 +717,7 @@ write_overlay "$id-previous" "$previous_replicas" "$previous_send_interval" "$pr
 write_overlay "$id-next" 2 "$next_send_interval" "$next_send_burst" > "$run/next/compose.yaml"
 "${compose[@]}" --file "$run/next/compose.yaml" config --quiet
 
-if [[ $before != '2:false,6:false' ]]; then
+if [[ $before != '3:false,7:false' ]]; then
     "${compose[@]}" exec -T --interactive=false postgres sh -ec \
         'exec pg_dump -Fc -U "$POSTGRES_USER" -d messenger_stage' > "$run/before-migration.dump"
     test -s "$run/before-migration.dump"

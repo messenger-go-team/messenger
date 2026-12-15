@@ -1,3 +1,4 @@
+import { pushSource } from './pushSource.ts'
 import { PRIVATE_PATH_PREFIXES } from './privatePaths.ts'
 
 export interface OfflineShellSwOptions {
@@ -32,6 +33,7 @@ const CACHE = ${cacheJson};
 const PRECACHE = ${precacheJson};
 const SHELL = ${shellJson};
 const PRIVATE_PREFIXES = ${prefixesJson};
+${pushSource}
 
 function isPrivatePath(pathname) {
   const path = pathname.startsWith('/') ? pathname : '/' + pathname;

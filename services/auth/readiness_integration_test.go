@@ -30,7 +30,13 @@ func TestAuthReadinessIntegration(t *testing.T) {
 	}
 	assertStatus(t, "/readyz", http.StatusServiceUnavailable)
 	assertStatus(t, "/healthz", http.StatusOK)
-	applyAuthTestSchema(t, db)
+	// v2 has all Auth tables, but issuing/rotating every refresh token
+	// requires session_id even if Web Push delivery is disabled.
+	migrations := "migrations/"
+	applyAuthTestMigrations(t, db, migrations+"000001_initial_schema.up.sql", migrations+"000002_user_avatars.up.sql")
+	assertStatus(t, "/readyz", http.StatusServiceUnavailable)
+	assertStatus(t, "/healthz", http.StatusOK)
+	applyAuthTestMigrations(t, db, migrations+"000003_push_session.up.sql")
 	assertStatus(t, "/readyz", http.StatusOK)
 	for _, table := range []string{"users", "refresh_tokens", "contacts", "user_avatars"} {
 		t.Run("missing "+table, func(t *testing.T) {
@@ -104,6 +110,10 @@ func TestAuthReadinessIntegration(t *testing.T) {
 			{`GRANT UPDATE (content_type, content) ON auth.user_avatars TO ` + role, http.StatusServiceUnavailable},
 			{`GRANT UPDATE (version) ON auth.user_avatars TO ` + role, http.StatusServiceUnavailable},
 			{`GRANT DELETE ON auth.user_avatars TO ` + role, http.StatusOK},
+			{`REVOKE SELECT ON auth.refresh_tokens FROM ` + role, http.StatusServiceUnavailable},
+			{`GRANT SELECT (id,user_id,token_hash,expires_at,revoked_at) ON auth.refresh_tokens TO ` + role,
+				http.StatusServiceUnavailable},
+			{`GRANT SELECT (session_id) ON auth.refresh_tokens TO ` + role, http.StatusOK},
 			{`REVOKE SELECT ON auth.users FROM ` + role, http.StatusServiceUnavailable},
 			{`GRANT SELECT ON auth.users TO ` + role, http.StatusOK},
 		} {

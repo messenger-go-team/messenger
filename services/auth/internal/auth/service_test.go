@@ -25,11 +25,12 @@ func (r stubRepository) CreateUser(c context.Context, u, h string) (User, error)
 func (r stubRepository) FindAccount(c context.Context, u string) (Account, error) {
 	return r.find(c, u)
 }
-func (r stubRepository) CreateRefresh(c context.Context, u, h string, d time.Duration) error {
-	return r.session(c, u, h, d)
+func (r stubRepository) CreateRefresh(c context.Context, u, h string, d time.Duration) (string, error) {
+	return "277540f2-eca2-49a6-ad04-81dd4694b90a", r.session(c, u, h, d)
 }
-func (r stubRepository) RotateRefresh(c context.Context, a, b string, d time.Duration) (User, error) {
-	return r.rotate(c, a, b, d)
+func (r stubRepository) RotateRefresh(c context.Context, a, b string, d time.Duration) (User, string, error) {
+	u, err := r.rotate(c, a, b, d)
+	return u, "277540f2-eca2-49a6-ad04-81dd4694b90a", err
 }
 func (r stubRepository) RevokeRefresh(c context.Context, h string) error { return r.revoke(c, h) }
 
@@ -99,7 +100,7 @@ func TestServiceAuthentication(t *testing.T) {
 		t.Helper()
 		verifier, _ := jwtauth.New(secret)
 		identity, err := verifier.Verify(session.Access.AccessToken)
-		if err != nil || identity.UserID != user.ID || session.Access.TokenType != "Bearer" || session.Access.ExpiresIn != 900 {
+		if err != nil || identity.UserID != user.ID || identity.SessionID != "277540f2-eca2-49a6-ad04-81dd4694b90a" || session.Access.TokenType != "Bearer" || session.Access.ExpiresIn != 900 {
 			t.Fatal("JWT incompatible with shared verifier", err)
 		}
 		if !identity.ExpiresAt.Equal(issuedAt.Add(AccessLifetime)) {
