@@ -4,6 +4,7 @@ import {
   disablePush,
   enablePush,
   pushStatus,
+  retryPushCleanup,
   supportsPush,
   PushCleanupPendingError,
   type PushStatus,
@@ -35,15 +36,27 @@ export function PushControl() {
         .catch(() => show({ config: null, active: false, manager: null }))
         .finally(() => window.clearTimeout(timeout))
     }
+    let disposed = false
+    function retry(event?: Event) {
+      void retryPushCleanup(session, token, !!event)
+        .catch(() => undefined)
+        .finally(() => {
+          if (!disposed) check()
+        })
+    }
     check()
-    window.addEventListener('focus', check)
+    retry()
+    window.addEventListener('focus', retry)
+    window.addEventListener('online', retry)
     // Profile can open before the offline worker is activated on first install.
-    navigator.serviceWorker.addEventListener('controllerchange', check)
+    navigator.serviceWorker.addEventListener('controllerchange', retry)
     return () => {
+      disposed = true
       pending?.abort()
       pending = undefined
-      window.removeEventListener('focus', check)
-      navigator.serviceWorker.removeEventListener('controllerchange', check)
+      window.removeEventListener('focus', retry)
+      window.removeEventListener('online', retry)
+      navigator.serviceWorker.removeEventListener('controllerchange', retry)
     }
   }, [owner, coordinatorEpoch, accessToken, supported, busy])
 
@@ -56,6 +69,19 @@ export function PushControl() {
 
   const active = state?.active === true
   const denied = Notification.permission === 'denied'
+  const cleanupPending = !active && (state?.cleanupPending || state?.cleanupBlocksEnable)
+  async function retry() {
+    if (!owner || !accessToken || coordinatorEpoch === null || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await retryPushCleanup({ owner, epoch: coordinatorEpoch }, accessToken)
+    } catch {
+      setError('Не удалось проверить удаление. Повторите попытку.')
+    } finally {
+      setBusy(false)
+    }
+  }
   async function change() {
     if (!owner || !accessToken || coordinatorEpoch === null || !state || busy) return
     const session = { owner, epoch: coordinatorEpoch }
@@ -78,8 +104,7 @@ export function PushControl() {
       setState({ ...state, active: !active })
     } catch (error) {
       if (error instanceof PushCleanupPendingError) {
-        setState({ ...state, active: false })
-        setError('Push отключены здесь. Удаление подписки браузера и сервера пока не подтверждено.')
+        setState({ ...state, active: false, cleanupPending: true, cleanupBlocksEnable: true })
       } else {
         setError('Не удалось изменить настройку. Проверьте соединение и повторите.')
       }
@@ -95,26 +120,42 @@ export function PushControl() {
           type="checkbox"
           className="size-5 shrink-0 accent-teal-600"
           checked={active}
-          disabled={busy || (!active && (denied || !state?.config?.enabled || !state.manager))}
+          disabled={
+            busy ||
+            (!active &&
+              (state?.cleanupBlocksEnable || denied || !state?.config?.enabled || !state.manager))
+          }
           onChange={() => void change()}
         />
       </label>
       <p role="status" className="text-xs leading-4 text-muted-foreground">
         {error ||
-          (denied
-            ? 'Уведомления запрещены в настройках браузера.'
-            : !state
-              ? 'Проверяем доступность…'
-              : !state.manager
-                ? 'Не удалось проверить подписку браузера.'
-                : !state.config
-                  ? active
-                    ? 'Серверный статус неизвестен. Push можно отключить на этом устройстве.'
-                    : 'Серверный статус неизвестен. Попробуйте позже.'
-                  : !state.config.enabled
-                    ? 'Сервер пока не поддерживает push.'
-                    : 'Звук фоновых уведомлений задаёт система.')}
+          (cleanupPending
+            ? 'Push выключены. Удаление старой подписки ещё не завершено.'
+            : denied
+              ? 'Уведомления запрещены в настройках браузера.'
+              : !state
+                ? 'Проверяем доступность…'
+                : !state.manager
+                  ? 'Не удалось проверить подписку браузера.'
+                  : !state.config
+                    ? active
+                      ? 'Серверный статус неизвестен. Push можно отключить на этом устройстве.'
+                      : 'Серверный статус неизвестен. Попробуйте позже.'
+                    : !state.config.enabled
+                      ? 'Сервер пока не поддерживает push.'
+                      : 'Звук фоновых уведомлений задаёт система.')}
       </p>
+      {cleanupPending && (
+        <button
+          type="button"
+          className="text-sm underline"
+          disabled={busy}
+          onClick={() => void retry()}
+        >
+          Повторить удаление
+        </button>
+      )}
     </>
   )
 }

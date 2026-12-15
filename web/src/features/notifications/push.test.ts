@@ -5,6 +5,7 @@ import {
   disablePush,
   PushCleanupPendingError,
   pushStatus,
+  retryPushCleanup,
   deviceBinding,
   vapidKey,
   releasePushSession,
@@ -59,8 +60,7 @@ describe('Web Push activation', () => {
 })
 
 // Minimal async IDB double. The service worker uses the same 'active' marker.
-function device() {
-  const records = new Map<string, unknown>()
+function device(records = new Map<string, unknown>()) {
   vi.stubGlobal('indexedDB', {
     open() {
       const req = {
@@ -154,7 +154,7 @@ function device() {
   vi.stubGlobal('navigator', { locks, serviceWorker: { getRegistration: async () => reg } })
   const request = vi.fn()
   vi.stubGlobal('fetch', request)
-  return { request, manager, subscription, closeNotice }
+  return { request, manager, subscription, closeNotice, records }
 }
 
 describe('server-backed push state', () => {
@@ -203,7 +203,7 @@ describe('server-backed push state', () => {
     const check = () => pushStatus(session, 'bearer', new AbortController().signal)
     await expect(check()).resolves.toMatchObject({ active: true })
     await expect(check()).resolves.toMatchObject({ active: false })
-    expect(subscription.unsubscribe).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(subscription.unsubscribe).toHaveBeenCalledOnce())
     expect(manager.subscribe).not.toHaveBeenCalled()
     await expect(deviceBinding()).resolves.toBeUndefined()
   })
@@ -280,9 +280,9 @@ describe('server-backed push state', () => {
       active: false,
       config: { public_key: otherKey },
     })
-    expect(subscription.unsubscribe).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(subscription.unsubscribe).toHaveBeenCalledOnce())
     expect(manager.subscribe).not.toHaveBeenCalled()
-    expect(request.mock.calls[1][1].method).toBe('DELETE')
+    await vi.waitFor(() => expect(request.mock.calls[1]?.[1].method).toBe('DELETE'))
     await expect(deviceBinding()).resolves.toBeUndefined()
   })
 
@@ -332,56 +332,36 @@ describe('server-backed push state', () => {
     expect(subscription.unsubscribe).toHaveBeenCalledOnce()
     expect(request.mock.calls[1][1].method).toBe('DELETE')
   })
-  it.each([false, true])(
-    'does not restore push after a same-endpoint opt-out while PUT is in flight (new opt-in=%s)',
-    async (reenable) => {
-      const { request, manager, subscription } = device()
-      await deviceBinding(session)
-      subscription.unsubscribe.mockResolvedValue(false)
-      let resolvePut!: (response: Response) => void
-      request
-        .mockImplementationOnce(
-          () =>
-            new Promise<Response>((resolve) => {
-              resolvePut = resolve
-            }),
-        )
-        .mockResolvedValueOnce(new Response(null, { status: 204 }))
-        .mockResolvedValueOnce(new Response(null, { status: 204 }))
-        .mockResolvedValueOnce(new Response(null, { status: 204 }))
-      const pending = enablePush(session, 'bearer', key, manager)
-      const settled = expect(pending).rejects.toThrow('Push was disabled')
-      await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1))
-      await expect(disablePush(session, 'bearer')).rejects.toBeInstanceOf(PushCleanupPendingError)
-      await expect(deviceBinding()).resolves.toBeUndefined()
-      expect(request).toHaveBeenCalledTimes(1)
-      const newer = reenable ? enablePush(session, 'bearer', key, manager) : undefined
+  it('keeps opt-out during an in-flight PUT and does not allow recycling its endpoint', async () => {
+    const { request, manager, subscription } = device()
+    await deviceBinding(session)
+    subscription.unsubscribe.mockResolvedValue(false)
+    let resolvePut!: (response: Response) => void
+    request
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolvePut = resolve
+          }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    const pending = enablePush(session, 'bearer', key, manager)
+    const settled = expect(pending).rejects.toThrow('Push was disabled')
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+    await expect(disablePush(session, 'bearer')).rejects.toBeInstanceOf(PushCleanupPendingError)
+    await expect(deviceBinding()).resolves.toBeUndefined()
+    const newer = expect(enablePush(session, 'bearer', key, manager)).rejects.toBeInstanceOf(
+      PushCleanupPendingError,
+    )
+    resolvePut(new Response(null, { status: 204 }))
+    await settled
+    await newer
+    expect(request.mock.calls.map(([, options]) => options.method)).toEqual(['PUT', 'DELETE'])
+    expect(subscription.unsubscribe).toHaveBeenCalledOnce()
+    await expect(deviceBinding()).resolves.toBeUndefined()
+  })
 
-      resolvePut(new Response(null, { status: 204 }))
-      await settled
-      expect(subscription.unsubscribe).toHaveBeenCalledTimes(2)
-      if (newer) {
-        await expect(newer).resolves.toBe(true)
-        await expect(deviceBinding()).resolves.toMatchObject(session)
-        expect(request.mock.calls.map(([, options]) => options.method)).toEqual([
-          'PUT',
-          'DELETE',
-          'PUT',
-        ])
-      } else {
-        await expect(deviceBinding()).resolves.toBeUndefined()
-        await vi.waitFor(() =>
-          expect(request.mock.calls.map(([, options]) => options.method)).toEqual([
-            'PUT',
-            'DELETE',
-            'DELETE',
-          ]),
-        )
-      }
-    },
-  )
-
-  it('orders a new explicit PUT after an older same-endpoint DELETE', async () => {
+  it('removes only the old endpoint when a new one enrolls during cleanup', async () => {
     const { request, manager, subscription } = device()
     await deviceBinding(session)
     subscription.unsubscribe.mockResolvedValue(false)
@@ -397,16 +377,211 @@ describe('server-backed push state', () => {
     const disabled = disablePush(session, 'bearer')
     await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1))
     await expect(deviceBinding()).resolves.toBeUndefined()
+    const replacement = {
+      ...subscription,
+      endpoint: 'https://example.invalid/replacement',
+      unsubscribe: vi.fn().mockResolvedValue(true),
+    } as unknown as PushSubscription
+    vi.mocked(manager.getSubscription).mockResolvedValue(replacement)
+    vi.mocked(manager.subscribe).mockResolvedValue(replacement)
     const newer = enablePush(session, 'bearer', key, manager)
     await vi.waitFor(() => expect(manager.subscribe).toHaveBeenCalledOnce())
-    // The browser gesture is preserved, but the new write cannot overtake the DELETE.
     expect(request).toHaveBeenCalledTimes(1)
-
     finishDelete(new Response(null, { status: 204 }))
     await disabled
     await expect(newer).resolves.toBe(true)
-    await expect(deviceBinding()).resolves.toMatchObject(session)
-    expect(request.mock.calls.map(([, options]) => options.method)).toEqual(['DELETE', 'PUT'])
+    await expect(retryPushCleanup(session, 'bearer')).resolves.toBe(false)
+    expect(replacement.unsubscribe).not.toHaveBeenCalled()
+    expect(
+      request.mock.calls.map(([, options]) => [options.method, JSON.parse(options.body).endpoint]),
+    ).toEqual([
+      ['DELETE', subscription.endpoint],
+      ['PUT', replacement.endpoint],
+    ])
+    await expect(deviceBinding()).resolves.toMatchObject({
+      ...session,
+      endpoint: replacement.endpoint,
+    })
+  })
+
+  it('retries both failed cleanup steps with persisted state after a page reload', async () => {
+    const first = device()
+    await deviceBinding(session)
+    first.subscription.unsubscribe.mockRejectedValueOnce(new Error('browser unavailable'))
+    first.request.mockRejectedValueOnce(new Error('offline'))
+
+    await expect(disablePush(session, 'old-token')).rejects.toBeInstanceOf(PushCleanupPendingError)
+    await expect(deviceBinding()).resolves.toBeUndefined()
+    expect(first.records.get('pending-cleanup')).toMatchObject([
+      { ...session, endpoint: first.subscription.endpoint, local: true, server: true },
+    ])
+
+    const reloaded = device(first.records)
+    reloaded.request.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    await expect(retryPushCleanup(session, 'fresh-token')).resolves.toBe(false)
+    expect(reloaded.subscription.unsubscribe).toHaveBeenCalledOnce()
+    expect(reloaded.manager.subscribe).not.toHaveBeenCalled()
+    expect(
+      reloaded.request.mock.calls.map(([, options]) => [
+        options.method,
+        options.headers.get('Authorization'),
+        JSON.parse(options.body).endpoint,
+      ]),
+    ).toEqual([['DELETE', 'Bearer fresh-token', first.subscription.endpoint]])
+    await expect(deviceBinding()).resolves.toBeUndefined()
+    await expect(retryPushCleanup(session, 'fresh-token')).resolves.toBe(false)
+    expect(reloaded.request).toHaveBeenCalledOnce()
+  })
+
+  it('remembers the last endpoint for a server-only retry after browser removal', async () => {
+    const first = device()
+    await deviceBinding(session)
+    first.request.mockRejectedValueOnce(new Error('offline'))
+    await disablePush(session, 'bearer')
+    const reloaded = device(first.records)
+    vi.mocked(reloaded.manager.getSubscription).mockResolvedValue(null)
+    reloaded.request.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    await expect(retryPushCleanup(session, 'bearer')).resolves.toBe(false)
+    expect(reloaded.subscription.unsubscribe).not.toHaveBeenCalled()
+    expect(
+      reloaded.request.mock.calls.map(([, options]) => [
+        options.method,
+        JSON.parse(options.body).endpoint,
+      ]),
+    ).toEqual([['DELETE', first.subscription.endpoint]])
+  })
+
+  it('never sends an old session DELETE with the replacement login credentials', async () => {
+    const first = device()
+    await deviceBinding(session)
+    first.subscription.unsubscribe.mockResolvedValue(false)
+    first.request.mockRejectedValueOnce(new Error('offline'))
+    await expect(disablePush(session, 'bearer')).rejects.toBeInstanceOf(PushCleanupPendingError)
+    const reloaded = device(first.records)
+    const next = { owner: 'bob', epoch: 1 }
+    vi.spyOn(getSharedRefreshCoordinator(vi.fn()), 'getSessionEpoch').mockReturnValue(next.epoch)
+    await expect(retryPushCleanup(next, 'bob-token')).resolves.toBe(false)
+    expect(reloaded.subscription.unsubscribe).toHaveBeenCalledOnce()
+    expect(reloaded.request).not.toHaveBeenCalled()
+  })
+
+  it('retries once with the newest token if recovery overlaps a failed request', async () => {
+    const currentPage = device()
+    await deviceBinding(session)
+    currentPage.subscription.unsubscribe.mockResolvedValue(false)
+    currentPage.request.mockRejectedValueOnce(new Error('offline'))
+    await expect(disablePush(session, 'old-token')).rejects.toBeInstanceOf(PushCleanupPendingError)
+
+    let failInFlight!: (error: Error) => void
+    currentPage.request
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            failInFlight = reject
+          }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    const running = retryPushCleanup(session, 'old-token')
+    await vi.waitFor(() => expect(currentPage.request).toHaveBeenCalledTimes(2))
+    expect(retryPushCleanup(session, 'new-token', true)).toBe(running)
+    currentPage.subscription.unsubscribe.mockResolvedValue(true)
+    failInFlight(new Error('offline request failed after reconnect'))
+    await expect(running).resolves.toBe(false)
+    expect(
+      currentPage.request.mock.calls.map(([, options]) => options.headers.get('Authorization')),
+    ).toEqual(['Bearer old-token', 'Bearer old-token', 'Bearer new-token'])
+  })
+
+  it('retires a replacement whose PUT was already in flight at opt-out', async () => {
+    const { request, manager, subscription } = device()
+    await deviceBinding({ ...session, endpoint: subscription.endpoint })
+    const replacement = {
+      ...subscription,
+      endpoint: 'https://example.invalid/replacement-before-opt-out',
+      unsubscribe: vi.fn().mockResolvedValue(true),
+    } as unknown as PushSubscription
+    vi.mocked(manager.getSubscription).mockResolvedValue(replacement)
+    vi.mocked(manager.subscribe).mockResolvedValue(replacement)
+    let finishPut!: (response: Response) => void
+    request
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            finishPut = resolve
+          }),
+      )
+      .mockImplementation(async () => new Response(null, { status: 204 }))
+
+    const enroll = expect(enablePush(session, 'bearer', key, manager)).rejects.toThrow(
+      'Push was disabled',
+    )
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+    await expect(disablePush(session, 'bearer')).rejects.toBeInstanceOf(PushCleanupPendingError)
+    await expect(deviceBinding()).resolves.toBeUndefined()
+    finishPut(new Response(null, { status: 204 }))
+    await enroll
+    await vi.waitFor(() =>
+      expect(
+        request.mock.calls.map(([, options]) => [
+          options.method,
+          JSON.parse(options.body).endpoint,
+        ]),
+      ).toEqual([
+        ['PUT', replacement.endpoint],
+        ['DELETE', subscription.endpoint],
+        ['DELETE', replacement.endpoint],
+      ]),
+    )
+    await expect(retryPushCleanup(session, 'bearer')).resolves.toBe(false)
+    expect(subscription.unsubscribe).not.toHaveBeenCalled()
+  })
+
+  it('does not let an older DELETE response discard lockless late-PUT cleanup', async () => {
+    const { request, manager, subscription, records } = device()
+    vi.stubGlobal('navigator', { serviceWorker: navigator.serviceWorker })
+    await deviceBinding({ ...session, endpoint: subscription.endpoint })
+    subscription.unsubscribe.mockResolvedValue(false)
+    let finishPut!: (response: Response) => void
+    let finishOldDelete!: (response: Response) => void
+    request
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            finishPut = resolve
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            finishOldDelete = resolve
+          }),
+      )
+      .mockRejectedValueOnce(new Error('still offline'))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    const enrollment = expect(enablePush(session, 'bearer', key, manager)).rejects.toThrow(
+      'Push was disabled',
+    )
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+    const disabling = expect(disablePush(session, 'bearer')).rejects.toBeInstanceOf(
+      PushCleanupPendingError,
+    )
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2))
+    finishPut(new Response(null, { status: 204 }))
+    await enrollment
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(3))
+    finishOldDelete(new Response(null, { status: 204 }))
+    await disabling
+    expect(records.get('pending-cleanup')).toMatchObject([
+      { endpoint: subscription.endpoint, server: true },
+    ])
+    subscription.unsubscribe.mockResolvedValue(true)
+    await expect(retryPushCleanup(session, 'bearer')).resolves.toBe(false)
+    expect(request.mock.calls.map(([, options]) => options.method)).toEqual([
+      'PUT',
+      'DELETE',
+      'DELETE',
+      'DELETE',
+    ])
   })
 
   it('does not retire a freshly enabled endpoint using an older pending GET response', async () => {
