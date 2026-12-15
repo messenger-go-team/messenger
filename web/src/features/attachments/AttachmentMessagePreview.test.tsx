@@ -387,6 +387,8 @@ describe('sent photos', () => {
     intersect(0)
     fireEvent.click(screen.getByRole('button', { name: 'Показать фото: IMG_6045.jpeg' }))
     const viewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
+    // JSDOM cannot evaluate the layout's media query.
+    document.querySelector<HTMLElement>('.attachment-photo-backdrop')!.style.display = 'none'
     const img = await waitFor(() => {
       const node = viewer.querySelector('img')!
       expect(node).toHaveAttribute('src', 'blob:wide')
@@ -411,7 +413,7 @@ describe('sent photos', () => {
     vi.stubGlobal(
       'matchMedia',
       vi.fn((query: string) => ({
-        matches: query.includes('(min-width: 1024px)'),
+        matches: false,
         media: query,
         addEventListener: vi.fn(),
         removeEventListener: vi.fn(),
@@ -432,9 +434,10 @@ describe('sent photos', () => {
     trigger.focus()
     fireEvent.click(trigger)
     const viewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
-    const backdrop = document.querySelector('.attachment-photo-backdrop')!
+    const backdrop = document.querySelector<HTMLElement>('.attachment-photo-backdrop')!
+    backdrop.style.display = 'block'
     expect(backdrop).toBeInTheDocument()
-    expect(viewer).not.toContainElement(backdrop as HTMLElement)
+    expect(viewer).not.toContainElement(backdrop)
     const portrait = await waitFor(() => {
       const node = viewer.querySelector('img')!
       expect(node).toHaveAttribute('src', 'blob:desktop')

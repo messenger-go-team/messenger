@@ -824,6 +824,10 @@
 }
 
 @media (pointer: fine) and (min-width: 768px) {
+  .attachment-photo-viewer {
+    --photo-frame-gutters: 144px;
+  }
+
   .attachment-photo-stage {
     grid-template-columns: 44px minmax(0, 1fr) 44px;
     gap: 12px;
@@ -886,9 +890,10 @@
   }
 }
 
-/* Use a window only when the wide viewport has a primary hovering pointer.
-   Landscape tablets and narrow desktop viewports retain the fullscreen view. */
-@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+/* Use the framed viewer on tablets (even when rotated) and wide desktop.
+   A phone's short side is below 600px even in landscape. */
+@media (min-width: 600px) and (min-height: 600px) and (pointer: coarse),
+  (min-width: 1024px) and (hover: hover) and (pointer: fine) {
   .attachment-photo-backdrop {
     display: block;
     position: fixed;
@@ -904,20 +909,45 @@
 
   .attachment-photo-viewer {
     --photo-dialog-height: min(86dvh, 960px, calc(100dvh - 24px));
-    /* Reserve room for the toolbar/caption and the two desktop arrow gutters. */
-    --photo-frame-height: max(0px, calc(var(--photo-dialog-height) - 104px));
-    inset: 50% auto auto 50%;
-    width: clamp(
+    --photo-ratio: var(--attachment-photo-ratio, 1.35);
+    /* Reserve room for the toolbar/caption and for arrow gutters on mouse layouts. */
+    --photo-frame-height: max(0px, calc(var(--photo-dialog-height) - 118px));
+    --photo-dialog-width: clamp(
       360px,
-      calc(var(--photo-frame-height) * var(--attachment-photo-ratio, 1.35) + 144px),
+      calc(var(--photo-frame-height) * var(--photo-ratio) + var(--photo-frame-gutters, 16px)),
       min(84vw, 1280px)
     );
+    --photo-tablet-height: clamp(
+      360px,
+      calc(
+        (var(--photo-dialog-width) - 18px) / var(--photo-ratio) + var(--photo-tablet-chrome, 84px)
+      ),
+      var(--photo-dialog-height)
+    );
+    inset: 50% auto auto 50%;
+    width: var(--photo-dialog-width);
     height: var(--photo-dialog-height);
     transform: translate(-50%, -50%);
     overflow: hidden;
     border: 1px solid var(--border);
     border-radius: 16px;
     box-shadow: 0 18px 64px rgb(15 23 42 / 25%);
+  }
+
+  .attachment-photo-viewer:has(.attachment-photo-caption) {
+    --photo-tablet-chrome: 140px;
+  }
+
+  .attachment-photo-caption {
+    /* The bottom padding (8px) and this margin leave 28px below the text. */
+    margin-bottom: 20px;
+  }
+}
+
+@media (pointer: coarse) {
+  .attachment-photo-viewer {
+    /* A wide photo should not open a tall empty frame on a portrait tablet. */
+    height: var(--photo-tablet-height, 100dvh);
   }
 }
 

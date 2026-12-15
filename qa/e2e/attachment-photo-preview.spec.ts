@@ -52,6 +52,8 @@ test('a sent photo decodes for both sides on a phone viewport and stays download
     const captionBox = await photoCaption.boundingBox()
     const photoBox = await image.boundingBox()
     expect(captionBox!.y).toBeGreaterThanOrEqual(photoBox!.y + photoBox!.height)
+    const textBox = await photoCaption.locator('p').boundingBox()
+    expect(844 - textBox!.y - textBox!.height).toBeCloseTo(14, 0)
     await image.click()
     await expect(viewer).toBeVisible()
     if (client === page) {
@@ -86,6 +88,8 @@ test('a sent photo decodes for both sides on a phone viewport and stays download
   expect(windowBox!.height / 900).toBeGreaterThan(0.8)
   expect(windowBox!.x + windowBox!.width / 2).toBeCloseTo(720, 0)
   expect(windowBox!.y + windowBox!.height / 2).toBeCloseTo(450, 0)
+  const desktopText = await viewer.getByRole('region', { name: 'Подпись к фото' }).locator('p').boundingBox()
+  expect(windowBox!.y + windowBox!.height - desktopText!.y - desktopText!.height).toBeCloseTo(29, 0)
   expect(await backdrop.evaluate((element) => {
     const style = getComputedStyle(element)
     return style.backdropFilter.startsWith('blur(') &&
@@ -368,5 +372,56 @@ test.describe('photo viewer on touch devices', () => {
     await expect(viewer).toBeHidden()
     await expect(trigger).toBeFocused()
     await cdp.detach()
+  })
+
+  test('a touch tablet uses the framed viewer and dismisses on the real backdrop', async ({
+    page, request,
+  }) => {
+    await page.setViewportSize({ width: 834, height: 1194 })
+    const a = await register(request)
+    const b = await register(request)
+    await login(page, a)
+    await openPersonalChat(page, a, b, 201)
+    const photo = await readFile(path.resolve(__dirname, '../../web/public/icons/icon-192.png'))
+    const caption = 'Галерея на планшете'
+    await thread(page, b).getByRole('button', { name: 'Прикрепить', exact: true }).tap()
+    await page.getByRole('button', { name: 'Фото', exact: true }).tap()
+    const compose = page.getByRole('dialog', { name: 'Отправить медиа', exact: true })
+    await expect(compose.getByRole('button', { name: 'Добавить фото' })).toBeEnabled()
+    await compose.getByTestId('attachment-input').setInputFiles(
+      ['tablet-one.png', 'tablet-two.png'].map((name) => ({
+        name, buffer: photo, mimeType: 'image/png',
+      })),
+    )
+    await compose.getByLabel('Добавить подпись').fill(caption)
+    await compose.getByRole('button', { name: 'Отправить вложения', exact: true }).tap()
+    const trigger = messageRow(page, b, caption).getByRole('button', {
+      name: 'Открыть фото: tablet-one.png', exact: true,
+    })
+    await trigger.tap()
+
+    const viewer = page.getByRole('dialog', { name: 'Просмотр фото' })
+    const backdrop = page.locator('.attachment-photo-backdrop')
+    const next = viewer.getByRole('button', { name: 'Следующее фото' })
+    await expect(viewer.getByRole('img', { name: 'tablet-one.png', exact: true })).toBeVisible()
+    await expect(backdrop).toBeVisible()
+    await expect(next.locator('svg')).toBeHidden()
+    const windowBox = await viewer.boundingBox()
+    expect(windowBox!.x).toBeGreaterThan(32)
+    expect(windowBox!.y).toBeGreaterThan(32)
+    expect(windowBox!.height).toBeLessThan(1194 * 0.8)
+    expect(windowBox!.x + windowBox!.width / 2).toBeCloseTo(417, 0)
+    const captionText = viewer.getByRole('region', { name: 'Подпись к фото' }).locator('p')
+    await expect(captionText).toHaveText(caption)
+    const text = await captionText.boundingBox()
+    expect(windowBox!.y + windowBox!.height - text!.y - text!.height).toBeCloseTo(29, 0)
+
+    await next.tap()
+    await expect(viewer.getByRole('img', { name: 'tablet-two.png', exact: true })).toBeVisible()
+    await captionText.tap()
+    await expect(viewer).toBeVisible()
+    await page.touchscreen.tap(16, 200)
+    await expect(viewer).toBeHidden()
+    await expect(trigger).toBeFocused()
   })
 })

@@ -25,13 +25,6 @@ function isTouchLayout() {
   return window.matchMedia?.('(pointer: coarse)').matches ?? false
 }
 
-function isWindowedLayout() {
-  return (
-    window.matchMedia?.('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches ??
-    false
-  )
-}
-
 /** object-fit: contain leaves clickable backdrop inside the element's box. */
 function isOutsidePhoto(img: HTMLImageElement, x: number, y: number) {
   if (!img.naturalWidth || !img.naturalHeight || !img.dataset.ready) return false
@@ -134,6 +127,7 @@ export function AttachmentPhotoViewer({
   const index = photos.findIndex((photo) => photo.key === activeKey)
   const photo = photos[index]
   const closeRef = useRef<HTMLButtonElement>(null)
+  const backdropRef = useRef<HTMLDivElement>(null)
   const touch = useRef<{ id: number; x: number; y: number } | null>(null)
   const suppressTap = useRef(false)
   const [retry, setRetry] = useState<{ key: string; attempt: number }>()
@@ -209,9 +203,11 @@ export function AttachmentPhotoViewer({
   }
 
   function clickFullscreenLetterbox(event: MouseEvent<HTMLDivElement>) {
-    // The windowed viewer has a real backdrop outside the dialog. Only the
-    // narrow, mouse-driven fullscreen layout needs an in-frame dismiss area.
-    if (isTouchLayout() || isWindowedLayout() || event.button !== 0) return
+    // Framed layouts dismiss on their real backdrop. Read its CSS visibility
+    // so the narrow mouse-only fallback does not repeat the media queries.
+    if (isTouchLayout() || event.button !== 0) return
+    const backdrop = backdropRef.current
+    if (backdrop && getComputedStyle(backdrop).display !== 'none') return
     const { target, currentTarget, clientX, clientY } = event
     if (
       target === currentTarget ||
@@ -233,7 +229,7 @@ export function AttachmentPhotoViewer({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="attachment-photo-backdrop" />
+        <Dialog.Backdrop ref={backdropRef} className="attachment-photo-backdrop" />
         <Dialog.Popup
           className="attachment-photo-viewer"
           style={
