@@ -79,3 +79,11 @@ describe('assertBuildProfile', () => {
     ).not.toThrow()
   })
 })
+
+describe('Android TWA uses the staging web bundle', () => {
+  it('does not package a separate WebView bundle', () => {
+    expect(() =>
+      assertBuildProfile('android', '/android-pilot/', { VITE_API_MOCK: 'false' }),
+    ).toThrow('npm run build:staging')
+  })
+})

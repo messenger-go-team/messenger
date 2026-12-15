@@ -1,3 +1,4 @@
+import { isAndroidTwa } from '@/android/twa'
 import { useId, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { EyeIcon, EyeOffIcon } from 'lucide-react'
@@ -81,27 +82,34 @@ export function RegisterPage() {
       title="Регистрация"
       footer="Регистрируясь вы соглашаетесь с политикой конфиденциальности и политикой обработки персональных данных"
     >
-      <form className="flex flex-col gap-8" onSubmit={onSubmit} noValidate>
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1">
-            <Label htmlFor={emailId}>Email</Label>
-            <Input
-              id={emailId}
-              name="email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              aria-invalid={Boolean(fieldErrors.email)}
-              aria-describedby={fieldErrors.email ? `${emailId}-error` : undefined}
-              disabled={submitting}
-            />
-            {fieldErrors.email ? (
-              <p id={`${emailId}-error`} className="text-xs text-destructive" role="alert">
-                {fieldErrors.email}
-              </p>
-            ) : null}
-          </div>
+      <form
+        data-slot="android-register-form"
+        className="flex flex-col gap-8"
+        onSubmit={onSubmit}
+        noValidate
+      >
+        <div data-slot="android-register-fields" className="flex flex-col gap-3">
+          {!isAndroidTwa() ? (
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={emailId}>Email</Label>
+              <Input
+                id={emailId}
+                name="email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? `${emailId}-error` : undefined}
+                disabled={submitting}
+              />
+              {fieldErrors.email ? (
+                <p id={`${emailId}-error`} className="text-xs text-destructive" role="alert">
+                  {fieldErrors.email}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="flex flex-col gap-1">
             <Label htmlFor={usernameId}>Логин</Label>
