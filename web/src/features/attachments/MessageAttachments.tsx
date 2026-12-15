@@ -1,11 +1,17 @@
 import { Download, File, Image, LoaderCircle, RotateCcw, Video } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { formatAttachmentSize, type MessageAttachment } from '@/api/attachments'
-import { AttachmentMessagePreview, type AttachmentPreviewLoader } from './AttachmentMessagePreview'
+import { AttachmentMessagePreview } from './AttachmentMessagePreview'
+import { AttachmentPhotoViewer, type ViewerPhoto } from './AttachmentPhotoViewer'
+import type { AttachmentPreviewLoader } from './useAttachmentPhotoSource'
 import { areMessageAttachmentsMedia, attachmentRasterType, MAX_PREVIEW_BYTES } from './mediaKind'
 import './attachments.css'
 
+const MAX_RETAINED_VIEWER_PHOTOS = 3
+
 interface MessageAttachmentsProps {
   attachments?: readonly MessageAttachment[]
+  caption?: string
   mine?: boolean
   sendFailed?: boolean
   preview?: { key: string; load: AttachmentPreviewLoader }
@@ -15,8 +21,14 @@ interface MessageAttachmentsProps {
 }
 
 /** Render the same attachment cards for History and WebSocket messages. */
-export function MessageAttachments({
+export function MessageAttachments(props: MessageAttachmentsProps) {
+  // Reset the viewer and all tile URLs when chat membership/session scope changes.
+  return <MessageAttachmentCards key={props.preview?.key ?? null} {...props} />
+}
+
+function MessageAttachmentCards({
   attachments,
+  caption,
   mine,
   sendFailed,
   preview,
@@ -24,10 +36,31 @@ export function MessageAttachments({
   downloadingIds,
   errors,
 }: MessageAttachmentsProps) {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [selected, setSelected] = useState<{ key: string; reuse?: Blob }>()
+  // This component is keyed by the authenticated chat scope. Hold only decoded
+  // gallery photos for one open viewer, never their short-lived object URLs.
+  const openedPhotos = useRef(new Map<string, Blob>())
+  const photos: ViewerPhoto[] =
+    preview && attachments
+      ? attachments.flatMap((file) => {
+          const mediaType = attachmentRasterType(file.media_type)
+          return mediaType && file.size_bytes > 0 && file.size_bytes <= MAX_PREVIEW_BYTES
+            ? [{ key: JSON.stringify([file.id, mediaType, file.size_bytes]), file, mediaType }]
+            : []
+        })
+      : []
+  const viewerOpen = photos.some((photo) => photo.key === selected?.key)
+  useEffect(() => {
+    if (!viewerOpen) return
+    const sessionPhotos = openedPhotos.current
+    return () => sessionPhotos.clear()
+  }, [viewerOpen])
   if (!attachments?.length) return null
 
+  const byID = new Map(photos.map((photo) => [photo.file.id, photo]))
   const allMedia = areMessageAttachmentsMedia(attachments)
-  return (
+  const cards = (
     <ul
       className={allMedia ? 'attachment-message attachment-message-media' : 'attachment-message'}
       aria-label="Вложения к сообщению"
@@ -36,10 +69,7 @@ export function MessageAttachments({
     >
       {attachments.map((file) => {
         const { id, file_name, media_type, size_bytes } = file
-        const rasterType =
-          preview && size_bytes > 0 && size_bytes <= MAX_PREVIEW_BYTES
-            ? attachmentRasterType(media_type)
-            : null
+        const photo = byID.get(id)
         const busy = downloadingIds?.has(id)
         const error = errors?.get(id)
         const TypeIcon = /^image\//i.test(media_type)
@@ -55,16 +85,18 @@ export function MessageAttachments({
             // A failed send is atomic; the server does not identify a specific failed photo.
             data-failed={(sendFailed || Boolean(error)) && allMedia ? true : undefined}
           >
-            <div
-              className="attachment-message-content"
-              data-preview={Boolean(rasterType) || undefined}
-            >
-              {preview && rasterType ? (
+            <div className="attachment-message-content" data-preview={Boolean(photo) || undefined}>
+              {preview && photo ? (
                 <AttachmentMessagePreview
-                  key={JSON.stringify([preview.key, id, media_type, size_bytes])}
+                  key={photo.key}
                   file={file}
-                  mediaType={rasterType}
+                  mediaType={photo.mediaType}
                   load={preview.load}
+                  onOpen={(button, reuse) => {
+                    trigger.current = button
+                    openedPhotos.current.clear()
+                    setSelected({ key: photo.key, reuse })
+                  }}
                 />
               ) : null}
               <span className="attachment-file-glyph" aria-hidden="true">
@@ -114,5 +146,34 @@ export function MessageAttachments({
         )
       })}
     </ul>
+  )
+  return (
+    <>
+      {cards}
+      {preview && photos.length ? (
+        <AttachmentPhotoViewer
+          photos={photos}
+          caption={caption}
+          activeKey={selected?.key}
+          trigger={trigger}
+          reuse={selected?.reuse}
+          load={preview.load}
+          onMove={(key) => setSelected({ key, reuse: openedPhotos.current.get(key) })}
+          onDecoded={(key, blob) => {
+            const sessionPhotos = openedPhotos.current
+            if (sessionPhotos.has(key) || sessionPhotos.size < MAX_RETAINED_VIEWER_PHOTOS) {
+              sessionPhotos.set(key, blob)
+            }
+          }}
+          onClose={() => {
+            openedPhotos.current.clear()
+            setSelected(undefined)
+          }}
+          onDownload={onDownload}
+          downloadingIds={downloadingIds}
+          errors={errors}
+        />
+      ) : null}
+    </>
   )
 }
