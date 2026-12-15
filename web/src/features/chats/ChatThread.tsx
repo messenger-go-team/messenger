@@ -1,4 +1,6 @@
+import { useTwaBack } from '@/android/useTwaBack'
 import {
+  useContext,
   useCallback,
   useEffect,
   useId,
@@ -10,6 +12,7 @@ import {
   type FormEvent,
   type UIEvent,
 } from 'react'
+import { SoundContext } from '@/features/notifications/sound-context'
 import { Link } from 'react-router'
 import {
   ArrowLeft,
@@ -43,6 +46,7 @@ import { AttachmentPicker } from '@/features/attachments/AttachmentPicker'
 import { MessageAttachments } from '@/features/attachments/MessageAttachments'
 import { areMessageAttachmentsMedia } from '@/features/attachments/mediaKind'
 import { useAttachmentDownload } from '@/features/attachments/useAttachmentDownload'
+import { useAttachmentPreview } from '@/features/attachments/useAttachmentPreview'
 import { useAttachmentDraft } from '@/features/attachments/useAttachmentDraft'
 import { useAuth } from '@/features/auth/useAuth'
 import { UserAvatar } from '@/features/avatar/UserAvatar'
@@ -166,6 +170,11 @@ export function ChatThread({
     () => getChatAccessSnapshot(userId, sessionEpoch, chatId).blocked,
     () => false,
   )
+  const sounds = useContext(SoundContext)
+  useEffect(
+    () => (accessBlocked ? undefined : sounds?.openChat(chatId)),
+    [accessBlocked, chatId, sounds],
+  )
   const searchIdentity = `${userId}:${sessionEpoch}:${chatId}:${accessBlocked ? 'blocked' : 'active'}`
   useLayoutEffect(() => {
     if (accessBlocked) return
@@ -276,6 +285,7 @@ export function ChatThread({
   }
   const attachmentDraft = useAttachmentDraft(attachmentContext, denyHistoryAccess)
   const attachmentDownload = useAttachmentDownload(attachmentContext, denyHistoryAccess)
+  const attachmentPreview = useAttachmentPreview(attachmentContext, denyHistoryAccess)
 
   const denySearchAccess = useCallback(() => {
     setSearchState({ identity: searchIdentity, open: false })
@@ -945,6 +955,11 @@ export function ChatThread({
     setPickerState(null)
   }
 
+  useTwaBack(searchOpen, 20, () => setSearchState({ identity: searchIdentity, open: false }))
+  useTwaBack(picker !== null, 50, () => {
+    if (!picker?.sending) closeAttachments()
+  })
+
   const openAttachments = (kind: 'media' | 'file', failed?: ThreadMessage) => {
     if (accessBlocked || !client || !accessToken) return
     if (failed && (!failed.clientMsgId || failed.chatId !== chatId.toLowerCase())) return
@@ -1307,6 +1322,11 @@ export function ChatThread({
                         attachments={message.attachments}
                         mine={message.mine}
                         sendFailed={message.status === 'failed'}
+                        preview={
+                          message.id && message.status !== 'failed' && message.status !== 'sending'
+                            ? attachmentPreview
+                            : undefined
+                        }
                         onDownload={
                           message.id && message.status !== 'failed' && accessToken
                             ? (file) => void attachmentDownload.download(file)

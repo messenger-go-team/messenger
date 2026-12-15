@@ -10,9 +10,11 @@ import (
 	"time"
 
 	"github.com/messenger-go-team/messenger/pkg/jwtauth"
+	"github.com/messenger-go-team/messenger/services/history/internal/push"
 )
 
 type config struct {
+	WebPush                                                              push.Config
 	ServiceName, HTTPAddr, GRPCAddr, DatabaseURL, AuthURL, InternalToken string
 	LogLevel                                                             slog.Level
 	ShutdownTimeout                                                      time.Duration
@@ -35,6 +37,10 @@ func loadConfig(lookup func(string) (string, bool)) (config, error) {
 		return config{}, fmt.Errorf("HISTORY_ATTACHMENTS_DIR must not be empty")
 	}
 	var err error
+	c.WebPush, err = push.Configure(value("HISTORY_WEBPUSH_PRIVATE_KEY", ""), value("HISTORY_WEBPUSH_SUBJECT", ""))
+	if err != nil {
+		return config{}, err
+	}
 	c.AttachmentQuota, err = strconv.ParseInt(value("HISTORY_ATTACHMENTS_QUOTA_BYTES", "1073741824"), 10, 64)
 	if err != nil || c.AttachmentQuota <= 0 {
 		return config{}, fmt.Errorf("invalid HISTORY_ATTACHMENTS_QUOTA_BYTES")

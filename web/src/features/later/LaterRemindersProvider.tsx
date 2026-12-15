@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
+import { SoundContext } from '@/features/notifications/sound-context'
 import { recoverAuthSession } from '@/features/auth/recoverAuthSession'
 import { useAuth } from '@/features/auth/useAuth'
 import { LaterReminderToast } from '@/features/later/LaterReminderToast'
@@ -24,7 +32,8 @@ export function LaterRemindersProvider({
   const ownerId = isAuthenticated ? (user?.id ?? null) : null
 
   const [chatReminderAnchor, setChatReminderAnchor] = useState<HTMLDivElement | null>(null)
-  const store = useMemo(() => new LaterRemindersStore(ownerId), [ownerId])
+  const sounds = useContext(SoundContext)
+  const store = useMemo(() => new LaterRemindersStore(ownerId, sounds?.due), [ownerId, sounds])
 
   // Объявлен раньше start/tokenChanged: эффекты одного коммита идут по порядку.
   useEffect(() => {

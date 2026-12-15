@@ -367,7 +367,10 @@ export function ChatListPage() {
           chatId ? 'hidden lg:flex' : 'flex',
         )}
       >
-        <header className="flex items-center justify-between gap-3 px-4 pt-5 pb-3 lg:pt-3">
+        <header
+          data-slot="android-chatlist-header"
+          className="flex items-center justify-between gap-3 px-4 pt-5 pb-3 lg:pt-3"
+        >
           <h1 className="self-start text-xl font-semibold tracking-tight lg:mt-[5px] lg:font-auth lg:text-lg/6 lg:tracking-normal">
             Чаты
           </h1>
@@ -383,7 +386,10 @@ export function ChatListPage() {
           </Button>
         </header>
 
-        <div className="flex w-full flex-col gap-1 self-stretch border-b border-border px-4 pb-3 lg:border-b-0 lg:inset-shadow-[0_-1px_0_var(--border)]">
+        <div
+          data-slot="android-section-search"
+          className="flex w-full flex-col gap-1 self-stretch border-b border-border px-4 pb-3 lg:border-b-0 lg:inset-shadow-[0_-1px_0_var(--border)]"
+        >
           <label htmlFor={searchId} className="sr-only">
             Поиск по логину
           </label>

@@ -45,6 +45,10 @@ export function assertBuildProfile(mode: string, base: string, env: Record<strin
     throw new Error('Сборка с VITE_API_MOCK=true запрещена. Для MSW используйте npm run dev.')
   }
 
+  if (mode === 'android') {
+    throw new Error('Android TWA использует обычную staging-сборку: npm run build:staging.')
+  }
+
   if (mode !== 'staging') return
 
   if (base !== '/app/') {

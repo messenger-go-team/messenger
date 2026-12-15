@@ -86,6 +86,7 @@ export function useAttachmentDownload(scope: AttachmentScope, onChatDenied?: () 
         (jwt) => downloadAttachment(scope.chatId, file.id, jwt, controller.signal),
       )
       if (!current()) return
+      const name = validAttachmentFileName(file.file_name) ? file.file_name : 'Вложение'
       const url = URL.createObjectURL(blob)
       // Give the browser a turn to claim the download before revoking its URL.
       run.urls.set(
@@ -97,7 +98,7 @@ export function useAttachmentDownload(scope: AttachmentScope, onChatDenied?: () 
       )
       const link = document.createElement('a')
       link.href = url
-      link.download = validAttachmentFileName(file.file_name) ? file.file_name : 'Вложение'
+      link.download = name
       document.body.append(link)
       try {
         link.click()

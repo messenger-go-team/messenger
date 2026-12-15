@@ -1,0 +1,119 @@
+openapi: 3.1.0
+info:
+  title: Tiding - расширение Web Push для History и Auth
+  version: 0.1.0
+  description: >-
+    Опциональный контракт #267 за пределами исходного MVP. Для push требуется
+    идентификатор сессии sid из подписанного access JWT. Все ответы no-store.
+    Внутренний метод доступен только на Auth, не через внешний Nginx.
+servers:
+  - url: /
+paths:
+  /notifications/push:
+    get:
+      operationId: getWebPushConfiguration
+      security: [{accessToken: []}]
+      responses:
+        '200':
+          description: Публичный ключ VAPID и состояние подписок данной сессии.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, public_key, endpoint_hashes]
+                additionalProperties: false
+                properties:
+                  enabled: {type: boolean}
+                  public_key: {type: string, description: Base64url без padding или пустая строка при отключении.}
+                  endpoint_hashes:
+                    type: array
+                    description: SHA-256 в нижнем hex. Ни адреса подписок, ни ключи не возвращаются.
+                    items: {type: string, pattern: '^[a-f0-9]{64}$'}
+        '401': {description: Отсутствует актуальный access JWT.}
+        '422': {description: Некорректный запрос.}
+        '503': {description: Временная недоступность сервиса.}
+    put:
+      operationId: subscribeWebPush
+      security: [{accessToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [endpoint, keys]
+              properties:
+                endpoint: {$ref: '#/components/schemas/Endpoint'}
+                keys:
+                  type: object
+                  required: [auth, p256dh]
+                  properties:
+                    auth: {type: string, description: 16 байт base64url без padding.}
+                    p256dh: {type: string, description: Несжатый открытый ключ P-256 base64url без padding.}
+      responses:
+        '204': {description: Подписка этой сессии зарегистрирована или обновлена.}
+        '401': {description: Требуется действующая сессия с sid.}
+        '409': {description: Другая привязка адреса или достигнут лимит.}
+        '422': {description: Недопустимый провайдер или формат подписки.}
+        '503': {description: Временная недоступность или push отключён.}
+    delete:
+      operationId: unsubscribeWebPush
+      security: [{accessToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint]
+              additionalProperties: false
+              properties:
+                endpoint: {$ref: '#/components/schemas/Endpoint'}
+      responses:
+        '204': {description: У этой сессии нет подписки по указанному адресу.}
+        '401': {description: Нет действующего access JWT с sid.}
+        '422': {description: Недопустимый запрос.}
+        '503': {description: Временная недоступность сервиса.}
+  /internal/push-session:
+    post:
+      operationId: checkPushSession
+      servers: [{url: 'http://auth:8080'}]
+      security: [{internalServiceToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, session_id]
+              additionalProperties: false
+              properties:
+                user_id: {type: string, format: uuid}
+                session_id: {type: string, format: uuid}
+      responses:
+        '204': {description: Сессия активна.}
+        '400': {description: Некорректный запрос.}
+        '401': {description: Нужна служебная авторизация.}
+        '410': {description: Сессия отсутствует или истекла.}
+        '503': {description: Состояние неизвестно. Не отправлять уведомление.}
+components:
+  securitySchemes:
+    accessToken: {type: http, scheme: bearer, bearerFormat: JWT}
+    internalServiceToken: {type: http, scheme: bearer}
+  schemas:
+    Endpoint:
+      type: string
+      format: uri
+      maxLength: 2048
+      description: HTTPS-адрес разрешённого сервиса Web Push.
+    EncryptedPushEvent:
+      type: object
+      additionalProperties: false
+      required: [event_id, type, user_id, chat_id, message_id]
+      properties:
+        event_id: {type: string, format: uuid}
+        type: {type: string, enum: [message, later]}
+        user_id: {type: string, format: uuid}
+        chat_id: {type: string, format: uuid}
+        message_id: {type: string, format: uuid}

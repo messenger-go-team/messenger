@@ -1,3 +1,4 @@
+import { useTwaBack } from '@/android/useTwaBack'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { Dialog } from '@base-ui/react/dialog'
 import { Menu } from '@base-ui/react/menu'
@@ -25,6 +26,7 @@ import {
   subscribeAvatarOperation,
 } from '@/features/auth/avatarSessionEpoch'
 import { BREAKPOINTS } from '@/lib/breakpoints'
+import { NotificationSettings } from '@/features/notifications/NotificationSettings'
 import { cn } from '@/lib/utils'
 
 const profileAction = 'h-11 w-[145px] lg:h-8 lg:w-[130px]'
@@ -95,6 +97,8 @@ function ProfilePageContent({
   const deleting = operation === 'delete'
   const [notice, setNotice] = useState<{ title: string; message: string } | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [logoutOpen, setLogoutOpen] = useState(false)
+  const [avatarMenuOpen, setAvatarMenuOpen] = useState(false)
   const [compactSheetOpen, setCompactSheetOpen] = useState(false)
   const isDesktop = useSyncExternalStore(
     subscribeDesktop,
@@ -106,6 +110,13 @@ function ProfilePageContent({
   const compact = !isDesktop
   // Derived: closing on desktop without setState-in-effect (eslint react-hooks).
   const showCompactSheet = compact && compactSheetOpen
+  useTwaBack(avatarMenuOpen && !compact && hasPhoto, 55, () => setAvatarMenuOpen(false))
+  useTwaBack(showCompactSheet, 60, () => setCompactSheetOpen(false))
+  useTwaBack(logoutOpen, 70, () => setLogoutOpen(false))
+  useTwaBack(deleteOpen, 70, () => {
+    if (!deleting) setDeleteOpen(false)
+  })
+  useTwaBack(notice !== null, 90, () => setNotice(null))
 
   const openPicker = () => {
     setNotice(null)
@@ -191,7 +202,10 @@ function ProfilePageContent({
 
       <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain bg-card lg:grid lg:grid-cols-[344px_minmax(0,1fr)]">
         <header className="lg:border-r lg:border-border">
-          <h1 className="flex h-16 items-start border-b border-border px-4 pt-5 text-xl/7 font-semibold tracking-tight md:h-[132px] md:items-center md:px-6 md:pt-6 lg:h-[108px] lg:items-start lg:justify-start lg:px-4 lg:pt-[17px] lg:font-auth lg:text-lg/6 lg:tracking-normal">
+          <h1
+            data-slot="android-profile-title"
+            className="flex h-16 items-start border-b border-border px-4 pt-5 text-xl/7 font-semibold tracking-tight md:h-[132px] md:items-center md:px-6 md:pt-6 lg:h-[108px] lg:items-start lg:justify-start lg:px-4 lg:pt-[17px] lg:font-auth lg:text-lg/6 lg:tracking-normal"
+          >
             Профиль
           </h1>
         </header>
@@ -200,7 +214,7 @@ function ProfilePageContent({
           <div className="flex w-full max-w-[344px] flex-col items-center text-center lg:my-auto lg:rounded-lg lg:bg-card lg:p-10">
             <div className="group relative">
               {hasPhoto && isDesktop ? (
-                <Menu.Root>
+                <Menu.Root open={avatarMenuOpen} onOpenChange={setAvatarMenuOpen}>
                   <Menu.Trigger
                     disabled={uploading || deleting || !accessToken}
                     openOnHover
@@ -363,6 +377,7 @@ function ProfilePageContent({
               </p>
             ) : null}
 
+            {user ? <NotificationSettings owner={user.id} /> : null}
             <div ref={actionsRef} className="relative mt-6 flex flex-col items-center gap-4">
               <Link
                 to="/change-password"
@@ -370,7 +385,7 @@ function ProfilePageContent({
               >
                 Сменить пароль
               </Link>
-              <AlertDialog.Root>
+              <AlertDialog.Root open={logoutOpen} onOpenChange={setLogoutOpen}>
                 <AlertDialog.Trigger
                   className={cn(buttonVariants({ variant: 'ghost' }), profileAction, exitStyle)}
                 >

@@ -1,3 +1,4 @@
+import { useTwaBack } from '@/android/useTwaBack'
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { Dialog } from '@base-ui/react/dialog'
@@ -126,6 +127,12 @@ function LaterList({
   const [rescheduleBusy, setRescheduleBusy] = useState(false)
   const [rescheduleError, setRescheduleError] = useState<string | null>(null)
   const [reschedulePopup, setReschedulePopup] = useState<HTMLDivElement | null>(null)
+  useTwaBack(reschedulingId !== null, 60, () => {
+    if (!rescheduleBusy) {
+      setReschedulingId(null)
+      setRescheduleError(null)
+    }
+  })
   const rescheduleTriggerId = useRef('')
   const headingRef = useRef<HTMLHeadingElement>(null)
   const dateId = useId()
@@ -314,7 +321,10 @@ function LaterList({
           selectedChat && 'max-lg:hidden',
         )}
       >
-        <header className="h-[100px] shrink-0 border-b border-border px-4 pt-5 md:h-[132px] md:px-6 md:pt-[52px] lg:h-[108px] lg:px-4 lg:pt-[17px]">
+        <header
+          data-slot="android-later-header"
+          className="h-[100px] shrink-0 border-b border-border px-4 pt-5 md:h-[132px] md:px-6 md:pt-[52px] lg:h-[108px] lg:px-4 lg:pt-[17px]"
+        >
           <h1
             ref={headingRef}
             tabIndex={-1}
@@ -339,7 +349,10 @@ function LaterList({
           ) : null}
 
           {visibleStatus === 'ready' && !showGroups ? (
-            <p className="px-4 py-3 text-sm text-muted-foreground md:px-6 lg:px-4">
+            <p
+              data-android-later-inset
+              className="px-4 py-3 text-sm text-muted-foreground md:px-6 lg:px-4"
+            >
               Пока ничего не отложено
             </p>
           ) : null}
@@ -355,6 +368,7 @@ function LaterList({
                     <h2 id={`later-group-${group.key}`} className="text-sm font-medium">
                       <button
                         type="button"
+                        data-android-later-inset
                         className="flex min-h-[46px] w-full items-center gap-4 border-b border-border px-4 text-left text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-6 lg:px-4"
                         aria-expanded={open}
                         aria-description={`Напоминаний: ${group.items.length}`}

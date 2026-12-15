@@ -1,22 +1,25 @@
 import { Download, File, Image, LoaderCircle, RotateCcw, Video } from 'lucide-react'
 import { formatAttachmentSize, type MessageAttachment } from '@/api/attachments'
-import { areMessageAttachmentsMedia } from './mediaKind'
+import { AttachmentMessagePreview, type AttachmentPreviewLoader } from './AttachmentMessagePreview'
+import { areMessageAttachmentsMedia, attachmentRasterType, MAX_PREVIEW_BYTES } from './mediaKind'
 import './attachments.css'
 
 interface MessageAttachmentsProps {
   attachments?: readonly MessageAttachment[]
   mine?: boolean
   sendFailed?: boolean
+  preview?: { key: string; load: AttachmentPreviewLoader }
   onDownload?: (file: MessageAttachment) => void
   downloadingIds?: ReadonlySet<string>
   errors?: ReadonlyMap<string, string>
 }
 
-/** History and WebSocket describe the same cards. Only the download callback fetches bytes. */
+/** Render the same attachment cards for History and WebSocket messages. */
 export function MessageAttachments({
   attachments,
   mine,
   sendFailed,
+  preview,
   onDownload,
   downloadingIds,
   errors,
@@ -33,6 +36,10 @@ export function MessageAttachments({
     >
       {attachments.map((file) => {
         const { id, file_name, media_type, size_bytes } = file
+        const rasterType =
+          preview && size_bytes > 0 && size_bytes <= MAX_PREVIEW_BYTES
+            ? attachmentRasterType(media_type)
+            : null
         const busy = downloadingIds?.has(id)
         const error = errors?.get(id)
         const TypeIcon = /^image\//i.test(media_type)
@@ -48,7 +55,18 @@ export function MessageAttachments({
             // A failed send is atomic; the server does not identify a specific failed photo.
             data-failed={(sendFailed || Boolean(error)) && allMedia ? true : undefined}
           >
-            <div className="attachment-message-content">
+            <div
+              className="attachment-message-content"
+              data-preview={Boolean(rasterType) || undefined}
+            >
+              {preview && rasterType ? (
+                <AttachmentMessagePreview
+                  key={JSON.stringify([preview.key, id, media_type, size_bytes])}
+                  file={file}
+                  mediaType={rasterType}
+                  load={preview.load}
+                />
+              ) : null}
               <span className="attachment-file-glyph" aria-hidden="true">
                 <TypeIcon />
               </span>

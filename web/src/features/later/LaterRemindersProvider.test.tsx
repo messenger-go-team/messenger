@@ -6,6 +6,7 @@ import type { User } from '@/api/auth'
 import { ApiError } from '@/api/client'
 import { listLater, type LaterEntry, type LaterList } from '@/api/later'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
+import { LaterRemindersStore } from './LaterRemindersStore'
 import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
 import { useLaterReminders } from '@/features/later/useLaterReminders'
 
@@ -133,6 +134,38 @@ afterEach(() => {
 })
 
 describe('LaterRemindersProvider polling', () => {
+  it('sounds once on scheduled -> due, not startup, completion, previous schedules or resume', async () => {
+    const signal = vi.fn()
+    const store = new LaterRemindersStore(ALICE.id, signal)
+    store.setCredentials({ accessToken: 'access', recoverAuth: async () => undefined })
+    const one = scheduledEntry('one', 10_000)
+    const two = scheduledEntry('two', 20_000)
+    const three = scheduledEntry('three', 25_000)
+    const due = (value: LaterEntry): LaterEntry => ({ ...value, status: 'due' })
+    listLaterMock.mockResolvedValueOnce(list([dueEntry('old'), entry('none'), one, two, three]))
+    store.start()
+    await flush()
+    expect(signal).not.toHaveBeenCalled()
+    store.removeEntry(two.id)
+    listLaterMock.mockResolvedValue(list([due(one), three]))
+    await store.refresh()
+    await store.refresh()
+    expect(signal).toHaveBeenCalledTimes(1)
+    store.replaceEntry(scheduledEntry('one', 30_000), SERVER_TIME)
+    await store.refresh()
+    expect(signal).toHaveBeenCalledTimes(1)
+    setHidden(true)
+    listLaterMock.mockResolvedValue(list([due(three)]))
+    setHidden(false)
+    await flush()
+    expect(signal).toHaveBeenCalledTimes(1)
+    const next = scheduledEntry('one', 40_000)
+    store.replaceEntry(next, SERVER_TIME)
+    listLaterMock.mockResolvedValue(list([due(next)]))
+    await store.refresh()
+    expect(signal).toHaveBeenCalledTimes(2)
+    store.stop()
+  })
   it('loads on open and keeps polling within 30 s even when the list is empty', async () => {
     listLaterMock.mockResolvedValue(list([]))
     render(tree(auth(ALICE)))

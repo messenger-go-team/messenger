@@ -79,7 +79,11 @@ export class LaterRemindersStore {
   /** `ownerId` фиксирует владельца: store живёт ровно для одного пользователя. */
   readonly ownerId: string | null
 
-  constructor(ownerId: string | null) {
+  private readonly onDue?: () => void
+  private continuous = false
+
+  constructor(ownerId: string | null, onDue?: () => void) {
+    this.onDue = onDue
     this.ownerId = ownerId
   }
 
@@ -110,6 +114,7 @@ export class LaterRemindersStore {
   /** Останавливает таймеры, отменяет GET и отбрасывает ответы, начатые до остановки. */
   stop(): void {
     this.running = false
+    this.continuous = false
     this.generation += 1
     this.abortInFlight()
     this.inFlight = null
@@ -232,6 +237,7 @@ export class LaterRemindersStore {
       this.applySuccess(response.entries, response.server_time)
     } catch (error) {
       if (generation !== this.generation || signal.aborted) return
+      this.continuous = false
       if (error instanceof ApiError && error.status === 401) {
         await this.recoverFromUnauthorized(generation)
         return
@@ -246,15 +252,28 @@ export class LaterRemindersStore {
     this.hasLoaded = true
     this.pollAt = receivedAt + POLL_INTERVAL_MS
 
+    // Hydration, returning to a hidden tab or refetch after a network error
+    // must not play an old reminder. Compare the same scheduled occurrence.
+    const scheduled = new Set(
+      this.snapshot.entries
+        .filter((entry) => entry.status === 'scheduled' && entry.due_at)
+        .map(reminderKey),
+    )
+    let becameDue = false
     this.dueAt.clear()
     this.reminders.clear()
     for (const entry of entries) {
       this.trackDue(entry, serverTime, receivedAt)
       const key = reminderKey(entry)
-      if (entry.status === 'due' && !this.dismissed.has(key)) this.reminders.set(entry.id, key)
+      if (entry.status === 'due' && !this.dismissed.has(key)) {
+        this.reminders.set(entry.id, key)
+        if (this.continuous && scheduled.has(key)) becameDue = true
+      }
     }
 
     this.setSnapshot({ entries, serverTime, status: 'ready', error: null })
+    this.continuous = this.isVisible()
+    if (becameDue && this.continuous) this.onDue?.()
   }
 
   private applyFailure(error?: unknown): void {
@@ -328,7 +347,10 @@ export class LaterRemindersStore {
 
   private readonly onVisibilityChange = (): void => {
     if (this.isVisible()) void this.refresh()
-    else this.clearTimer()
+    else {
+      this.continuous = false
+      this.clearTimer()
+    }
   }
 
   private readonly onFocus = (): void => {
@@ -337,6 +359,7 @@ export class LaterRemindersStore {
 
   /** Сеть вернулась: перечитать Later с сервера, не полагаясь на устаревший снимок (#152). */
   private readonly onOnline = (): void => {
+    this.continuous = false
     if (!this.running || !this.isVisible()) return
     if (this.inFlight) {
       this.onlineRerunRequested = true

@@ -33,6 +33,22 @@ def run(*args, **kwargs):
     return subprocess.run(args, cwd=ROOT, text=True, check=True, **kwargs)
 
 
+def verify_push_isolation(compose, env):
+    # Check that ambient staging secrets cannot enable egress-dependent
+    # delivery inside the isolated QA bundle. Do not start a provider/client.
+    keys = {
+        "HISTORY_WEBPUSH_PRIVATE_KEY": "not-a-real-key",
+        "HISTORY_WEBPUSH_SUBJECT": "https://example.invalid/qa-regression",
+    }
+    config = json.loads(compose("config", "--format", "json", env=env | keys,
+                                capture_output=True, timeout=15).stdout)
+    history = config["services"]["history"]
+    assert set(history["networks"]) == {"backend"}, "QA History must only use the backend network"
+    assert config["networks"]["backend"].get("internal") is True, "QA backend network must be internal"
+    assert keys.keys().isdisjoint(history.get("environment", {})), "QA History received VAPID settings"
+    print("PASS: isolated QA History has no Web Push config or egress network", flush=True)
+
+
 def verify_limits(compose, with_tls):
     budgets = BUDGETS | {"tls": (100, 32)} if with_tls else BUDGETS
     for service, (millicpus, memory_mib) in budgets.items():
@@ -175,9 +191,10 @@ def main(revision):
         base = ("docker", "compose", "--env-file", str(env_file), "--project-name", project,
                 "--file", str(HERE / "compose.yaml"))
 
-        def compose(*args, **kwargs):
+        def compose(*args, env=env, **kwargs):
             return run(*base, *args, env=env, **kwargs)
 
+        verify_push_isolation(compose, env)
         try:
             if os.name == "posix":
                 run("bash", str(HERE / "qa.sh"), "start", env=env, timeout=150)

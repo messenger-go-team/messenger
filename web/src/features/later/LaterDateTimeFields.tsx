@@ -1,3 +1,4 @@
+import { useTwaBack } from '@/android/useTwaBack'
 import { useState, type Ref } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { ChevronLeft, ChevronRight, Clock } from 'lucide-react'
@@ -52,6 +53,7 @@ export function LaterDateTimeFields({
   const [dateDraft, setDateDraft] = useState<string | null>(null)
   const [dateSelected, setDateSelected] = useState(false)
   const [month, setMonth] = useState<Date | null>(null)
+  useTwaBack(month !== null, 80, () => setMonth(null))
   const fieldClass = cn(
     'mt-1 flex h-9 items-center rounded-[8px] border border-border',
     (compactOnDesktop || desktopChatReminder) && 'lg:h-8',
