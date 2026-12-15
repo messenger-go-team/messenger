@@ -8,14 +8,9 @@ import {
 } from '@/api/attachments'
 import { MAX_AUTO_PREVIEW_BYTES } from './mediaKind'
 
-// Keep at most 6 MiB of originals in memory for the active chat (12 × 512 KiB).
-const MAX_CACHED_PREVIEWS = 12
-
 interface PreviewSession {
   key: string
   controller: AbortController
-  blobs: Map<string, Blob>
-  pending: Map<string, Promise<Blob>>
 }
 
 function unavailable() {
@@ -37,15 +32,11 @@ export function useAttachmentPreview(scope: AttachmentScope, onChatDenied?: () =
     const run: PreviewSession = {
       key,
       controller: new AbortController(),
-      blobs: new Map(),
-      pending: new Map(),
     }
     session.current = run
     return () => {
       session.current = null
       run.controller.abort()
-      run.blobs.clear()
-      run.pending.clear()
     }
   }, [key])
 
@@ -63,48 +54,35 @@ export function useAttachmentPreview(scope: AttachmentScope, onChatDenied?: () =
         throw unavailable()
       }
 
-      const cached = run.blobs.get(id)
-      if (cached) {
-        run.blobs.delete(id)
-        run.blobs.set(id, cached)
-        return cached
-      }
-
-      const ongoing = run.pending.get(id)
-      if (ongoing) return ongoing
-
-      // Scrolling only releases the tile URL. Let a started request finish once for this chat.
-      const signal = run.controller.signal
+      // History checks current membership on every request. Keep bytes only for this tile's
+      // current display, and cancel the transfer if the tile leaves or the chat scope ends.
+      const controller = new AbortController()
+      const abort = () => controller.abort()
+      const chatSignal = run.controller.signal
+      const signal = controller.signal
+      tileSignal.addEventListener('abort', abort, { once: true })
+      chatSignal.addEventListener('abort', abort, { once: true })
       const isCurrent = () => session.current === run && !signal.aborted
-      const pending = requestForAttachmentSession(
-        token,
-        coordinatorEpoch,
-        signal,
-        isCurrent,
-        (jwt) => downloadAttachment(chatId, id, jwt, signal),
-      )
-        .then(({ blob }) => {
-          if (!isCurrent()) throw unavailable()
-          if (blob.size > MAX_AUTO_PREVIEW_BYTES) throw new Error('Attachment preview is too large')
-          run.blobs.set(id, blob)
-          if (run.blobs.size > MAX_CACHED_PREVIEWS) {
-            const oldest = run.blobs.keys().next()
-            if (!oldest.done) run.blobs.delete(oldest.value)
-          }
-          return blob
-        })
-        .catch((error: unknown) => {
-          if (isCurrent() && isAttachmentChatDenial(error)) {
-            run.controller.abort()
-            run.blobs.clear()
-            run.pending.clear()
-            onChatDenied?.()
-          }
-          throw error
-        })
-        .finally(() => run.pending.delete(id))
-      run.pending.set(id, pending)
-      return pending
+      try {
+        const { blob } = await requestForAttachmentSession(
+          token,
+          coordinatorEpoch,
+          signal,
+          isCurrent,
+          (jwt) => downloadAttachment(chatId, id, jwt, signal),
+        )
+        if (blob.size > MAX_AUTO_PREVIEW_BYTES) throw new Error('Attachment preview is too large')
+        return blob
+      } catch (error: unknown) {
+        if (isCurrent() && isAttachmentChatDenial(error)) {
+          run.controller.abort()
+          onChatDenied?.()
+        }
+        throw error
+      } finally {
+        tileSignal.removeEventListener('abort', abort)
+        chatSignal.removeEventListener('abort', abort)
+      }
     },
     [chatId, coordinatorEpoch, key, onChatDenied],
   )

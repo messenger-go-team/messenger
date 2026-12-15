@@ -46,7 +46,7 @@ test('a sent photo decodes for both sides on a phone viewport and stays download
   expect(await readFile(await download.path())).toEqual(photo)
 })
 
-test('mixed photo and PDF stay the same height on mobile before loading and after scrolling', async ({
+test('mixed photo and PDF keep their height and recheck access after scrolling on mobile', async ({
   page, peer, request,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -64,6 +64,15 @@ test('mixed photo and PDF stay the same height on mobile before loading and afte
   await peer.route((url) => url.pathname.startsWith(`/chats/${chat}/attachments/`), async (route) => {
     if (route.request().method() === 'GET') {
       previews++
+      if (previews === 2) {
+        // History uses this response for both missing files and lost membership.
+        await route.fulfill({
+          status: 404,
+          headers: { 'cache-control': 'no-store' },
+          json: { code: 'attachment_not_found', message: 'Вложение не найдено.' },
+        })
+        return
+      }
       await pause
     }
     await route.continue()
@@ -107,10 +116,19 @@ test('mixed photo and PDF stay the same height on mobile before loading and afte
     })
     await expect(image).toHaveCount(0)
     expect(await measure()).toBeCloseTo(before, 0)
-    await area.scrollIntoViewIfNeeded()
-    await expect(image).toBeVisible()
+    const [freshResponse] = await Promise.all([
+      peer.waitForResponse((response) =>
+        response.request().method() === 'GET' &&
+        new URL(response.url()).pathname.startsWith(`/chats/${chat}/attachments/`),
+      ),
+      area.scrollIntoViewIfNeeded(),
+    ])
+    expect(freshResponse.status()).toBe(404)
+    expect(previews).toBe(2)
+    await expect(image).toHaveCount(0)
     expect(await measure()).toBeCloseTo(before, 0)
-    expect(previews).toBe(1)
+    await expect(row.getByRole('button', { name: 'Скачать: qa-photo.png' })).toBeVisible()
+    await expect(row.getByRole('button', { name: 'Скачать: qa-document.pdf' })).toBeEnabled()
   } finally {
     release()
   }
