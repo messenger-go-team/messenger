@@ -42,6 +42,10 @@ import {
 const OPEN = 1
 const ACK_TIMEOUT_CLOSE_CODE = 4000
 const HISTORY_SYNC_INTERVAL_MS = 30_000
+// History can see a commit before Chat fans it out via live Pub/Sub. Retain
+// only a short, bounded window of unseen WS candidates, scoped to this socket.
+const HISTORY_SOUND_WINDOW_MS = 60_000
+const MAX_HISTORY_SOUND_CANDIDATES = 2048
 const RECEIPT_ACK_TIMEOUT_MS = 10_000
 const MAX_TIMEOUT_DELAY_MS = 2_147_483_647
 const TYPING_MIN_INTERVAL_MS = 2_000
@@ -236,6 +240,7 @@ export class MessengerWebSocketClient {
   private transport: TransportState = 'idle'
   private historyState: HistorySyncState = 'not_started'
   private recoveringHistory = false
+  private recoveryHistoryFailed = false
   private hydratedHistory = false
   private authFailure: AuthFailureReason | undefined
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -252,9 +257,11 @@ export class MessengerWebSocketClient {
   private visibilityDocument: Document | null = null
   private bufferingMessages = false
   private bufferedMessages: MessageNewEvent[] = []
-  // These sets live only for one sync, not for the lifetime of the client.
   private readonly receivedLiveDuringSync = new Set<string>()
-  private readonly mergedHistoryDuringSync = new Set<string>()
+  private readonly historySoundCandidates = new Map<
+    string,
+    { chatId: string; seq: number; expiresAt: number }
+  >()
   private readonly handleVisibilityChange = (): void => {
     if (this.stopped || !this.history) return
     if (!this.isPageVisible()) {
@@ -316,7 +323,7 @@ export class MessengerWebSocketClient {
     this.bufferingMessages = false
     this.bufferedMessages = []
     this.receivedLiveDuringSync.clear()
-    this.mergedHistoryDuringSync.clear()
+    this.historySoundCandidates.clear()
     this.detachVisibilityListener()
     const socket = this.socket
     this.socket = null
@@ -612,6 +619,7 @@ export class MessengerWebSocketClient {
       }
       // A replacement socket must catch up with History before sending queued messages.
       this.recoveringHistory = reconnecting && this.history !== undefined
+      this.recoveryHistoryFailed = false
       this.authFailure = undefined
       this.setTransport('connected')
       if (!this.isCurrent(socket, generation)) return
@@ -644,6 +652,7 @@ export class MessengerWebSocketClient {
   private handleDisconnect(code: number, timedOut?: MutablePending): void {
     const socket = this.socket
     this.socket = null
+    this.historySoundCandidates.clear()
     this.clearChatActivity()
     if (timedOut) socket?.close(code, 'message acknowledgement timed out')
     this.clearStableTimer()
@@ -845,6 +854,13 @@ export class MessengerWebSocketClient {
     this.markSent(pending, event.payload)
   }
 
+  private liveSoundsReady(): boolean {
+    return (
+      !this.history ||
+      (this.hydratedHistory && (!this.recoveringHistory || this.recoveryHistoryFailed))
+    )
+  }
+
   private handleNew(event: MessageNewEvent): void {
     const pending = this.pending.get(event.payload.client_msg_id.toLowerCase())
     if (
@@ -854,18 +870,22 @@ export class MessengerWebSocketClient {
     ) {
       this.markSent(pending, event.payload)
     }
-    // Let History hydrate or recover silently. In an already hydrated client
-    // a live frame may race a routine GET containing that exact message.
+    // A routine GET may already have merged this same message and advanced
+    // its cursor. Keep the candidate until the first matching live frame.
     const { message_id, chat_id, sender_id, seq } = event.payload
     const id = message_id.toLowerCase()
     const chat = chat_id.toLowerCase()
     const bySequence = this.messageIdBySequence.get(chat + ':' + seq)
-    const knownBeforeSync = this.messagesById.has(id) && !this.mergedHistoryDuringSync.has(id)
+    const candidate = this.historySoundCandidates.get(id)
+    const matchesCandidate = candidate?.chatId === chat && candidate.seq === seq
+    if (matchesCandidate) this.historySoundCandidates.delete(id)
+    const isNew =
+      (matchesCandidate && candidate.expiresAt > performance.now()) ||
+      (!this.messagesById.has(id) && seq > this.getSyncedCursor(chat))
     const notify =
-      (!this.history || (this.hydratedHistory && !this.recoveringHistory)) &&
+      this.liveSoundsReady() &&
       sender_id.toLowerCase() !== this.currentUserId &&
-      seq > this.getSyncedCursor(chat) &&
-      !knownBeforeSync &&
+      isNew &&
       !this.receivedLiveDuringSync.has(id) &&
       (!bySequence || bySequence === id)
     if (this.bufferingMessages) {
@@ -1240,6 +1260,7 @@ export class MessengerWebSocketClient {
       for (const chatId of stagedCursors.keys()) this.queueDeliveredForKnownRange(chatId)
       if (this.recoveringHistory) this.recoveryVersion += 1
       this.recoveringHistory = false
+      this.recoveryHistoryFailed = false
       this.hydratedHistory = true
       this.setHistoryState('ready')
       this.historyRetryBackoff.reset()
@@ -1247,6 +1268,9 @@ export class MessengerWebSocketClient {
       this.scheduleHistoryPeriodicSync()
     } catch {
       if (syncGeneration !== this.historyGeneration || this.stopped) return
+      // Catch-up is HTTP only; it may keep failing while the replacement
+      // socket delivers new events. Leave recovery/retry state unchanged.
+      if (this.recoveringHistory) this.recoveryHistoryFailed = true
       this.commitBufferedMessages()
       this.setHistoryState('error')
       this.scheduleHistoryRetry()
@@ -1312,7 +1336,6 @@ export class MessengerWebSocketClient {
     this.bufferedMessages = []
     this.bufferingMessages = false
     this.receivedLiveDuringSync.clear()
-    this.mergedHistoryDuringSync.clear()
     for (const event of messages) this.mergeNew(event)
     if (messages.length > 0) this.liveMessageVersion += 1
     this.emit()
@@ -1336,8 +1359,33 @@ export class MessengerWebSocketClient {
   private mergeHistory(message: HistoryMessage): void {
     const count = this.messagesById.size
     this.mergeMessage(message)
-    if (this.hydratedHistory && !this.recoveringHistory && this.messagesById.size > count)
-      this.mergedHistoryDuringSync.add(message.id.toLowerCase())
+    const id = message.id.toLowerCase()
+    const chatId = message.chat_id.toLowerCase()
+    // Reconnect History is also silent, but may win the same race with live
+    // fanout. A frame received before recovery settles consumes its candidate
+    // without playing, and known/initial History rows never become candidates.
+    if (
+      !this.hydratedHistory ||
+      this.messagesById.size === count ||
+      message.sender_id.toLowerCase() === this.currentUserId ||
+      this.receivedLiveDuringSync.has(id) ||
+      message.seq <= this.getSyncedCursor(chatId)
+    )
+      return
+    const now = performance.now()
+    for (const [oldest, candidate] of this.historySoundCandidates) {
+      if (
+        candidate.expiresAt > now &&
+        this.historySoundCandidates.size < MAX_HISTORY_SOUND_CANDIDATES
+      )
+        break
+      this.historySoundCandidates.delete(oldest)
+    }
+    this.historySoundCandidates.set(id, {
+      chatId,
+      seq: message.seq,
+      expiresAt: now + HISTORY_SOUND_WINDOW_MS,
+    })
   }
 
   private mergeMessage(message: StoredMessage): void {
