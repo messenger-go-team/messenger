@@ -107,6 +107,26 @@ describe('sent photos', () => {
     expect(load).not.toHaveBeenCalled()
   })
 
+  it.each([700 * 1024, 10 * 1024 * 1024])('loads a %i-byte photo lazily', async (size) => {
+    const bytes = new Blob([new Uint8Array(size)])
+    const load = vi.fn(async () => bytes)
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:large-photo')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    const { container } = render(
+      <MessageAttachments
+        attachments={[{ ...photo, size_bytes: size }]}
+        preview={{ key: 'chat', load }}
+      />,
+    )
+
+    expect(load).not.toHaveBeenCalled()
+    intersect(0)
+    await waitFor(() =>
+      expect(container.querySelector('img')).toHaveAttribute('src', 'blob:large-photo'),
+    )
+    expect(load).toHaveBeenCalledExactlyOnceWith(photo.id, expect.any(AbortSignal))
+  })
+
   it('keeps large photos downloadable without starting an automatic preview', () => {
     const load = vi.fn()
     render(

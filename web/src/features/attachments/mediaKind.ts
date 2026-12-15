@@ -8,8 +8,8 @@ export function areMessageAttachmentsMedia(attachments?: readonly MessageAttachm
   )
 }
 
-// Larger originals remain available for explicit download until the server offers thumbnails.
-export const MAX_AUTO_PREVIEW_BYTES = 512 * 1024
+// Match the standard 10 MiB per-file upload limit while previews use original bytes.
+export const MAX_AUTO_PREVIEW_BYTES = 10 * 1024 * 1024
 
 export type RasterType = 'image/jpeg' | 'image/png' | 'image/webp'
 

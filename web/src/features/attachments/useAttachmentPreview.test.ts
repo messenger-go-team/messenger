@@ -26,6 +26,20 @@ describe('useAttachmentPreview', () => {
     expect(fetch).toHaveBeenLastCalledWith('old-chat', 'photo', 'renewed', expect.any(AbortSignal))
   })
 
+  it('accepts a 10 MiB response but rejects one byte over the ceiling', async () => {
+    const bytes = new Blob([new Uint8Array(10 * 1024 * 1024)])
+    vi.spyOn(api, 'downloadAttachment')
+      .mockResolvedValueOnce({ ...resultFile, blob: bytes })
+      .mockResolvedValueOnce({ ...resultFile, blob: new Blob([bytes, 'x']) })
+    const { result } = renderHook(() => useAttachmentPreview(scope))
+    const signal = new AbortController().signal
+
+    await expect(result.current?.load('photo', signal)).resolves.toBe(bytes)
+    await expect(result.current?.load('photo', signal)).rejects.toThrow(
+      'Attachment preview is too large',
+    )
+  })
+
   it('requests the same photo again and does not reuse bytes when History now returns 404', async () => {
     const fetch = vi
       .spyOn(api, 'downloadAttachment')
