@@ -25,7 +25,7 @@ TEMPLATE = (
     '}}{{println .}}{{end}}{{end}}'
 )
 QUERY = """
-SELECT coalesce(sum(size_bytes), 0), coalesce(sum(reserved_bytes), 0)
+SELECT coalesce(sum(size_bytes + coalesce(octet_length(thumbnail_data), 0)), 0), coalesce(sum(reserved_bytes), 0)
 FROM history.attachments;
 """
 POSTGRES = '''

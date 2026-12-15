@@ -38,7 +38,7 @@ class AttachmentStorageTest(unittest.TestCase):
         if args[:2] == ("exec", self.pg):
             self.assertEqual(args[-2], storage.database_name(self.project))
             self.assertIn("default_transaction_read_only=on", args[4])
-            self.assertIn("sum(size_bytes)", args[-1])
+            self.assertIn("sum(size_bytes + coalesce(octet_length(thumbnail_data), 0))", args[-1])
             self.assertIn("sum(reserved_bytes)", args[-1])
             return self.usage
         self.fail(f"unexpected docker invocation {args}")

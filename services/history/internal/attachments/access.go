@@ -65,6 +65,13 @@ func checkUploadReservation(ctx context.Context, tx *sql.Tx, chat, user string) 
 	return nil
 }
 
+const downloadAccessSQL = `
+		FROM history.attachments a
+		JOIN history.messages msg ON msg.id=a.message_id AND msg.chat_id=a.chat_id
+		JOIN history.chats c ON c.id=a.chat_id AND c.type='personal'
+		JOIN history.chat_members member ON member.chat_id=a.chat_id AND member.user_id=$2
+		WHERE a.chat_id=$1 AND a.id=$3 AND a.state='ready'`
+
 // OpenDownload authorizes and looks up the file in one statement. Neither
 // an absent membership nor a mismatched/unattached ID discloses metadata.
 func (s *Store) OpenDownload(ctx context.Context, chat, user, id string) (Metadata, io.ReadCloser, error) {
@@ -72,12 +79,7 @@ func (s *Store) OpenDownload(ctx context.Context, chat, user, id string) (Metada
 	defer cancel()
 	var m Metadata
 	err := s.DB.QueryRowContext(ctx, `
-		SELECT a.object_key, a.filename, a.size_bytes
-		FROM history.attachments a
-		JOIN history.messages msg ON msg.id=a.message_id AND msg.chat_id=a.chat_id
-		JOIN history.chats c ON c.id=a.chat_id AND c.type='personal'
-		JOIN history.chat_members member ON member.chat_id=a.chat_id AND member.user_id=$2
-		WHERE a.chat_id=$1 AND a.id=$3 AND a.state='ready'`, chat, user, id).Scan(&m.ObjectKey, &m.Filename, &m.Size)
+		SELECT a.object_key, a.filename, a.size_bytes`+downloadAccessSQL, chat, user, id).Scan(&m.ObjectKey, &m.Filename, &m.Size)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Metadata{}, nil, chats.ErrNotFound
 	}

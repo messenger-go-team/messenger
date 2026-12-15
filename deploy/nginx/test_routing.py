@@ -167,6 +167,7 @@ http {{
             ("GET", "/attachments/limits", "history"),
             ("POST", "/chats/id/attachments", "history"),
             ("GET", "/chats/id/attachments/file-id", "history"),
+            ("GET", "/chats/id/attachments/file-id/thumbnail", "history"),
             ("GET", "/chats/id/receipts", "history"),
             ("GET", "/chats/id/receipts?unexpected=%ZZ", "history"),
             ("GET", "/chats/id/messages/target/context?limit=3", "history"),
@@ -200,7 +201,7 @@ http {{
                 "/later/%2e%2e/internal/users/id", "/auth/%2e%2e/internal/users/id",
                 "/chats/id/messages/target/context/extra", "/chats/id/context", "/chats/id/receipts/extra",
                 "/chats/id/messages/search/extra", "/attachments/limits/extra",
-                "/chats/id/attachments/file-id/extra", "/attachments/file-id",
+                "/chats/id/attachments/file-id/extra", "/chats/id/attachments/file-id/thumbnail/extra", "/attachments/file-id",
                 "/users/id/avatar/extra", "/users/id/settings", "/users/x/y/avatar",
                 "/readyz", "/healthz", "/metrics", "/api/history", "/later-other",
             ):

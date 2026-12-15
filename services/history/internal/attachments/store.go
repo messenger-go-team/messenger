@@ -38,6 +38,7 @@ type Metadata struct {
 	ID, ObjectKey, ChatID, UploaderID, Filename, ContentType string
 	Size                                                     int64
 	ExpiresAt                                                time.Time
+	HasThumbnail                                             bool
 }
 
 // Upload reserves the maximum number of bytes before consuming the stream.
@@ -95,12 +96,8 @@ func (s *Store) upload(ctx context.Context, admitted *sql.Conn, chat, user, file
 	if block <= 0 {
 		return Metadata{}, errors.New("invalid attachment filesystem block size")
 	}
-	var used, reserved, reservedBlocks int64
-	// Sum per-file ceilings, not the ceiling of the aggregate. Division
-	// and remainder avoid overflow near the maximum logical file size.
-	if err = tx.QueryRowContext(reservationCtx, `SELECT coalesce(sum(size_bytes),0),coalesce(sum(reserved_bytes),0),
-		coalesce(sum(reserved_bytes / $1 + CASE WHEN reserved_bytes % $1 = 0 THEN 0 ELSE 1 END),0)
-		FROM history.attachments`, block).Scan(&used, &reserved, &reservedBlocks); err != nil {
+	used, reserved, reservedBlocks, err := storageUsage(reservationCtx, tx, block)
+	if err != nil {
 		return Metadata{}, err
 	}
 	// Read available blocks after the reservation snapshot: if an upload
@@ -210,6 +207,18 @@ func (s *Store) upload(ctx context.Context, admitted *sql.Conn, chat, user, file
 	complete = true
 	m.Size = size
 	return m, nil
+}
+
+// Sum per-file ceilings, not the ceiling of the aggregate. Division and
+// remainder avoid overflow near the maximum logical file size. Thumbnails
+// live in PostgreSQL, so their logical bytes count but not file reservations.
+func storageUsage(ctx context.Context, tx *sql.Tx, block int64) (used, reserved, reservedBlocks int64, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT
+		coalesce(sum(size_bytes + coalesce(octet_length(thumbnail_data), 0)), 0),
+		coalesce(sum(reserved_bytes), 0),
+		coalesce(sum(reserved_bytes / $1 + CASE WHEN reserved_bytes % $1 = 0 THEN 0 ELSE 1 END),0)
+		FROM history.attachments`, block).Scan(&used, &reserved, &reservedBlocks)
+	return
 }
 
 // Work in allocation blocks throughout to avoid overflowing byte counts.
