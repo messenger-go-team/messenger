@@ -1,3 +1,4 @@
+import { MessageChannel, type MessagePort } from 'node:worker_threads'
 import { describe, expect, it, vi } from 'vitest'
 import { buildOfflineShellSw } from './offlineShellSwSource'
 import { openNotification } from '../features/notifications/usePushNavigation'
@@ -11,7 +12,7 @@ const event = {
 }
 const scope = 'https://staging.tidingm.ru/app/'
 
-function worker(owner: string | null = event.user_id) {
+function worker(owner: string | null | (() => string | null) = event.user_id, tryWarm = false) {
   const listeners = new Map<string, (input: unknown) => void>()
   const showNotification = vi.fn(async (title: string, options: NotificationOptions) => {
     void title
@@ -27,10 +28,18 @@ function worker(owner: string | null = event.user_id) {
     focus: vi.fn(async (...args: unknown[]) => {
       void args
     }),
-    postMessage: vi.fn(),
+    postMessage: vi.fn((data: unknown, ports: MessagePort[]) => {
+      void data
+      void ports
+    }),
+    navigate: vi.fn(async (url: string): Promise<{ focus: () => Promise<void> } | null> => {
+      void url
+      return { focus: tab.focus }
+    }),
   }
   const matchAll = vi.fn(async () => [tab])
   const fake = {
+    MessageChannel: tryWarm ? MessageChannel : undefined,
     indexedDB: {
       open() {
         const req = {
@@ -40,7 +49,12 @@ function worker(owner: string | null = event.user_id) {
             transaction() {
               const tx = {
                 oncomplete: () => {},
-                objectStore: () => ({ get: () => ({ result: owner ? { owner } : undefined }) }),
+                objectStore: () => ({
+                  get: () => {
+                    const value = typeof owner === 'function' ? owner() : owner
+                    return { result: value ? { owner: value } : undefined }
+                  },
+                }),
               }
               queueMicrotask(() => tx.oncomplete())
               return tx
@@ -102,9 +116,12 @@ describe('generated Tiding push worker and authenticated navigation', () => {
     expect(sw.tab.focus).toHaveBeenCalledOnce()
     expect(sw.openWindow).not.toHaveBeenCalled()
     const navigate = vi.fn()
-    const { hash } = sw.tab.postMessage.mock.calls[0][0]
-    expect(openNotification(hash, event.user_id, navigate, false)).toBe(true)
-    expect(navigate).toHaveBeenCalledExactlyOnceWith('/chats/' + event.chat_id, { replace: false })
+    expect(sw.tab.navigate).toHaveBeenCalledOnce()
+    const launch = new URL(sw.tab.navigate.mock.calls[0][0])
+    expect(launch.origin + launch.pathname).toBe(scope)
+    expect(launch.search).toBe('?notification=1')
+    expect(openNotification(launch.hash, event.user_id, navigate, true)).toBe(true)
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/chats/' + event.chat_id, { replace: true })
   })
   it('opens the original later message on a cold start; ignores external targets', async () => {
     const sw = worker()
@@ -118,7 +135,8 @@ describe('generated Tiding push worker and authenticated navigation', () => {
     expect(sw.showNotification.mock.calls[0][1]).not.toHaveProperty('silent')
     await sw.click(reminder)
     const url = new URL(sw.openWindow.mock.calls[0][0])
-    expect(url.origin + url.pathname + url.search).toBe(scope)
+    expect(url.origin + url.pathname).toBe(scope)
+    expect(url.search).toBe('?notification=1')
     const navigate = vi.fn()
     expect(openNotification(url.hash, 'another-user', navigate, true)).toBe(false)
     expect(openNotification(url.hash, event.user_id, navigate, true)).toBe(true)
@@ -133,24 +151,85 @@ describe('generated Tiding push worker and authenticated navigation', () => {
       },
     })
   })
+  it('focuses an acknowledged ready tab without reloading it', async () => {
+    const sw = worker(event.user_id, true)
+    sw.tab.postMessage.mockImplementationOnce((data, [port]) => {
+      expect(data).toMatchObject({
+        type: 'tiding:open-notification',
+        hash: expect.stringContaining('#notification/message/'),
+      })
+      port.postMessage('tiding:notification-opened')
+      port.close()
+    })
+    await sw.click(event)
+    expect(sw.tab.focus).toHaveBeenCalledOnce()
+    expect(sw.tab.navigate).not.toHaveBeenCalled()
+    expect(sw.openWindow).not.toHaveBeenCalled()
+  })
+
+  it('uses a durable URL and cold fallback without any React message listener', async () => {
+    const sw = worker(event.user_id, true)
+    // An old app document ignores the offer; model the platform closing its port.
+    sw.tab.postMessage.mockImplementationOnce((_data, [port]) => port.close())
+    sw.tab.navigate.mockResolvedValue(null)
+    await sw.click(event)
+    expect(sw.tab.navigate).toHaveBeenCalledOnce()
+    expect(sw.openWindow).toHaveBeenCalledExactlyOnceWith(sw.tab.navigate.mock.calls[0][0])
+  })
+
+  it('does not navigate an already bootstrapping launch solely by changing its hash', async () => {
+    const sw = worker()
+    sw.tab.url = scope + '?notification=1#previous'
+    await sw.click(event)
+    expect(sw.tab.navigate).not.toHaveBeenCalled()
+    expect(sw.openWindow).toHaveBeenCalledOnce()
+  })
+
   it.each([null, 'another-user'])(
-    'drops payload and click after logout or account switch (%s)',
+    'keeps userVisibleOnly without account content or navigation after logout (%s)',
     async (owner) => {
       const sw = worker(owner)
       await sw.push(event)
       await sw.click(event)
-      expect(sw.showNotification).not.toHaveBeenCalled()
+      expect(sw.showNotification).toHaveBeenCalledExactlyOnceWith('Tiding', {
+        body: 'Уведомление недоступно',
+        tag: 'tiding:unavailable',
+        silent: true,
+      })
       expect(sw.openWindow).not.toHaveBeenCalled()
-      expect(sw.tab.postMessage).not.toHaveBeenCalled()
+      expect(sw.tab.navigate).not.toHaveBeenCalled()
     },
   )
+
+  it('rechecks the marker after listing tabs if logout races with delivery', async () => {
+    let owner: string | null = event.user_id
+    const sw = worker(() => owner)
+    sw.matchAll.mockImplementationOnce(async () => {
+      owner = null
+      return []
+    })
+    await sw.push(event)
+    expect(sw.showNotification).toHaveBeenCalledExactlyOnceWith('Tiding', {
+      body: 'Уведомление недоступно',
+      tag: 'tiding:unavailable',
+      silent: true,
+    })
+  })
+
   it('rejects invalid IDs, unknown types and malformed links', async () => {
     const sw = worker()
     await sw.push({ ...event, chat_id: '../../admin' })
     await sw.push({ ...event, type: 'other' })
     await sw.click({ ...event, event_id: 'invalid' })
-    expect(sw.showNotification).not.toHaveBeenCalled()
-    expect(sw.tab.postMessage).not.toHaveBeenCalled()
+    expect(sw.showNotification).toHaveBeenCalledTimes(2)
+    for (const [, options] of sw.showNotification.mock.calls) {
+      expect(options).toEqual({
+        body: 'Уведомление недоступно',
+        tag: 'tiding:unavailable',
+        silent: true,
+      })
+    }
+    expect(sw.tab.navigate).not.toHaveBeenCalled()
     const navigate = vi.fn()
     expect(
       openNotification(

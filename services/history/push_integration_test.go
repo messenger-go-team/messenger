@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"strings"
@@ -228,4 +229,64 @@ func TestWebPushDeliveryIntegration(t *testing.T) {
 	request("PUT", bearer, body, 204)
 	request("DELETE", bearer, del, 204)
 	request("PUT", a, body, 204)
+}
+
+// The registration cap must recover without needing a new chat message or a
+// provider's 410. An unknown session status must never be treated as revoked.
+func TestWebPushReclaimsInactiveBindingsAtCap(t *testing.T) {
+	db := historyDatabase(t)
+	applyHistoryMigration(t, db, "000002_later_entries")
+	applyHistoryMigration(t, db, "000007_web_push")
+	ctx := t.Context()
+	authFailure := errors.New("Auth unavailable")
+	sessions := make(pushTestSessions)
+	svc := &push.Service{DB: db, Sessions: sessions}
+	sub := func(n int) push.Subscription {
+		return push.Subscription{Endpoint: fmt.Sprintf("https://fcm.googleapis.com/fcm/send/sub-%d", n)}
+	}
+	sid := func(n int) string {
+		return fmt.Sprintf("f0000000-0000-4000-8000-%012d", n)
+	}
+	for i := 1; i <= 16; i++ {
+		sessions[sid(i)] = nil
+		if err := svc.Subscribe(ctx, userB, sid(i), sub(i)); err != nil {
+			t.Fatal("seed live subscription:", err)
+		}
+	}
+	sessions[sid(17)] = nil
+	if err := svc.Subscribe(ctx, userB, sid(17), sub(17)); !errors.Is(err, push.ErrConflict) {
+		t.Fatal("must keep all live sessions and enforce cap:", err)
+	}
+	sessions[sid(1)] = authFailure
+	if err := svc.Subscribe(ctx, userB, sid(17), sub(17)); !errors.Is(err, authFailure) {
+		t.Fatal("Auth outage must not evict a binding:", err)
+	}
+	sessions[sid(1)] = nil
+	old, err := svc.EndpointHashes(ctx, userB, sid(1))
+	if err != nil || len(old) != 1 {
+		t.Fatal("binding was removed during Auth outage", err)
+	}
+	delete(sessions, sid(1))
+	if err := svc.Subscribe(ctx, userB, sid(17), sub(17)); err != nil {
+		t.Fatal("expired subscription must not consume quiet account's limit:", err)
+	}
+	var total, oldCount int
+	if err := db.QueryRowContext(ctx, `SELECT count(*),count(*) FILTER(WHERE session_id=$2)
+ FROM history.push_subscriptions WHERE user_id=$1`, userB, sid(1)).Scan(&total, &oldCount); err != nil || total != 16 || oldCount != 0 {
+		t.Fatalf("expected 16 live and no expired binding, got %d/%d: %v", total, oldCount, err)
+	}
+	// The same endpoint cannot change account even if the other account's
+	// refresh session is revoked (and no provider has resolved it yet).
+	sessions[sid(18)] = nil
+	delete(sessions, sid(2))
+	if err := svc.Subscribe(ctx, userA, sid(18), sub(2)); !errors.Is(err, push.ErrConflict) {
+		t.Fatal("cross-account endpoint must remain protected:", err)
+	}
+}
+
+type pushTestSessions map[string]error
+
+func (sessions pushTestSessions) PushSessionActive(_ context.Context, _, sid string) (bool, error) {
+	err, exists := sessions[sid]
+	return exists && err == nil, err
 }

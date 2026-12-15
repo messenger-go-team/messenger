@@ -42,14 +42,27 @@ export function usePushNavigation() {
         void navigate(owner ? '/' : '/login', { replace: true })
       return
     }
-    if (!owner || !navigator.serviceWorker) return
+    const sw = navigator.serviceWorker
+    if (!owner || !sw) return
     const recipient = owner
     function open(event: MessageEvent) {
-      if (!event.source || event.source !== navigator.serviceWorker.controller) return
-      if (event.data?.type === 'tiding:open-notification' && typeof event.data.hash === 'string')
-        openNotification(event.data.hash, recipient, navigate, false)
+      if (!event.source || event.source !== sw.controller) return
+      const { data } = event
+      if (
+        data?.type !== 'tiding:open-notification' ||
+        typeof data.hash !== 'string' ||
+        typeof data.expiresAt !== 'number' ||
+        !Number.isFinite(data.expiresAt) ||
+        data.expiresAt <= Date.now() ||
+        !event.ports[0]
+      )
+        return
+      const reply = event.ports[0]
+      if (openNotification(data.hash, recipient, navigate, false))
+        reply.postMessage('tiding:notification-opened')
+      reply.close()
     }
-    navigator.serviceWorker.addEventListener('message', open)
-    return () => navigator.serviceWorker.removeEventListener('message', open)
+    sw.addEventListener('message', open)
+    return () => sw.removeEventListener('message', open)
   }, [hash, owner, isReady, sessionLoadError, navigate])
 }

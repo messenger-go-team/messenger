@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createHash, webcrypto } from 'node:crypto'
-import { enablePush, pushStatus, deviceBinding, vapidKey } from './push'
+import { enablePush, pushStatus, deviceBinding, vapidKey, releasePushSession } from './push'
 import {
   getSharedRefreshCoordinator,
   resetSharedRefreshCoordinatorForTests,
@@ -85,6 +85,7 @@ function device() {
   vi.stubGlobal('crypto', webcrypto)
   const subscription = {
     endpoint: 'https://example.invalid/synthetic',
+    options: { applicationServerKey: vapidKey(key).buffer },
     toJSON: () => ({ keys: { auth: 'fake-auth', p256dh: 'fake-key' } }),
     unsubscribe: vi.fn().mockResolvedValue(true),
   }
@@ -93,11 +94,28 @@ function device() {
     getSubscription: vi.fn().mockResolvedValue(subscription),
   } as unknown as PushManager
   const scope = new URL(import.meta.env.BASE_URL, location.href).href
-  const reg = { scope, active: { scriptURL: new URL('sw.js', scope).href }, pushManager: manager }
-  vi.stubGlobal('navigator', { serviceWorker: { getRegistration: async () => reg } })
+  const closeNotice = vi.fn()
+  const reg = {
+    scope,
+    active: { scriptURL: new URL('sw.js', scope).href },
+    pushManager: manager,
+    getNotifications: async () => [{ close: closeNotice }],
+  }
+  let locked = Promise.resolve<void>(undefined)
+  const locks = {
+    request<T>(_name: string, operation: () => Promise<T>) {
+      const queued = locked.then(operation)
+      locked = queued.then(
+        () => undefined,
+        () => undefined,
+      )
+      return queued
+    },
+  }
+  vi.stubGlobal('navigator', { locks, serviceWorker: { getRegistration: async () => reg } })
   const request = vi.fn()
   vi.stubGlobal('fetch', request)
-  return { request, manager, subscription }
+  return { request, manager, subscription, closeNotice }
 }
 
 describe('server-backed push state', () => {
@@ -122,7 +140,7 @@ describe('server-backed push state', () => {
     ])
     expect(manager.subscribe).toHaveBeenCalledOnce()
     expect(subscription.unsubscribe).not.toHaveBeenCalled()
-    await expect(deviceBinding()).resolves.toEqual(session)
+    await expect(deviceBinding()).resolves.toMatchObject(session)
   })
   it('does not retry the old subscription if a user changes during refresh', async () => {
     const { request, manager } = device()
@@ -159,5 +177,100 @@ describe('server-backed push state', () => {
     )
     expect(subscription.unsubscribe).not.toHaveBeenCalled()
     await expect(deviceBinding()).resolves.toEqual(session)
+  })
+  it('marks a rotated VAPID key off even when the server still knows the endpoint', async () => {
+    const { request, manager, subscription } = device()
+    const otherKey = btoa(String.fromCharCode(4, ...Array(64).fill(17))).replaceAll('=', '')
+    const hash = createHash('sha256').update(subscription.endpoint).digest('hex')
+    await deviceBinding(session)
+    request
+      .mockResolvedValueOnce(
+        Response.json({ enabled: true, public_key: otherKey, endpoint_hashes: [hash] }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    await expect(
+      pushStatus(session, 'bearer', new AbortController().signal),
+    ).resolves.toMatchObject({
+      active: false,
+      config: { public_key: otherKey },
+    })
+    expect(subscription.unsubscribe).toHaveBeenCalledOnce()
+    expect(manager.subscribe).not.toHaveBeenCalled()
+    expect(request.mock.calls[1][1].method).toBe('DELETE')
+    await expect(deviceBinding()).resolves.toBeUndefined()
+  })
+
+  it('revokes the binding and browser subscription without waiting for a stalled status GET', async () => {
+    const { request, subscription, closeNotice } = device()
+    const login = { ...session, owner: 'logout-test' }
+    await deviceBinding(login)
+    let resolveStatus!: (response: Response) => void
+    request
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveStatus = resolve
+          }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    const status = pushStatus(login, 'bearer', new AbortController().signal)
+    const settled = expect(status).rejects.toThrow('Session changed')
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+    releasePushSession(login.owner, login.epoch, 'bearer')
+    await vi.waitFor(() => expect(subscription.unsubscribe).toHaveBeenCalledOnce())
+    expect(closeNotice).toHaveBeenCalledOnce()
+    await expect(deviceBinding()).resolves.toBeUndefined()
+    resolveStatus(Response.json({ enabled: true, public_key: key, endpoint_hashes: [] }))
+    await settled
+  })
+
+  it('does not restore the binding if logout occurs while enrolling the endpoint', async () => {
+    const { request, manager, subscription } = device()
+    const login = { ...session, owner: 'pending-enrollment' }
+    let resolvePut!: (response: Response) => void
+    request
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolvePut = resolve
+          }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    const pending = enablePush(login, 'bearer', key, manager)
+    const settled = expect(pending).rejects.toThrow('Subscription changed')
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+    releasePushSession(login.owner, login.epoch, 'bearer')
+    resolvePut(new Response(null, { status: 204 }))
+    await settled
+    await expect(deviceBinding()).resolves.toBeUndefined()
+    expect(subscription.unsubscribe).toHaveBeenCalledOnce()
+    expect(request.mock.calls[1][1].method).toBe('DELETE')
+  })
+  it('does not retire a freshly enabled endpoint using an older pending GET response', async () => {
+    const { request, manager, subscription } = device()
+    const hash = createHash('sha256').update(subscription.endpoint).digest('hex')
+    let resolveStatus!: (response: Response) => void
+    request
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveStatus = resolve
+          }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        Response.json({ enabled: true, public_key: key, endpoint_hashes: [hash] }),
+      )
+    const pending = pushStatus(session, 'bearer', new AbortController().signal)
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+    await expect(enablePush(session, 'bearer', key, manager)).resolves.toBe(true)
+    resolveStatus(Response.json({ enabled: true, public_key: key, endpoint_hashes: [] }))
+    await expect(pending).resolves.toMatchObject({ active: true })
+    expect(request.mock.calls.map(([, options]) => options.method)).toEqual([
+      undefined,
+      'PUT',
+      undefined,
+    ])
+    expect(subscription.unsubscribe).not.toHaveBeenCalled()
   })
 })

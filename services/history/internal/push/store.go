@@ -59,6 +59,71 @@ func (s *Service) Subscribe(ctx context.Context, user, sid string, sub Subscript
 	if !active {
 		return ErrSession
 	}
+	err = s.putSubscription(ctx, user, sid, sub, nil)
+	if !errors.Is(err, ErrConflict) {
+		return err
+	}
+	// A browser may have been reset or a session expired without ever receiving
+	// a push. Reclaim only old sessions definitively invalidated by Auth, before
+	// retrying the capped insert. Do not hold a DB transaction while calling Auth.
+	obsolete, err := s.inactiveSubscriptions(ctx, user, sid)
+	if err != nil {
+		return err
+	}
+	if len(obsolete) == 0 {
+		return ErrConflict
+	}
+	active, err = s.Sessions.PushSessionActive(ctx, user, sid)
+	if err != nil {
+		return err
+	}
+	if !active {
+		return ErrSession
+	}
+	return s.putSubscription(ctx, user, sid, sub, obsolete)
+}
+
+func (s *Service) inactiveSubscriptions(ctx context.Context, user, currentSession string) ([]string, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id,session_id FROM history.push_subscriptions
+ WHERE user_id=$1 AND session_id<>$2 ORDER BY id LIMIT 16`, user, currentSession)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	type binding struct{ id, sid string }
+	var candidates []binding
+	for rows.Next() {
+		var candidate binding
+		if err := rows.Scan(&candidate.id, &candidate.sid); err != nil {
+			return nil, err
+		}
+		candidates = append(candidates, candidate)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	sessions := make(map[string]bool)
+	var obsolete []string
+	for _, candidate := range candidates {
+		active, checked := sessions[candidate.sid]
+		if !checked {
+			active, err = s.Sessions.PushSessionActive(ctx, user, candidate.sid)
+			if err != nil {
+				return nil, err
+			}
+			sessions[candidate.sid] = active
+		}
+		if !active {
+			obsolete = append(obsolete, candidate.id)
+		}
+	}
+	return obsolete, nil
+}
+
+func (s *Service) putSubscription(ctx context.Context, user, sid string, sub Subscription, obsolete []string) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -66,6 +131,14 @@ func (s *Service) Subscribe(ctx context.Context, user, sid string, sub Subscript
 	defer func() { _ = tx.Rollback() }()
 	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 267))`, user); err != nil {
 		return err
+	}
+	for _, id := range obsolete {
+		// An endpoint recreated since the snapshot has a new row ID. Never
+		// delete another account's binding or the currently enrolling session.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM history.push_subscriptions
+ WHERE id=$1 AND user_id=$2 AND session_id<>$3`, id, user, sid); err != nil {
+			return err
+		}
 	}
 	// Do not reassign an endpoint across accounts or sessions, even when an
 	// old tab retries after logout. Cap new endpoints per recipient.
