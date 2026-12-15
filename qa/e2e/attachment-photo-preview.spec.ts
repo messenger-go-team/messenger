@@ -39,6 +39,17 @@ test('a sent photo decodes for both sides on a phone viewport and stays download
 
   await reloadAndReadHistory(peer, chatId)
   await expect(recipient.locator('.attachment-message-preview img')).toBeVisible()
+  for (const [client, row] of [[page, sender], [peer, recipient]] as const) {
+    const trigger = row.getByRole('button', { name: 'Открыть фото: qa-photo.png', exact: true })
+    await trigger.click()
+    const viewer = client.getByRole('dialog', { name: 'Просмотр фото' })
+    const image = viewer.getByRole('img', { name: 'qa-photo.png', exact: true })
+    await expect(image).toBeVisible()
+    expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(192)
+    await client.keyboard.press('Escape')
+    await expect(viewer).toBeHidden()
+    await expect(trigger).toBeFocused()
+  }
   const [download] = await Promise.all([
     peer.waitForEvent('download'),
     recipient.getByRole('button', { name: 'Скачать: qa-photo.png', exact: true }).click(),
@@ -194,7 +205,36 @@ test('large photo preview and download have separate targets at 320 and 360 px',
     expect(await readFile(await download.path())).toEqual(photo)
     await expect(row.locator('.attachment-message-preview img')).toHaveCount(0)
 
+    const requested: string[] = []
+    const downloads: string[] = []
+    client.on('request', (request) => {
+      const url = new URL(request.url())
+      if (request.method() === 'GET' && url.pathname.startsWith(`/chats/${chat}/attachments/`)) {
+        requested.push(url.pathname)
+      }
+    })
+    client.on('download', (event) => downloads.push(event.suggestedFilename()))
+
     await row.getByRole('button', { name: 'Показать фото: large-1.png', exact: true }).click()
-    await expect(row.locator('.attachment-message-preview img[data-ready]')).toBeVisible()
+    const viewer = client.getByRole('dialog', { name: 'Просмотр фото' })
+    await expect(viewer.getByRole('img', { name: 'large-1.png', exact: true })).toBeVisible()
+    await expect(viewer.getByText('1 из 3')).toBeVisible()
+    expect(requested).toHaveLength(1)
+
+    await client.keyboard.press('ArrowRight')
+    await expect(viewer.getByRole('img', { name: 'large-2.png', exact: true })).toBeVisible()
+    await expect(viewer.getByText('2 из 3')).toBeVisible()
+    expect(requested).toHaveLength(2)
+    expect(requested[1]).not.toBe(requested[0])
+    expect(downloads).toEqual([])
+
+    const [original] = await Promise.all([
+      client.waitForEvent('download'),
+      viewer.getByRole('button', { name: 'Скачать оригинал', exact: true }).click(),
+    ])
+    expect(original.suggestedFilename()).toBe('large-2.png')
+    expect(await readFile(await original.path())).toEqual(photo)
+    await viewer.getByRole('button', { name: 'Закрыть просмотр фото', exact: true }).click()
+    await expect(viewer).toBeHidden()
   }
 })

@@ -1,124 +1,39 @@
-import { useEffect, useRef, useState } from 'react'
-import { type MessageAttachment } from '@/api/attachments'
-
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import type { MessageAttachment } from '@/api/attachments'
 import { MAX_AUTO_PREVIEW_BYTES, type RasterType } from './mediaKind'
-
-export type AttachmentPreviewLoader = (id: string, signal: AbortSignal) => Promise<Blob>
-
-// A long thread can expose many tiles at once. Do not fetch a screenful of originals in parallel.
-const waiting = new Set<() => void>()
-let inFlight = 0
-
-async function previewSlot(signal: AbortSignal, load: () => Promise<Blob>): Promise<Blob | null> {
-  if (signal.aborted) return null
-  const acquired = await new Promise<boolean>((resolve) => {
-    const ready = () => {
-      waiting.delete(ready)
-      signal.removeEventListener('abort', ready)
-      const canStart = !signal.aborted
-      if (canStart) inFlight += 1
-      resolve(canStart)
-    }
-    if (inFlight < 3) ready()
-    else {
-      waiting.add(ready)
-      signal.addEventListener('abort', ready, { once: true })
-    }
-  })
-  if (!acquired) return null
-  try {
-    return signal.aborted ? null : await load()
-  } finally {
-    inFlight -= 1
-    waiting.values().next().value?.()
-  }
-}
+import { type AttachmentPreviewLoader, useAttachmentPhotoSource } from './useAttachmentPhotoSource'
 
 interface PreviewProps {
   file: MessageAttachment
   mediaType: RasterType
   load: AttachmentPreviewLoader
+  onOpen: (trigger: HTMLButtonElement, blob?: Blob) => void
 }
 
-function VisibleAttachmentImage({
-  file,
-  mediaType,
-  load,
-  onResult,
-}: PreviewProps & { onResult?: (status: 'ready' | 'failed') => void }) {
-  const [url, setURL] = useState<string>()
-  const [decoded, setDecoded] = useState(false)
-  const { id, size_bytes: expectedSize } = file
-
-  useEffect(() => {
-    const controller = new AbortController()
-    let objectURL: string | undefined
-    void previewSlot(controller.signal, () => load(id, controller.signal))
-      .then((blob) => {
-        if (controller.signal.aborted) return
-        if (!blob || blob.size !== expectedSize || blob.size === 0) {
-          onResult?.('failed')
-          return
-        }
-        // Downloads deliberately use octet-stream. Only use History's verified raster MIME
-        // in an image element; don't change the endpoint's attachment response.
-        objectURL = URL.createObjectURL(blob.slice(0, blob.size, mediaType))
-        setURL(objectURL)
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) onResult?.('failed')
-        // A preview is optional; the regular download controls stay available.
-      })
-    return () => {
-      controller.abort()
-      if (objectURL) URL.revokeObjectURL(objectURL)
-    }
-  }, [expectedSize, id, load, mediaType, onResult])
-
-  return url ? (
-    <img
-      src={url}
-      alt=""
-      decoding="async"
-      data-ready={decoded || undefined}
-      onLoad={() => {
-        setDecoded(true)
-        onResult?.('ready')
-      }}
-      onError={() => {
-        setURL(undefined)
-        onResult?.('failed')
-      }}
-    />
-  ) : null
-}
-
-function ManualAttachmentImage(props: PreviewProps) {
-  const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle')
-  const label =
-    status === 'loading'
-      ? 'Загрузка фото…'
-      : status === 'failed'
-        ? 'Повторить просмотр'
-        : 'Показать фото'
-
+function InlineAttachmentPhoto({ file, mediaType, load, onOpen }: PreviewProps) {
+  const source = useAttachmentPhotoSource(file, mediaType, load)
+  const [decoded, setDecoded] = useState<string>()
+  const [failed, setFailed] = useState<string>()
+  if (!source || failed === source.url) return null
+  const ready = decoded === source.url
   return (
-    <>
-      {status === 'loading' || status === 'ready' ? (
-        <VisibleAttachmentImage {...props} onResult={setStatus} />
-      ) : null}
-      {status !== 'ready' ? (
-        <button
-          type="button"
-          className="attachment-preview-trigger"
-          disabled={status === 'loading'}
-          aria-label={`${label}: ${props.file.file_name}`}
-          onClick={() => setStatus('loading')}
-        >
-          {label}
-        </button>
-      ) : null}
-    </>
+    <button
+      type="button"
+      className="attachment-preview-photo"
+      aria-label={`Открыть фото: ${file.file_name}`}
+      aria-haspopup="dialog"
+      hidden={!ready}
+      onClick={(event) => onOpen(event.currentTarget, source.blob)}
+    >
+      <img
+        src={source.url}
+        alt=""
+        decoding="async"
+        data-ready={ready || undefined}
+        onLoad={() => setDecoded(source.url)}
+        onError={() => setFailed(source.url)}
+      />
+    </button>
   )
 }
 
@@ -137,17 +52,28 @@ export function AttachmentMessagePreview(props: PreviewProps) {
     return () => observer.disconnect()
   }, [])
 
+  function open(event: MouseEvent<HTMLButtonElement>) {
+    props.onOpen(event.currentTarget)
+  }
+
   return (
     <span
       ref={container}
       className="attachment-message-preview"
       data-manual={!automatic || undefined}
-      aria-hidden={automatic || undefined}
     >
       {automatic ? (
-        visible && <VisibleAttachmentImage {...props} />
+        visible && <InlineAttachmentPhoto {...props} />
       ) : visible || typeof IntersectionObserver === 'undefined' ? (
-        <ManualAttachmentImage {...props} />
+        <button
+          type="button"
+          className="attachment-preview-trigger"
+          aria-haspopup="dialog"
+          aria-label={`Показать фото: ${props.file.file_name}`}
+          onClick={open}
+        >
+          Показать фото
+        </button>
       ) : null}
     </span>
   )

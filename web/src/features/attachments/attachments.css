@@ -599,12 +599,6 @@
   transform: none;
 }
 
-.attachment-message-media .attachment-message-preview[data-manual] img {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-
 .attachment-message-media .attachment-message-preview[data-manual] + .attachment-file-glyph {
   visibility: hidden;
 }
@@ -641,4 +635,168 @@
 .attachment-message:not(.attachment-message-media) .attachment-message-preview img {
   position: absolute;
   inset: 0;
+}
+
+.attachment-preview-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: zoom-in;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.attachment-preview-photo:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.attachment-photo-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  width: 100%;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  outline: none;
+  background: var(--background);
+  color: var(--foreground);
+  overscroll-behavior: contain;
+}
+
+.attachment-photo-toolbar {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  min-height: 64px;
+  padding-inline: 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+  color: var(--card-foreground);
+}
+
+.attachment-photo-toolbar .attachment-action:last-child {
+  grid-column: 3;
+}
+
+.attachment-photo-viewer .attachment-action {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.attachment-photo-viewer .attachment-action svg {
+  width: 20px;
+  height: 20px;
+}
+
+.attachment-photo-count {
+  grid-column: 2;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.attachment-photo-stage {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+  padding: 8px;
+}
+
+.attachment-photo-image {
+  display: grid;
+  grid-area: 1 / 1;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  touch-action: pan-y pinch-zoom;
+}
+
+.attachment-photo-image img {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+  user-select: none;
+  -webkit-touch-callout: none;
+  visibility: hidden;
+}
+
+.attachment-photo-image img[data-ready] {
+  visibility: visible;
+}
+
+.attachment-photo-status {
+  grid-area: 1 / 1;
+  max-width: 100%;
+  padding: 8px;
+  margin: 0;
+  text-align: center;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.attachment-photo-status + img {
+  grid-area: 1 / 1;
+}
+
+.attachment-photo-stage :is(.attachment-photo-previous, .attachment-photo-next) {
+  z-index: 1;
+  grid-area: 1 / 1;
+  align-self: center;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--card-foreground);
+}
+
+.attachment-photo-previous {
+  justify-self: start;
+}
+
+.attachment-photo-next {
+  justify-self: end;
+}
+
+.attachment-photo-stage .attachment-action[aria-disabled='true'] {
+  opacity: 0.44;
+  cursor: default;
+}
+
+.attachment-photo-download-error {
+  margin: 0;
+  padding: 8px 12px;
+  text-align: center;
+  color: var(--destructive);
+  font-size: 0.8125rem;
+}
+
+@media (min-width: 768px) {
+  .attachment-photo-stage {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    gap: 12px;
+    padding: 12px 16px;
+  }
+  .attachment-photo-stage .attachment-photo-image {
+    grid-column: 2;
+  }
+  .attachment-photo-stage .attachment-photo-next {
+    grid-column: 3;
+  }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+  .attachment-photo-toolbar {
+    min-height: 52px;
+  }
 }
