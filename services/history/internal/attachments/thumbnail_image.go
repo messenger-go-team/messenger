@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"image"
+	"image/color"
 	"image/jpeg"
 	"image/png"
 	"io"
@@ -73,18 +74,13 @@ func encodeThumbnail(ctx context.Context, source io.ReaderAt, size int64, kind s
 		cfg.Width > maxSourceEdge || cfg.Height > maxSourceEdge {
 		return "", nil
 	}
-	// Baseline JPEG from common 12 MP mobile cameras fits. Progressive JPEG
-	// retains coefficient arrays and 16-bit PNG uses larger pixel buffers.
+	// PNG can use up to 8 bytes per pixel; WebP can have an alpha plane.
 	maxPixels := 6_000_000
 	orientation := 1
 	if format == "jpeg" {
 		var baseline bool
 		orientation, baseline = jpegThumbnailInfo(newReader())
-		if baseline {
-			maxPixels = 13_000_000
-		} else {
-			maxPixels = 4_000_000
-		}
+		maxPixels = jpegThumbnailMaxPixels(cfg.ColorModel, baseline)
 	}
 	if cfg.Width*cfg.Height > maxPixels || ctx.Err() != nil {
 		return "", nil
@@ -123,6 +119,23 @@ func encodeThumbnail(ctx context.Context, source io.ReaderAt, size int64, kind s
 		}
 	}
 	return "", nil
+}
+
+// A baseline YCbCr or grayscale picture from a common 12 MP mobile camera
+// fits. RGB/CMYK conversion needs both decoded and final pixel buffers;
+// progressive JPEG also retains DCT coefficients until reconstruction.
+func jpegThumbnailMaxPixels(model color.Model, baseline bool) int {
+	standard := model == color.YCbCrModel || model == color.GrayModel
+	switch {
+	case baseline && standard:
+		return 13_000_000
+	case baseline:
+		return 6_000_000
+	case standard:
+		return 4_000_000
+	default:
+		return 2_500_000
+	}
 }
 
 // jpegThumbnailInfo reads only JPEG marker segments, up to 256 KiB. Only

@@ -47,3 +47,23 @@ func TestThumbnailImageOrientation(t *testing.T) {
 		t.Fatal("thumbnail returned after cancellation")
 	}
 }
+
+func TestJPEGThumbnailPixelBudgets(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		model    color.Model
+		baseline bool
+		want     int
+	}{
+		{"phone", color.YCbCrModel, true, 13_000_000},
+		{"grayscale", color.GrayModel, true, 13_000_000},
+		{"converted RGB", color.RGBAModel, true, 6_000_000},
+		{"converted CMYK", color.CMYKModel, true, 6_000_000},
+		{"progressive YCbCr", color.YCbCrModel, false, 4_000_000},
+		{"progressive CMYK", color.CMYKModel, false, 2_500_000},
+	} {
+		if got := jpegThumbnailMaxPixels(tc.model, tc.baseline); got != tc.want {
+			t.Errorf("%s input allows %d pixels; want %d", tc.name, got, tc.want)
+		}
+	}
+}
