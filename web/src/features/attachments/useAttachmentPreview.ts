@@ -6,7 +6,7 @@ import {
   isAttachmentChatDenial,
   requestForAttachmentSession,
 } from '@/api/attachments'
-import { MAX_AUTO_PREVIEW_BYTES } from './mediaKind'
+import { MAX_PREVIEW_BYTES } from './mediaKind'
 
 interface PreviewSession {
   key: string
@@ -71,7 +71,7 @@ export function useAttachmentPreview(scope: AttachmentScope, onChatDenied?: () =
           isCurrent,
           (jwt) => downloadAttachment(chatId, id, jwt, signal),
         )
-        if (blob.size > MAX_AUTO_PREVIEW_BYTES) throw new Error('Attachment preview is too large')
+        if (blob.size > MAX_PREVIEW_BYTES) throw new Error('Attachment preview is too large')
         return blob
       } catch (error: unknown) {
         if (isCurrent() && isAttachmentChatDenial(error)) {

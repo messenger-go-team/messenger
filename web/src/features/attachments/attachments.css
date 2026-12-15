@@ -540,6 +540,29 @@
   overflow: hidden;
 }
 
+.attachment-preview-trigger {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  transform: translate(-50%, -50%);
+  min-height: 44px;
+  max-width: calc(100% - 12px);
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.75rem;
+  line-height: 1.15;
+  pointer-events: auto;
+}
+
+.attachment-preview-trigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
 .attachment-message-preview img {
   display: block;
   width: 100%;
