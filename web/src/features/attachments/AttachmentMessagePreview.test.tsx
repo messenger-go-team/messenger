@@ -289,6 +289,124 @@ describe('sent photos', () => {
     expect(revoke).toHaveBeenCalledWith('blob:back')
   })
 
+  it('uses touch edge buttons and closes only on a deliberate downward swipe', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query === '(pointer: coarse)',
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    )
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:touch')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    const size = MAX_AUTO_PREVIEW_BYTES + 1
+    const load = vi.fn(async () => new Blob([new Uint8Array(size)]))
+    const { container } = render(
+      <MessageAttachments
+        attachments={['one.jpeg', 'two.jpeg', 'three.jpeg'].map((name) => ({
+          ...photo,
+          id: name,
+          file_name: name,
+          size_bytes: size,
+        }))}
+        preview={{ key: 'chat', load }}
+      />,
+    )
+    for (let index = 0; index < 3; index += 1) intersect(index)
+    const trigger = screen.getByRole('button', { name: 'Показать фото: one.jpeg' })
+    trigger.focus()
+    fireEvent.click(trigger)
+    const viewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
+    const stage = viewer.querySelector('.attachment-photo-stage')!
+    const area = viewer.querySelector('.attachment-photo-image')!
+    const next = screen.getByRole('button', { name: 'Следующее фото' })
+    const previous = screen.getByRole('button', { name: 'Предыдущее фото' })
+    const point = (x: number, y: number, identifier = 3) => ({
+      identifier,
+      clientX: x,
+      clientY: y,
+    })
+    const swipe = (target: Element, dx: number, dy: number) => {
+      fireEvent.touchStart(target, { touches: [point(180, 200)] })
+      fireEvent.touchMove(target, { touches: [point(180 + dx, 200 + dy)] })
+      fireEvent.touchEnd(target, { touches: [], changedTouches: [point(180 + dx, 200 + dy)] })
+    }
+    const tap = (target: Element) => {
+      fireEvent.touchStart(target, { touches: [point(180, 200)] })
+      fireEvent.touchEnd(target, { touches: [], changedTouches: [point(180, 200)] })
+      fireEvent.click(target, { detail: 1 })
+    }
+    tap(area)
+    expect(viewer).toHaveTextContent('1 из 3')
+    tap(next)
+    expect(viewer).toHaveTextContent('2 из 3')
+    tap(previous)
+    expect(viewer).toHaveTextContent('1 из 3')
+    swipe(next, -108, 6)
+    fireEvent.click(next, { detail: 1 })
+    expect(viewer).toHaveTextContent('2 из 3')
+    for (const [dx, dy] of [
+      [3, -120],
+      [0, 40],
+      [95, 105],
+    ])
+      swipe(area, dx, dy)
+    fireEvent.touchStart(stage, { touches: [point(180, 200), point(220, 210, 4)] })
+    fireEvent.touchEnd(stage, { touches: [], changedTouches: [point(181, 350)] })
+    expect(viewer).toHaveTextContent('2 из 3')
+    expect(container.querySelector('.attachment-preview-trigger')).not.toBeNull()
+    swipe(area, 5, 120)
+    await waitFor(() => expect(viewer).not.toBeInTheDocument())
+    await waitFor(() => expect(trigger).toHaveFocus())
+  })
+
+  it('closes on desktop backdrop, not on the rendered photo or download', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    )
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:wide')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    const size = MAX_AUTO_PREVIEW_BYTES + 1
+    const load = vi.fn(async () => new Blob([new Uint8Array(size)]))
+    const onDownload = vi.fn()
+    render(
+      <MessageAttachments
+        attachments={[{ ...photo, size_bytes: size }]}
+        preview={{ key: 'chat', load }}
+        onDownload={onDownload}
+      />,
+    )
+    intersect(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Показать фото: IMG_6045.jpeg' }))
+    const viewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
+    const img = await waitFor(() => {
+      const node = viewer.querySelector('img')!
+      expect(node).toHaveAttribute('src', 'blob:wide')
+      return node
+    })
+    Object.defineProperties(img, { naturalWidth: { value: 1600 }, naturalHeight: { value: 800 } })
+    vi.spyOn(img, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 60, y: 80, width: 800, height: 600 }),
+    )
+    fireEvent.load(img)
+    expect(screen.queryByRole('button', { name: 'Следующее фото' })).toBeNull()
+    fireEvent.click(img, { clientX: 450, clientY: 400 })
+    expect(viewer).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Скачать оригинал' }))
+    expect(onDownload).toHaveBeenCalledOnce()
+    expect(viewer).toBeVisible()
+    fireEvent.click(img, { clientX: 450, clientY: 120 })
+    await waitFor(() => expect(viewer).not.toBeInTheDocument())
+  })
+
   it('keeps photos over 10 MiB downloadable without offering a preview', () => {
     const load = vi.fn()
     render(

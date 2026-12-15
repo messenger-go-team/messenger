@@ -556,6 +556,7 @@
   font-size: 0.75rem;
   line-height: 1.15;
   pointer-events: auto;
+  touch-action: manipulation;
 }
 
 .attachment-preview-trigger:focus-visible {
@@ -698,6 +699,10 @@
   height: 20px;
 }
 
+.attachment-photo-viewer .attachment-photo-close-touch {
+  display: none;
+}
+
 .attachment-photo-count {
   grid-column: 2;
   text-align: center;
@@ -707,11 +712,13 @@
 }
 
 .attachment-photo-stage {
+  position: relative;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-height: 0;
   overflow: hidden;
   padding: 8px;
+  touch-action: pinch-zoom;
 }
 
 .attachment-photo-image {
@@ -719,7 +726,6 @@
   grid-area: 1 / 1;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
-  touch-action: pan-y pinch-zoom;
 }
 
 .attachment-photo-image img {
@@ -781,7 +787,7 @@
   font-size: 0.8125rem;
 }
 
-@media (min-width: 768px) {
+@media (pointer: fine) and (min-width: 768px) {
   .attachment-photo-stage {
     grid-template-columns: 44px minmax(0, 1fr) 44px;
     gap: 12px;
@@ -792,6 +798,55 @@
   }
   .attachment-photo-stage .attachment-photo-next {
     grid-column: 3;
+  }
+}
+
+@media (pointer: coarse) {
+  .attachment-photo-viewer .attachment-photo-close-touch {
+    display: block;
+  }
+  .attachment-photo-viewer .attachment-photo-close-desktop {
+    display: none;
+  }
+
+  /* These are real keyboard/screen-reader controls, but the touch edge zones
+     leave the whole width for the image and are only drawn on focus. */
+  .attachment-photo-stage :is(.attachment-photo-previous, .attachment-photo-next) {
+    position: absolute;
+    inset-block: 0;
+    width: clamp(44px, 17%, 96px);
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .attachment-photo-stage
+    :is(.attachment-photo-previous, .attachment-photo-next):is(:hover, :active, :focus) {
+    outline: none;
+    background: transparent;
+  }
+
+  .attachment-photo-stage :is(.attachment-photo-previous, .attachment-photo-next) svg {
+    visibility: hidden;
+  }
+
+  .attachment-photo-stage
+    :is(.attachment-photo-previous, .attachment-photo-next):focus-visible
+    svg {
+    visibility: visible;
+    box-sizing: content-box;
+    padding: 9px;
+    border-radius: 12px;
+    outline: 2px solid var(--ring);
+    background: var(--card);
+  }
+
+  .attachment-photo-stage .attachment-photo-previous {
+    inset-inline-start: 0;
+  }
+  .attachment-photo-stage .attachment-photo-next {
+    inset-inline-end: 0;
   }
 }
 

@@ -6,12 +6,30 @@ import {
   Download,
   LoaderCircle,
   RotateCcw,
+  X,
 } from 'lucide-react'
-import { useRef, useState, type RefObject, type TouchEvent } from 'react'
+import { useRef, useState, type MouseEvent, type RefObject, type TouchEvent } from 'react'
 import type { MessageAttachment } from '@/api/attachments'
 import { useTwaBack } from '@/android/useTwaBack'
 import type { RasterType } from './mediaKind'
 import { type AttachmentPreviewLoader, useAttachmentPhotoSource } from './useAttachmentPhotoSource'
+
+function isTouchLayout() {
+  return window.matchMedia?.('(pointer: coarse)').matches ?? false
+}
+
+/** object-fit: contain leaves clickable backdrop inside the element's box. */
+function isOutsidePhoto(img: HTMLImageElement, x: number, y: number) {
+  if (!img.naturalWidth || !img.naturalHeight || !img.dataset.ready) return false
+  const rect = img.getBoundingClientRect()
+  if (!rect.width || !rect.height) return false
+  const scale = Math.min(rect.width / img.naturalWidth, rect.height / img.naturalHeight)
+  const width = img.naturalWidth * scale
+  const height = img.naturalHeight * scale
+  const left = rect.left + (rect.width - width) / 2
+  const top = rect.top + (rect.height - height) / 2
+  return x < left || x > left + width || y < top || y > top + height
+}
 
 export interface ViewerPhoto {
   key: string
@@ -95,6 +113,7 @@ export function AttachmentPhotoViewer({
   const photo = photos[index]
   const closeRef = useRef<HTMLButtonElement>(null)
   const touch = useRef<{ id: number; x: number; y: number } | null>(null)
+  const suppressTap = useRef(false)
   const [retry, setRetry] = useState<{ key: string; attempt: number }>()
   const attempt = retry?.key === photo?.key ? retry?.attempt : undefined
   function close() {
@@ -115,10 +134,28 @@ export function AttachmentPhotoViewer({
 
   function touchStart(event: TouchEvent) {
     const start = event.touches[0]
+    suppressTap.current = event.touches.length !== 1
     touch.current =
       event.touches.length === 1 && start
         ? { id: start.identifier, x: start.clientX, y: start.clientY }
         : null
+  }
+
+  function cancelTouch() {
+    touch.current = null
+    suppressTap.current = true
+  }
+
+  function touchMove(event: TouchEvent) {
+    const start = touch.current
+    const point = event.touches[0]
+    if (!start || event.touches.length !== 1 || !point || point.identifier !== start.id) {
+      cancelTouch()
+      return
+    }
+    if (Math.hypot(point.clientX - start.x, point.clientY - start.y) >= 12) {
+      suppressTap.current = true
+    }
   }
 
   function touchEnd(event: TouchEvent) {
@@ -129,7 +166,32 @@ export function AttachmentPhotoViewer({
     if (!end) return
     const dx = end.clientX - start.x
     const dy = end.clientY - start.y
-    if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) * 1.5) move(dx < 0 ? 1 : -1)
+    if (Math.hypot(dx, dy) >= 12) suppressTap.current = true
+    if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      move(dx < 0 ? 1 : -1)
+    } else if (isTouchLayout() && dy >= 80 && dy > Math.abs(dx) * 1.7) {
+      close()
+    }
+  }
+
+  function tapEdge(event: MouseEvent<HTMLButtonElement>, step: -1 | 1) {
+    const clickType = 'pointerType' in event.nativeEvent ? event.nativeEvent.pointerType : null
+    // A drag starting on an edge can be followed by a synthetic click. Keyboard and
+    // assistive-technology activation, which has detail 0, must still work.
+    if (event.detail && suppressTap.current && (clickType === 'touch' || isTouchLayout())) return
+    move(step)
+  }
+
+  function clickBackdrop(event: MouseEvent<HTMLDivElement>) {
+    if (isTouchLayout() || event.button !== 0) return
+    const { target, currentTarget, clientX, clientY } = event
+    if (
+      target === currentTarget ||
+      target === currentTarget.firstElementChild ||
+      (target instanceof HTMLImageElement && isOutsidePhoto(target, clientX, clientY))
+    ) {
+      close()
+    }
   }
 
   const downloading = photo && downloadingIds?.has(photo.file.id)
@@ -164,7 +226,8 @@ export function AttachmentPhotoViewer({
                   aria-label="Закрыть просмотр фото"
                   ref={closeRef}
                 >
-                  <ArrowLeft aria-hidden="true" />
+                  <ArrowLeft className="attachment-photo-close-touch" aria-hidden="true" />
+                  <X className="attachment-photo-close-desktop" aria-hidden="true" />
                 </Dialog.Close>
                 <span className="attachment-photo-count" aria-live="polite">
                   {index + 1} из {photos.length}
@@ -191,13 +254,15 @@ export function AttachmentPhotoViewer({
                 ) : null}
               </header>
 
-              <div className="attachment-photo-stage">
-                <div
-                  className="attachment-photo-image"
-                  onTouchStart={touchStart}
-                  onTouchEnd={touchEnd}
-                  onTouchCancel={() => (touch.current = null)}
-                >
+              <div
+                className="attachment-photo-stage"
+                onClick={clickBackdrop}
+                onTouchStart={touchStart}
+                onTouchMove={touchMove}
+                onTouchEnd={touchEnd}
+                onTouchCancel={cancelTouch}
+              >
+                <div className="attachment-photo-image">
                   <ViewerImage
                     key={JSON.stringify([photo.key, attempt])}
                     photo={photo}
@@ -213,7 +278,7 @@ export function AttachmentPhotoViewer({
                       className="attachment-action attachment-photo-previous"
                       aria-label="Предыдущее фото"
                       aria-disabled={index <= 0}
-                      onClick={() => move(-1)}
+                      onClick={(event) => tapEdge(event, -1)}
                     >
                       <ChevronLeft aria-hidden="true" />
                     </button>
@@ -222,7 +287,7 @@ export function AttachmentPhotoViewer({
                       className="attachment-action attachment-photo-next"
                       aria-label="Следующее фото"
                       aria-disabled={index >= photos.length - 1}
-                      onClick={() => move(1)}
+                      onClick={(event) => tapEdge(event, 1)}
                     >
                       <ChevronRight aria-hidden="true" />
                     </button>

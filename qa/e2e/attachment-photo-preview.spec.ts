@@ -46,7 +46,14 @@ test('a sent photo decodes for both sides on a phone viewport and stays download
     const image = viewer.getByRole('img', { name: 'qa-photo.png', exact: true })
     await expect(image).toBeVisible()
     expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(192)
-    await client.keyboard.press('Escape')
+    await image.click()
+    await expect(viewer).toBeVisible()
+    if (client === page) {
+      // The square image is letterboxed above/below in this portrait viewport.
+      await viewer.locator('.attachment-photo-image').click({ position: { x: 8, y: 8 } })
+    } else {
+      await client.keyboard.press('Escape')
+    }
     await expect(viewer).toBeHidden()
     await expect(trigger).toBeFocused()
   }
@@ -237,4 +244,72 @@ test('large photo preview and download have separate targets at 320 and 360 px',
     await viewer.getByRole('button', { name: 'Закрыть просмотр фото', exact: true }).click()
     await expect(viewer).toBeHidden()
   }
+})
+
+
+test.describe('photo viewer on touch devices', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('edge taps, horizontal swipe and downward dismissal have different effects', async ({
+    page, request,
+  }) => {
+    const a = await register(request)
+    const b = await register(request)
+    await login(page, a)
+    await openPersonalChat(page, a, b, 201)
+    const photo = await readFile(path.resolve(__dirname, '../../web/public/icons/icon-192.png'))
+    const caption = 'Галерея для сенсорных жестов'
+    await thread(page, b).getByRole('button', { name: 'Прикрепить', exact: true }).tap()
+    await page.getByRole('button', { name: 'Фото', exact: true }).tap()
+    const compose = page.getByRole('dialog', { name: 'Отправить медиа', exact: true })
+    await expect(compose.getByRole('button', { name: 'Добавить фото' })).toBeEnabled()
+    await compose.getByTestId('attachment-input').setInputFiles(
+      ['touch-1.png', 'touch-2.png', 'touch-3.png'].map((name) => ({
+        name, buffer: photo, mimeType: 'image/png',
+      })),
+    )
+    await compose.getByLabel('Добавить подпись').fill(caption)
+    await compose.getByRole('button', { name: 'Отправить вложения', exact: true }).tap()
+
+    const trigger = messageRow(page, b, caption).getByRole('button', {
+      name: 'Открыть фото: touch-1.png', exact: true,
+    })
+    await trigger.tap()
+    const viewer = page.getByRole('dialog', { name: 'Просмотр фото' })
+    const photoFrame = viewer.locator('.attachment-photo-image')
+    const next = viewer.getByRole('button', { name: 'Следующее фото' })
+    const previous = viewer.getByRole('button', { name: 'Предыдущее фото' })
+    await expect(next.locator('svg')).toBeHidden()
+    const frame = await photoFrame.boundingBox()
+    expect(frame!.width).toBeGreaterThan(365)
+    await photoFrame.tap()
+    await expect(viewer.getByText('1 из 3')).toBeVisible()
+    await next.tap()
+    await expect(viewer.getByText('2 из 3')).toBeVisible()
+    // A real tap can leave Chromium's :hover on the invisible edge zone.
+    expect(await next.evaluate((button) => getComputedStyle(button).backgroundColor))
+      .toBe('rgba(0, 0, 0, 0)')
+    await previous.tap()
+    await expect(viewer.getByText('1 из 3')).toBeVisible()
+
+    const cdp = await page.context().newCDPSession(page)
+    async function swipe(x: number, y: number, dx: number, dy: number) {
+      for (let step = 0; step <= 6; step++) {
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: step === 0 ? 'touchStart' : 'touchMove',
+          touchPoints: [{ x: x + (dx * step) / 6, y: y + (dy * step) / 6, id: 1 }],
+        })
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    // Begin on the invisible right button; the same swipe must not also tap it.
+    await swipe(frame!.x + frame!.width - 18, frame!.y + 230, -125, 6)
+    await expect(viewer.getByText('2 из 3')).toBeVisible()
+    await swipe(frame!.x + frame!.width / 2, frame!.y + 230, 2, -105)
+    await expect(viewer.getByText('2 из 3')).toBeVisible()
+    await swipe(frame!.x + frame!.width / 2, frame!.y + 230, 3, 125)
+    await expect(viewer).toBeHidden()
+    await expect(trigger).toBeFocused()
+    await cdp.detach()
+  })
 })
