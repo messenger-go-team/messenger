@@ -12,6 +12,9 @@ func testAttachmentMessageRollback(t *testing.T) {
 	if err := migrateService("history", directionUp, 1, cfg); err != nil {
 		t.Fatal(err)
 	}
+	if err := migrateService("history", directionDown, migrationTestVersion("history")-6, cfg); err != nil {
+		t.Fatal(err)
+	}
 	const user = "22222222-2222-2222-2222-222222222222"
 	var chat, message string
 	if err := db.QueryRow(`INSERT INTO history.chats(type,last_seq) VALUES('personal',1) RETURNING id`).Scan(&chat); err != nil {

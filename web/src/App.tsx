@@ -2,6 +2,7 @@ import { AppRouter } from '@/app/AppRouter'
 import { NetworkStatusBanner } from '@/components/NetworkStatusBanner'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
+import { NotificationProvider } from '@/features/notifications/NotificationProvider'
 import { WsProvider } from '@/features/ws/WsProvider'
 import { useKeyboardShellSync } from '@/lib/useKeyboardShellSync'
 
@@ -12,17 +13,19 @@ function App() {
 
   return (
     <AuthProvider>
-      <WsProvider>
-        <LaterRemindersProvider>
-          {/* Баннер сети на всех экранах, включая login (#152 offline shell). */}
-          <div className="flex h-full min-h-0 flex-col">
-            <NetworkStatusBanner />
-            <div className="flex min-h-0 flex-1 flex-col">
-              <AppRouter />
+      <NotificationProvider>
+        <WsProvider>
+          <LaterRemindersProvider>
+            {/* Баннер сети на всех экранах, включая login (#152 offline shell). */}
+            <div className="flex h-full min-h-0 flex-col">
+              <NetworkStatusBanner />
+              <div className="flex min-h-0 flex-1 flex-col">
+                <AppRouter />
+              </div>
             </div>
-          </div>
-        </LaterRemindersProvider>
-      </WsProvider>
+          </LaterRemindersProvider>
+        </WsProvider>
+      </NotificationProvider>
     </AuthProvider>
   )
 }
