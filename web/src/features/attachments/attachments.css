@@ -583,6 +583,32 @@
   pointer-events: none;
 }
 
+/* Manual photo controls occupy their own row above the file info and download. */
+.attachment-message-media .attachment-message-preview[data-manual] {
+  position: static;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  align-self: stretch;
+  place-items: center;
+}
+
+.attachment-message-media .attachment-message-preview[data-manual] .attachment-preview-trigger {
+  position: relative;
+  inset: auto;
+  transform: none;
+}
+
+.attachment-message-media .attachment-message-preview[data-manual] img {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.attachment-message-media .attachment-message-preview[data-manual] + .attachment-file-glyph {
+  visibility: hidden;
+}
+
 .attachment-message-media .attachment-message-preview img[data-ready] {
   background: var(--border);
 }

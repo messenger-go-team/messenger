@@ -141,6 +141,7 @@ export function AttachmentMessagePreview(props: PreviewProps) {
     <span
       ref={container}
       className="attachment-message-preview"
+      data-manual={!automatic || undefined}
       aria-hidden={automatic || undefined}
     >
       {automatic ? (
