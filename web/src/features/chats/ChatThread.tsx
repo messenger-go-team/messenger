@@ -277,7 +277,7 @@ export function ChatThread({
   }
   const attachmentDraft = useAttachmentDraft(attachmentContext, denyHistoryAccess)
   const attachmentDownload = useAttachmentDownload(attachmentContext, denyHistoryAccess)
-  const attachmentPreview = useAttachmentPreview(attachmentContext)
+  const attachmentPreview = useAttachmentPreview(attachmentContext, denyHistoryAccess)
 
   const denySearchAccess = useCallback(() => {
     setSearchState({ identity: searchIdentity, open: false })

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MessageAttachment } from '@/api/attachments'
 import { MessageAttachments } from './MessageAttachments'
+import { MAX_AUTO_PREVIEW_BYTES } from './mediaKind'
 
 const photo: MessageAttachment = {
   id: 'photo',
@@ -104,6 +105,20 @@ describe('sent photos', () => {
     )
     expect(observers).toHaveLength(0)
     expect(load).not.toHaveBeenCalled()
+  })
+
+  it('keeps large photos downloadable without starting an automatic preview', () => {
+    const load = vi.fn()
+    render(
+      <MessageAttachments
+        attachments={[{ ...photo, size_bytes: MAX_AUTO_PREVIEW_BYTES + 1 }]}
+        preview={{ key: 'chat', load }}
+        onDownload={vi.fn()}
+      />,
+    )
+    expect(observers).toHaveLength(0)
+    expect(load).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Скачать: IMG_6045.jpeg' })).toBeEnabled()
   })
 
   it('keeps the normal card when the image cannot decode', async () => {

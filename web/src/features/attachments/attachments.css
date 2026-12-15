@@ -583,14 +583,13 @@
 }
 
 .attachment-message:not(.attachment-message-media) .attachment-message-preview {
+  position: relative;
   grid-column: 1 / -1;
   aspect-ratio: 2 / 1;
   border-radius: 8px;
 }
 
-.attachment-message:not(.attachment-message-media)
-  .attachment-message-preview:not(:has(img[data-ready])) {
-  display: block;
-  height: 1px;
-  background: transparent;
+.attachment-message:not(.attachment-message-media) .attachment-message-preview img {
+  position: absolute;
+  inset: 0;
 }
