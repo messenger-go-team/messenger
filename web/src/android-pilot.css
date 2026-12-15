@@ -1,7 +1,8 @@
 /*
  * Android phone references at 360×800 (android.zip).
  * Android renders system bars and the keyboard: these rules apply to the content only.
- * Non-Android builds and width ≥ 580px keep the existing layouts.
+ * The four section headings share a position at every Android width.
+ * Other phone overrides below leave tablet/desktop layout intact.
  */
 @media (width < 580px) {
   [data-android-pilot] [data-slot='auth-screen'] {
@@ -71,11 +72,9 @@
   }
   [data-android-pilot] [data-slot='android-contacts-header'] {
     height: 78px;
-    padding-top: 32px;
   }
   [data-android-pilot] [data-slot='android-later-header'] {
     height: 129px;
-    padding-top: 35px;
     border-bottom: 2px solid #f0f3f7;
   }
   [data-android-pilot] [data-slot='android-later-header'] > p {
@@ -83,9 +82,65 @@
   }
   [data-android-pilot] [data-slot='android-profile-title'] {
     height: 127px;
-    padding-top: 32px;
   }
   [data-android-pilot] [data-slot='chat-thread'] > header {
     min-height: 76px;
   }
+}
+
+/* The mock text starts at y=66 including the 24px Android status bar.
+ * The WebView excludes those system insets; Inter ink starts 5px into a 24px line.
+ */
+[data-android-pilot] {
+  --android-section-title-top: 37px;
+  --android-section-title-line: 24px;
+  --android-section-header-min-height: calc(
+    var(--android-section-title-top) + var(--android-section-title-line) + 11px
+  );
+}
+[data-android-pilot]
+  :is(
+    [data-slot='android-chatlist-header'] > h1,
+    [data-slot='android-contacts-header'] > h1,
+    [data-slot='android-later-header'] > h1,
+    [data-slot='android-profile-title']
+  ) {
+  font-family: var(--font-auth);
+  font-size: 18px;
+  font-weight: 550;
+  line-height: var(--android-section-title-line);
+  letter-spacing: normal;
+}
+[data-android-pilot]
+  :is(
+    [data-slot='android-contacts-header'],
+    [data-slot='android-later-header'],
+    [data-slot='android-profile-title']
+  ) {
+  padding-block-start: var(--android-section-title-top);
+}
+[data-android-pilot] [data-slot='android-profile-title'] {
+  /* Do not vertically center the title at the web tablet breakpoint. */
+  align-items: flex-start;
+}
+[data-android-pilot]
+  :is([data-slot='android-chatlist-header'], [data-slot='android-contacts-header']) {
+  min-height: var(--android-section-header-min-height);
+}
+[data-android-pilot] [data-slot='android-chatlist-header'] {
+  position: relative;
+}
+[data-android-pilot] [data-slot='android-chatlist-header'] > h1 {
+  /* Align the title independently of the adjacent new-chat button. */
+  position: absolute;
+  inset-block-start: var(--android-section-title-top);
+  inset-inline-start: 1rem;
+  margin: 0;
+}
+[data-android-pilot] [data-slot='android-chatlist-header'] > button {
+  align-self: flex-start;
+  margin-inline-start: auto;
+}
+[data-android-pilot] [data-slot='android-later-header'] > p {
+  margin-block-start: 14px;
 }
