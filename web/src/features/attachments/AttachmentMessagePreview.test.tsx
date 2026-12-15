@@ -362,7 +362,7 @@ describe('sent photos', () => {
     await waitFor(() => expect(trigger).toHaveFocus())
   })
 
-  it('closes on desktop backdrop, not on the rendered photo or download', async () => {
+  it('closes on the narrow desktop fullscreen letterbox, not on the photo or download', async () => {
     vi.stubGlobal(
       'matchMedia',
       vi.fn((query: string) => ({
@@ -405,6 +405,56 @@ describe('sent photos', () => {
     expect(viewer).toBeVisible()
     fireEvent.click(img, { clientX: 450, clientY: 120 })
     await waitFor(() => expect(viewer).not.toBeInTheDocument())
+  })
+
+  it('keeps desktop lightbox contents open and restores focus after an outside click', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: query.includes('(min-width: 1024px)'),
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    )
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:desktop')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    const size = MAX_AUTO_PREVIEW_BYTES + 1
+    render(
+      <MessageAttachments
+        attachments={[{ ...photo, size_bytes: size }]}
+        caption="Подпись открытого сообщения"
+        preview={{ key: 'chat', load: async () => new Blob([new Uint8Array(size)]) }}
+      />,
+    )
+    intersect(0)
+    const trigger = screen.getByRole('button', { name: 'Показать фото: IMG_6045.jpeg' })
+    trigger.focus()
+    fireEvent.click(trigger)
+    const viewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
+    const backdrop = document.querySelector('.attachment-photo-backdrop')!
+    expect(backdrop).toBeInTheDocument()
+    expect(viewer).not.toContainElement(backdrop as HTMLElement)
+    const portrait = await waitFor(() => {
+      const node = viewer.querySelector('img')!
+      expect(node).toHaveAttribute('src', 'blob:desktop')
+      return node
+    })
+    Object.defineProperties(portrait, {
+      naturalWidth: { value: 500 },
+      naturalHeight: { value: 1000 },
+    })
+    fireEvent.load(portrait)
+    expect(viewer.style.getPropertyValue('--attachment-photo-ratio')).toBe('0.5')
+    const caption = screen.getByRole('region', { name: 'Подпись к фото' })
+    fireEvent.click(caption)
+    fireEvent.click(viewer.querySelector('.attachment-photo-image')!)
+    expect(viewer).toBeVisible()
+    fireEvent.click(backdrop, { button: 2 })
+    expect(viewer).toBeVisible()
+    fireEvent.click(backdrop)
+    await waitFor(() => expect(viewer).not.toBeInTheDocument())
+    await waitFor(() => expect(trigger).toHaveFocus())
   })
 
   it('keeps photos over 10 MiB downloadable without offering a preview', () => {

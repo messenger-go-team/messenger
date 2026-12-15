@@ -43,6 +43,7 @@ test('a sent photo decodes for both sides on a phone viewport and stays download
     const trigger = row.getByRole('button', { name: 'Открыть фото: qa-photo.png', exact: true })
     await trigger.click()
     const viewer = client.getByRole('dialog', { name: 'Просмотр фото' })
+    await expect(client.locator('.attachment-photo-backdrop')).toBeHidden()
     const image = viewer.getByRole('img', { name: 'qa-photo.png', exact: true })
     await expect(image).toBeVisible()
     expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(192)
@@ -68,6 +69,41 @@ test('a sent photo decodes for both sides on a phone viewport and stays download
   ])
   expect(download.suggestedFilename()).toBe('qa-photo.png')
   expect(await readFile(await download.path())).toEqual(photo)
+
+  // Same sent image, now in the desktop mouse layout.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const trigger = sender.getByRole('button', { name: 'Открыть фото: qa-photo.png', exact: true })
+  await trigger.click()
+  const viewer = page.getByRole('dialog', { name: 'Просмотр фото' })
+  const backdrop = page.locator('.attachment-photo-backdrop')
+  const image = viewer.getByRole('img', { name: 'qa-photo.png', exact: true })
+  await expect(image).toBeVisible()
+  await expect(backdrop).toBeVisible()
+  const windowBox = await viewer.boundingBox()
+  // The square image uses a narrower window than the maximum for landscape.
+  expect(windowBox!.width).toBeGreaterThanOrEqual(360)
+  expect(windowBox!.width / 1440).toBeLessThan(0.8)
+  expect(windowBox!.height / 900).toBeGreaterThan(0.8)
+  expect(windowBox!.x + windowBox!.width / 2).toBeCloseTo(720, 0)
+  expect(windowBox!.y + windowBox!.height / 2).toBeCloseTo(450, 0)
+  expect(await backdrop.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return style.backdropFilter.startsWith('blur(') &&
+      style.backgroundColor.startsWith('rgba(') &&
+      document.elementFromPoint(16, 200) === element
+  })).toBe(true)
+  await expect(page.getByTestId('chat-thread-scroll')).toBeVisible()
+  for (let tab = 0; tab < 5; tab++) {
+    await page.keyboard.press('Tab')
+    await expect.poll(() => viewer.evaluate((dialog) => dialog.contains(document.activeElement))).toBe(true)
+  }
+  await image.click()
+  await viewer.locator('.attachment-photo-image').click({ position: { x: 8, y: 8 } })
+  await viewer.getByRole('region', { name: 'Подпись к фото' }).click()
+  await expect(viewer).toBeVisible()
+  await page.mouse.click(16, 200)
+  await expect(viewer).toBeHidden()
+  await expect(trigger).toBeFocused()
 })
 
 test('mixed photo and PDF keep their height and recheck access after scrolling on mobile', async ({
@@ -282,6 +318,7 @@ test.describe('photo viewer on touch devices', () => {
     const trigger = gallery.getByRole('button', { name: 'Открыть фото: touch-1.png', exact: true })
     await trigger.tap()
     const viewer = page.getByRole('dialog', { name: 'Просмотр фото' })
+    await expect(page.locator('.attachment-photo-backdrop')).toBeHidden()
     const photoFrame = viewer.locator('.attachment-photo-image')
     const next = viewer.getByRole('button', { name: 'Следующее фото' })
     const previous = viewer.getByRole('button', { name: 'Предыдущее фото' })

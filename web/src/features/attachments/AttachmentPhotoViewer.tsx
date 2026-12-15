@@ -8,7 +8,14 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react'
-import { useRef, useState, type MouseEvent, type RefObject, type TouchEvent } from 'react'
+import {
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type RefObject,
+  type TouchEvent,
+} from 'react'
 import type { MessageAttachment } from '@/api/attachments'
 import { useTwaBack } from '@/android/useTwaBack'
 import type { RasterType } from './mediaKind'
@@ -16,6 +23,13 @@ import { type AttachmentPreviewLoader, useAttachmentPhotoSource } from './useAtt
 
 function isTouchLayout() {
   return window.matchMedia?.('(pointer: coarse)').matches ?? false
+}
+
+function isWindowedLayout() {
+  return (
+    window.matchMedia?.('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches ??
+    false
+  )
 }
 
 /** object-fit: contain leaves clickable backdrop inside the element's box. */
@@ -55,11 +69,13 @@ function ViewerImage({
   photo,
   load,
   reuse,
+  onMeasure,
   onRetry,
 }: {
   photo: ViewerPhoto
   load: AttachmentPreviewLoader
   reuse?: Blob
+  onMeasure: (ratio: number) => void
   onRetry: () => void
 }) {
   const source = useAttachmentPhotoSource(photo.file, photo.mediaType, load, reuse)
@@ -90,7 +106,11 @@ function ViewerImage({
           draggable={false}
           decoding="async"
           data-ready={ready || undefined}
-          onLoad={() => setDecoded(source.url)}
+          onLoad={({ currentTarget }) => {
+            const ratio = currentTarget.naturalWidth / currentTarget.naturalHeight
+            if (Number.isFinite(ratio) && ratio > 0) onMeasure(ratio)
+            setDecoded(source.url)
+          }}
           onError={() => setFailed(source.url)}
         />
       ) : null}
@@ -117,10 +137,14 @@ export function AttachmentPhotoViewer({
   const touch = useRef<{ id: number; x: number; y: number } | null>(null)
   const suppressTap = useRef(false)
   const [retry, setRetry] = useState<{ key: string; attempt: number }>()
+  // Keep the last measured window size while changing slides until the next
+  // image is decoded. Nothing is retained after dismissal.
+  const [imageRatio, setImageRatio] = useState<number>()
   const attempt = retry?.key === photo?.key ? retry?.attempt : undefined
   function close() {
     touch.current = null
     setRetry(undefined)
+    setImageRatio(undefined)
     onClose()
   }
 
@@ -184,8 +208,10 @@ export function AttachmentPhotoViewer({
     move(step)
   }
 
-  function clickBackdrop(event: MouseEvent<HTMLDivElement>) {
-    if (isTouchLayout() || event.button !== 0) return
+  function clickFullscreenLetterbox(event: MouseEvent<HTMLDivElement>) {
+    // The windowed viewer has a real backdrop outside the dialog. Only the
+    // narrow, mouse-driven fullscreen layout needs an in-frame dismiss area.
+    if (isTouchLayout() || isWindowedLayout() || event.button !== 0) return
     const { target, currentTarget, clientX, clientY } = event
     if (
       target === currentTarget ||
@@ -207,8 +233,12 @@ export function AttachmentPhotoViewer({
       }}
     >
       <Dialog.Portal>
+        <Dialog.Backdrop className="attachment-photo-backdrop" />
         <Dialog.Popup
           className="attachment-photo-viewer"
+          style={
+            imageRatio ? ({ '--attachment-photo-ratio': imageRatio } as CSSProperties) : undefined
+          }
           initialFocus={closeRef}
           finalFocus={() => (trigger.current?.isConnected ? trigger.current : false)}
           onKeyDown={(event) => {
@@ -259,7 +289,7 @@ export function AttachmentPhotoViewer({
 
               <div
                 className="attachment-photo-stage"
-                onClick={clickBackdrop}
+                onClick={clickFullscreenLetterbox}
                 onTouchStart={touchStart}
                 onTouchMove={touchMove}
                 onTouchEnd={touchEnd}
@@ -271,6 +301,7 @@ export function AttachmentPhotoViewer({
                     photo={photo}
                     load={load}
                     reuse={attempt ? undefined : reuse}
+                    onMeasure={setImageRatio}
                     onRetry={() => setRetry({ key: photo.key, attempt: (attempt ?? 0) + 1 })}
                   />
                 </div>

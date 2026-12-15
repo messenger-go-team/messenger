@@ -657,6 +657,10 @@
   outline-offset: -2px;
 }
 
+.attachment-photo-backdrop {
+  display: none;
+}
+
 .attachment-photo-viewer {
   position: fixed;
   inset: 0;
@@ -879,6 +883,41 @@
   }
   .attachment-photo-stage .attachment-photo-next {
     inset-inline-end: 0;
+  }
+}
+
+/* Use a window only when the wide viewport has a primary hovering pointer.
+   Landscape tablets and narrow desktop viewports retain the fullscreen view. */
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .attachment-photo-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 84;
+    background-color: rgb(25 44 66 / 33%);
+    backdrop-filter: blur(5px);
+  }
+
+  .dark .attachment-photo-backdrop {
+    background-color: rgb(7 14 26 / 40%);
+  }
+
+  .attachment-photo-viewer {
+    --photo-dialog-height: min(86dvh, 960px, calc(100dvh - 24px));
+    /* Reserve room for the toolbar/caption and the two desktop arrow gutters. */
+    --photo-frame-height: max(0px, calc(var(--photo-dialog-height) - 104px));
+    inset: 50% auto auto 50%;
+    width: clamp(
+      360px,
+      calc(var(--photo-frame-height) * var(--attachment-photo-ratio, 1.35) + 144px),
+      min(84vw, 1280px)
+    );
+    height: var(--photo-dialog-height);
+    transform: translate(-50%, -50%);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: 0 18px 64px rgb(15 23 42 / 25%);
   }
 }
 
