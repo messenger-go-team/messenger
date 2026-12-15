@@ -9,6 +9,7 @@ export interface Binding {
 }
 type DeviceBinding = Binding & { revision?: string }
 const DEVICE = 'tiding-web-push-v1'
+const REGISTERING = DEVICE + ':registering'
 const SCOPE = import.meta.env.BASE_URL
 // A logout starts before the Auth coordinator finishes changing epoch. Do not
 // allow an in-flight permission/PUT to restore the marker in that window.
@@ -24,9 +25,13 @@ export function supportsPush() {
   )
 }
 
-// The same marker gates SW delivery after logout. No tokens, subscription keys,
-// message IDs, sender names or notification content in client storage.
-export function deviceBinding(write?: DeviceBinding | null): Promise<DeviceBinding | undefined> {
+// The same active marker gates SW delivery after logout. The separate opt-out
+// stamp is only for atomic comparison with delayed enrollments. Neither stores
+// tokens, subscription keys, message IDs, sender names or notification content.
+function deviceTransaction<T>(
+  mode: IDBTransactionMode,
+  begin: (store: IDBObjectStore) => () => T,
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open(DEVICE, 1)
     open.onupgradeneeded = () => open.result.createObjectStore('device')
@@ -34,23 +39,54 @@ export function deviceBinding(write?: DeviceBinding | null): Promise<DeviceBindi
     open.onblocked = () => reject(new Error('Push storage blocked'))
     open.onsuccess = () => {
       const db = open.result
-      const tx = db.transaction('device', write === undefined ? 'readonly' : 'readwrite')
-      const store = tx.objectStore('device')
-      const req =
-        write === undefined
-          ? store.get('active')
-          : write === null
-            ? store.delete('active')
-            : store.put(write, 'active')
+      const tx = db.transaction('device', mode)
+      const result = begin(tx.objectStore('device'))
       tx.oncomplete = () => {
         db.close()
-        resolve(write === undefined ? req.result : undefined)
+        resolve(result())
       }
       tx.onabort = () => {
         db.close()
         reject(tx.error)
       }
     }
+  })
+}
+export function deviceBinding(write?: DeviceBinding | null): Promise<DeviceBinding | undefined> {
+  return deviceTransaction(write === undefined ? 'readonly' : 'readwrite', (store) => {
+    if (write === undefined) {
+      const read = store.get('active')
+      return () => read.result
+    }
+    if (write === null) {
+      store.put(crypto.randomUUID(), 'opt-out')
+      store.delete('active')
+    } else {
+      store.put(write, 'active')
+    }
+    return () => undefined
+  })
+}
+
+function optOutStamp(): Promise<string | null> {
+  return deviceTransaction('readonly', (store) => {
+    const read = store.get('opt-out')
+    return () => read.result ?? null
+  })
+}
+
+function commitEnrollment(binding: DeviceBinding, stamp: string | null): Promise<boolean> {
+  // The comparison and update share a read-write transaction. This also
+  // protects the marker between tabs on browsers without Web Locks.
+  return deviceTransaction('readwrite', (store) => {
+    let accepted = false
+    const read = store.get('opt-out')
+    read.onsuccess = () => {
+      if ((read.result ?? null) !== stamp) return
+      store.put(binding, 'active')
+      accepted = true
+    }
+    return () => accepted
   })
 }
 
@@ -67,6 +103,11 @@ function current({ owner, epoch }: Binding) {
 
 async function serial<T>(work: () => Promise<T>): Promise<T> {
   if (navigator.locks) return navigator.locks.request(DEVICE, work)
+  return work()
+}
+
+async function serialRegistry<T>(mode: LockMode, work: () => Promise<T>): Promise<T> {
+  if (navigator.locks) return navigator.locks.request(REGISTERING, { mode }, work)
   return work()
 }
 
@@ -217,6 +258,10 @@ export async function enablePush(
   manager: PushManager,
 ) {
   if (Notification.permission === 'denied' || !current(session)) return false
+  // Start the read without awaiting it: subscribe must run on the user gesture.
+  const started = optOutStamp()
+    .then((stamp) => ({ stamp }))
+    .catch(() => null)
   let sub: PushSubscription
   try {
     sub = await manager.subscribe({ userVisibleOnly: true, applicationServerKey: vapidKey(key) })
@@ -225,29 +270,51 @@ export async function enablePush(
     if (error instanceof DOMException && error.name === 'InvalidStateError') {
       // What failed may be this tab's stale key, not another tab's working
       // subscription. Only fresh, snapshot-checked server data can retire it.
-      const status = await pushStatus(session, token, AbortSignal.timeout(10000)).catch(() => null)
-      if (status?.config?.enabled && status.active && current(session)) return true
+      const initial = await started
+      if (initial && (await optOutStamp()) === initial.stamp) {
+        const status = await pushStatus(session, token, AbortSignal.timeout(10000)).catch(
+          () => null,
+        )
+        if (
+          status?.config?.enabled &&
+          status.active &&
+          current(session) &&
+          (await optOutStamp()) === initial.stamp
+        )
+          return true
+      }
       // A replacement can only be created on another explicit user gesture.
     }
     throw error
   }
   let registered = false
+  let retiredByOptOut = false
   try {
-    await serial(async () => {
-      if (!current(session)) throw new Error('Session changed')
-      if ((await manager.getSubscription())?.endpoint !== sub.endpoint)
-        throw new Error('Subscription changed')
-    })
-    // Keep permission and the potentially slow registration request out of the
-    // shared browser lock so logout is not delayed behind a fetch or refresh.
-    await registerForSession(session, token, sub)
-    registered = true
-    return await serial(async () => {
-      if (!current(session) || (await manager.getSubscription())?.endpoint !== sub.endpoint)
-        throw new Error('Subscription changed')
-      if (!current(session)) throw new Error('Session changed')
-      await deviceBinding({ ...session, revision: crypto.randomUUID() })
-      return true
+    const initial = await started
+    if (!initial) throw new Error('Push storage unavailable')
+    // Registry compensation must wait for other PUTs to finish. This separate
+    // lock does not delay revoking the local marker or displaying notifications.
+    return await serialRegistry('shared', async () => {
+      await serial(async () => {
+        if (!current(session)) throw new Error('Session changed')
+        if ((await manager.getSubscription())?.endpoint !== sub.endpoint)
+          throw new Error('Subscription changed')
+        if ((await optOutStamp()) !== initial.stamp) throw new Error('Push was disabled')
+      })
+      await registerForSession(session, token, sub)
+      registered = true
+      return serial(async () => {
+        if (!current(session) || (await manager.getSubscription())?.endpoint !== sub.endpoint)
+          throw new Error('Subscription changed')
+        if (!current(session)) throw new Error('Session changed')
+        if (
+          !(await commitEnrollment({ ...session, revision: crypto.randomUUID() }, initial.stamp))
+        ) {
+          retiredByOptOut = true
+          throw new Error('Push was disabled')
+        }
+        return true
+      })
     })
   } catch (error) {
     await serial(async () => {
@@ -261,9 +328,19 @@ export async function enablePush(
     // A successful PUT can complete after this session ended. DELETE is
     // scoped to the login that registered it, never to the next account.
     if (registered && !current(session)) removeOnServer(token, sub.endpoint)
+    else if (registered && retiredByOptOut) {
+      // The late PUT can recreate the server row after another tab's DELETE.
+      // Let newer opt-ins publish first; never delete one that did succeed.
+      void serialRegistry('exclusive', async () => {
+        if (!current(session) || (await deviceBinding())) return
+        await removePushSubscription(token, sub.endpoint, AbortSignal.timeout(5000))
+      }).catch(() => undefined)
+    }
     throw error
   }
 }
+
+export class PushCleanupPendingError extends Error {}
 
 export async function disablePush(session: Binding, token: string) {
   const retired = await serial(async () => {
@@ -284,12 +361,34 @@ export async function disablePush(session: Binding, token: string) {
     await close
     return { endpoint: sub.endpoint, localRemoved }
   })
-  if (retired) {
-    try {
-      await removePushSubscription(token, retired.endpoint, AbortSignal.timeout(5000))
-    } catch (error) {
-      if (!retired.localRemoved) throw error
+  if (!retired) return
+  const removeIfStillOff = async () => {
+    if (await deviceBinding()) return
+    await removePushSubscription(token, retired.endpoint, AbortSignal.timeout(5000))
+  }
+  try {
+    if (!navigator.locks) {
+      // The persisted marker still protects local privacy without Web Locks.
+      // Ordering of remote requests across tabs is best effort in this case.
+      await removeIfStillOff()
+      return
     }
+    const removed = await navigator.locks.request(
+      REGISTERING,
+      { ifAvailable: true },
+      async (lock) => {
+        if (!lock) return false
+        await removeIfStillOff()
+        return true
+      },
+    )
+    if (!removed) {
+      // Never make a user's local opt-out wait behind a pending enrollment.
+      void serialRegistry('exclusive', removeIfStillOff).catch(() => undefined)
+      if (!retired.localRemoved) throw new PushCleanupPendingError()
+    }
+  } catch {
+    if (!retired.localRemoved) throw new PushCleanupPendingError()
   }
 }
 

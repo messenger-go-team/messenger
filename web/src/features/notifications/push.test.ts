@@ -3,6 +3,7 @@ import { createHash, webcrypto } from 'node:crypto'
 import {
   enablePush,
   disablePush,
+  PushCleanupPendingError,
   pushStatus,
   deviceBinding,
   vapidKey,
@@ -59,7 +60,7 @@ describe('Web Push activation', () => {
 
 // Minimal async IDB double. The service worker uses the same 'active' marker.
 function device() {
-  let marker: unknown
+  const records = new Map<string, unknown>()
   vi.stubGlobal('indexedDB', {
     open() {
       const req = {
@@ -70,16 +71,16 @@ function device() {
             const tx = {
               oncomplete: () => {},
               objectStore: () => ({
-                get: () => ({ result: marker }),
-                put: (value: unknown) => {
-                  marker = value
+                get: (name: string) => {
+                  const read = { result: records.get(name), onsuccess: () => {} }
+                  queueMicrotask(() => read.onsuccess())
+                  return read
                 },
-                delete: () => {
-                  marker = undefined
-                },
+                put: (value: unknown, name: string) => records.set(name, value),
+                delete: (name: string) => records.delete(name),
               }),
             }
-            queueMicrotask(() => tx.oncomplete())
+            setTimeout(() => tx.oncomplete(), 0)
             return tx
           },
         },
@@ -108,14 +109,45 @@ function device() {
     pushManager: manager,
     getNotifications: async () => [{ close: closeNotice }],
   }
-  let locked = Promise.resolve<void>(undefined)
+  const lockState = new Map<
+    string,
+    { exclusive: Promise<void>; writers: number; shared: Set<Promise<void>> }
+  >()
   const locks = {
-    request<T>(_name: string, operation: () => Promise<T>) {
-      const queued = locked.then(operation)
-      locked = queued.then(
+    request<T>(
+      name: string,
+      options: { mode?: LockMode; ifAvailable?: boolean } | (() => Promise<T>),
+      operation?: (lock: object | null) => Promise<T>,
+    ) {
+      let state = lockState.get(name)
+      if (!state) {
+        state = { exclusive: Promise.resolve(), writers: 0, shared: new Set() }
+        lockState.set(name, state)
+      }
+      const shared = typeof options !== 'function' && options.mode === 'shared'
+      if (
+        typeof options !== 'function' &&
+        options.ifAvailable &&
+        (state.writers || state.shared.size)
+      )
+        return operation?.(null)
+      const queued = Promise.all([state.exclusive, ...(shared ? [] : state.shared)]).then(() =>
+        typeof options === 'function' ? options() : operation?.({}),
+      )
+      const done = queued.then(
         () => undefined,
         () => undefined,
       )
+      if (shared) {
+        const readers = state.shared
+        readers.add(done)
+        void done.then(() => readers.delete(done))
+      } else {
+        const writer = state
+        writer.writers++
+        writer.exclusive = done
+        void done.then(() => writer.writers--)
+      }
       return queued
     },
   }
@@ -300,6 +332,83 @@ describe('server-backed push state', () => {
     expect(subscription.unsubscribe).toHaveBeenCalledOnce()
     expect(request.mock.calls[1][1].method).toBe('DELETE')
   })
+  it.each([false, true])(
+    'does not restore push after a same-endpoint opt-out while PUT is in flight (new opt-in=%s)',
+    async (reenable) => {
+      const { request, manager, subscription } = device()
+      await deviceBinding(session)
+      subscription.unsubscribe.mockResolvedValue(false)
+      let resolvePut!: (response: Response) => void
+      request
+        .mockImplementationOnce(
+          () =>
+            new Promise<Response>((resolve) => {
+              resolvePut = resolve
+            }),
+        )
+        .mockResolvedValueOnce(new Response(null, { status: 204 }))
+        .mockResolvedValueOnce(new Response(null, { status: 204 }))
+        .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      const pending = enablePush(session, 'bearer', key, manager)
+      const settled = expect(pending).rejects.toThrow('Push was disabled')
+      await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+      await expect(disablePush(session, 'bearer')).rejects.toBeInstanceOf(PushCleanupPendingError)
+      await expect(deviceBinding()).resolves.toBeUndefined()
+      expect(request).toHaveBeenCalledTimes(1)
+      const newer = reenable ? enablePush(session, 'bearer', key, manager) : undefined
+
+      resolvePut(new Response(null, { status: 204 }))
+      await settled
+      expect(subscription.unsubscribe).toHaveBeenCalledTimes(2)
+      if (newer) {
+        await expect(newer).resolves.toBe(true)
+        await expect(deviceBinding()).resolves.toMatchObject(session)
+        expect(request.mock.calls.map(([, options]) => options.method)).toEqual([
+          'PUT',
+          'DELETE',
+          'PUT',
+        ])
+      } else {
+        await expect(deviceBinding()).resolves.toBeUndefined()
+        await vi.waitFor(() =>
+          expect(request.mock.calls.map(([, options]) => options.method)).toEqual([
+            'PUT',
+            'DELETE',
+            'DELETE',
+          ]),
+        )
+      }
+    },
+  )
+
+  it('orders a new explicit PUT after an older same-endpoint DELETE', async () => {
+    const { request, manager, subscription } = device()
+    await deviceBinding(session)
+    subscription.unsubscribe.mockResolvedValue(false)
+    let finishDelete!: (response: Response) => void
+    request
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            finishDelete = resolve
+          }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    const disabled = disablePush(session, 'bearer')
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+    await expect(deviceBinding()).resolves.toBeUndefined()
+    const newer = enablePush(session, 'bearer', key, manager)
+    await vi.waitFor(() => expect(manager.subscribe).toHaveBeenCalledOnce())
+    // The browser gesture is preserved, but the new write cannot overtake the DELETE.
+    expect(request).toHaveBeenCalledTimes(1)
+
+    finishDelete(new Response(null, { status: 204 }))
+    await disabled
+    await expect(newer).resolves.toBe(true)
+    await expect(deviceBinding()).resolves.toMatchObject(session)
+    expect(request.mock.calls.map(([, options]) => options.method)).toEqual(['DELETE', 'PUT'])
+  })
+
   it('does not retire a freshly enabled endpoint using an older pending GET response', async () => {
     const { request, manager, subscription } = device()
     const hash = createHash('sha256').update(subscription.endpoint).digest('hex')

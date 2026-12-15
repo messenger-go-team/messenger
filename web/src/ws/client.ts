@@ -43,7 +43,7 @@ const OPEN = 1
 const ACK_TIMEOUT_CLOSE_CODE = 4000
 const HISTORY_SYNC_INTERVAL_MS = 30_000
 // History can see a commit before Chat fans it out via live Pub/Sub. Retain
-// only a short, bounded window of unseen WS candidates, scoped to this socket.
+// only a short, bounded window of unseen WS candidates for this signed-in client.
 const HISTORY_SOUND_WINDOW_MS = 60_000
 const MAX_HISTORY_SOUND_CANDIDATES = 2048
 const RECEIPT_ACK_TIMEOUT_MS = 10_000
@@ -240,8 +240,7 @@ export class MessengerWebSocketClient {
   private transport: TransportState = 'idle'
   private historyState: HistorySyncState = 'not_started'
   private recoveringHistory = false
-  private recoveryHistoryFailed = false
-  private hydratedHistory = false
+  private waitingInitialHistoryForSound = true
   private authFailure: AuthFailureReason | undefined
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private stableTimer: ReturnType<typeof setTimeout> | null = null
@@ -619,7 +618,9 @@ export class MessengerWebSocketClient {
       }
       // A replacement socket must catch up with History before sending queued messages.
       this.recoveringHistory = reconnecting && this.history !== undefined
-      this.recoveryHistoryFailed = false
+      // Catch-up is HTTP only. A replacement socket receives live broadcasts
+      // even while its History page is still pending.
+      if (reconnecting) this.waitingInitialHistoryForSound = false
       this.authFailure = undefined
       this.setTransport('connected')
       if (!this.isCurrent(socket, generation)) return
@@ -652,7 +653,8 @@ export class MessengerWebSocketClient {
   private handleDisconnect(code: number, timedOut?: MutablePending): void {
     const socket = this.socket
     this.socket = null
-    this.historySoundCandidates.clear()
+    // A fanout accepted around the disconnect can first reach the replacement
+    // socket. Keep unconsumed candidates until their bounded expiry or stop.
     this.clearChatActivity()
     if (timedOut) socket?.close(code, 'message acknowledgement timed out')
     this.clearStableTimer()
@@ -854,13 +856,6 @@ export class MessengerWebSocketClient {
     this.markSent(pending, event.payload)
   }
 
-  private liveSoundsReady(): boolean {
-    return (
-      !this.history ||
-      (this.hydratedHistory && (!this.recoveringHistory || this.recoveryHistoryFailed))
-    )
-  }
-
   private handleNew(event: MessageNewEvent): void {
     const pending = this.pending.get(event.payload.client_msg_id.toLowerCase())
     if (
@@ -883,7 +878,7 @@ export class MessengerWebSocketClient {
       (matchesCandidate && candidate.expiresAt > performance.now()) ||
       (!this.messagesById.has(id) && seq > this.getSyncedCursor(chat))
     const notify =
-      this.liveSoundsReady() &&
+      (!this.history || !this.waitingInitialHistoryForSound) &&
       sender_id.toLowerCase() !== this.currentUserId &&
       isNew &&
       !this.receivedLiveDuringSync.has(id) &&
@@ -1260,17 +1255,16 @@ export class MessengerWebSocketClient {
       for (const chatId of stagedCursors.keys()) this.queueDeliveredForKnownRange(chatId)
       if (this.recoveringHistory) this.recoveryVersion += 1
       this.recoveringHistory = false
-      this.recoveryHistoryFailed = false
-      this.hydratedHistory = true
+      this.waitingInitialHistoryForSound = false
       this.setHistoryState('ready')
       this.historyRetryBackoff.reset()
       this.flushPending()
       this.scheduleHistoryPeriodicSync()
     } catch {
       if (syncGeneration !== this.historyGeneration || this.stopped) return
-      // Catch-up is HTTP only; it may keep failing while the replacement
-      // socket delivers new events. Leave recovery/retry state unchanged.
-      if (this.recoveringHistory) this.recoveryHistoryFailed = true
+      // End the one-time initial hydration silence, even if HTTP fails.
+      // Subsequent live frames don't depend on History retrying successfully.
+      this.waitingInitialHistoryForSound = false
       this.commitBufferedMessages()
       this.setHistoryState('error')
       this.scheduleHistoryRetry()
@@ -1362,10 +1356,9 @@ export class MessengerWebSocketClient {
     const id = message.id.toLowerCase()
     const chatId = message.chat_id.toLowerCase()
     // Reconnect History is also silent, but may win the same race with live
-    // fanout. A frame received before recovery settles consumes its candidate
-    // without playing, and known/initial History rows never become candidates.
+    // fanout. Already known and initial bootstrap rows aren't candidates.
     if (
-      !this.hydratedHistory ||
+      this.waitingInitialHistoryForSound ||
       this.messagesById.size === count ||
       message.sender_id.toLowerCase() === this.currentUserId ||
       this.receivedLiveDuringSync.has(id) ||

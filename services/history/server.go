@@ -105,19 +105,10 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	pushRoutes(routes.handle, pushes, c.JWTVerifier, c.WebPush.PublicKey)
 	if repo.WebPush {
 		check, stop := context.WithTimeout(ctx, 3*time.Second)
-		var ok bool
-		err = db.QueryRowContext(check, `SELECT
- has_table_privilege('history.push_subscriptions','SELECT') AND
- has_table_privilege('history.push_subscriptions','INSERT') AND
- has_table_privilege('history.push_subscriptions','UPDATE') AND
- has_table_privilege('history.push_subscriptions','DELETE') AND
- has_table_privilege('history.push_outbox','SELECT') AND
- has_table_privilege('history.push_outbox','INSERT') AND
- has_table_privilege('history.push_outbox','UPDATE') AND
- has_table_privilege('history.push_outbox','DELETE')`).Scan(&ok)
+		err = push.CheckReady(check, db)
 		stop()
-		if err != nil || !ok {
-			return errors.New("push schema or privileges unavailable")
+		if err != nil {
+			return err
 		}
 		worker, stopWorker := context.WithCancel(ctx)
 		done := make(chan struct{})
@@ -251,6 +242,13 @@ func historyReadiness(repo *postgres.Repository, saved *postgres.LaterRepository
 		}
 		if err := saved.Ready(ctx); err != nil {
 			return err
+		}
+		// With Push enabled, regular message creation also depends on the
+		// outbox. Both HTTP and gRPC must notice lost schema or role access.
+		if repo.WebPush {
+			if err := push.CheckReady(ctx, repo.DB); err != nil {
+				return err
+			}
 		}
 		if storage != nil {
 			return storage.Ready(ctx)

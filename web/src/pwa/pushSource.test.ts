@@ -177,6 +177,49 @@ describe('generated Tiding push worker and authenticated navigation', () => {
     expect(sw.openWindow).toHaveBeenCalledExactlyOnceWith(sw.tab.navigate.mock.calls[0][0])
   })
 
+  it('does not offer or navigate an old notification after the account changes while listing tabs', async () => {
+    let owner = event.user_id
+    const sw = worker(() => owner, true)
+    sw.matchAll.mockImplementationOnce(async () => {
+      owner = 'another-user'
+      return [sw.tab]
+    })
+    await sw.click(event)
+    expect(sw.tab.postMessage).not.toHaveBeenCalled()
+    expect(sw.tab.navigate).not.toHaveBeenCalled()
+    expect(sw.openWindow).not.toHaveBeenCalled()
+  })
+
+  it.each([false, true])(
+    'does not navigate or focus any tab if the owner changed during the click handshake (ACK=%s)',
+    async (ack) => {
+      let owner: string | null = event.user_id
+      const sw = worker(() => owner, true)
+      sw.tab.postMessage.mockImplementationOnce((_data, [port]) => {
+        owner = null
+        if (ack) port.postMessage('tiding:notification-opened')
+        port.close()
+      })
+      await sw.click(event)
+      expect(sw.tab.postMessage).toHaveBeenCalledOnce()
+      expect(sw.tab.focus).not.toHaveBeenCalled()
+      expect(sw.tab.navigate).not.toHaveBeenCalled()
+      expect(sw.openWindow).not.toHaveBeenCalled()
+    },
+  )
+
+  it('does not open a new window when the owner changes during the existing-window fallback', async () => {
+    let owner: string | null = event.user_id
+    const sw = worker(() => owner)
+    sw.tab.navigate.mockImplementationOnce(async () => {
+      owner = null
+      return null
+    })
+    await sw.click(event)
+    expect(sw.tab.navigate).toHaveBeenCalledOnce()
+    expect(sw.openWindow).not.toHaveBeenCalled()
+  })
+
   it('does not navigate an already bootstrapping launch solely by changing its hash', async () => {
     const sw = worker()
     sw.tab.url = scope + '?notification=1#previous'

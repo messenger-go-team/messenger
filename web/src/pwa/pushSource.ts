@@ -94,8 +94,10 @@ function offerToReadyTab(tab, hash){
 }
 
 async function openPush(target){
-  if (await pushOwner().catch(() => undefined) !== target.user_id) return;
+  const ownsNotification = async () => await pushOwner().catch(() => undefined) === target.user_id;
+  if (!await ownsNotification()) return;
   const tabs = await appWindows().catch(() => []);
+  if (!await ownsNotification()) return;
   const tab = tabs.find(item => item.focused) || tabs[0];
   const destination = new URL(self.registration.scope);
   // A fixed query distinguishes launch from the app's plain root. IDs stay
@@ -104,15 +106,21 @@ async function openPush(target){
   destination.hash = 'notification/' + [target.type,target.user_id,target.chat_id,target.message_id].join('/');
   // A ready app handles the click without a reload. Old bundles, login
   // bootstrap and discarded tabs do not ACK, so they get the durable URL.
-  if (tab && await offerToReadyTab(tab, destination.hash)) {
-    try { await tab.focus(); } catch {}
-    return;
+  if (tab) {
+    const accepted = await offerToReadyTab(tab, destination.hash);
+    // Logout or an account switch may have happened while waiting for ACK.
+    if (!await ownsNotification()) return;
+    if (accepted) {
+      try { await tab.focus(); } catch {}
+      return;
+    }
   }
   if (tab && typeof tab.navigate === 'function') {
     const current = new URL(tab.url);
     if (current.pathname !== destination.pathname || current.search !== destination.search) {
       let navigated;
       try { navigated = await tab.navigate(destination.href); } catch {}
+      if (!await ownsNotification()) return;
       if (navigated) {
         try { await navigated.focus(); } catch {}
         return;

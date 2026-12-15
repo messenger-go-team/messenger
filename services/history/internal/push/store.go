@@ -241,6 +241,39 @@ func (s *Service) deliver(ctx context.Context, d delivery) (int, error) {
 	return s.Sender.Send(ctx, d.Subscription, d.Event, ttl)
 }
 
+// retire removes an invalid binding only for the current attempt. The
+// subscription is locked before the outbox row, like unsubscribe's cascade.
+// Never hold either lock during Auth or provider requests.
+func (s *Service) retire(ctx context.Context, d delivery) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var exists int
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM history.push_subscriptions
+ WHERE id=$1 AND auth_secret=$2 AND p256dh=$3 FOR UPDATE`, d.subscriptionID, d.Keys.Auth, d.Keys.P256dh).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM history.push_outbox
+ WHERE id=$1 AND subscription_id=$2 AND attempts=$3 AND next_at IS NOT NULL
+ FOR UPDATE`, d.ID, d.subscriptionID, d.attempt).Scan(&exists)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM history.push_subscriptions WHERE id=$1`, d.subscriptionID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // Dispatch claims one row without holding any connection during network I/O.
 // A lease makes a crashed worker's row retriable; event_id stays unchanged.
 func (s *Service) Dispatch(ctx context.Context) (bool, error) {
@@ -252,9 +285,8 @@ func (s *Service) Dispatch(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	status, failure := s.deliver(ctx, d)
-	if status == http.StatusGone || status == http.StatusNotFound {
-		_, err = s.DB.ExecContext(ctx, `DELETE FROM history.push_subscriptions WHERE id=$1 AND auth_secret=$2 AND p256dh=$3`, d.subscriptionID, d.Keys.Auth, d.Keys.P256dh)
-		return true, err
+	if failure == nil && (status == http.StatusGone || status == http.StatusNotFound) {
+		return true, s.retire(ctx, d)
 	}
 	retry := (failure != nil || status == http.StatusRequestTimeout || status == http.StatusTooManyRequests || status >= 500) && d.attempt < maxDeliveryAttempts
 	_, err = s.DB.ExecContext(ctx, `UPDATE history.push_outbox SET next_at=

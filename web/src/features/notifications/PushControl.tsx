@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '@/features/auth/useAuth'
-import { disablePush, enablePush, pushStatus, supportsPush, type PushStatus } from './push'
+import {
+  disablePush,
+  enablePush,
+  pushStatus,
+  supportsPush,
+  PushCleanupPendingError,
+  type PushStatus,
+} from './push'
 
 export function PushControl() {
   const { user, coordinatorEpoch, accessToken } = useAuth()
@@ -69,8 +76,13 @@ export function PushControl() {
         }
       } else return
       setState({ ...state, active: !active })
-    } catch {
-      setError('Не удалось изменить настройку. Проверьте соединение и повторите.')
+    } catch (error) {
+      if (error instanceof PushCleanupPendingError) {
+        setState({ ...state, active: false })
+        setError('Push отключены здесь. Удаление подписки браузера и сервера пока не подтверждено.')
+      } else {
+        setError('Не удалось изменить настройку. Проверьте соединение и повторите.')
+      }
     } finally {
       setBusy(false)
     }
