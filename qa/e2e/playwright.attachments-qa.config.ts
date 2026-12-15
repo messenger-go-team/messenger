@@ -1,9 +1,15 @@
 import { defineConfig } from '@playwright/test'
 
 const baseURL = process.env.QA253_BASE_URL ?? ''
+const isStaging = baseURL === 'https://staging.tidingm.ru'
 const local = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/.exec(baseURL)
-if (baseURL !== 'https://staging.tidingm.ru' && (!local || Number(local[1]) > 65_535)) {
+if (!isStaging && (!local || Number(local[1]) > 65_535)) {
   throw new Error('QA253_BASE_URL must be the exact Tiding staging origin or a loopback QA gateway')
+}
+const expectedSHA = process.env.QA253_EXPECT_FRONTEND_SHA256 ?? ''
+const validSHA = expectedSHA.length === 64 && /^[a-f0-9]{64}$/i.test(expectedSHA)
+if ((isStaging || expectedSHA !== '') && !validSHA) {
+  throw new Error('QA253_EXPECT_FRONTEND_SHA256 must be a 64-digit SHA-256 for staging (or when supplied for loopback). No accounts created.')
 }
 const run = process.env.QA253_RUN ?? 'attachments-qa'
 if (!/^[\w-]+$/.test(run)) throw new Error('QA253_RUN contains unsupported characters')

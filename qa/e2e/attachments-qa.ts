@@ -11,6 +11,8 @@ const MiB = 1024 * 1024
 const FILE_BYTES = 10 * MiB
 const TOKEN_HEADER = (token: string) => ({ Authorization: `Bearer ${token}` })
 const LARGE_FILENAMES = ['qa253-03.txt', 'qa253-01.txt', 'qa253-02.txt']
+const TEXT_BEFORE = 'QA253: обычный текст до вложений'
+const TEXT_AFTER = 'QA253: обычный текст после вложений'
 
 interface Attachment {
   id: string
@@ -104,6 +106,7 @@ async function assertText(page: Page, otherPage: Page, own: Account, peer: Accou
   const row = messageRow(otherPage, own, text)
   await expect(row).toHaveAttribute('data-seq', /^\d+$/)
   await expect(row).toHaveCount(1)
+  return Number(await row.getAttribute('data-seq'))
 }
 
 test('published attachments: three exact-size files, validation, reload, downloads, and text', async ({
@@ -121,7 +124,7 @@ test('published attachments: three exact-size files, validation, reload, downloa
     await login(peer, b)
     const chatId = await openPersonalChat(page, a, b, 201)
     expect(await openPersonalChat(peer, b, a, 200)).toBe(chatId)
-    await assertText(page, peer, a, b, 'QA253: обычный текст до вложений')
+    const beforeSeq = await assertText(page, peer, a, b, TEXT_BEFORE)
 
     const limits = await privateProbe('read attachment limits', () => request.get('/attachments/limits', {
       headers: TOKEN_HEADER(senderToken), maxRedirects: 0, maxRetries: 2,
@@ -178,16 +181,33 @@ test('published attachments: three exact-size files, validation, reload, downloa
       expect(await response.json()).toMatchObject({ code: 'attachment_too_large' })
     })
 
-    await test.step('a fourth file is refused; three exact 10 MiB files send in selected order', async () => {
+    await test.step('an over-limit addition keeps the existing selection, then three 10 MiB files send in order', async () => {
       const { dialog, input, send } = await openFilePicker(page, b)
-      await input.setInputFiles([...files.map(({ path }) => path), fourth])
+      const [first, second, third] = files
+      const selected = dialog.getByRole('list', { name: 'Выбранные вложения' })
+      await input.setInputFiles([first.path, second.path])
+      await expect(selected.getByRole('listitem')).toHaveCount(2)
+      for (const { name } of [first, second]) {
+        await expect(selected.getByText(name, { exact: true })).toBeVisible()
+      }
+
+      // One slot remains. Trying to add two files must not replace the two already selected.
+      await input.setInputFiles([third.path, fourth])
       await expect(dialog.getByRole('alert')).toContainText('Лимит вложений: 3.')
+      await expect(selected.getByRole('listitem')).toHaveCount(2)
+      for (const { name } of [first, second]) {
+        await expect(selected.getByText(name, { exact: true })).toBeVisible()
+      }
+      await expect(dialog.getByText(third.name, { exact: true })).toHaveCount(0)
       await expect(dialog.getByText('qa253-four.txt', { exact: true })).toHaveCount(0)
-      await expect(send).toBeDisabled()
       expect(posts, 'selection validation did not perform uploads').toBe(0)
 
-      await input.setInputFiles(files.map(({ path }) => path))
-      for (const { name } of files) await expect(dialog.getByText(name, { exact: true })).toBeVisible()
+      await input.setInputFiles(third.path)
+      await expect(dialog.getByRole('alert')).toHaveCount(0)
+      await expect(selected.getByRole('listitem')).toHaveCount(3)
+      for (const { name } of files) {
+        await expect(selected.getByText(name, { exact: true })).toBeVisible()
+      }
       await expect(dialog.getByRole('button', { name: 'Добавить файлы' })).toBeDisabled()
 
       await dialog.getByLabel('Добавить подпись').fill('QA253: три файла на границе лимита')
@@ -237,7 +257,16 @@ test('published attachments: three exact-size files, validation, reload, downloa
       expect(await denied.json()).toMatchObject({ code: 'attachment_not_found' })
     })
 
-    await assertText(peer, page, b, a, 'QA253: обычный текст после вложений')
+    const afterSeq = await assertText(peer, page, b, a, TEXT_AFTER)
+    await test.step('ordinary text from both sides survives a real history reload', async () => {
+      const stored = await reloadAndReadHistory(page, chatId) as AttachmentMessage[]
+      for (const [author, body, seq] of [[a, TEXT_BEFORE, beforeSeq], [b, TEXT_AFTER, afterSeq]] as const) {
+        const matches = stored.filter((entry) => entry.body === body)
+        expect(matches).toEqual([expect.objectContaining({ sender_id: author.id, body, seq })])
+        expect(matches[0].attachments ?? []).toEqual([])
+      }
+      await expect(messageRow(page, b, TEXT_AFTER)).toHaveAttribute('data-seq', String(afterSeq))
+    })
   } finally {
     await context.close()
     // Keep only test results, not bulk generated data.
@@ -264,7 +293,7 @@ test('one broken upload retries without duplicate upload or message', async ({
     const aborted = files[1].name
     const attempts = new Map<string, number>()
     const uploadPath = `/chats/${chatId}/attachments`
-    // Fail only the intended browser request before it reaches the server. Other requests use real staging.
+    // Fail only the intended browser request before it reaches the server. Other requests use the real QA backend.
     await page.route((url) => url.origin === baseURL && url.pathname === uploadPath, async (route) => {
       const req = route.request()
       if (req.method() !== 'POST') return route.continue()
