@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
 import { UserAvatar, type LoadedAvatarPhoto } from '@/features/avatar/UserAvatar'
-import { PhotoViewerDialog } from '@/features/photo-viewer/PhotoViewerDialog'
-import { usePhotoViewerGestures } from '@/features/photo-viewer/usePhotoViewerGestures'
+import { AvatarPhotoViewer } from '@/features/avatar/AvatarPhotoViewer'
 
 interface ChatPeerAvatarProps {
   userId: string | null | undefined
@@ -18,16 +17,6 @@ export function ChatPeerAvatar({
 }: ChatPeerAvatarProps) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [photo, setPhoto] = useState<LoadedAvatarPhoto>()
-  const { touchBindings, reset } = usePhotoViewerGestures({
-    onDismiss: close,
-    dismissOnAnyTouch: true,
-  })
-
-  function close() {
-    reset()
-    setPhoto(undefined)
-  }
-
   return (
     <>
       <UserAvatar
@@ -43,28 +32,12 @@ export function ChatPeerAvatar({
             : undefined
         }
       />
-      <PhotoViewerDialog
-        open={allowOpen && Boolean(photo)}
-        single
-        title={`Фото профиля: ${username}`}
-        ratio={photo?.ratio}
+      <AvatarPhotoViewer
+        photo={allowOpen ? photo : undefined}
+        username={username}
         trigger={trigger}
-        onClose={close}
-      >
-        {photo ? (
-          <div className="attachment-photo-stage" {...touchBindings}>
-            <div className="attachment-photo-image">
-              <img
-                src={photo.src}
-                alt={`Аватар пользователя ${username}`}
-                draggable={false}
-                data-ready
-                onError={close}
-              />
-            </div>
-          </div>
-        ) : null}
-      </PhotoViewerDialog>
+        onClose={() => setPhoto(undefined)}
+      />
     </>
   )
 }

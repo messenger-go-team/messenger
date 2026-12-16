@@ -240,6 +240,7 @@ describe('ProfilePage', () => {
     await user.click(screen.getByLabelText('Фото профиля'))
 
     const sheet = await screen.findByRole('dialog', { name: 'Действия с фото' })
+    expect(within(sheet).queryByRole('button', { name: 'Открыть фото' })).toBeNull()
     expect(within(sheet).getByRole('button', { name: 'Загрузить из галереи' })).toBeInTheDocument()
     expect(within(sheet).getByRole('button', { name: 'Удалить фото' })).toBeInTheDocument()
   })
@@ -302,6 +303,115 @@ describe('ProfilePage', () => {
     expect(remove.className).toMatch(/bg-destructive/)
     expect(remove.className).toMatch(/text-white/)
     expect(screen.queryByRole('menuitem')).not.toBeInTheDocument()
+  })
+
+  it.each([true, false])(
+    'hands focus from avatar actions to the viewer without refetching (desktop=%s)',
+    async (desktop) => {
+      stubDesktopMatchMedia(desktop)
+      const fetchAvatar = vi.spyOn(authAPI, 'getUserAvatar')
+      try {
+        const { user } = await renderProfileWithPhoto()
+        const trigger = screen.getByRole('button', { name: 'Фото профиля' })
+        const image = trigger.querySelector('img')!
+        const actions = () =>
+          desktop
+            ? screen.findByRole('menu')
+            : screen.findByRole('dialog', { name: 'Действия с фото' })
+        const actionRole = desktop ? 'menuitem' : 'button'
+
+        await user.click(trigger)
+        const actionLayer = await actions()
+        expect(within(actionLayer).queryByRole(actionRole, { name: 'Открыть фото' })).toBeNull()
+        Object.defineProperties(image, {
+          naturalWidth: { value: 320, configurable: true },
+          naturalHeight: { value: 160, configurable: true },
+        })
+        fireEvent.load(image)
+
+        const open = within(actionLayer).getByRole(actionRole, { name: 'Открыть фото' })
+        expect(within(actionLayer).getAllByRole(actionRole)[0]).toBe(open)
+        expect(
+          within(actionLayer).getByRole(actionRole, { name: 'Заменить фото' }),
+        ).toBeInTheDocument()
+        expect(
+          within(actionLayer).getByRole(actionRole, { name: 'Удалить фото' }),
+        ).toBeInTheDocument()
+        expect(trigger.querySelector('button')).toBeNull()
+        await user.click(open)
+
+        const viewer = await screen.findByRole('dialog', { name: 'Фото профиля: alice_1' })
+        expect(actionLayer).not.toBeInTheDocument()
+        expect(screen.getAllByRole('dialog')).toEqual([viewer])
+        expect(within(viewer).getByRole('img')).toHaveAttribute('src', image.getAttribute('src'))
+        const close = within(viewer).getByRole('button', { name: 'Закрыть просмотр фото' })
+        await waitFor(() => expect(close).toHaveFocus())
+        await user.keyboard('{Escape}')
+        await waitFor(() => expect(viewer).not.toBeInTheDocument())
+        await waitFor(() => expect(trigger).toHaveFocus())
+        expect(fetchAvatar).toHaveBeenCalledTimes(1)
+      } finally {
+        fetchAvatar.mockRestore()
+      }
+    },
+  )
+
+  it('closes the profile viewer when an operation or avatar version changes', async () => {
+    stubDesktopMatchMedia(true)
+    const session = await login({ username: 'alice_1', password: 'correct-horse-battery' })
+    const uploaded = await putMyAvatar(PNG, session.access_token)
+    const sessionRef: {
+      current: { setSession: (next: { user: User; accessToken: string }) => void }
+    } = { current: { setSession: () => undefined } }
+    const user = userEvent.setup()
+    render(
+      <ProfileHarness
+        initialUser={{ ...ALICE, avatar_version: uploaded.avatar_version }}
+        accessToken={session.access_token}
+        sessionRef={sessionRef}
+      />,
+    )
+    const trigger = screen.getByRole('button', { name: 'Фото профиля' })
+    const loadAvatar = async () => {
+      const image = await waitFor(() => {
+        const found = trigger.querySelector('img')
+        expect(found).toBeInstanceOf(HTMLImageElement)
+        return found!
+      })
+      Object.defineProperties(image, {
+        naturalWidth: { value: 320, configurable: true },
+        naturalHeight: { value: 160, configurable: true },
+      })
+      fireEvent.load(image)
+    }
+    const viewerName = { name: 'Фото профиля: alice_1' }
+    const showViewer = async () => {
+      await user.click(trigger)
+      await user.click(await screen.findByRole('menuitem', { name: 'Открыть фото' }))
+      return screen.findByRole('dialog', viewerName)
+    }
+    await loadAvatar()
+    const first = await showViewer()
+    let epoch: number | null = null
+    act(() => {
+      epoch = avatarSession.beginAvatarOperation('upload')
+    })
+    expect(epoch).not.toBeNull()
+    try {
+      await waitFor(() => expect(first).not.toBeInTheDocument())
+    } finally {
+      act(() => avatarSession.finishAvatarOperation(epoch!))
+    }
+    expect(screen.queryByRole('dialog', viewerName)).toBeNull()
+
+    await loadAvatar()
+    const second = await showViewer()
+    sessionRef.current.setSession({
+      user: { ...ALICE, avatar_version: crypto.randomUUID() },
+      accessToken: session.access_token,
+    })
+    await waitFor(() => expect(second).not.toBeInTheDocument())
+    expect(screen.queryByRole('dialog', viewerName)).toBeNull()
   })
 
   it('replaces the photo via the menu action', async () => {

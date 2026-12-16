@@ -29,6 +29,8 @@ export interface UserAvatarProps {
   showFetchLoading?: boolean
   /** Optional action for a decoded photo; fallback avatars remain non-interactive. */
   onPhotoOpen?: (trigger: HTMLButtonElement, photo: LoadedAvatarPhoto) => void
+  /** Exposes the same decoded image to a parent that already owns the trigger. */
+  onPhotoDecode?: (photo: LoadedAvatarPhoto | null) => void
 }
 
 /**
@@ -44,6 +46,7 @@ export function UserAvatar({
   uploading = false,
   showFetchLoading = false,
   onPhotoOpen,
+  onPhotoDecode,
 }: UserAvatarProps) {
   const { accessToken } = useAuth()
   const version = avatarVersion?.trim() || null
@@ -95,15 +98,19 @@ export function UserAvatar({
           alt=""
           className="size-full object-cover"
           onLoad={
-            onPhotoOpen
+            onPhotoOpen || onPhotoDecode
               ? ({ currentTarget }) => {
                   const ratio = currentTarget.naturalWidth / currentTarget.naturalHeight
-                  if (Number.isFinite(ratio) && ratio > 0) setDecoded({ src: src!, ratio })
+                  if (!Number.isFinite(ratio) || ratio <= 0) return
+                  const photo = { src: src!, ratio }
+                  if (onPhotoOpen) setDecoded(photo)
+                  onPhotoDecode?.(photo)
                 }
               : undefined
           }
           onError={() => {
             if (version) setResolved({ version, src: null })
+            onPhotoDecode?.(null)
           }}
         />
       ) : showLoading ? null : (
