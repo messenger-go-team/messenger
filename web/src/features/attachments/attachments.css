@@ -639,6 +639,7 @@
 [data-photo-bubble] .attachment-message-content:has(img[data-ready]) .attachment-download {
   position: absolute;
   z-index: 2;
+  grid-area: auto;
   inset-block-start: 8px;
   inset-inline-end: 8px;
   margin: 0;
