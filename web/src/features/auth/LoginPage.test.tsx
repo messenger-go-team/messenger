@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { AuthContext } from '@/features/auth/auth-context'
 import { LOGOUT_FAILED_MESSAGE } from '@/features/auth/authErrors'
-import tidingWordmark from '@/assets/tiding-wordmark.png'
+import tidingWordmark from '@/assets/tiding-wordmark.svg'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { LoginPage } from '@/features/auth/LoginPage'
 

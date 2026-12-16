@@ -1,4 +1,4 @@
-import tidingWordmark from '@/assets/tiding-wordmark.png'
+import tidingWordmark from '@/assets/tiding-wordmark.svg'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'

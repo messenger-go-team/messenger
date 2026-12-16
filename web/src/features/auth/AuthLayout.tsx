@@ -1,7 +1,7 @@
 import { isAndroidTwa } from '@/android/twa'
 import type { ReactNode } from 'react'
 import androidWordmark from '@/assets/android-tiding-wordmark.png'
-import tidingWordmark from '@/assets/tiding-wordmark.png'
+import tidingWordmark from '@/assets/tiding-wordmark.svg'
 import { cn } from '@/lib/utils'
 
 interface AuthLayoutProps {
