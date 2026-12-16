@@ -125,6 +125,7 @@ func TestHistoryAttachmentHealthScope(t *testing.T) {
 	check(http.StatusServiceUnavailable, healthpb.HealthCheckResponse_NOT_SERVING, "attachments schema missing")
 	applyHistoryMigration(t, db, "000005_attachments")
 	applyHistoryMigration(t, db, "000006_attachment_messages")
+	applyHistoryMigration(t, db, "000008_attachment_thumbnails")
 	check(http.StatusOK, healthpb.HealthCheckResponse_SERVING, "attachments schema and directory available")
 
 	// Replace the configured directory with a regular file, even though its

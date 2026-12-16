@@ -72,6 +72,13 @@ func TestStorageIntegration(t *testing.T) {
 	if _, err = db.ExecContext(ctx, string(migration)); err != nil {
 		t.Fatal(err)
 	}
+	thumbnailMigration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "000008_attachment_thumbnails.up.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, string(thumbnailMigration)); err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir()
 	store := &Store{DB: db, Dir: dir, Quota: 10}
 	const chat = "11111111-1111-1111-1111-111111111111"

@@ -22,7 +22,7 @@ func TestWSAttachmentMessageSize(t *testing.T) {
 	for i := range ids {
 		ids[i] = newWSEventID()
 		attachments[i] = &historyv1.Attachment{
-			Id: ids[i], FileName: strings.Repeat("<", 255), MediaType: "application/pdf", SizeBytes: wsMaxMessageSeq,
+			Id: ids[i], FileName: strings.Repeat("<", 255), MediaType: "image/jpeg", SizeBytes: wsMaxMessageSeq, HasThumbnail: true,
 		}
 	}
 	files, ok := savedWSAttachments(ids, attachments)
@@ -60,7 +60,7 @@ func (s attachmentMessageTestServer) SaveMessageWithAttachments(ctx context.Cont
 func TestWSAttachmentMessage(t *testing.T) {
 	files := []messageattachments.Metadata{
 		{ID: newWSEventID(), FileName: "первый.pdf", MediaType: "application/pdf", SizeBytes: 12345},
-		{ID: newWSEventID(), FileName: "второй.png", MediaType: "image/png", SizeBytes: 98765},
+		{ID: newWSEventID(), FileName: "второй.png", MediaType: "image/png", SizeBytes: 98765, HasThumbnail: true},
 	}
 	ids := []string{files[0].ID, files[1].ID}
 	var saves atomic.Int32
@@ -81,7 +81,7 @@ func TestWSAttachmentMessage(t *testing.T) {
 				MessageId: sendTestMessageID, Seq: 42, CreatedAt: timestamppb.New(time.Unix(1, 0)), Duplicate: count == 2,
 			}
 			for _, file := range files {
-				out.Attachments = append(out.Attachments, &historyv1.Attachment{Id: file.ID, FileName: file.FileName, MediaType: file.MediaType, SizeBytes: file.SizeBytes})
+				out.Attachments = append(out.Attachments, &historyv1.Attachment{Id: file.ID, FileName: file.FileName, MediaType: file.MediaType, SizeBytes: file.SizeBytes, HasThumbnail: file.HasThumbnail})
 			}
 			return out, nil
 		},
