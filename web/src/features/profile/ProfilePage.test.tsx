@@ -356,6 +356,69 @@ describe('ProfilePage', () => {
     },
   )
 
+  it.each([true, false])(
+    'cancels the pending avatar viewer on Android Back during handoff (desktop=%s)',
+    async (desktop) => {
+      stubDesktopMatchMedia(desktop)
+      const watchers: BackWatcher[] = []
+      class BackWatcher extends EventTarget {
+        destroy = vi.fn()
+
+        constructor() {
+          super()
+          watchers.push(this)
+        }
+      }
+      vi.stubGlobal('CloseWatcher', BackWatcher)
+      document.documentElement.setAttribute('data-android-pilot', '')
+      let finishExit = () => {}
+      try {
+        const { user } = await renderProfileWithPhoto()
+        const trigger = screen.getByRole('button', { name: 'Фото профиля' })
+        const image = trigger.querySelector('img')!
+        Object.defineProperties(image, {
+          naturalWidth: { value: 320, configurable: true },
+          naturalHeight: { value: 160, configurable: true },
+        })
+        fireEvent.load(image)
+        await user.click(trigger)
+        const actions = desktop
+          ? await screen.findByRole('menu')
+          : await screen.findByRole('dialog', { name: 'Действия с фото' })
+
+        // Hold the Base UI close completion so Back lands during the handoff.
+        const exit = new Promise<void>((resolve) => {
+          finishExit = resolve
+        })
+        Object.defineProperty(actions, 'getAnimations', {
+          value: () => [{ finished: exit }],
+        })
+        await user.click(
+          within(actions).getByRole(desktop ? 'menuitem' : 'button', { name: 'Открыть фото' }),
+        )
+        expect(actions).toHaveAttribute('data-ending-style')
+        const viewer = { name: 'Фото профиля: alice_1' }
+        expect(screen.queryByRole('dialog', viewer)).toBeNull()
+        expect(watchers).toHaveLength(1)
+        expect(watchers[0].destroy).not.toHaveBeenCalled()
+
+        await act(() => {
+          watchers[0].dispatchEvent(new Event('close'))
+        })
+        await act(() => finishExit())
+        await waitFor(() => {
+          expect(actions).not.toBeInTheDocument()
+          expect(trigger).toHaveFocus()
+        })
+        expect(screen.queryByRole('dialog', viewer)).toBeNull()
+        expect(watchers).toHaveLength(1)
+      } finally {
+        finishExit()
+        document.documentElement.removeAttribute('data-android-pilot')
+      }
+    },
+  )
+
   it('closes the profile viewer when an operation or avatar version changes', async () => {
     stubDesktopMatchMedia(true)
     const session = await login({ username: 'alice_1', password: 'correct-horse-battery' })

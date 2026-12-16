@@ -146,8 +146,13 @@ function ProfilePageContent({
       : undefined
   const showAvatarMenu = !compact && hasPhoto && avatarMenuOpen && !previewStage
   const showCompactSheet = compact && compactSheetOpen && !previewStage
-  useTwaBack(showAvatarMenu, 55, () => setAvatarMenuOpen(false))
-  useTwaBack(showCompactSheet, 60, () => setCompactSheetOpen(false))
+  // Base UI finishes closing the actions on a later frame. Keep handling Back
+  // until the handoff settles; once open, the viewer's higher priority wins.
+  useTwaBack(showAvatarMenu || showCompactSheet || previewStage !== undefined, 60, () => {
+    setAvatarPreview(undefined)
+    setAvatarMenuOpen(false)
+    setCompactSheetOpen(false)
+  })
   useTwaBack(logoutOpen, 70, () => setLogoutOpen(false))
   useTwaBack(deleteOpen, 70, () => {
     if (!deleting) setDeleteOpen(false)
