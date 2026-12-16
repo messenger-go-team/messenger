@@ -216,6 +216,7 @@ const attachmentWithoutName = {
   size_bytes: historySchemas.Attachment.properties.size_bytes.maximum,
   has_thumbnail: true, // Conservative bound also combines the longest MIME.
 };
+require("./message-event-controls.cjs")(emptyEvent, attachmentWithoutName);
 // A caption code point can use two JSON Unicode escapes. A byte of a UTF-8
 // filename can contribute at most one such escape to the serialized event.
 const captionBytes = historySchemas.Message.properties.body.maxLength * 12;

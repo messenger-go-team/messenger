@@ -244,3 +244,39 @@ REST не возвращает `client_msg_id`. После догрузки и �
 Основания инструментов: [Buf generation](https://buf.build/docs/configuration/v2/buf-gen-yaml/),
 [gRPC Go](https://grpc.io/docs/languages/go/quickstart/),
 [gRPC status codes](https://grpc.io/docs/guides/status-codes/).
+
+## Изменения сообщений (#305)
+
+[MessageEventService](message_events.proto) — отдельный внутренний контракт.
+До #308 не зарегистрирован. Методы HistoryService и номера их полей не меняются.
+[Правила журнала и повтора](../../docs/message-events.md) применяются и к
+SaveMessage: при создании сообщения его `seq` — номер первой операции.
+Отпечаток исходной команды не сравнивается с уже отредактированным текстом.
+После отзыва доступа повтор выдаёт только разрешённую квитанцию, не старые
+вложения. Chat не строит повторную рассылку из запроса.
+
+- `MutateMessage`: `actor_id` из JWT инициатора, ровно одна операция
+  `edit_body` / `hide` / `delete_for_all`. После commit вернуть `event` и
+  `duplicate`. `EDITED`, `HIDDEN` и `DELETED` соответствуют `message.edited`,
+  `message.hidden` и `message.deleted`. `UNSPECIFIED` недопустим.
+  Повтор не меняет номер. Номер позиции `message_seq` не меняется вообще.
+- В Redis достаточно `(chat_id, seq)`, не текста. Приватная рассылка адресуется
+  только владельцу, не общему каналу чата. При доставке на другой реплике
+  `GetMessageEvent` читает ссылку от имени **получателя** из JWT его соединения,
+  проверяет текущее членство и видимость. Только у актуального `NEW` есть
+  `created` для `message.new`. Скрытая чужая операция, устаревшее создание
+  и погашенная правка дают `NOT_FOUND` без отправки данных. Нет доступа или
+  ответа — нет доставки; догрузку выполняет сам клиент по REST.
+
+| gRPC для мутации | WS | Повтор |
+| --- | --- | --- |
+| `INVALID_ARGUMENT` | `invalid_payload` | исправить поля |
+| `PERMISSION_DENIED`, `NOT_FOUND` | `forbidden` | нет |
+| `ALREADY_EXISTS` (иной запрос на том же ключе) | `idempotency_conflict` | нет |
+| `UNIMPLEMENTED` | `unsupported_type` | нет, без подмены на SaveMessage |
+| `OUT_OF_RANGE` (исчерпаны позиции) | `invalid_seq` | нет |
+| `UNAVAILABLE`, `DEADLINE_EXCEEDED`, `CANCELLED` | `temporarily_unavailable` | с прежним ключом |
+
+Требуются те же канонические UUID, валидный текст, безопасные границы int64
+и проверка в History, что и у исходной отправки. Проверка при чтении
+не заменяет проверку в транзакции последующей мутации.
