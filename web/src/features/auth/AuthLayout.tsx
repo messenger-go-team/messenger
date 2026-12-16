@@ -27,8 +27,8 @@ export function AuthLayout({ title, footer, children }: AuthLayoutProps) {
           data-slot="auth-brand"
           className={cn(
             'flex w-full max-w-[272px] flex-col items-center gap-2 text-center',
-            // Web phone/tablet/desktop use the brand spacing from the three layouts.
-            !androidTwa && 'mt-[26px] gap-3 md:mt-[59px] lg:mt-[6px]',
+            // Keep the 194px web brand slot so the new mark does not move the heading or form.
+            !androidTwa && 'min-h-[194px] shrink-0 gap-3 pt-[26px] md:pt-[59px] lg:pt-[6px]',
           )}
         >
           {androidTwa ? (
