@@ -963,8 +963,10 @@
   }
 }
 
-/* An avatar switches layouts by viewport size, including a tablet with a trackpad. */
-@media (min-width: 600px) and (min-height: 600px) {
+/* Keep tablets and wide mouse layouts framed, even when a desktop window is short.
+   A touch phone can be wide in landscape but still has a short side below 600px. */
+@media (min-width: 600px) and (min-height: 600px),
+  (min-width: 600px) and (hover: hover) and (pointer: fine) {
   .attachment-photo-backdrop-single {
     display: block;
   }

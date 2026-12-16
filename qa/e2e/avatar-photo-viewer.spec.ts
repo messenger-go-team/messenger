@@ -67,21 +67,24 @@ test('the chat header opens an uncropped avatar without another GET and restores
   await expect(close).toBeFocused()
 
   await page.setViewportSize({ width: 1194, height: 540 })
-  await expect(backdrop).toBeHidden()
-  const landscapePhone = await viewer.boundingBox()
-  expect(landscapePhone!.width).toBe(1194)
-  expect(landscapePhone!.height).toBe(540)
+  expect(await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches))
+    .toBe(true)
+  await expect(backdrop).toBeVisible()
+  const shortDesktop = await viewer.boundingBox()
+  expect(shortDesktop!.width).toBeLessThan(1194)
+  expect(shortDesktop!.height).toBeLessThan(540)
+  expect(shortDesktop!.x + shortDesktop!.width / 2).toBeCloseTo(597, 0)
+  expect(shortDesktop!.y + shortDesktop!.height / 2).toBeCloseTo(270, 0)
   await expect(photo).toHaveCSS('object-fit', 'contain')
   await expect(close).toBeFocused()
-
-  await page.setViewportSize({ width: 900, height: 768 })
-  await page.keyboard.press('Escape')
+  await page.mouse.click(10, 10)
   await expect(viewer).toBeHidden()
   await expect(trigger).toBeFocused()
 
+  await page.setViewportSize({ width: 900, height: 768 })
   await trigger.click()
   await expect(photo).toBeVisible()
-  await page.mouse.click(10, 10)
+  await page.keyboard.press('Escape')
   await expect(viewer).toBeHidden()
   await expect(trigger).toBeFocused()
 
@@ -133,7 +136,7 @@ async function openChatWithAvatar(page: Page, request: APIRequestContext) {
 test.describe('avatar viewer on a touch phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-  test('opens again by tap and restores usable focus after a fullscreen swipe', async ({ page, request }) => {
+  test('stays fullscreen in landscape and restores usable focus after a swipe', async ({ page, request }) => {
     const { trigger, viewer, photo, backdrop, close } = await openChatWithAvatar(page, request)
     await trigger.tap()
     await expect(photo).toBeVisible()
@@ -147,6 +150,18 @@ test.describe('avatar viewer on a touch phone', () => {
     await expect(trigger).toBeFocused()
     await trigger.tap()
     await expect(photo, 'a new phone tap reopens the avatar').toBeVisible()
+
+    await page.setViewportSize({ width: 844, height: 390 })
+    expect(await page.evaluate(() =>
+      matchMedia('(orientation: landscape) and (hover: none) and (pointer: coarse)').matches))
+      .toBe(true)
+    await expect(backdrop).toBeHidden()
+    const landscapePhone = await viewer.boundingBox()
+    expect(landscapePhone!.width).toBe(844)
+    expect(landscapePhone!.height).toBe(390)
+    await expect(photo).toBeVisible()
+    await expect(photo).toHaveCSS('object-fit', 'contain')
+    await expect(close).toBeFocused()
 
     const stage = await viewer.locator('.attachment-photo-stage').boundingBox()
     const cdp = await page.context().newCDPSession(page)
