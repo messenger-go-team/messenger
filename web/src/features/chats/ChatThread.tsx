@@ -1316,7 +1316,6 @@ export function ChatThread({
                         ? [
                             // A search hit is a solid fill, without the normal border or glow.
                             'border-transparent shadow-none transition-none dark:text-slate-900',
-                            isPhotoGallery && 'ring-2 ring-primary',
                             message.mine ? 'bg-[#B2E8EC]' : 'bg-[#E2E8F0]',
                           ]
                         : [
