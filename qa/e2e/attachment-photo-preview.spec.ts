@@ -60,6 +60,20 @@ test('a sent photo decodes for both sides on a phone viewport and stays download
     await expect(image).toBeVisible()
     await expect(image).toHaveAttribute('src', /^blob:/)
     expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(192)
+
+    const bubble = row.locator('[data-photo-bubble]')
+    const download = row.getByRole('button', { name: 'Скачать: qa-photo.png', exact: true })
+    const photoBox = (await image.boundingBox())!
+    const bubbleBox = (await bubble.boundingBox())!
+    const downloadBox = (await download.boundingBox())!
+    const timeBox = (await row.locator('time').boundingBox())!
+    expect(photoBox.x).toBeCloseTo(bubbleBox.x, 1)
+    expect(photoBox.y).toBeCloseTo(bubbleBox.y, 1)
+    expect(photoBox.width).toBeCloseTo(bubbleBox.width, 1)
+    expect(timeBox.y).toBeGreaterThan(photoBox.y + photoBox.height)
+    expect(downloadBox.y).toBeGreaterThanOrEqual(photoBox.y)
+    expect(downloadBox.y + downloadBox.height).toBeLessThanOrEqual(photoBox.y + photoBox.height)
+    await expect(row.getByText('qa-photo.png', { exact: true })).toHaveCount(0)
   }
 
   const stored = await reloadAndReadHistory(peer, chatId)
@@ -315,7 +329,6 @@ test('no-thumbnail photo preview and download have separate targets at 320 and 3
     'base64',
   )
   const names = ['small-1.webp', 'small-2.webp', 'small-3.webp']
-  const caption = 'Три фотографии без миниатюр'
   await thread(page, b).getByRole('button', { name: 'Прикрепить', exact: true }).click()
   await page.getByRole('button', { name: 'Фото', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Отправить медиа', exact: true })
@@ -323,18 +336,28 @@ test('no-thumbnail photo preview and download have separate targets at 320 and 3
   await dialog.getByTestId('attachment-input').setInputFiles(
     names.map((name) => ({ name, mimeType: 'image/webp', buffer: photo })),
   )
-  await dialog.getByLabel('Добавить подпись').fill(caption)
   await dialog.getByRole('button', { name: 'Отправить вложения', exact: true }).click()
 
-  for (const [client, user] of [[page, b], [peer, a]] as const) {
-    await expect(messageRow(client, user, caption).getByRole('button', {
-      name: 'Показать фото: small-3.webp', exact: true,
-    })).toBeVisible()
+  const photoRows = ([[page, b], [peer, a]] as const).map(([client, user]) => {
+    const openPhoto = client.getByRole('button', { name: 'Показать фото: small-3.webp', exact: true })
+    const row = thread(client, user).locator('li[data-message-id]').filter({ has: openPhoto })
+    return { client, row, openPhoto }
+  })
+  for (const { openPhoto } of photoRows) {
+    await expect(openPhoto).toBeVisible()
   }
   expect(automaticGets).toEqual([])
 
-  for (const [client, user] of [[page, b], [peer, a]] as const) {
-    const row = messageRow(client, user, caption)
+  for (const { client, row } of photoRows) {
+    const bubble = row.locator('[data-photo-bubble]')
+    const gallery = row.getByRole('list', { name: 'Вложения к сообщению' })
+    const bubbleBox = (await bubble.boundingBox())!
+    const galleryBox = (await gallery.boundingBox())!
+    const timeBox = (await row.locator('time').boundingBox())!
+    expect(galleryBox.y + galleryBox.height).toBeCloseTo(bubbleBox.y + bubbleBox.height, 1)
+    expect(timeBox.y).toBeGreaterThan(galleryBox.y)
+    expect(timeBox.y + timeBox.height).toBeLessThan(galleryBox.y + galleryBox.height)
+
     for (const name of names) {
       const preview = row.getByRole('button', { name: `Показать фото: ${name}`, exact: true })
       const download = row.getByRole('button', { name: `Скачать: ${name}`, exact: true })
