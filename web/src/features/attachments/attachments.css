@@ -664,9 +664,36 @@
 
 .attachment-photo-backdrop {
   display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 84;
+  background-color: rgb(25 44 66 / 33%);
+  backdrop-filter: blur(5px);
+}
+
+.dark .attachment-photo-backdrop {
+  background-color: rgb(7 14 26 / 40%);
 }
 
 .attachment-photo-viewer {
+  --photo-dialog-height: min(86dvh, 960px, calc(100dvh - 24px));
+  --photo-ratio: var(--attachment-photo-ratio, 1.35);
+  /* Reserve room for the toolbar/caption and for arrow gutters on mouse layouts. */
+  --photo-frame-height: max(0px, calc(var(--photo-dialog-height) - 118px));
+  --photo-dialog-width: clamp(
+    360px,
+    calc(var(--photo-frame-height) * var(--photo-ratio) + var(--photo-frame-gutters, 16px)),
+    min(84vw, 1280px)
+  );
+  --photo-content-width: calc(var(--photo-dialog-width) - var(--photo-frame-gutters, 16px) - 2px);
+  --photo-compact-height: clamp(
+    var(--photo-compact-min-height, min(240px, var(--photo-dialog-height))),
+    calc(
+      var(--photo-content-width) / var(--photo-ratio) + var(--photo-compact-chrome, 84px) +
+        var(--photo-frame-block-extra, 0px)
+    ),
+    var(--photo-dialog-height)
+  );
   position: fixed;
   inset: 0;
   z-index: 85;
@@ -693,7 +720,7 @@
   color: var(--card-foreground);
 }
 
-.attachment-photo-toolbar .attachment-action:last-child {
+.attachment-photo-toolbar .attachment-action:last-child:not(.attachment-photo-close) {
   grid-column: 3;
 }
 
@@ -845,6 +872,18 @@
   .attachment-photo-stage .attachment-photo-next {
     grid-column: 3;
   }
+
+  .attachment-photo-viewer-single {
+    --photo-frame-gutters: 32px;
+  }
+
+  .attachment-photo-viewer-single .attachment-photo-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .attachment-photo-viewer-single .attachment-photo-image {
+    grid-column: 1;
+  }
 }
 
 @media (pointer: coarse) {
@@ -900,38 +939,11 @@
    A phone's short side is below 600px even in landscape. */
 @media (min-width: 600px) and (min-height: 600px) and (pointer: coarse),
   (min-width: 1024px) and (hover: hover) and (pointer: fine) {
-  .attachment-photo-backdrop {
+  .attachment-photo-backdrop:where(:not(.attachment-photo-backdrop-single)) {
     display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 84;
-    background-color: rgb(25 44 66 / 33%);
-    backdrop-filter: blur(5px);
   }
 
-  .dark .attachment-photo-backdrop {
-    background-color: rgb(7 14 26 / 40%);
-  }
-
-  .attachment-photo-viewer {
-    --photo-dialog-height: min(86dvh, 960px, calc(100dvh - 24px));
-    --photo-ratio: var(--attachment-photo-ratio, 1.35);
-    /* Reserve room for the toolbar/caption and for arrow gutters on mouse layouts. */
-    --photo-frame-height: max(0px, calc(var(--photo-dialog-height) - 118px));
-    --photo-dialog-width: clamp(
-      360px,
-      calc(var(--photo-frame-height) * var(--photo-ratio) + var(--photo-frame-gutters, 16px)),
-      min(84vw, 1280px)
-    );
-    --photo-content-width: calc(var(--photo-dialog-width) - var(--photo-frame-gutters, 16px) - 2px);
-    --photo-compact-height: clamp(
-      var(--photo-compact-min-height, min(240px, var(--photo-dialog-height))),
-      calc(
-        var(--photo-content-width) / var(--photo-ratio) + var(--photo-compact-chrome, 84px) +
-          var(--photo-frame-block-extra, 0px)
-      ),
-      var(--photo-dialog-height)
-    );
+  .attachment-photo-viewer:where(:not(.attachment-photo-viewer-single)) {
     inset: 50% auto auto 50%;
     width: var(--photo-dialog-width);
     height: var(--photo-dialog-height);
@@ -942,7 +954,7 @@
     box-shadow: 0 18px 64px rgb(15 23 42 / 25%);
   }
 
-  .attachment-photo-viewer[data-panorama] {
+  .attachment-photo-viewer[data-panorama]:where(:not(.attachment-photo-viewer-single)) {
     height: var(--photo-compact-height);
   }
 
@@ -956,9 +968,40 @@
   }
 }
 
-@media (pointer: coarse) {
-  .attachment-photo-viewer {
+/* Match the app's 580px tablet breakpoint on both sides for touch layouts.
+   Mouse layouts of tablet width or greater stay framed even in short windows. */
+@media (min-width: 580px) and (min-height: 580px),
+  (min-width: 580px) and (hover: hover) and (pointer: fine) {
+  .attachment-photo-backdrop-single {
+    display: block;
+  }
+
+  .attachment-photo-viewer-single {
+    inset: 50% auto auto 50%;
+    width: var(--photo-dialog-width);
+    height: var(--photo-dialog-height);
+    transform: translate(-50%, -50%);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: 0 18px 64px rgb(15 23 42 / 25%);
+  }
+
+  .attachment-photo-viewer-single[data-panorama] {
+    height: var(--photo-compact-height);
+  }
+}
+
+@media (min-width: 600px) and (min-height: 600px) and (pointer: coarse) {
+  .attachment-photo-viewer:where(:not(.attachment-photo-viewer-single)) {
     /* A wide photo should not open a tall empty frame on a portrait tablet. */
+    --photo-compact-min-height: 360px;
+    height: var(--photo-compact-height, 100dvh);
+  }
+}
+
+@media (min-width: 580px) and (min-height: 580px) and (pointer: coarse) {
+  .attachment-photo-viewer-single {
     --photo-compact-min-height: 360px;
     height: var(--photo-compact-height, 100dvh);
   }
