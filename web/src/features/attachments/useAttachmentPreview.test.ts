@@ -26,6 +26,39 @@ describe('useAttachmentPreview', () => {
     expect(fetch).toHaveBeenLastCalledWith('old-chat', 'photo', 'renewed', expect.any(AbortSignal))
   })
 
+  it('loads only the separately scoped derivative and rejects invalid thumbnail payloads', async () => {
+    const thumb = new Blob([new Uint8Array(48 * 1024)], { type: 'image/png' })
+    const fetch = vi
+      .spyOn(api, 'fetchAttachmentThumbnail')
+      .mockResolvedValueOnce({ ...resultFile, blob: thumb })
+      .mockResolvedValueOnce({ ...resultFile, blob: new Blob([thumb, 'x'], { type: 'image/png' }) })
+      .mockResolvedValueOnce({ ...resultFile, blob: new Blob(['svg'], { type: 'image/svg+xml' }) })
+      .mockRejectedValueOnce(new ApiError(404, 'attachment_not_found', 'No derivative'))
+      .mockRejectedValueOnce(new ApiError(403, 'chat_membership_required', 'Chat access revoked'))
+    const original = vi.spyOn(api, 'downloadAttachment')
+    const deny = vi.fn()
+    const { result } = renderHook(() => useAttachmentPreview(scope, deny))
+    const signal = new AbortController().signal
+
+    await expect(result.current?.loadThumbnail('photo', signal)).resolves.toBe(thumb)
+    expect(fetch).toHaveBeenLastCalledWith('old-chat', 'photo', 'access', expect.any(AbortSignal))
+    await expect(result.current?.loadThumbnail('photo', signal)).rejects.toThrow(
+      'Invalid attachment thumbnail',
+    )
+    await expect(result.current?.loadThumbnail('photo', signal)).rejects.toThrow(
+      'Invalid attachment thumbnail',
+    )
+    await expect(result.current?.loadThumbnail('photo', signal)).rejects.toMatchObject({
+      status: 404,
+    })
+    expect(deny).not.toHaveBeenCalled()
+    await expect(result.current?.loadThumbnail('photo', signal)).rejects.toMatchObject({
+      status: 403,
+    })
+    expect(deny).toHaveBeenCalledOnce()
+    expect(original).not.toHaveBeenCalled()
+  })
+
   it('accepts a 10 MiB response but rejects one byte over the ceiling', async () => {
     const bytes = new Blob([new Uint8Array(10 * 1024 * 1024)])
     vi.spyOn(api, 'downloadAttachment')

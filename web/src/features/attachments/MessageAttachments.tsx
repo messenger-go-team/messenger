@@ -1,5 +1,5 @@
 import { Download, File, Image, LoaderCircle, RotateCcw, Video } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { formatAttachmentSize, type MessageAttachment } from '@/api/attachments'
 import { AttachmentMessagePreview } from './AttachmentMessagePreview'
 import { AttachmentPhotoViewer, type ViewerPhoto } from './AttachmentPhotoViewer'
@@ -14,7 +14,8 @@ interface MessageAttachmentsProps {
   caption?: string
   mine?: boolean
   sendFailed?: boolean
-  preview?: { key: string; load: AttachmentPreviewLoader }
+  scrollRoot?: RefObject<HTMLElement | null>
+  preview?: { key: string; load: AttachmentPreviewLoader; loadThumbnail: AttachmentPreviewLoader }
   onDownload?: (file: MessageAttachment) => void
   downloadingIds?: ReadonlySet<string>
   errors?: ReadonlyMap<string, string>
@@ -32,6 +33,7 @@ function MessageAttachmentCards({
   mine,
   sendFailed,
   preview,
+  scrollRoot,
   onDownload,
   downloadingIds,
   errors,
@@ -90,12 +92,12 @@ function MessageAttachmentCards({
                 <AttachmentMessagePreview
                   key={photo.key}
                   file={file}
-                  mediaType={photo.mediaType}
-                  load={preview.load}
-                  onOpen={(button, reuse) => {
+                  loadThumbnail={preview.loadThumbnail}
+                  scrollRoot={scrollRoot}
+                  onOpen={(button) => {
                     trigger.current = button
                     openedPhotos.current.clear()
-                    setSelected({ key: photo.key, reuse })
+                    setSelected({ key: photo.key })
                   }}
                 />
               ) : null}

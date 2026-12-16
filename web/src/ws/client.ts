@@ -164,8 +164,15 @@ function copyAttachment({
   file_name,
   media_type,
   size_bytes,
+  has_thumbnail,
 }: MessageAttachment): MessageAttachment {
-  return { id: id.toLowerCase(), file_name, media_type, size_bytes }
+  return {
+    id: id.toLowerCase(),
+    file_name,
+    media_type,
+    size_bytes,
+    ...(has_thumbnail === true ? { has_thumbnail } : {}),
+  }
 }
 
 function messagePayload(

@@ -95,7 +95,8 @@ export function isAttachmentMetadata(value: unknown): value is MessageAttachment
     value.file_name.length > 0 &&
     typeof value.media_type === 'string' &&
     value.media_type.length > 0 &&
-    isSequence(value.size_bytes)
+    isSequence(value.size_bytes) &&
+    (value.has_thumbnail === undefined || typeof value.has_thumbnail === 'boolean')
   )
 }
 
