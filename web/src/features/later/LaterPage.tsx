@@ -323,16 +323,18 @@ function LaterList({
       >
         <header
           data-slot="android-later-header"
-          className="h-[100px] shrink-0 border-b border-border px-4 pt-5 md:h-[132px] md:px-6 md:pt-[52px] lg:h-[108px] lg:px-4 lg:pt-[17px]"
+          // Figma Sidebar Header (mobile 496:85124 / tablet 537:110256): заголовок 18/24, сверху 12+4 (планшет 24+12+4)
+          className="h-[108px] shrink-0 border-b border-border px-4 pt-4 max-lg:h-auto max-lg:pb-3 md:px-6 md:pt-10 lg:h-[108px] lg:px-4 lg:pt-[17px]"
         >
           <h1
             ref={headingRef}
             tabIndex={-1}
-            className="text-xl/7 font-semibold tracking-tight lg:font-auth lg:text-lg/6 lg:tracking-normal"
+            className="font-auth text-lg/6 font-semibold tracking-normal"
           >
             Требует внимания
           </h1>
-          <p className="mt-3 text-sm/5 text-slate-500 lg:mt-[14px] lg:font-auth lg:text-[13px]">
+          {/* «Видно только вам» в макете скрыто на всех раскладках; десктоп не меняем (#276) */}
+          <p className="mt-3 text-sm/5 text-slate-500 max-lg:hidden lg:mt-[14px] lg:font-auth lg:text-[13px]">
             Видно только вам
           </p>
         </header>

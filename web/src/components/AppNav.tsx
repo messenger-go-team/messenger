@@ -35,17 +35,17 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
     <nav
       aria-label="Основная навигация"
       className={cn(
-        'flex shrink-0 border-border bg-muted/40',
-        // Mobile bottom bar
-        'h-[60px] w-full flex-row items-center justify-around border-t px-10',
-        // Tablet side rail 68px
-        'md:h-auto md:w-[68px] md:flex-col md:justify-between md:border-t-0 md:border-r md:px-0 md:py-6',
+        'flex shrink-0 border-border bg-card',
+        // Mobile bottom bar (Figma 496:84220): 375×60, плитки 44×44 с шагом 24 по центру, отступ сверху 16
+        'h-[60px] w-full flex-row items-start justify-center gap-6 border-t px-1 pt-4',
+        // Tablet side rail 68px (Figma 537:109520): отступы 24/12, шаг плиток 28
+        'md:h-auto md:w-[68px] md:flex-col md:items-stretch md:justify-between md:gap-0 md:border-t-0 md:border-r md:px-0 md:py-6',
         // Desktop side rail 48px
-        'lg:w-12 lg:bg-card lg:py-4',
+        'lg:w-12 lg:py-4',
         className,
       )}
     >
-      <div className="contents md:flex md:flex-col md:items-center md:gap-3">
+      <div className="contents md:flex md:flex-col md:items-center md:gap-7 lg:gap-3">
         <NavItem
           label="Важно"
           to="/later"
@@ -57,7 +57,7 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
             {laterDueCount > 0 ? (
               <span
                 aria-hidden
-                className="absolute -top-2 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-xs font-medium text-white"
+                className="absolute -top-3 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-xs font-medium text-white lg:-top-2"
               >
                 {laterDueCount > 99 ? '99+' : laterDueCount}
               </span>
@@ -109,7 +109,8 @@ function NavIcon({
     <span
       aria-hidden
       className={cn(
-        'inline-flex size-10 items-center justify-center rounded-[8px]',
+        // Mobile/tablet плитка 44×44 r8 (Figma 455:48289/48291/48293), desktop 40×40.
+        'inline-flex size-11 items-center justify-center rounded-[8px] lg:size-10',
         active ? (attention ? 'bg-[#e0f7f9]' : 'bg-[#e2e8f0]') : 'bg-[#f8fafc]',
         attention ? 'text-[#38bdf8]' : 'text-[#64748b]',
       )}

@@ -1052,7 +1052,8 @@ export function ChatThread({
     >
       <header
         className={cn(
-          'flex min-h-[72px] shrink-0 items-center gap-3 border-b border-border bg-card px-3 py-3 md:px-5 lg:pr-6 lg:pl-10',
+          // Figma Chat Header mobile 477:52106 / tablet 477:53736: 72, отступы 16/24, «назад» 44, аватар 36
+          'flex min-h-[72px] shrink-0 items-center gap-3 border-b border-border bg-card px-4 py-3 md:px-6 lg:pr-6 lg:pl-10',
           searchOpen && 'max-md:hidden',
         )}
       >
@@ -1060,7 +1061,7 @@ export function ChatThread({
           to={backTo ? '/' + backTo : '/'}
           replace={Boolean(backTo)}
           className={cn(
-            'inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent',
+            'inline-flex size-11 shrink-0 items-center justify-center rounded-[8px] text-muted-foreground hover:bg-accent lg:size-9 lg:rounded-lg',
             backTo !== 'later' && 'lg:hidden',
           )}
           aria-label={
@@ -1080,13 +1081,14 @@ export function ChatThread({
             username={title}
             avatarVersion={peerAvatarVersion}
             allowOpen={!accessBlocked && Boolean(accessToken)}
+            className="max-lg:size-9"
           />
           {peerPresence?.status === 'online' && (
             <span className="pointer-events-none absolute right-0 bottom-0 size-3 rounded-full border-2 border-card bg-green-500" />
           )}
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-semibold">{title}</h2>
+          <h2 className="truncate text-base font-semibold max-lg:text-lg/6">{title}</h2>
           <p className="text-sm text-muted-foreground" role="status">
             {peerTyping ? (
               'печатает…'
@@ -1427,7 +1429,8 @@ export function ChatThread({
         onSubmit={send}
         // Figma: 44 px controls on compact layouts, 40 px on desktop.
         className={cn(
-          'flex shrink-0 items-center gap-3 bg-background px-4 py-4 max-md:peer-data-[slot=chat-search-navigation]/search-navigation:hidden md:px-6 lg:relative lg:z-10 lg:h-(--chat-composer-height)',
+          // Figma Composer mobile 477:53301 / tablet 477:53791: высота 64, поле и кнопка 44
+          'flex shrink-0 items-center gap-3 bg-background px-4 py-2.5 max-md:peer-data-[slot=chat-search-navigation]/search-navigation:hidden md:px-6 lg:relative lg:z-10 lg:h-(--chat-composer-height) lg:py-4',
           feedOverlapsComposer &&
             composerOverFeed &&
             'lg:bg-background/70 lg:backdrop-blur-md lg:backdrop-saturate-50',

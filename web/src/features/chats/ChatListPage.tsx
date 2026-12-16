@@ -369,16 +369,18 @@ export function ChatListPage() {
       >
         <header
           data-slot="android-chatlist-header"
-          className="flex items-center justify-between gap-3 px-4 pt-5 pb-3 lg:pt-3"
+          // Figma Sidebar Header (mobile 496:84208 / tablet 537:109528): отступы 12/16 и 12/24,
+          // строка заголовка 32, на планшете ещё 24 сверху у колонки.
+          className="flex items-center justify-between gap-3 px-4 pt-3 pb-3 md:px-6 md:pt-9 lg:px-4 lg:pt-3"
         >
-          <h1 className="self-start text-xl font-semibold tracking-tight lg:mt-[5px] lg:font-auth lg:text-lg/6 lg:tracking-normal">
+          <h1 className="self-center font-auth text-lg/6 font-semibold tracking-normal lg:mt-[5px] lg:self-start">
             Чаты
           </h1>
           <Button
             type="button"
             size="icon"
             // Figma 415:8511 — solid primary circle, white +
-            className="size-10 rounded-full bg-primary bg-none from-transparent to-transparent text-white hover:opacity-90 lg:size-8"
+            className="size-8 rounded-full bg-primary bg-none from-transparent to-transparent text-white hover:opacity-90"
             aria-label="Новый чат"
             onClick={() => focusSearch()}
           >
@@ -388,7 +390,7 @@ export function ChatListPage() {
 
         <div
           data-slot="android-section-search"
-          className="flex w-full flex-col gap-1 self-stretch border-b border-border px-4 pb-3 lg:border-b-0 lg:inset-shadow-[0_-1px_0_var(--border)]"
+          className="flex w-full flex-col gap-1 self-stretch border-b border-border px-4 pb-4 md:px-6 lg:border-b-0 lg:px-4 lg:pb-3 lg:inset-shadow-[0_-1px_0_var(--border)]"
         >
           <label htmlFor={searchId} className="sr-only">
             Поиск по логину
@@ -559,8 +561,8 @@ function ChatsPanel({
                 to={`/chats/${chat.id}`}
                 aria-current={selected ? 'page' : undefined}
                 className={cn(
-                  // Figma Chat Item: 12/16 pad, gap 12, h 76; idle #FFF, hover #E2E8F0 (= --border)
-                  'flex h-[76px] items-center gap-3 bg-card px-4 py-3 transition-colors hover:bg-border',
+                  // Figma Chat Item: 12/16 pad (tablet 12/24), gap 12, h 76; idle #FFF, hover #E2E8F0 (= --border)
+                  'flex h-[76px] items-center gap-3 bg-card px-4 py-3 transition-colors hover:bg-border md:px-6 lg:px-4',
                   selected && 'bg-border hover:bg-border',
                 )}
               >
@@ -569,16 +571,23 @@ function ChatsPanel({
                   username={name}
                   avatarVersion={peer?.avatar_version}
                   size="md"
+                  // Mobile/tablet Avatar md 36 (Figma 180:55618 / 492:57823)
+                  className="max-lg:size-9"
                 />
-                <div className="min-w-0 flex-1">
+                {/* Mobile/tablet: имя 18/24, время 14/20, превью 16/24, шаг строк 4 */}
+                <div className="min-w-0 flex-1 max-lg:flex max-lg:flex-col max-lg:gap-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-semibold">{name}</span>
+                    <span className="truncate font-semibold max-lg:text-lg/6">{name}</span>
                     {time ? (
-                      <span className="shrink-0 text-[11px] text-muted-foreground">{time}</span>
+                      <span className="shrink-0 text-[11px] text-muted-foreground max-lg:text-sm">
+                        {time}
+                      </span>
                     ) : null}
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm text-muted-foreground">{preview}</span>
+                    <span className="truncate text-sm text-muted-foreground max-lg:text-base">
+                      {preview}
+                    </span>
                     {chat.unread_count > 0 ? (
                       <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-medium text-white">
                         {chat.unread_count}

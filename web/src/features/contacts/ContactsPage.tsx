@@ -291,14 +291,26 @@ export function ContactsPage() {
       >
         <header
           data-slot="android-contacts-header"
-          className="h-[72px] shrink-0 px-4 pt-5 lg:h-14 lg:pt-[17px]"
+          // Figma Sidebar Header (mobile 496:84254 / tablet 537:109427): заголовок 18/24 в строке 32
+          className="flex h-14 shrink-0 items-start justify-between gap-3 px-4 pt-4 md:h-20 md:px-6 md:pt-9 lg:h-14 lg:px-4 lg:pt-[17px]"
         >
-          <h1 className="text-xl font-semibold tracking-tight lg:font-auth lg:text-lg/6 lg:tracking-normal">
-            Контакты
-          </h1>
+          <h1 className="font-auth text-lg/6 font-semibold tracking-normal">Контакты</h1>
+          {/* Figma Sidebar Header (mobile 496:84254 / tablet 537:109427): «+» 32 справа, как в «Чатах» — фокус на поиск */}
+          <Button
+            type="button"
+            size="icon"
+            className="size-8 shrink-0 rounded-full bg-primary bg-none from-transparent to-transparent text-white hover:opacity-90 lg:hidden"
+            aria-label="Найти человека"
+            onClick={() => document.getElementById(searchId)?.focus()}
+          >
+            <Plus className="size-5" strokeWidth={2.5} />
+          </Button>
         </header>
 
-        <div data-slot="android-section-search" className="border-b border-border px-4 pb-3">
+        <div
+          data-slot="android-section-search"
+          className="border-b border-border px-4 pb-4 md:px-6 lg:px-4 lg:pb-3"
+        >
           <label htmlFor={searchId} className="sr-only">
             Поиск контактов и людей
           </label>
@@ -351,7 +363,8 @@ export function ContactsPage() {
 
           {filteredContacts.length > 0 ? (
             <div>
-              <h2 className="px-4 pt-2 pb-1 text-sm font-medium text-muted-foreground">
+              {/* #276 (решение Den 16.12): подпись «Мои контакты» только на десктопе */}
+              <h2 className="px-4 pt-2 pb-1 text-sm font-medium text-muted-foreground max-lg:hidden">
                 Мои контакты
               </h2>
               <ul>
@@ -373,7 +386,8 @@ export function ContactsPage() {
 
           {searching && !searchInvalid ? (
             <div>
-              <p className="px-4 pt-3 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              {/* Figma label 537:109430: 14/20 Medium, отступы 12/24 (mobile 12/16) */}
+              <p className="px-4 pt-3 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase max-lg:py-3 max-lg:text-sm max-lg:tracking-normal max-lg:normal-case md:px-6 lg:px-4">
                 Найдено
               </p>
               {showGlobalLoading ? (
@@ -508,15 +522,17 @@ function ContactRow({
       className={cn('border-b border-border', selected && 'bg-muted')}
       aria-current={selected ? 'true' : undefined}
     >
-      <div className="flex items-center gap-3 px-4 py-3">
+      {/* Figma Contact Item mobile 466:51255 / tablet 492:57672: h 76, отступы 16/16 и 16/24, аватар 36 */}
+      <div className="flex items-center gap-3 px-4 py-4 md:px-6 lg:px-4 lg:py-3">
         <UserAvatar
           userId={user.id}
           username={user.username}
           avatarVersion={user.avatar_version}
           size="md"
+          className="max-lg:size-9"
         />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{user.username}</p>
+          <p className="truncate font-semibold max-lg:text-lg/6">{user.username}</p>
         </div>
         <Button
           type="button"
@@ -524,8 +540,8 @@ function ContactRow({
           variant="ghost"
           className={
             isContact
-              ? undefined
-              : 'rounded-full border-0 bg-primary text-white hover:bg-primary/90 hover:text-white dark:text-primary-foreground dark:hover:bg-primary/90 dark:hover:text-primary-foreground'
+              ? 'max-lg:size-11'
+              : 'rounded-full max-lg:size-11 border-0 bg-primary text-white hover:bg-primary/90 hover:text-white dark:text-primary-foreground dark:hover:bg-primary/90 dark:hover:text-primary-foreground'
           }
           disabled={disabled}
           aria-label={isContact ? `Удалить ${user.username}` : `Добавить ${user.username}`}
