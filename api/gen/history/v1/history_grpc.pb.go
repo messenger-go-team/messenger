@@ -36,6 +36,8 @@ const (
 // HistoryService is internal to chat -> history. See README.md for the MVP RPCs.
 type HistoryServiceClient interface {
 	// SaveMessage checks membership and commits before returning OK.
+	// For the group pilot, check active membership atomically with the save
+	// (also on repeats); past participation and link access do not authorize writes.
 	// Same key, body and ordered attachment IDs return the original result
 	// with duplicate=true. A changed body or list returns ALREADY_EXISTS.
 	// For a new message, link all attachments in the same transaction.
@@ -47,8 +49,12 @@ type HistoryServiceClient interface {
 	// method for all attachment writes: older servers reject it before saving.
 	SaveMessageWithAttachments(ctx context.Context, in *SaveMessageWithAttachmentsRequest, opts ...grpc.CallOption) (*SaveMessageWithAttachmentsResponse, error)
 	// GetChatMembers authorizes requester_id and returns current routing targets.
+	// For groups, only active members are routing targets. This is a snapshot,
+	// not a delivery grant: recheck active membership and visible source seq
+	// for each recipient at delivery, including delayed or replayed events.
 	GetChatMembers(ctx context.Context, in *GetChatMembersRequest, opts ...grpc.CallOption) (*GetChatMembersResponse, error)
 	// CheckMembership is a snapshot, not authorization for a subsequent write.
+	// For groups, reports active membership; it does not grant message visibility.
 	CheckMembership(ctx context.Context, in *CheckMembershipRequest, opts ...grpc.CallOption) (*CheckMembershipResponse, error)
 	// AdvanceReceipt is available for personal chats in stage 2.
 	// Validate actor membership, chat type and seq in the same transaction as the
@@ -167,6 +173,8 @@ func (c *historyServiceClient) BatchPresence(ctx context.Context, in *BatchPrese
 // HistoryService is internal to chat -> history. See README.md for the MVP RPCs.
 type HistoryServiceServer interface {
 	// SaveMessage checks membership and commits before returning OK.
+	// For the group pilot, check active membership atomically with the save
+	// (also on repeats); past participation and link access do not authorize writes.
 	// Same key, body and ordered attachment IDs return the original result
 	// with duplicate=true. A changed body or list returns ALREADY_EXISTS.
 	// For a new message, link all attachments in the same transaction.
@@ -178,8 +186,12 @@ type HistoryServiceServer interface {
 	// method for all attachment writes: older servers reject it before saving.
 	SaveMessageWithAttachments(context.Context, *SaveMessageWithAttachmentsRequest) (*SaveMessageWithAttachmentsResponse, error)
 	// GetChatMembers authorizes requester_id and returns current routing targets.
+	// For groups, only active members are routing targets. This is a snapshot,
+	// not a delivery grant: recheck active membership and visible source seq
+	// for each recipient at delivery, including delayed or replayed events.
 	GetChatMembers(context.Context, *GetChatMembersRequest) (*GetChatMembersResponse, error)
 	// CheckMembership is a snapshot, not authorization for a subsequent write.
+	// For groups, reports active membership; it does not grant message visibility.
 	CheckMembership(context.Context, *CheckMembershipRequest) (*CheckMembershipResponse, error)
 	// AdvanceReceipt is available for personal chats in stage 2.
 	// Validate actor membership, chat type and seq in the same transaction as the
