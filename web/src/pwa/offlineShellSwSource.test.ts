@@ -8,7 +8,7 @@ describe('buildOfflineShellSw (#152)', () => {
     shellUrl,
     '/app/assets/index-abc.js',
     '/app/manifest.webmanifest',
-    '/app/icons/icon-192.png',
+    '/app/icons/icon-192-v2.png',
   ]
 
   it('embeds shell-only precache and private prefixes', () => {
@@ -60,11 +60,14 @@ describe('buildOfflineShellSw (#152)', () => {
       const listeners = new Map<string, (event: unknown) => void>()
       const deletedCaches: string[] = []
       const unregisterCalls: number[] = []
+      const addAll = vi.fn<(urls: Array<string | Request>) => Promise<void>>()
+      addAll.mockResolvedValue(undefined)
+      const skipWaiting = vi.fn().mockResolvedValue(undefined)
       const fakeCaches = {
         open: async () => ({
           match: async (req: unknown) =>
             req === shellUrl ? { status: 200, body: 'cached-shell' } : undefined,
-          addAll: async () => undefined,
+          addAll,
         }),
         keys: async () => ['tiding-shell-deadbeef', 'other-cache'],
         delete: async (key: string) => {
@@ -80,7 +83,7 @@ describe('buildOfflineShellSw (#152)', () => {
         addEventListener: (type: string, fn: (event: unknown) => void) => {
           listeners.set(type, fn)
         },
-        skipWaiting: async () => undefined,
+        skipWaiting,
         clients: { claim: async () => undefined },
         registration: {
           unregister: async () => {
@@ -120,12 +123,44 @@ describe('buildOfflineShellSw (#152)', () => {
       return {
         deletedCaches,
         unregisterCalls,
+        addAll,
+        skipWaiting,
+        async dispatchInstall() {
+          const handler = listeners.get('install')
+          if (!handler) throw new Error('no install listener')
+          const waitPromises: Promise<unknown>[] = []
+          handler({ waitUntil: (p: Promise<unknown>) => waitPromises.push(p) })
+          await Promise.all(waitPromises)
+        },
         dispatchFetch,
         dispatchNavigate(url = 'https://staging.tidingm.ru/app/') {
           return dispatchFetch(url)
         },
       }
     }
+
+    it('reloads only the manifest from the network during precache', async () => {
+      const sw = runSw(vi.fn())
+      await sw.dispatchInstall()
+
+      expect(sw.addAll).toHaveBeenCalledTimes(1)
+      const [requests] = sw.addAll.mock.calls[0]!
+      expect(requests.filter((request) => typeof request === 'string')).toEqual(
+        precache.filter((url) => url !== '/app/manifest.webmanifest'),
+      )
+      const manifest = requests.find((request) => typeof request !== 'string')
+      expect(manifest?.url).toBe('https://staging.tidingm.ru/app/manifest.webmanifest')
+      expect(manifest?.cache).toBe('reload')
+      expect(sw.skipWaiting).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not replace the active worker if precache fails', async () => {
+      const sw = runSw(vi.fn())
+      sw.addAll.mockRejectedValueOnce(new Error('manifest unavailable'))
+
+      await expect(sw.dispatchInstall()).rejects.toThrow('manifest unavailable')
+      expect(sw.skipWaiting).not.toHaveBeenCalled()
+    })
 
     it('unregisters and clears tiding-shell caches when /app/sw.js returns 404 after rollback', async () => {
       const sw = runSw(async (input) => {
