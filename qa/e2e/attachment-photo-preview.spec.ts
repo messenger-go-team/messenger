@@ -4,6 +4,18 @@ import { crc32 } from 'node:zlib'
 import { expect } from '@playwright/test'
 import { login, messageRow, openPersonalChat, register, reloadAndReadHistory, test, thread } from './fixtures'
 
+async function thumbnailSource() {
+  // A real 700 KiB PNG with an ancillary chunk; the server can produce a smaller copy.
+  const icon = await readFile(path.resolve(__dirname, '../../web/public/icons/icon-192.png'))
+  const chunk = Buffer.alloc(700 * 1024 - icon.length, 0x78)
+  chunk.writeUInt32BE(chunk.length - 12, 0)
+  chunk.write('tEXt', 4, 'ascii')
+  chunk.write('Comment', 8, 'ascii')
+  chunk[15] = 0
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), chunk.length - 4)
+  return Buffer.concat([icon.subarray(0, -12), chunk, icon.subarray(-12)])
+}
+
 test('a sent photo decodes for both sides on a phone viewport and stays downloadable after reload', async ({
   page, peer, request,
 }) => {
@@ -16,7 +28,20 @@ test('a sent photo decodes for both sides on a phone viewport and stays download
   const chatId = await openPersonalChat(page, a, b, 201)
   expect(await openPersonalChat(peer, b, a, 200)).toBe(chatId)
 
-  const photo = await readFile(path.resolve(__dirname, '../../web/public/icons/icon-192.png'))
+  const originals: string[] = []
+  const thumbnails: Record<string, string>[] = []
+  for (const client of [page, peer]) {
+    await client.route((url) => url.pathname.startsWith(`/chats/${chatId}/attachments/`), async (route) => {
+      const req = route.request()
+      const pathname = new URL(req.url()).pathname
+      if (req.method() === 'GET') {
+        if (pathname.endsWith('/thumbnail')) thumbnails.push(await req.allHeaders())
+        else originals.push(pathname)
+      }
+      await route.continue()
+    })
+  }
+  const photo = await thumbnailSource()
   const caption = 'Фото для проверки миниатюры'
   await thread(page, b).getByRole('button', { name: 'Прикрепить', exact: true }).click()
   await page.getByRole('button', { name: 'Фото', exact: true }).click()
@@ -37,8 +62,12 @@ test('a sent photo decodes for both sides on a phone viewport and stays download
     expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(192)
   }
 
-  await reloadAndReadHistory(peer, chatId)
+  const stored = await reloadAndReadHistory(peer, chatId)
+  expect(stored[0]).toMatchObject({ attachments: [{ has_thumbnail: true }] })
   await expect(recipient.locator('.attachment-message-preview img')).toBeVisible()
+  expect(thumbnails.length).toBeGreaterThanOrEqual(3)
+  for (const headers of thumbnails) expect(headers.authorization).toMatch(/^Bearer /)
+  expect(originals).toEqual([])
   for (const [client, row] of [[page, sender], [peer, recipient]] as const) {
     const trigger = row.getByRole('button', { name: 'Открыть фото: qa-photo.png', exact: true })
     await trigger.click()
@@ -65,6 +94,7 @@ test('a sent photo decodes for both sides on a phone viewport and stays download
     await expect(viewer).toBeHidden()
     await expect(trigger).toBeFocused()
   }
+  expect(originals).toHaveLength(2)
   const [download] = await Promise.all([
     peer.waitForEvent('download'),
     recipient.getByRole('button', { name: 'Скачать: qa-photo.png', exact: true }).click(),
@@ -138,7 +168,7 @@ test('a super-wide desktop panorama uses a compact frame without cropping', asyn
   await compose.getByLabel('Добавить подпись').fill(caption)
   await compose.getByRole('button', { name: 'Отправить вложения', exact: true }).click()
   await messageRow(page, b, caption).getByRole('button', {
-    name: 'Открыть фото: qa-panorama.png', exact: true,
+    name: /^(Открыть|Показать) фото: qa-panorama\.png$/,
   }).click()
 
   const viewer = page.getByRole('dialog', { name: 'Просмотр фото' })
@@ -175,8 +205,14 @@ test('mixed photo and PDF keep their height and recheck access after scrolling o
   let release!: () => void
   const pause = new Promise<void>((resolve) => (release = resolve))
   let previews = 0
+  const originals: string[] = []
   await peer.route((url) => url.pathname.startsWith(`/chats/${chat}/attachments/`), async (route) => {
     if (route.request().method() === 'GET') {
+      const pathname = new URL(route.request().url()).pathname
+      if (!pathname.endsWith('/thumbnail')) {
+        originals.push(pathname)
+        return route.continue()
+      }
       previews++
       if (previews === 2) {
         // History uses this response for both missing files and lost membership.
@@ -193,7 +229,7 @@ test('mixed photo and PDF keep their height and recheck access after scrolling o
   })
 
   const caption = 'Фото и документ на телефоне'
-  const photo = await readFile(path.resolve(__dirname, '../../web/public/icons/icon-192.png'))
+  const photo = await thumbnailSource()
   await thread(page, b).getByRole('button', { name: 'Прикрепить', exact: true }).click()
   await page.getByRole('button', { name: 'Файл', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Отправить файл', exact: true })
@@ -230,15 +266,19 @@ test('mixed photo and PDF keep their height and recheck access after scrolling o
     })
     await expect(image).toHaveCount(0)
     expect(await measure()).toBeCloseTo(before, 0)
+    expect(previews).toBe(1)
     const [freshResponse] = await Promise.all([
       peer.waitForResponse((response) =>
         response.request().method() === 'GET' &&
-        new URL(response.url()).pathname.startsWith(`/chats/${chat}/attachments/`),
+        new URL(response.url()).pathname.startsWith(`/chats/${chat}/attachments/`) &&
+        new URL(response.url()).pathname.endsWith('/thumbnail'),
       ),
       area.scrollIntoViewIfNeeded(),
     ])
     expect(freshResponse.status()).toBe(404)
     expect(previews).toBe(2)
+    expect(originals).toEqual([])
+    await expect(row.getByRole('button', { name: 'Показать фото: qa-photo.png' })).toBeVisible()
     await expect(image).toHaveCount(0)
     expect(await measure()).toBeCloseTo(before, 0)
     await expect(row.getByRole('button', { name: 'Скачать: qa-photo.png' })).toBeVisible()
@@ -248,7 +288,7 @@ test('mixed photo and PDF keep their height and recheck access after scrolling o
   }
 })
 
-test('large photo preview and download have separate targets at 320 and 360 px', async ({
+test('no-thumbnail photo preview and download have separate targets at 320 and 360 px', async ({
   page, peer, request,
 }) => {
   await page.setViewportSize({ width: 360, height: 844 })
@@ -260,26 +300,38 @@ test('large photo preview and download have separate targets at 320 and 360 px',
   const chat = await openPersonalChat(page, a, b, 201)
   await openPersonalChat(peer, b, a, 200)
 
-  // Add a valid PNG ancillary chunk so History stores a real image above 512 KiB.
-  const icon = await readFile(path.resolve(__dirname, '../../web/public/icons/icon-192.png'))
-  const chunk = Buffer.alloc(700 * 1024 - icon.length, 0x78)
-  chunk.writeUInt32BE(chunk.length - 12, 0)
-  chunk.write('tEXt', 4, 'ascii')
-  chunk.write('Comment', 8, 'ascii')
-  chunk[15] = 0
-  chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), chunk.length - 4)
-  const photo = Buffer.concat([icon.subarray(0, -12), chunk, icon.subarray(-12)])
-  const names = ['large-1.png', 'large-2.png', 'large-3.png']
-  const caption = 'Три больших фотографии'
+  const automaticGets: string[] = []
+  for (const client of [page, peer]) {
+    client.on('request', (req) => {
+      const pathname = new URL(req.url()).pathname
+      if (req.method() === 'GET' && pathname.startsWith(`/chats/${chat}/attachments/`)) {
+        automaticGets.push(pathname)
+      }
+    })
+  }
+  // The backend test fixture is already optimized, so no smaller copy is stored.
+  const photo = Buffer.from(
+    'UklGRkwAAABXRUJQVlA4IEAAAABQAwCdASooABQAPpFGnkslo6KhpWgAsBIJZwDO3oAAK/fDcAD+8KXX/+1of+rQ/9Wh/Ld/0fmXJzup7p/iAAAA',
+    'base64',
+  )
+  const names = ['small-1.webp', 'small-2.webp', 'small-3.webp']
+  const caption = 'Три фотографии без миниатюр'
   await thread(page, b).getByRole('button', { name: 'Прикрепить', exact: true }).click()
   await page.getByRole('button', { name: 'Фото', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Отправить медиа', exact: true })
   await expect(dialog.getByRole('button', { name: 'Добавить фото' })).toBeEnabled()
   await dialog.getByTestId('attachment-input').setInputFiles(
-    names.map((name) => ({ name, mimeType: 'image/png', buffer: photo })),
+    names.map((name) => ({ name, mimeType: 'image/webp', buffer: photo })),
   )
   await dialog.getByLabel('Добавить подпись').fill(caption)
   await dialog.getByRole('button', { name: 'Отправить вложения', exact: true }).click()
+
+  for (const [client, user] of [[page, b], [peer, a]] as const) {
+    await expect(messageRow(client, user, caption).getByRole('button', {
+      name: 'Показать фото: small-3.webp', exact: true,
+    })).toBeVisible()
+  }
+  expect(automaticGets).toEqual([])
 
   for (const [client, user] of [[page, b], [peer, a]] as const) {
     const row = messageRow(client, user, caption)
@@ -299,11 +351,11 @@ test('large photo preview and download have separate targets at 320 and 360 px',
 
     const [download] = await Promise.all([
       client.waitForEvent('download'),
-      row.getByRole('button', { name: 'Скачать: large-1.png', exact: true }).click({
+      row.getByRole('button', { name: 'Скачать: small-1.webp', exact: true }).click({
         position: { x: 4, y: 4 },
       }),
     ])
-    expect(download.suggestedFilename()).toBe('large-1.png')
+    expect(download.suggestedFilename()).toBe('small-1.webp')
     expect(await readFile(await download.path())).toEqual(photo)
     await expect(row.locator('.attachment-message-preview img')).toHaveCount(0)
 
@@ -317,14 +369,14 @@ test('large photo preview and download have separate targets at 320 and 360 px',
     })
     client.on('download', (event) => downloads.push(event.suggestedFilename()))
 
-    await row.getByRole('button', { name: 'Показать фото: large-1.png', exact: true }).click()
+    await row.getByRole('button', { name: 'Показать фото: small-1.webp', exact: true }).click()
     const viewer = client.getByRole('dialog', { name: 'Просмотр фото' })
-    await expect(viewer.getByRole('img', { name: 'large-1.png', exact: true })).toBeVisible()
+    await expect(viewer.getByRole('img', { name: 'small-1.webp', exact: true })).toBeVisible()
     await expect(viewer.getByText('1 из 3')).toBeVisible()
     expect(requested).toHaveLength(1)
 
     await client.keyboard.press('ArrowRight')
-    await expect(viewer.getByRole('img', { name: 'large-2.png', exact: true })).toBeVisible()
+    await expect(viewer.getByRole('img', { name: 'small-2.webp', exact: true })).toBeVisible()
     await expect(viewer.getByText('2 из 3')).toBeVisible()
     expect(requested).toHaveLength(2)
     expect(requested[1]).not.toBe(requested[0])
@@ -332,16 +384,16 @@ test('large photo preview and download have separate targets at 320 and 360 px',
 
     // Revisiting decoded photos uses the open viewer's memory, not new GETs.
     await client.keyboard.press('ArrowLeft')
-    await expect(viewer.getByRole('img', { name: 'large-1.png', exact: true })).toBeVisible()
+    await expect(viewer.getByRole('img', { name: 'small-1.webp', exact: true })).toBeVisible()
     await client.keyboard.press('ArrowRight')
-    await expect(viewer.getByRole('img', { name: 'large-2.png', exact: true })).toBeVisible()
+    await expect(viewer.getByRole('img', { name: 'small-2.webp', exact: true })).toBeVisible()
     expect(requested).toHaveLength(2)
 
     const [original] = await Promise.all([
       client.waitForEvent('download'),
       viewer.getByRole('button', { name: 'Скачать оригинал', exact: true }).click(),
     ])
-    expect(original.suggestedFilename()).toBe('large-2.png')
+    expect(original.suggestedFilename()).toBe('small-2.webp')
     expect(await readFile(await original.path())).toEqual(photo)
     await viewer.getByRole('button', { name: 'Закрыть просмотр фото', exact: true }).click()
     await expect(viewer).toBeHidden()
@@ -359,7 +411,7 @@ test.describe('photo viewer on touch devices', () => {
     const b = await register(request)
     await login(page, a)
     await openPersonalChat(page, a, b, 201)
-    const photo = await readFile(path.resolve(__dirname, '../../web/public/icons/icon-192.png'))
+    const photo = await thumbnailSource()
     const caption = `Галерея для сенсорных жестов. ${'Длинная подпись для проверки прокрутки. '.repeat(24)}${'ОченьДлинноеСлово'.repeat(12)}`
     await thread(page, b).getByRole('button', { name: 'Прикрепить', exact: true }).tap()
     await page.getByRole('button', { name: 'Фото', exact: true }).tap()
@@ -439,7 +491,7 @@ test.describe('photo viewer on touch devices', () => {
     const b = await register(request)
     await login(page, a)
     await openPersonalChat(page, a, b, 201)
-    const photo = await readFile(path.resolve(__dirname, '../../web/public/icons/icon-192.png'))
+    const photo = await thumbnailSource()
     const caption = 'Галерея на планшете'
     await thread(page, b).getByRole('button', { name: 'Прикрепить', exact: true }).tap()
     await page.getByRole('button', { name: 'Фото', exact: true }).tap()
