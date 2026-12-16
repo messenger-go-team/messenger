@@ -1320,6 +1320,7 @@ export function ChatThread({
                     {message.attachments?.length ? (
                       <MessageAttachments
                         attachments={message.attachments}
+                        scrollRoot={listRef}
                         caption={message.body}
                         mine={message.mine}
                         sendFailed={message.status === 'failed'}

@@ -1,80 +1,64 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { MessageAttachment } from '@/api/attachments'
-import { MAX_AUTO_PREVIEW_BYTES, type RasterType } from './mediaKind'
-import { type AttachmentPreviewLoader, useAttachmentPhotoSource } from './useAttachmentPhotoSource'
+import type { AttachmentPreviewLoader } from './useAttachmentPhotoSource'
+import { useAttachmentThumbnail } from './useAttachmentThumbnail'
 
 interface PreviewProps {
   file: MessageAttachment
-  mediaType: RasterType
-  load: AttachmentPreviewLoader
-  onOpen: (trigger: HTMLButtonElement, blob?: Blob) => void
+  loadThumbnail: AttachmentPreviewLoader
+  scrollRoot?: RefObject<HTMLElement | null>
+  onOpen: (trigger: HTMLButtonElement) => void
 }
 
-function InlineAttachmentPhoto({ file, mediaType, load, onOpen }: PreviewProps) {
-  const source = useAttachmentPhotoSource(file, mediaType, load)
+export function AttachmentMessagePreview({
+  file,
+  loadThumbnail,
+  scrollRoot,
+  onOpen,
+}: PreviewProps) {
+  const hasThumbnail = file.has_thumbnail === true
+  const container = useRef<HTMLSpanElement>(null)
+  const [visit, setVisit] = useState<{ near: true } | null>(null)
+  const url = useAttachmentThumbnail(file, loadThumbnail, hasThumbnail ? visit : null)
   const [decoded, setDecoded] = useState<string>()
   const [failed, setFailed] = useState<string>()
-  if (!source || failed === source.url) return null
-  const ready = decoded === source.url
-  return (
-    <button
-      type="button"
-      className="attachment-preview-photo"
-      aria-label={`Открыть фото: ${file.file_name}`}
-      aria-haspopup="dialog"
-      hidden={!ready}
-      onClick={(event) => onOpen(event.currentTarget, source.blob)}
-    >
-      <img
-        src={source.url}
-        alt=""
-        decoding="async"
-        data-ready={ready || undefined}
-        onLoad={() => setDecoded(source.url)}
-        onError={() => setFailed(source.url)}
-      />
-    </button>
-  )
-}
-
-export function AttachmentMessagePreview(props: PreviewProps) {
-  const automatic = props.file.size_bytes <= MAX_AUTO_PREVIEW_BYTES
-  const container = useRef<HTMLSpanElement>(null)
-  const [visible, setVisible] = useState(false)
+  const ready = Boolean(url && decoded === url && failed !== url)
 
   useEffect(() => {
-    if (!container.current || typeof IntersectionObserver === 'undefined') return
+    if (!hasThumbnail || !container.current || typeof IntersectionObserver === 'undefined') return
     const observer = new IntersectionObserver(
-      (entries) => setVisible(entries.at(-1)?.isIntersecting ?? false),
-      { rootMargin: '96px' },
+      (entries) =>
+        setVisit((previous) =>
+          entries.at(-1)?.isIntersecting ? (previous ?? { near: true }) : null,
+        ),
+      { root: scrollRoot?.current ?? null, rootMargin: '96px 0px' },
     )
     observer.observe(container.current)
     return () => observer.disconnect()
-  }, [])
+  }, [hasThumbnail, scrollRoot])
 
-  function open(event: MouseEvent<HTMLButtonElement>) {
-    props.onOpen(event.currentTarget)
-  }
-
+  // Keep the same button through loading and decoding so the viewer can restore focus to it.
   return (
-    <span
-      ref={container}
-      className="attachment-message-preview"
-      data-manual={!automatic || undefined}
-    >
-      {automatic ? (
-        visible && <InlineAttachmentPhoto {...props} />
-      ) : visible || typeof IntersectionObserver === 'undefined' ? (
-        <button
-          type="button"
-          className="attachment-preview-trigger"
-          aria-haspopup="dialog"
-          aria-label={`Показать фото: ${props.file.file_name}`}
-          onClick={open}
-        >
-          Показать фото
-        </button>
-      ) : null}
+    <span ref={container} className="attachment-message-preview" data-manual={!ready || undefined}>
+      <button
+        type="button"
+        className={ready ? 'attachment-preview-photo' : 'attachment-preview-trigger'}
+        aria-label={`${ready ? 'Открыть' : 'Показать'} фото: ${file.file_name}`}
+        aria-haspopup="dialog"
+        onClick={(event) => onOpen(event.currentTarget)}
+      >
+        {!ready && 'Показать фото'}
+        {url && failed !== url ? (
+          <img
+            src={url}
+            alt=""
+            decoding="async"
+            data-ready={ready || undefined}
+            onLoad={() => setDecoded(url)}
+            onError={() => setFailed(url)}
+          />
+        ) : null}
+      </button>
     </span>
   )
 }

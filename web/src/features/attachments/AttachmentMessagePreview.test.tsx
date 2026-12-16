@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MessageAttachment } from '@/api/attachments'
 import { MessageAttachments } from './MessageAttachments'
-import { MAX_AUTO_PREVIEW_BYTES, MAX_PREVIEW_BYTES } from './mediaKind'
+import { MAX_PREVIEW_BYTES } from './mediaKind'
 
 const photo: MessageAttachment = {
   id: 'photo',
@@ -11,9 +11,14 @@ const photo: MessageAttachment = {
   size_bytes: 3,
 }
 
+const withThumbnail = { ...photo, has_thumbnail: true }
+const thumbnailBytes = new Blob(['th'], { type: 'image/png' })
+const noThumbnail = vi.fn<() => Promise<Blob>>()
+
 const photoBytes = new Blob(['jpg'], { type: 'application/octet-stream' })
 
 let observers: IntersectionObserverCallback[]
+let observerOptions: (IntersectionObserverInit | undefined)[]
 const disconnect = vi.fn()
 
 function intersect(index: number, isIntersecting = true) {
@@ -24,11 +29,13 @@ function intersect(index: number, isIntersecting = true) {
 
 beforeEach(() => {
   observers = []
+  observerOptions = []
   vi.stubGlobal(
     'IntersectionObserver',
     class {
-      constructor(callback: IntersectionObserverCallback) {
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
         observers.push(callback)
+        observerOptions.push(options)
       }
       observe() {}
       disconnect = disconnect
@@ -45,26 +52,32 @@ afterEach(() => {
 describe('sent photos', () => {
   it('starts on intersection, renders the raster and releases the URL when it leaves view', async () => {
     const load = vi.fn(async () => photoBytes)
+    const loadThumbnail = vi.fn(async () => thumbnailBytes)
     const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:photo')
     const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
     const onDownload = vi.fn()
+    const scrollRoot = { current: document.createElement('div') }
     const { container } = render(
       <MessageAttachments
-        attachments={[photo]}
-        preview={{ key: 'chat', load }}
+        attachments={[withThumbnail]}
+        preview={{ key: 'chat', load, loadThumbnail }}
+        scrollRoot={scrollRoot}
         onDownload={onDownload}
       />,
     )
 
-    expect(load).not.toHaveBeenCalled()
+    expect(loadThumbnail).not.toHaveBeenCalled()
+    expect(observerOptions[0]).toMatchObject({ root: scrollRoot.current, rootMargin: '96px 0px' })
     expect(container.querySelector('img')).toBeNull()
     intersect(0)
     await waitFor(() => expect(container.querySelector('img')).toHaveAttribute('src', 'blob:photo'))
-    expect(create.mock.calls[0][0]).toMatchObject({ type: 'image/jpeg', size: photoBytes.size })
+    expect(loadThumbnail).toHaveBeenCalledExactlyOnceWith(photo.id, expect.any(AbortSignal))
+    expect(load).not.toHaveBeenCalled()
+    expect(create.mock.calls[0][0]).toMatchObject({ type: 'image/png', size: thumbnailBytes.size })
     fireEvent.load(container.querySelector('img')!)
     expect(container.querySelector('img')).toHaveAttribute('data-ready', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'Скачать: IMG_6045.jpeg' }))
-    expect(onDownload).toHaveBeenCalledExactlyOnceWith(photo)
+    expect(onDownload).toHaveBeenCalledExactlyOnceWith(withThumbnail)
 
     intersect(0, false)
     expect(revoke).toHaveBeenCalledWith('blob:photo')
@@ -73,20 +86,26 @@ describe('sent photos', () => {
 
   it('drops a late preview when chat/session changes and keeps download available', async () => {
     let finish!: (blob: Blob) => void
-    const load = vi.fn<(id: string, signal: AbortSignal) => Promise<Blob>>(
+    const load = vi.fn()
+    const loadThumbnail = vi.fn<(id: string, signal: AbortSignal) => Promise<Blob>>(
       () => new Promise((resolve) => (finish = resolve)),
     )
     const create = vi.spyOn(URL, 'createObjectURL')
     const onDownload = vi.fn()
     const ui = (key: string) => (
-      <MessageAttachments attachments={[photo]} preview={{ key, load }} onDownload={onDownload} />
+      <MessageAttachments
+        attachments={[withThumbnail]}
+        preview={{ key, load, loadThumbnail }}
+        onDownload={onDownload}
+      />
     )
     const { container, rerender } = render(ui('a:chat'))
     intersect(0)
-    await waitFor(() => expect(load).toHaveBeenCalledOnce())
+    await waitFor(() => expect(loadThumbnail).toHaveBeenCalledOnce())
     rerender(ui('b:chat'))
-    expect(load.mock.calls[0][1].aborted).toBe(true)
-    await act(async () => finish(photoBytes))
+    expect(loadThumbnail.mock.calls[0][1].aborted).toBe(true)
+    await act(async () => finish(thumbnailBytes))
+    expect(load).not.toHaveBeenCalled()
     expect(create).not.toHaveBeenCalled()
     expect(container.querySelector('img')).toBeNull()
     expect(screen.getByRole('button', { name: 'Скачать: IMG_6045.jpeg' })).toBeEnabled()
@@ -97,17 +116,17 @@ describe('sent photos', () => {
     render(
       <MessageAttachments
         attachments={[
-          { ...photo, media_type: 'image/svg+xml' },
-          { ...photo, id: 'pdf', media_type: 'application/pdf' },
+          { ...withThumbnail, media_type: 'image/svg+xml' },
+          { ...withThumbnail, id: 'pdf', media_type: 'application/pdf' },
         ]}
-        preview={{ key: 'chat', load }}
+        preview={{ key: 'chat', load, loadThumbnail: noThumbnail }}
       />,
     )
     expect(observers).toHaveLength(0)
     expect(load).not.toHaveBeenCalled()
   })
 
-  it.each([700 * 1024, 10 * 1024 * 1024])(
+  it.each([3, 700 * 1024, 10 * 1024 * 1024])(
     'opens a %i-byte photo in the viewer only on demand and releases it on close',
     async (size) => {
       const bytes = new Blob([new Uint8Array(size)])
@@ -118,11 +137,11 @@ describe('sent photos', () => {
       const { container } = render(
         <MessageAttachments
           attachments={[{ ...photo, size_bytes: size }]}
-          preview={{ key: 'chat', load }}
+          preview={{ key: 'chat', load, loadThumbnail: noThumbnail }}
           onDownload={download}
         />,
       )
-      intersect(0)
+      expect(observers).toHaveLength(0)
       expect(load).not.toHaveBeenCalled()
       fireEvent.click(screen.getByRole('button', { name: 'Показать фото: IMG_6045.jpeg' }))
       const viewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
@@ -139,8 +158,6 @@ describe('sent photos', () => {
       await waitFor(() => expect(viewer).not.toBeInTheDocument())
       expect(revoke).toHaveBeenCalledWith('blob:large-photo')
 
-      intersect(0, false)
-      intersect(0)
       expect(screen.getByRole('button', { name: 'Показать фото: IMG_6045.jpeg' })).toBeEnabled()
       expect(load).toHaveBeenCalledTimes(1)
       expect(container.querySelector('img')).toBeNull()
@@ -148,7 +165,7 @@ describe('sent photos', () => {
     },
   )
 
-  it('fetches none of three 10 MiB originals on intersection or return', () => {
+  it('makes no request for any of three legacy 10 MiB originals', () => {
     const load = vi.fn()
     render(
       <MessageAttachments
@@ -157,20 +174,16 @@ describe('sent photos', () => {
           id: String(i),
           size_bytes: 10 * 1024 * 1024,
         }))}
-        preview={{ key: 'chat', load }}
+        preview={{ key: 'chat', load, loadThumbnail: noThumbnail }}
       />,
     )
-    for (const index of [0, 1, 2]) {
-      intersect(index)
-      intersect(index, false)
-      intersect(index)
-    }
+    expect(observers).toHaveLength(0)
     expect(screen.getAllByRole('button', { name: 'Показать фото: IMG_6045.jpeg' })).toHaveLength(3)
     expect(load).not.toHaveBeenCalled()
   })
 
   it('offers retry for a failed manual preview without retrying by itself', async () => {
-    const size = MAX_AUTO_PREVIEW_BYTES + 1
+    const size = 700 * 1024
     const load = vi
       .fn()
       .mockRejectedValueOnce(new Error('unavailable'))
@@ -180,10 +193,9 @@ describe('sent photos', () => {
     render(
       <MessageAttachments
         attachments={[{ ...photo, size_bytes: size }]}
-        preview={{ key: 'chat', load }}
+        preview={{ key: 'chat', load, loadThumbnail: noThumbnail }}
       />,
     )
-    intersect(0)
     fireEvent.click(screen.getByRole('button', { name: 'Показать фото: IMG_6045.jpeg' }))
     const viewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
     expect(await screen.findByRole('status', { name: '' })).toHaveTextContent(
@@ -195,8 +207,9 @@ describe('sent photos', () => {
     expect(load).toHaveBeenCalledTimes(2)
   })
 
-  it('reuses an inline photo, restores focus on Escape, and downloads only on request', async () => {
+  it('never reuses derivative bytes as the original and restores focus to the same button', async () => {
     const load = vi.fn(async () => photoBytes)
+    const loadThumbnail = vi.fn(async () => thumbnailBytes)
     vi.spyOn(URL, 'createObjectURL')
       .mockReturnValueOnce('blob:inline')
       .mockReturnValue('blob:viewer')
@@ -204,25 +217,33 @@ describe('sent photos', () => {
     const onDownload = vi.fn()
     const { container } = render(
       <MessageAttachments
-        attachments={[photo]}
-        preview={{ key: 'chat', load }}
+        attachments={[withThumbnail]}
+        preview={{ key: 'chat', load, loadThumbnail }}
         onDownload={onDownload}
       />,
     )
+    const trigger = screen.getByRole('button', { name: 'Показать фото: IMG_6045.jpeg' })
+    trigger.focus()
     intersect(0)
     await waitFor(() =>
       expect(container.querySelector('img')).toHaveAttribute('src', 'blob:inline'),
     )
     fireEvent.load(container.querySelector('img')!)
-    const trigger = screen.getByRole('button', { name: 'Открыть фото: IMG_6045.jpeg' })
-    trigger.focus()
+    expect(screen.getByRole('button', { name: 'Открыть фото: IMG_6045.jpeg' })).toBe(trigger)
+    expect(trigger).toHaveFocus()
+    expect(load).not.toHaveBeenCalled()
     fireEvent.click(trigger)
     const viewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
     await waitFor(() => expect(viewer.querySelector('img')).toHaveAttribute('src', 'blob:viewer'))
-    expect(load).toHaveBeenCalledOnce()
+    expect(load).toHaveBeenCalledExactlyOnceWith(photo.id, expect.any(AbortSignal))
+    expect(loadThumbnail).toHaveBeenCalledOnce()
+    expect(vi.mocked(URL.createObjectURL).mock.calls[1][0]).toMatchObject({
+      type: 'image/jpeg',
+      size: photoBytes.size,
+    })
     expect(onDownload).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Скачать оригинал' }))
-    expect(onDownload).toHaveBeenCalledExactlyOnceWith(photo)
+    expect(onDownload).toHaveBeenCalledExactlyOnceWith(withThumbnail)
     fireEvent.keyDown(screen.getByRole('button', { name: 'Закрыть просмотр фото' }), {
       key: 'Escape',
     })
@@ -232,7 +253,7 @@ describe('sent photos', () => {
   })
 
   it('reuses decoded photos only within the open scoped gallery, without prefetch', async () => {
-    const size = MAX_AUTO_PREVIEW_BYTES + 1
+    const size = 700 * 1024
     const photos = [
       { ...photo, id: 'one', file_name: 'one.jpeg', size_bytes: size },
       { ...photo, id: 'two', file_name: 'two.png', media_type: 'image/png', size_bytes: size },
@@ -259,10 +280,9 @@ describe('sent photos', () => {
     const { rerender } = render(
       <MessageAttachments
         attachments={[photos[0], pdf, ...photos.slice(1)]}
-        preview={{ key: 'chat', load }}
+        preview={{ key: 'chat', load, loadThumbnail: noThumbnail }}
       />,
     )
-    for (let index = 0; index < photos.length; index += 1) intersect(index)
     expect(load).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Показать фото: two.png' }))
     const viewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
@@ -303,11 +323,14 @@ describe('sent photos', () => {
     expect(load.mock.calls.map(([id]) => id)).toEqual(['two', 'three', 'two'])
 
     // A user/chat/epoch change remounts this gallery even with matching file IDs.
-    const countBefore = observers.length
-    rerender(<MessageAttachments attachments={photos} preview={{ key: 'new-scope', load }} />)
+    rerender(
+      <MessageAttachments
+        attachments={photos}
+        preview={{ key: 'new-scope', load, loadThumbnail: noThumbnail }}
+      />,
+    )
     expect(reopened).not.toBeInTheDocument()
     expect(revoke).toHaveBeenCalledWith('blob:reopened')
-    for (let index = countBefore; index < observers.length; index += 1) intersect(index)
     fireEvent.click(screen.getByRole('button', { name: 'Показать фото: two.png' }))
     const otherScope = await screen.findByRole('dialog', { name: 'Просмотр фото' })
     await waitFor(() =>
@@ -332,7 +355,7 @@ describe('sent photos', () => {
     )
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:touch')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
-    const size = MAX_AUTO_PREVIEW_BYTES + 1
+    const size = 700 * 1024
     const load = vi.fn(async () => new Blob([new Uint8Array(size)]))
     const { container } = render(
       <MessageAttachments
@@ -342,10 +365,9 @@ describe('sent photos', () => {
           file_name: name,
           size_bytes: size,
         }))}
-        preview={{ key: 'chat', load }}
+        preview={{ key: 'chat', load, loadThumbnail: noThumbnail }}
       />,
     )
-    for (let index = 0; index < 3; index += 1) intersect(index)
     const trigger = screen.getByRole('button', { name: 'Показать фото: one.jpeg' })
     trigger.focus()
     fireEvent.click(trigger)
@@ -405,17 +427,16 @@ describe('sent photos', () => {
     )
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:wide')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
-    const size = MAX_AUTO_PREVIEW_BYTES + 1
+    const size = 700 * 1024
     const load = vi.fn(async () => new Blob([new Uint8Array(size)]))
     const onDownload = vi.fn()
     render(
       <MessageAttachments
         attachments={[{ ...photo, size_bytes: size }]}
-        preview={{ key: 'chat', load }}
+        preview={{ key: 'chat', load, loadThumbnail: noThumbnail }}
         onDownload={onDownload}
       />,
     )
-    intersect(0)
     fireEvent.click(screen.getByRole('button', { name: 'Показать фото: IMG_6045.jpeg' }))
     const viewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
     // JSDOM cannot evaluate the layout's media query.
@@ -452,15 +473,18 @@ describe('sent photos', () => {
     )
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:desktop')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
-    const size = MAX_AUTO_PREVIEW_BYTES + 1
+    const size = 700 * 1024
     render(
       <MessageAttachments
         attachments={[{ ...photo, size_bytes: size }]}
         caption="Подпись открытого сообщения"
-        preview={{ key: 'chat', load: async () => new Blob([new Uint8Array(size)]) }}
+        preview={{
+          key: 'chat',
+          load: async () => new Blob([new Uint8Array(size)]),
+          loadThumbnail: noThumbnail,
+        }}
       />,
     )
-    intersect(0)
     const trigger = screen.getByRole('button', { name: 'Показать фото: IMG_6045.jpeg' })
     trigger.focus()
     fireEvent.click(trigger)
@@ -496,8 +520,8 @@ describe('sent photos', () => {
     const load = vi.fn()
     render(
       <MessageAttachments
-        attachments={[{ ...photo, size_bytes: MAX_PREVIEW_BYTES + 1 }]}
-        preview={{ key: 'chat', load }}
+        attachments={[{ ...photo, size_bytes: MAX_PREVIEW_BYTES + 1, has_thumbnail: true }]}
+        preview={{ key: 'chat', load, loadThumbnail: noThumbnail }}
         onDownload={vi.fn()}
       />,
     )
@@ -506,14 +530,82 @@ describe('sent photos', () => {
     expect(screen.getByRole('button', { name: 'Скачать: IMG_6045.jpeg' })).toBeEnabled()
   })
 
-  it('keeps the normal card when the image cannot decode', async () => {
+  it('keeps manual open when the thumbnail is missing, without an automatic original GET', async () => {
     const load = vi.fn(async () => photoBytes)
+    const loadThumbnail = vi.fn().mockRejectedValue(new Error('thumbnail unavailable'))
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:original')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    render(
+      <MessageAttachments
+        attachments={[withThumbnail]}
+        preview={{ key: 'chat', load, loadThumbnail }}
+      />,
+    )
+    const fallback = screen.getByRole('button', { name: 'Показать фото: IMG_6045.jpeg' })
+    intersect(0)
+    await waitFor(() => expect(loadThumbnail).toHaveBeenCalledOnce())
+    expect(load).not.toHaveBeenCalled()
+    expect(fallback).toBeEnabled()
+    fireEvent.click(fallback)
+    const viewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
+    await waitFor(() => expect(viewer.querySelector('img')).toHaveAttribute('src', 'blob:original'))
+    expect(load).toHaveBeenCalledOnce()
+  })
+
+  it('restores focus when the thumbnail decodes while the viewer is already open', async () => {
+    const load = vi.fn(async () => photoBytes)
+    const loadThumbnail = vi.fn(async () => thumbnailBytes)
+    vi.spyOn(URL, 'createObjectURL')
+      .mockReturnValueOnce('blob:thumb')
+      .mockReturnValue('blob:viewer')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    const { container } = render(
+      <MessageAttachments
+        attachments={[withThumbnail]}
+        preview={{ key: 'chat', load, loadThumbnail }}
+      />,
+    )
+    intersect(0)
+    const img = await waitFor(() => {
+      const thumbnail = container.querySelector('.attachment-message-preview img')
+      expect(thumbnail).toHaveAttribute('src', 'blob:thumb')
+      return thumbnail!
+    })
+    const trigger = screen.getByRole('button', { name: 'Показать фото: IMG_6045.jpeg' })
+    trigger.focus()
+    fireEvent.click(trigger)
+    const viewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
+    fireEvent.load(img)
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть просмотр фото' }))
+    await waitFor(() => expect(viewer).not.toBeInTheDocument())
+    await waitFor(() => expect(trigger).toHaveFocus())
+    expect(screen.getByRole('button', { name: 'Открыть фото: IMG_6045.jpeg' })).toBe(trigger)
+  })
+
+  it('keeps manual open without IntersectionObserver', () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    const load = vi.fn()
+    const loadThumbnail = vi.fn()
+    render(
+      <MessageAttachments
+        attachments={[withThumbnail]}
+        preview={{ key: 'chat', load, loadThumbnail }}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'Показать фото: IMG_6045.jpeg' })).toBeEnabled()
+    expect(loadThumbnail).not.toHaveBeenCalled()
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  it('keeps the normal card when the image cannot decode', async () => {
+    const load = vi.fn()
+    const loadThumbnail = vi.fn(async () => thumbnailBytes)
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:photo')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
     const { container } = render(
       <MessageAttachments
-        attachments={[photo]}
-        preview={{ key: 'chat', load }}
+        attachments={[withThumbnail]}
+        preview={{ key: 'chat', load, loadThumbnail }}
         onDownload={vi.fn()}
       />,
     )
@@ -521,6 +613,8 @@ describe('sent photos', () => {
     await waitFor(() => expect(container.querySelector('img')).toHaveAttribute('src', 'blob:photo'))
     fireEvent.error(container.querySelector('img')!)
     expect(container.querySelector('img')).toBeNull()
+    expect(load).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Показать фото: IMG_6045.jpeg' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Скачать: IMG_6045.jpeg' })).toBeEnabled()
   })
 })

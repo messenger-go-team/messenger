@@ -576,6 +576,11 @@
   visibility: visible;
 }
 
+.attachment-preview-trigger img {
+  position: absolute;
+  inset: 0;
+}
+
 .attachment-message-media .attachment-message-preview {
   position: absolute;
   inset: 0;
