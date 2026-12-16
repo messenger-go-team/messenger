@@ -25,12 +25,16 @@ export function buildOfflineShellSw(options: OfflineShellSwOptions): string {
 
   const prefixesJson = JSON.stringify([...PRIVATE_PATH_PREFIXES])
   const precacheJson = JSON.stringify([...precacheUrls])
+  const manifestJson = JSON.stringify(
+    precacheUrls.find((url) => url.endsWith('/manifest.webmanifest')) ?? null,
+  )
   const cacheJson = JSON.stringify(cacheName)
   const shellJson = JSON.stringify(shellUrl)
 
   return `/* tiding offline shell (#152) — generated, do not edit */
 const CACHE = ${cacheJson};
 const PRECACHE = ${precacheJson};
+const MANIFEST = ${manifestJson};
 const SHELL = ${shellJson};
 const PRIVATE_PREFIXES = ${prefixesJson};
 ${pushSource}
@@ -48,7 +52,10 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
+      // A new shell must not precache the previous manifest from the browser's HTTP cache.
+      .then((cache) => cache.addAll(PRECACHE.map((url) =>
+        url === MANIFEST ? new Request(new URL(url, self.location.href), { cache: 'reload' }) : url,
+      )))
       .then(() => self.skipWaiting()),
   );
 });

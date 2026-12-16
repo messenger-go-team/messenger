@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { PWA_PUBLIC_ASSETS } from './assets.ts'
+import { PWA_PRECACHE_ASSETS } from './assets.ts'
 import { buildOfflineShellSw } from './offlineShellSwSource.ts'
 import { isPrivateHttpPath } from './privatePaths.ts'
 
@@ -51,7 +51,7 @@ export interface EmitOfflineShellSwResult {
  * Precache: index.html, hashed assets, манифест и иконки — без API и без MSW.
  */
 export function emitOfflineShellSw(outDir: string, base: string): EmitOfflineShellSwResult {
-  const relative = new Set<string>(['index.html', ...PWA_PUBLIC_ASSETS])
+  const relative = new Set<string>(['index.html', ...PWA_PRECACHE_ASSETS])
   for (const asset of listFilesRecursive(path.join(outDir, 'assets'), 'assets')) {
     relative.add(asset)
   }
