@@ -33,7 +33,7 @@ describe('isPrivateHttpPath (#152)', () => {
     '/app/index.html',
     '/app/assets/index-abc.js',
     '/app/manifest.webmanifest',
-    '/app/icons/icon-192.png',
+    '/app/icons/icon-192-v2.png',
     '/app/sw.js',
     '/app/later-ui', // не API Later
   ])('keeps shell path %s public', (path) => {

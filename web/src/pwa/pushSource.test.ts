@@ -108,7 +108,7 @@ describe('generated Tiding push worker and authenticated navigation', () => {
     expect(sw.showNotification).toHaveBeenCalledExactlyOnceWith('Tiding', {
       body: 'Новое сообщение',
       tag: 'tiding:' + event.event_id,
-      icon: scope + 'icons/icon-192.png',
+      icon: scope + 'icons/icon-192-v2.png',
       data: event,
       silent: true,
     })

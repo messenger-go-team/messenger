@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { PWA_PUBLIC_ASSETS } from './assets.ts'
+import { PWA_LEGACY_ICONS, PWA_PRECACHE_ASSETS } from './assets.ts'
 import { copyPwaAssets } from './copyPwaAssets.ts'
 import { emitOfflineShellSw } from './emitOfflineShellSw.ts'
 
@@ -32,9 +32,13 @@ describe('emitOfflineShellSw (#152)', () => {
       expect.arrayContaining([
         '/app/index.html',
         '/app/assets/index-abc.js',
-        ...PWA_PUBLIC_ASSETS.map((rel) => `/app/${rel}`),
+        ...PWA_PRECACHE_ASSETS.map((rel) => `/app/${rel}`),
       ]),
     )
+    for (const legacy of PWA_LEGACY_ICONS) {
+      expect(result.precacheUrls).not.toContain(`/app/${legacy}`)
+      expect(existsSync(path.join(outDir, legacy))).toBe(true)
+    }
     expect(result.precacheUrls.every((url) => url.startsWith('/app/'))).toBe(true)
     expect(result.precacheUrls.some((url) => url.includes('/later'))).toBe(false)
 
