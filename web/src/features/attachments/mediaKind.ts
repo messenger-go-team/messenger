@@ -8,6 +8,12 @@ export function areMessageAttachmentsMedia(attachments?: readonly MessageAttachm
   )
 }
 
+export function areMessageAttachmentsPhotos(attachments?: readonly MessageAttachment[]): boolean {
+  return Boolean(
+    attachments?.length && attachments.every(({ media_type }) => attachmentRasterType(media_type)),
+  )
+}
+
 // The chat feed fetches only server derivatives, never originals.
 export const MAX_THUMBNAIL_BYTES = 48 * 1024
 export const MAX_PREVIEW_BYTES = 10 * 1024 * 1024

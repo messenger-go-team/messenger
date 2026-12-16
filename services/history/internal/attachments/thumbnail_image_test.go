@@ -36,11 +36,11 @@ func TestThumbnailImageOrientation(t *testing.T) {
 		t.Fatalf("incorrect normalized thumbnail: %s (%d B)", mime, len(thumbnail))
 	}
 	out, err := jpeg.Decode(bytes.NewReader(thumbnail))
-	if err != nil || out.Bounds().Dx() != 160 || out.Bounds().Dy() != 320 {
+	if err != nil || out.Bounds().Dx() != 256 || out.Bounds().Dy() != 512 {
 		t.Fatalf("EXIF orientation did not rotate dimensions: %v / %v", out, err)
 	}
-	topRed, _, topBlue, _ := out.At(80, 80).RGBA()
-	bottomRed, _, bottomBlue, _ := out.At(80, 240).RGBA()
+	topRed, _, topBlue, _ := out.At(128, 128).RGBA()
+	bottomRed, _, bottomBlue, _ := out.At(128, 384).RGBA()
 	if topRed <= topBlue || bottomRed >= bottomBlue {
 		t.Fatal("EXIF orientation did not rotate image pixels")
 	}
