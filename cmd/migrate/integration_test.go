@@ -102,7 +102,7 @@ func assertMigrationTestInt(t *testing.T, db *sql.DB, query string, want int) {
 
 func migrationTestVersion(service string) int {
 	if service == "history" {
-		return 7
+		return 8
 	}
 	return 3
 }
@@ -237,7 +237,7 @@ WHERE c.user_id = '00000000-0000-4000-8000-000000000001'`).Scan(&usernames); err
 
 		apply("auth", directionDown)
 		assertMigrationTestInt(t, db, "SELECT count(*) FROM history.messages", 2)
-		assertMigrationTestInt(t, db, "SELECT count(*) FROM history_schema_migrations WHERE version = 7 AND NOT dirty", 1)
+		assertMigrationTestInt(t, db, "SELECT count(*) FROM history_schema_migrations WHERE version = 8 AND NOT dirty", 1)
 		apply("history", directionDown)
 		assertMigrationTestInt(t, db, "SELECT count(*) FROM information_schema.tables WHERE table_schema IN ('auth', 'history')", 0)
 		for _, service := range services {

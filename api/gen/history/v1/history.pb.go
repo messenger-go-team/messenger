@@ -334,7 +334,9 @@ type Attachment struct {
 	// Media type verified by History, as specified by OpenAPI AttachmentMediaType.
 	MediaType string `protobuf:"bytes,3,opt,name=media_type,json=mediaType,proto3" json:"media_type,omitempty"`
 	// Actual byte count in 1..9007199254740991, safe for external JSON.
-	SizeBytes     int64 `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	SizeBytes int64 `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	// True if History stored its optional, authorized thumbnail.
+	HasThumbnail  bool `protobuf:"varint,5,opt,name=has_thumbnail,json=hasThumbnail,proto3" json:"has_thumbnail,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -395,6 +397,13 @@ func (x *Attachment) GetSizeBytes() int64 {
 		return x.SizeBytes
 	}
 	return 0
+}
+
+func (x *Attachment) GetHasThumbnail() bool {
+	if x != nil {
+		return x.HasThumbnail
+	}
+	return false
 }
 
 type GetChatMembersRequest struct {
@@ -1239,7 +1248,7 @@ const file_history_proto_rawDesc = "" +
 	"!SaveMessageWithAttachmentsRequest\x12B\n" +
 	"\amessage\x18\x01 \x01(\v2(.messenger.history.v1.SaveMessageRequestR\amessage\"e\n" +
 	"\"SaveMessageWithAttachmentsResponse\x12?\n" +
-	"\x05saved\x18\x01 \x01(\v2).messenger.history.v1.SaveMessageResponseR\x05saved\"w\n" +
+	"\x05saved\x18\x01 \x01(\v2).messenger.history.v1.SaveMessageResponseR\x05saved\"\x9c\x01\n" +
 	"\n" +
 	"Attachment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
@@ -1247,7 +1256,8 @@ const file_history_proto_rawDesc = "" +
 	"\n" +
 	"media_type\x18\x03 \x01(\tR\tmediaType\x12\x1d\n" +
 	"\n" +
-	"size_bytes\x18\x04 \x01(\x03R\tsizeBytes\"S\n" +
+	"size_bytes\x18\x04 \x01(\x03R\tsizeBytes\x12#\n" +
+	"\rhas_thumbnail\x18\x05 \x01(\bR\fhasThumbnail\"S\n" +
 	"\x15GetChatMembersRequest\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\tR\x06chatId\x12!\n" +
 	"\frequester_id\x18\x02 \x01(\tR\vrequesterId\"3\n" +

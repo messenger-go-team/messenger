@@ -92,6 +92,8 @@ message Attachment {
   string media_type = 3;
   // Actual byte count in 1..9007199254740991, safe for external JSON.
   int64 size_bytes = 4;
+  // True if History stored its optional, authorized thumbnail.
+  bool has_thumbnail = 5;
 }
 
 message GetChatMembersRequest {

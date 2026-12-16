@@ -46,7 +46,11 @@ func (s *Store) AcquireUploadWriter(ctx context.Context) (*UploadWriter, error) 
 
 // Upload rechecks chat membership before reserving bytes and owns the source.
 func (w *UploadWriter) Upload(ctx context.Context, chat, user, filename, contentType string, reserve int64, src io.ReadCloser) (Metadata, error) {
-	return w.store.upload(ctx, w.conn, chat, user, filename, contentType, reserve, src)
+	meta, err := w.store.upload(ctx, w.conn, chat, user, filename, contentType, reserve, src)
+	if err == nil {
+		meta.HasThumbnail = w.store.createThumbnail(ctx, w.conn, meta)
+	}
+	return meta, err
 }
 
 func (w *UploadWriter) Close() error { return w.conn.Close() }

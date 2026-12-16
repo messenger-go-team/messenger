@@ -144,10 +144,15 @@ func TestHistoryAttachmentReadinessRuntimeRole(t *testing.T) {
 	}
 	check(http.StatusServiceUnavailable, "v5 cannot save attachment-only messages")
 	applyHistoryMigration(t, owner, "000006_attachment_messages")
-	if err := grpcCheck(t.Context()); err != nil {
-		t.Fatalf("gRPC readiness with v6 and message attachment grants: %v", err)
+	if err := grpcCheck(t.Context()); err == nil {
+		t.Fatal("gRPC readiness must reject v6 without thumbnail schema")
 	}
-	check(http.StatusOK, "v6 and required attachment grants available")
+	check(http.StatusServiceUnavailable, "v8 thumbnail schema missing")
+	applyHistoryMigration(t, owner, "000008_attachment_thumbnails")
+	if err := grpcCheck(t.Context()); err != nil {
+		t.Fatalf("gRPC readiness with v8 and message attachment grants: %v", err)
+	}
+	check(http.StatusOK, "v8 and required attachment grants available")
 	exec("REVOKE UPDATE(reserved_bytes) ON history.attachments FROM " + role)
 	check(http.StatusServiceUnavailable, "required column grant missing")
 	exec("GRANT UPDATE(reserved_bytes) ON history.attachments TO " + role)

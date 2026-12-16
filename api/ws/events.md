@@ -237,9 +237,14 @@ Payload: все пять полей ack плюс `sender_id: UUID` (автор �
 файлами). Если сообщение содержит вложения, `attachments` передаёт их
 метаданные из успешного ответа `SaveMessage` в порядке запроса. Для обычного
 текста поле отсутствует. У REST-истории те же поля вложения
-[`id`, `file_name`, `media_type`, `size_bytes`](../openapi/history.yaml).
+[`id`, `file_name`, `media_type`, `size_bytes`](../openapi/history.yaml)
+и опциональное `has_thumbnail` (отсутствие равно `false`).
 Для скачивания клиент использует `chat_id` и `attachments[].id` в
-`GET /chats/{chat_id}/attachments/{attachment_id}` с access JWT.
+`GET /chats/{chat_id}/attachments/{attachment_id}` с access JWT. Если
+`has_thumbnail: true`, для ленты запрашивайте только
+`GET /chats/{chat_id}/attachments/{attachment_id}/thumbnail` с тем же JWT
+рядом с видимой областью. При отсутствии миниатюры показывайте действие
+для открытия фото, не подгружая оригинал автоматически.
 
 ```json
 {

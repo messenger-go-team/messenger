@@ -69,7 +69,7 @@ func (s *historyGRPC) SaveMessage(ctx context.Context, r *historyv1.SaveMessageR
 	out := &historyv1.SaveMessageResponse{MessageId: saved.ID, Seq: saved.Seq, CreatedAt: timestamp, Duplicate: saved.Duplicate}
 	for _, attachment := range saved.Attachments {
 		out.Attachments = append(out.Attachments, &historyv1.Attachment{
-			Id: attachment.ID, FileName: attachment.FileName, MediaType: attachment.MediaType, SizeBytes: attachment.SizeBytes,
+			Id: attachment.ID, FileName: attachment.FileName, MediaType: attachment.MediaType, SizeBytes: attachment.SizeBytes, HasThumbnail: attachment.HasThumbnail,
 		})
 	}
 	return out, nil

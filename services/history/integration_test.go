@@ -44,6 +44,7 @@ func historyDatabase(t *testing.T) *sql.DB {
 	db := historyDatabaseBeforeAttachments(t)
 	applyHistoryMigration(t, db, "000005_attachments")
 	applyHistoryMigration(t, db, "000006_attachment_messages")
+	applyHistoryMigration(t, db, "000008_attachment_thumbnails")
 	return db
 }
 

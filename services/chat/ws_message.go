@@ -176,7 +176,7 @@ func savedWSAttachments(ids []string, saved []*historyv1.Attachment) ([]messagea
 			return nil, false
 		}
 		files = append(files, messageattachments.Metadata{
-			ID: file.GetId(), FileName: file.GetFileName(), MediaType: file.GetMediaType(), SizeBytes: file.GetSizeBytes(),
+			ID: file.GetId(), FileName: file.GetFileName(), MediaType: file.GetMediaType(), SizeBytes: file.GetSizeBytes(), HasThumbnail: file.GetHasThumbnail(),
 		})
 	}
 	return files, true

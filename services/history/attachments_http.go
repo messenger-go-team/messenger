@@ -31,6 +31,7 @@ type attachmentStore interface {
 	CheckUpload(context.Context, string, string) error
 	AcquireUploadWriter(context.Context) (*attachments.UploadWriter, error)
 	OpenDownload(context.Context, string, string, string) (attachments.Metadata, io.ReadCloser, error)
+	GetThumbnail(context.Context, string, string, string) (string, []byte, error)
 }
 
 type attachmentHTTP struct {
@@ -39,10 +40,11 @@ type attachmentHTTP struct {
 }
 
 type attachmentResponse struct {
-	ID        string `json:"id"`
-	FileName  string `json:"file_name"`
-	MediaType string `json:"media_type"`
-	Size      int64  `json:"size_bytes"`
+	ID           string `json:"id"`
+	FileName     string `json:"file_name"`
+	MediaType    string `json:"media_type"`
+	Size         int64  `json:"size_bytes"`
+	HasThumbnail bool   `json:"has_thumbnail,omitempty"`
 }
 
 type attachmentUploadResponse struct {
@@ -67,6 +69,7 @@ func attachmentRoutes(register func(string, http.Handler), store attachmentStore
 	})
 	handle("POST /chats/{chat_id}/attachments", api.upload)
 	handle("GET /chats/{chat_id}/attachments/{attachment_id}", api.download)
+	handle("GET /chats/{chat_id}/attachments/{attachment_id}/thumbnail", api.thumbnail)
 }
 
 // Replace the ordinary History deadlines only on this authenticated route.
@@ -127,7 +130,7 @@ func (api attachmentHTTP) upload(w http.ResponseWriter, r *http.Request, user st
 		return err
 	}
 	writeChatJSON(w, http.StatusCreated, attachmentUploadResponse{
-		Attachment: attachmentResponse{ID: meta.ID, FileName: meta.Filename, MediaType: meta.ContentType, Size: meta.Size},
+		Attachment: attachmentResponse{ID: meta.ID, FileName: meta.Filename, MediaType: meta.ContentType, Size: meta.Size, HasThumbnail: meta.HasThumbnail},
 		ExpiresAt:  meta.ExpiresAt.UTC(),
 	})
 	return nil
@@ -156,6 +159,31 @@ func (api attachmentHTTP) download(w http.ResponseWriter, r *http.Request, user 
 	if _, err := io.CopyN(w, data, meta.Size); err != nil {
 		// Once headers are committed only an aborted response accurately
 		// reports a partially written download.
+		panic(http.ErrAbortHandler)
+	}
+	return nil
+}
+
+func (api attachmentHTTP) thumbnail(w http.ResponseWriter, r *http.Request, user string) error {
+	chat, chatErr := chats.NormalizeID(r.PathValue("chat_id"))
+	id, idErr := chats.NormalizeID(r.PathValue("attachment_id"))
+	if chatErr != nil || idErr != nil {
+		return errAttachmentPath
+	}
+	kind, data, err := api.store.GetThumbnail(r.Context(), chat, user, id)
+	if errors.Is(err, chats.ErrNotFound) {
+		return errAttachmentMissing
+	}
+	if err != nil {
+		return err
+	}
+	header := w.Header()
+	header.Set("Content-Type", kind)
+	header.Set("Content-Disposition", "inline")
+	header.Set("X-Content-Type-Options", "nosniff")
+	header.Set("Content-Length", strconv.Itoa(len(data)))
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(data); err != nil {
 		panic(http.ErrAbortHandler)
 	}
 	return nil
