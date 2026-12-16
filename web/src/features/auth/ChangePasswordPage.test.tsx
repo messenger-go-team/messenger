@@ -1,3 +1,4 @@
+import tidingWordmark from '@/assets/tiding-wordmark.png'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
@@ -24,6 +25,9 @@ describe('ChangePasswordPage', () => {
         </Routes>
       </MemoryRouter>,
     )
+
+    expect(screen.getByRole('img', { name: 'Tiding' })).toHaveAttribute('src', tidingWordmark)
+    expect(screen.queryByText('Tiding', { exact: true })).not.toBeInTheDocument()
 
     await user.type(screen.getByLabelText('Пароль'), 'correct-horse-battery')
     await user.type(screen.getByLabelText('Повторите пароль'), 'correct-horse-battery')

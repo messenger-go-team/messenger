@@ -1,7 +1,6 @@
 import { isAndroidTwa } from '@/android/twa'
 import type { ReactNode } from 'react'
-import tidingLogo from '@/assets/tiding-logo.svg'
-import androidWordmark from '@/assets/android-tiding-wordmark.png'
+import tidingWordmark from '@/assets/tiding-wordmark.png'
 import { cn } from '@/lib/utils'
 
 interface AuthLayoutProps {
@@ -12,6 +11,8 @@ interface AuthLayoutProps {
 
 /** Общая оболочка экранов входа и регистрации по макету Tiding (#42 / Figma OAuth 129:3450). */
 export function AuthLayout({ title, footer, children }: AuthLayoutProps) {
+  const androidTwa = isAndroidTwa()
+
   return (
     <main
       data-slot="auth-screen"
@@ -24,30 +25,22 @@ export function AuthLayout({ title, footer, children }: AuthLayoutProps) {
       >
         <header
           data-slot="auth-brand"
-          className="flex w-full max-w-[272px] flex-col items-center gap-2 text-center"
-        >
-          {isAndroidTwa() ? (
-            <img src={androidWordmark} alt="Tiding" width={160} height={64} className="shrink-0" />
-          ) : (
-            <img
-              src={tidingLogo}
-              alt=""
-              width={88}
-              height={88}
-              className="size-[88px] shrink-0"
-              aria-hidden
-            />
+          className={cn(
+            'flex w-full max-w-[272px] flex-col items-center gap-2 text-center',
+            // Web phone/tablet/desktop use the brand spacing from the three layouts.
+            !androidTwa && 'mt-[26px] gap-3 md:mt-[59px] lg:mt-[6px]',
           )}
-          <div className="flex w-full flex-col items-center gap-2">
-            {!isAndroidTwa() ? (
-              <p className="text-[40px] leading-[66px] font-bold tracking-[0.8px] text-primary">
-                Tiding
-              </p>
-            ) : null}
-            <p className="text-lg leading-6 font-semibold text-muted-foreground">
-              Важные вести не теряются
-            </p>
-          </div>
+        >
+          <img
+            src={tidingWordmark}
+            alt="Tiding"
+            width={360}
+            height={144}
+            className={cn('h-auto w-40 shrink-0', !androidTwa && 'md:w-[196px] lg:w-[222px]')}
+          />
+          <p className="w-full text-lg leading-6 font-semibold text-muted-foreground">
+            Важные вести не теряются
+          </p>
         </header>
 
         <div data-slot="auth-title" className="flex w-full flex-col items-center gap-10">

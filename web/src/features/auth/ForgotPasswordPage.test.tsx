@@ -1,3 +1,4 @@
+import tidingWordmark from '@/assets/tiding-wordmark.png'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
@@ -24,6 +25,9 @@ describe('ForgotPasswordPage', () => {
     renderForgot()
 
     await screen.findByRole('heading', { name: 'Забыли пароль?' })
+    expect(screen.getByRole('img', { name: 'Tiding' })).toHaveAttribute('src', tidingWordmark)
+    expect(screen.queryByText('Tiding', { exact: true })).not.toBeInTheDocument()
+
     await user.click(screen.getByRole('button', { name: 'Восстановить аккаунт' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/email/i)
 
