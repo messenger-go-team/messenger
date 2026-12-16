@@ -3,10 +3,11 @@ import {
   type AttachmentScope,
   attachmentScopeKey,
   downloadAttachment,
+  fetchAttachmentThumbnail,
   isAttachmentChatDenial,
   requestForAttachmentSession,
 } from '@/api/attachments'
-import { MAX_PREVIEW_BYTES } from './mediaKind'
+import { MAX_PREVIEW_BYTES, MAX_THUMBNAIL_BYTES } from './mediaKind'
 
 interface PreviewSession {
   key: string
@@ -40,8 +41,8 @@ export function useAttachmentPreview(scope: AttachmentScope, onChatDenied?: () =
     }
   }, [key])
 
-  const load = useCallback(
-    async (id: string, tileSignal: AbortSignal) => {
+  const request = useCallback(
+    async (fetchAttachment: typeof downloadAttachment, id: string, tileSignal: AbortSignal) => {
       const token = tokenRef.current
       const run = session.current
       if (
@@ -69,9 +70,8 @@ export function useAttachmentPreview(scope: AttachmentScope, onChatDenied?: () =
           coordinatorEpoch,
           signal,
           isCurrent,
-          (jwt) => downloadAttachment(chatId, id, jwt, signal),
+          (jwt) => fetchAttachment(chatId, id, jwt, signal),
         )
-        if (blob.size > MAX_PREVIEW_BYTES) throw new Error('Attachment preview is too large')
         return blob
       } catch (error: unknown) {
         if (isCurrent() && isAttachmentChatDenial(error)) {
@@ -87,5 +87,27 @@ export function useAttachmentPreview(scope: AttachmentScope, onChatDenied?: () =
     [chatId, coordinatorEpoch, key, onChatDenied],
   )
 
-  return key ? { key, load } : undefined
+  const load = useCallback(
+    async (id: string, signal: AbortSignal) => {
+      const blob = await request(downloadAttachment, id, signal)
+      if (blob.size > MAX_PREVIEW_BYTES) throw new Error('Attachment preview is too large')
+      return blob
+    },
+    [request],
+  )
+  const loadThumbnail = useCallback(
+    async (id: string, signal: AbortSignal) => {
+      const blob = await request(fetchAttachmentThumbnail, id, signal)
+      if (
+        blob.size === 0 ||
+        blob.size > MAX_THUMBNAIL_BYTES ||
+        (blob.type !== 'image/jpeg' && blob.type !== 'image/png')
+      ) {
+        throw new Error('Invalid attachment thumbnail')
+      }
+      return blob
+    },
+    [request],
+  )
+  return key ? { key, load, loadThumbnail } : undefined
 }
