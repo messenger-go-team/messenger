@@ -22,7 +22,7 @@ describe('AppNav', () => {
     expect(screen.getByRole('link', { name: 'Профиль' })).toHaveAttribute('href', '/profile')
   })
 
-  it('marks Важно current and keeps logout for md+ rail only', () => {
+  it('marks Важно current and keeps logout in the desktop rail', () => {
     const onLogout = vi.fn()
     render(
       <MemoryRouter initialEntries={['/later']}>
@@ -33,6 +33,6 @@ describe('AppNav', () => {
     expect(screen.getByLabelText('Важно')).toHaveAttribute('aria-current', 'page')
     const logout = screen.getByRole('button', { name: 'Выйти' })
     expect(logout.className).toMatch(/hidden/)
-    expect(logout.className).toMatch(/md:inline-flex/)
+    expect(logout.className).toMatch(/lg:inline-flex/)
   })
 })

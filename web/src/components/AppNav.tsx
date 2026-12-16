@@ -37,7 +37,7 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
       className={cn(
         'flex shrink-0 border-border bg-card',
         // Mobile bottom bar (Figma 496:84220): 375×60, плитки 44×44 с шагом 24 по центру, отступ сверху 16
-        'h-[60px] w-full flex-row items-start justify-center gap-6 border-t px-1 pt-4',
+        'h-[60px] w-full flex-row items-start justify-center gap-6 border-t px-1 pt-[15px]',
         // Tablet side rail 68px (Figma 537:109520): отступы 24/12, шаг плиток 28
         'md:h-auto md:w-[68px] md:flex-col md:items-stretch md:justify-between md:gap-0 md:border-t-0 md:border-r md:px-0 md:py-6',
         // Desktop side rail 48px
@@ -71,8 +71,8 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
           <NavIcon icon={UsersRound} active={active === 'contacts'} />
         </NavItem>
       </div>
-      {/* Reserve the logout slot so the profile tab stays in place across sections. */}
-      <div className="contents md:flex md:min-h-20 md:flex-col md:items-center md:gap-2 lg:min-h-[76px]">
+      {/* Tablet profile sits 24px above the bottom edge (Figma 537:109520). */}
+      <div className="contents md:flex md:min-h-11 md:flex-col md:items-center md:gap-2 lg:min-h-[76px]">
         <NavItem label="Профиль" to="/profile" active={active === 'profile'}>
           <NavIcon icon={UserRound} active={active === 'profile'} />
         </NavItem>
@@ -83,7 +83,7 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
             size="icon-sm"
             aria-label="Выйти"
             title="Выйти"
-            className="hidden md:inline-flex"
+            className="hidden lg:inline-flex"
             onClick={onLogout}
           >
             <LogOut className="size-4" />
