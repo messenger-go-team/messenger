@@ -688,7 +688,7 @@
   color: var(--card-foreground);
 }
 
-.attachment-photo-toolbar .attachment-action:last-child {
+.attachment-photo-toolbar .attachment-action:last-child:not(.attachment-photo-close) {
   grid-column: 3;
 }
 
@@ -839,6 +839,18 @@
   }
   .attachment-photo-stage .attachment-photo-next {
     grid-column: 3;
+  }
+
+  .attachment-photo-viewer-single {
+    --photo-frame-gutters: 32px;
+  }
+
+  .attachment-photo-viewer-single .attachment-photo-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .attachment-photo-viewer-single .attachment-photo-image {
+    grid-column: 1;
   }
 }
 

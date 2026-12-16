@@ -49,7 +49,7 @@ import { useAttachmentDownload } from '@/features/attachments/useAttachmentDownl
 import { useAttachmentPreview } from '@/features/attachments/useAttachmentPreview'
 import { useAttachmentDraft } from '@/features/attachments/useAttachmentDraft'
 import { useAuth } from '@/features/auth/useAuth'
-import { UserAvatar } from '@/features/avatar/UserAvatar'
+import { ChatPeerAvatar } from './ChatPeerAvatar'
 import {
   clearChatAccessDenial,
   getChatAccessSnapshot,
@@ -1074,14 +1074,15 @@ export function ChatThread({
           <ArrowLeft className="size-5" />
         </Link>
         <span className="relative inline-flex shrink-0">
-          <UserAvatar
+          <ChatPeerAvatar
+            key={JSON.stringify([searchIdentity, peerId, peerAvatarVersion, Boolean(accessToken)])}
             userId={peerId}
             username={title}
             avatarVersion={peerAvatarVersion}
-            size="md"
+            allowOpen={!accessBlocked && Boolean(accessToken)}
           />
           {peerPresence?.status === 'online' && (
-            <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-card bg-green-500" />
+            <span className="pointer-events-none absolute right-0 bottom-0 size-3 rounded-full border-2 border-card bg-green-500" />
           )}
         </span>
         <div className="min-w-0 flex-1">

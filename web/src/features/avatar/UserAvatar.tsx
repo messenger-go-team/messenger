@@ -12,6 +12,11 @@ const SIZE_CLASS = {
 
 export type UserAvatarSize = keyof typeof SIZE_CLASS
 
+export interface LoadedAvatarPhoto {
+  src: string
+  ratio: number
+}
+
 export interface UserAvatarProps {
   userId: string | null | undefined
   username: string
@@ -22,6 +27,8 @@ export interface UserAvatarProps {
   uploading?: boolean
   /** Показывать индикатор загрузки при fetch аватара. */
   showFetchLoading?: boolean
+  /** Optional action for a decoded photo; fallback avatars remain non-interactive. */
+  onPhotoOpen?: (trigger: HTMLButtonElement, photo: LoadedAvatarPhoto) => void
 }
 
 /**
@@ -36,12 +43,14 @@ export function UserAvatar({
   className,
   uploading = false,
   showFetchLoading = false,
+  onPhotoOpen,
 }: UserAvatarProps) {
   const { accessToken } = useAuth()
   const version = avatarVersion?.trim() || null
   const letter = username.trim().charAt(0).toUpperCase() || '?'
   const [resolved, setResolved] = useState<{ version: string; src: string | null } | null>(null)
 
+  const [decoded, setDecoded] = useState<LoadedAvatarPhoto>()
   useEffect(() => {
     if (!userId || !version || !accessToken) return
 
@@ -64,10 +73,14 @@ export function UserAvatar({
   const fetching = Boolean(userId && version && accessToken) && !matched
   const showLoading = uploading || (showFetchLoading && fetching)
   const showImage = Boolean(src) && !uploading
+  const openPhoto =
+    showImage && decoded && decoded.src === src && onPhotoOpen
+      ? { photo: decoded, action: onPhotoOpen }
+      : undefined
 
   return (
     <span
-      aria-hidden
+      aria-hidden={openPhoto ? undefined : true}
       className={cn(
         'relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full',
         SIZE_CLASS[size],
@@ -81,6 +94,14 @@ export function UserAvatar({
           src={src!}
           alt=""
           className="size-full object-cover"
+          onLoad={
+            onPhotoOpen
+              ? ({ currentTarget }) => {
+                  const ratio = currentTarget.naturalWidth / currentTarget.naturalHeight
+                  if (Number.isFinite(ratio) && ratio > 0) setDecoded({ src: src!, ratio })
+                }
+              : undefined
+          }
           onError={() => {
             if (version) setResolved({ version, src: null })
           }}
@@ -88,6 +109,15 @@ export function UserAvatar({
       ) : showLoading ? null : (
         letter
       )}
+      {openPhoto ? (
+        <button
+          type="button"
+          className="absolute inset-0 cursor-zoom-in rounded-full touch-manipulation focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          aria-haspopup="dialog"
+          aria-label={`Открыть фото профиля: ${username}`}
+          onClick={(event) => openPhoto.action(event.currentTarget, openPhoto.photo)}
+        />
+      ) : null}
       {showLoading ? (
         <Loader2
           className="absolute size-1/2 animate-spin text-slate-500"
