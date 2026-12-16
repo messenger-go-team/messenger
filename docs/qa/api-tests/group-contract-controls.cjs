@@ -62,6 +62,52 @@ assert.equal(groups.paths["/chats/groups"].get.responses["200"]
 assert.equal(specs.history.paths["/chats/groups"], undefined);
 assert.equal(specs.history.paths["/chats"].get.operationId, "listChats");
 
+const createOp = groups.paths["/chats/groups"].post;
+const memberOps = groups.paths["/chats/groups/{chat_id}/members"];
+const endOp = groups.paths["/chats/groups/{chat_id}/members/{membership_id}"].delete;
+const validateKey = ajv.compile(memberOps.post.parameters.find((p) => p.name === "Idempotency-Key").schema);
+
+function checkErrorCodes(operation, status, expectedCodes) {
+  const subject = operation.responses[status];
+  const response = subject.$ref ? resolveReference(planned, subject.$ref) : subject;
+  const json = response.content["application/json"];
+  const validate = ajv.compile(absoluteRefs(json.schema, planned));
+  const examples = json.example ? [json.example] : Object.values(json.examples).map((e) => e.value);
+  const codes = json.schema.allOf[1].properties.code;
+  assert.deepEqual(codes.enum ?? [codes.const], expectedCodes);
+  assert.deepEqual(examples.map((e) => e.code), expectedCodes);
+  for (const body of examples) {
+    assert.ok(validate(body), JSON.stringify(validate.errors));
+    assert.ok(!validate({ ...body, membership_id: "private" }), "no resource metadata in errors");
+  }
+  for (const code of [
+    "chat_membership_required", "invalid_pagination", "group_not_found",
+    "group_owner_required", "invalid_group_type", "invalid_group_title",
+    "group_type_conflict", "idempotency_conflict", "invalid_membership_id",
+    "group_user_not_found", "unlisted",
+  ].filter((code) => !expectedCodes.includes(code))) {
+    assert.ok(!validate({ code, message: "Текст не определяет код" }), code);
+  }
+  return validate;
+}
+checkErrorCodes(createOp, "422", [
+  "invalid_group_request", "invalid_group_type", "invalid_group_title",
+]);
+checkErrorCodes(memberOps.get, "404", ["group_not_found"]);
+checkErrorCodes(memberOps.get, "422", ["invalid_group_id"]);
+const addRoleError = checkErrorCodes(memberOps.post, "403", ["group_owner_required"]);
+const addNotFound = checkErrorCodes(memberOps.post, "404", ["group_not_found"]);
+const addConflict = checkErrorCodes(memberOps.post, "409", ["idempotency_conflict", "group_type_conflict"]);
+const addValidation = checkErrorCodes(memberOps.post, "422", [
+  "invalid_group_id", "invalid_idempotency_key", "invalid_group_request",
+  "invalid_group_username", "group_user_not_found",
+]);
+const endRoleError = checkErrorCodes(endOp, "403", ["group_owner_required"]);
+const endNotFound = checkErrorCodes(endOp, "404", ["group_not_found"]);
+checkErrorCodes(endOp, "422", ["invalid_group_id", "invalid_membership_id"]);
+assert.equal(endOp.responses["204"].content, undefined, "no body on repeated completion");
+assert.equal(memberOps.post.responses["204"].content, undefined, "no body on accepted add");
+
 const uuid = (n) => "10000000-0000-4000-8000-" + String(n).padStart(12, "0");
 const actor = uuid(1), other = uuid(2), chat = uuid(3), membership = uuid(4);
 const time = "2026-12-16T12:00:00Z";
@@ -134,6 +180,113 @@ assert.equal(nextOwner([
   { userId: uuid(2), joinedAt: 20 },
 ]), uuid(2));
 assert.equal(nextOwner([]), null);
+
+// Decision oracle exercises only harmless synthetic fixtures, not a server.
+function endMembership({ active, owner = false, inThisGroup = true, state }) {
+  const own = inThisGroup && (state === "own-active" || state === "own-ended");
+  if (state === "own-ended" && own) return [204, null];
+  if (!active) return [404, "group_not_found"];
+  if (own) return [204, null];
+  if (!owner) return [403, "group_owner_required"];
+  if (!inThisGroup || state === "unknown") return [404, "group_not_found"];
+  return [204, null];
+}
+for (const [label, input, status, code] of [
+  ["active member ends own", { active: true, state: "own-active" }, 204, null],
+  ["retry after exit or group closure", { active: false, state: "own-ended" }, 204, null],
+  ["retry of prior period after rejoin", { active: true, state: "own-ended" }, 204, null],
+  ["former member querying own period in another group",
+    { active: false, inThisGroup: false, state: "own-ended" }, 404, "group_not_found"],
+  ["inactive with another known period", { active: false, state: "other-ended" }, 404, "group_not_found"],
+  ["nonowner with another known period", { active: true, state: "other-active" }, 403, "group_owner_required"],
+  ["nonowner with unknown period", { active: true, state: "unknown" }, 403, "group_owner_required"],
+  ["owner ends other active period", { active: true, owner: true, state: "other-active" }, 204, null],
+  ["owner retries other ended period", { active: true, owner: true, state: "other-ended" }, 204, null],
+  ["owner with wrong group period", { active: true, owner: true, inThisGroup: false, state: "other-active" },
+    404, "group_not_found"],
+  ["owner with unknown period", { active: true, owner: true, state: "unknown" }, 404, "group_not_found"],
+]) {
+  const got = endMembership(input);
+  assert.deepEqual(got, [status, code], label);
+  if (status === 403 || status === 404) {
+    assert.ok((status === 403 ? endRoleError : endNotFound)({ code, message: "Не выполнено." }), label);
+  }
+}
+
+// Expected decision, new period, and newly accepted key are independent flags.
+// Omitted lookup must stay unreachable for all refusals and accepted retries.
+function addMembership({
+  active = true, owner = true, type = "closed", acceptedUsername,
+  username = "Bob_2", lookup, alreadyActive = false,
+} = {}) {
+  if (!active) return [404, "group_not_found", false, false];
+  if (!owner) return [403, "group_owner_required", false, false];
+  if (type !== "closed") return [409, "group_type_conflict", false, false];
+  if (acceptedUsername !== undefined) {
+    return acceptedUsername === username.toLowerCase()
+      ? [204, null, false, false]
+      : [409, "idempotency_conflict", false, false];
+  }
+  if (lookup === "unavailable") return [503, "service_unavailable", false, false];
+  if (lookup === "missing") return [422, "group_user_not_found", false, false];
+  assert.equal(lookup, "found", "unexpected directory lookup");
+  return [204, null, !alreadyActive, true];
+}
+const addErrors = { 403: addRoleError, 404: addNotFound, 409: addConflict, 422: addValidation };
+for (const [label, input, expected] of [
+  ["inactive (not found) before role", { active: false, owner: false }, [404, "group_not_found", false, false]],
+  ["active nonowner before directory", { owner: false }, [403, "group_owner_required", false, false]],
+  ["open owner before directory", { type: "open" }, [409, "group_type_conflict", false, false]],
+  ["replay after target leaves", { acceptedUsername: "bob_2" }, [204, null, false, false]],
+  ["changed username with accepted key", { acceptedUsername: "bob_2", username: "Alice_1" },
+    [409, "idempotency_conflict", false, false]],
+  ["former owner may not replay accepted key", { owner: false, acceptedUsername: "bob_2" },
+    [403, "group_owner_required", false, false]],
+  ["authoritative directory miss", { lookup: "missing" }, [422, "group_user_not_found", false, false]],
+  ["directory unavailable", { lookup: "unavailable" }, [503, "service_unavailable", false, false]],
+  ["already active: no mutation, but accept key", { lookup: "found", alreadyActive: true },
+    [204, null, false, true]],
+  ["new period and key", { lookup: "found" }, [204, null, true, true]],
+]) {
+  const got = addMembership(input);
+  assert.deepEqual(got, expected, label);
+  const [status, code] = got;
+  if (addErrors[status]) assert.ok(addErrors[status]({ code, message: "Не выполнено." }), label);
+  if (status === 503) {
+    assert.equal(resolveReference(planned, memberOps.post.responses[status].$ref)
+      .content["application/json"].example.code, code);
+  }
+}
+
+assert.ok(validateKey("10000000-0000-4000-A000-000000000001"));
+assert.ok(validateKey("10000000-0000-4000-b000-000000000001"));
+assert.ok(!validateKey("10000000-0000-7000-8000-000000000001"), "v7, not v4");
+assert.ok(!validateKey("10000000-0000-4000-7000-000000000001"), "wrong variant");
+assert.ok(!validateKey("10000000-0000-4000-8000-000000000001\n"), "no extra chars");
+assert.ok(!validateKey(uuid(1) + "," + uuid(2)), "one header value");
+
+const validateStoredTitle = ajv.compile({ $ref: id(planned) + "#/components/schemas/GroupTitle" });
+const hundred = "\u{1F642}".repeat(100);
+const trimUnicodeWhiteSpace = (value) => value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+for (const [raw, stored] of [
+  ["Тест", "Тест"],
+  [" \t\u0085" + hundred + "\u00A0\n", hundred],
+  ["\u0085А Б\tВ\n", "А Б\tВ"],
+  ["\uFEFFА", "\uFEFFА"],
+  ["\uFEFF", "\uFEFF"],
+]) {
+  assert.ok(validateCreateGroup({ type: "closed", title: raw }), JSON.stringify(validateCreateGroup.errors));
+  assert.equal(trimUnicodeWhiteSpace(raw), stored);
+  assert.ok(validateStoredTitle(stored), JSON.stringify(validateStoredTitle.errors));
+  if (stored !== raw) assert.ok(!validateStoredTitle(raw), "response must be normalized");
+}
+for (const bad of ["", " \t\u0085\u00A0\n", " \u0000 ", "А\u0000Б", "\uD800", "А".repeat(101),
+  " " + "\u{1F642}".repeat(101) + " "]) {
+  assert.ok(!validateCreateGroup({ type: "closed", title: bad }), JSON.stringify(bad));
+  assert.ok(!validateStoredTitle(bad), JSON.stringify(bad));
+}
+assert.ok(!validateStoredTitle("А\n"), "response must not end with newline");
+assert.ok(!validateStoredTitle(" А"), "response must not start with a space");
 
 assert.ok(validateCreateGroup({ type: "open", title: "Тест" }));
 assert.ok(validateCreateGroup({ type: "closed", title: "Тест" }));
