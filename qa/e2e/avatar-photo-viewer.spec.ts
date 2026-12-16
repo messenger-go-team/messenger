@@ -115,25 +115,38 @@ test('the chat header opens an uncropped avatar without another GET and restores
   })).toHaveCount(0)
 })
 
-test.describe('avatar viewer on touch', () => {
+async function openChatWithAvatar(page: Page, request: APIRequestContext) {
+  const a = await register(request)
+  const b = await register(request)
+  await login(page, a)
+  await uploadPhoto(request, page, b)
+  await openPersonalChat(page, a, b, 201)
+
+  const trigger = thread(page, b).getByRole('button', { name: `Открыть фото профиля: ${b.username}` })
+  const viewer = page.getByRole('dialog', { name: `Фото профиля: ${b.username}` })
+  const photo = viewer.getByRole('img', { name: `Аватар пользователя ${b.username}` })
+  const backdrop = page.locator('.attachment-photo-backdrop-single')
+  const close = viewer.getByRole('button', { name: 'Закрыть просмотр фото', exact: true })
+  return { trigger, viewer, photo, backdrop, close }
+}
+
+test.describe('avatar viewer on a touch phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-  test('swipe down closes on phone and the tablet frame adapts on rotation', async ({ page, request }) => {
-    const a = await register(request)
-    const b = await register(request)
-    await login(page, a)
-    await uploadPhoto(request, page, b)
-    await openPersonalChat(page, a, b, 201)
-    const trigger = thread(page, b).getByRole('button', { name: `Открыть фото профиля: ${b.username}` })
+  test('opens again by tap and restores usable focus after a fullscreen swipe', async ({ page, request }) => {
+    const { trigger, viewer, photo, backdrop, close } = await openChatWithAvatar(page, request)
     await trigger.tap()
-    const viewer = page.getByRole('dialog', { name: `Фото профиля: ${b.username}` })
-    const backdrop = page.locator('.attachment-photo-backdrop')
-    const photo = viewer.getByRole('img')
     await expect(photo).toBeVisible()
     await expect(backdrop).toBeHidden()
     const phone = await viewer.boundingBox()
     expect(phone!.width).toBe(390)
     expect(phone!.height).toBe(844)
+
+    await close.tap()
+    await expect(viewer).toBeHidden()
+    await expect(trigger).toBeFocused()
+    await trigger.tap()
+    await expect(photo, 'a new phone tap reopens the avatar').toBeVisible()
 
     const stage = await viewer.locator('.attachment-photo-stage').boundingBox()
     const cdp = await page.context().newCDPSession(page)
@@ -148,13 +161,28 @@ test.describe('avatar viewer on touch', () => {
     await expect(viewer).toBeHidden()
     await expect(trigger).toBeFocused()
 
-    const close = viewer.getByRole('button', { name: 'Закрыть просмотр фото', exact: true })
-    await page.setViewportSize({ width: 834, height: 1194 })
+    // Chromium can suppress the click from a CDP tap sent immediately after
+    // a synthetic swipe. Use the restored keyboard focus to test this reopen.
+    await page.keyboard.press('Enter')
+    await expect(photo, 'the focused avatar reopens after swipe dismissal').toBeVisible()
+    await expect(close).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(viewer).toBeHidden()
+    await expect(trigger).toBeFocused()
+  })
+})
+
+test.describe('avatar viewer on a touch tablet', () => {
+  test.use({ viewport: { width: 834, height: 1194 }, hasTouch: true, isMobile: true })
+
+  test('rotation keeps the open framed photo and focus', async ({ page, request }) => {
+    const { trigger, viewer, photo, backdrop, close } = await openChatWithAvatar(page, request)
     await trigger.tap()
+    await expect(photo, 'the avatar opens from a tablet tap').toBeVisible()
     const tabletPhoto = await photo.elementHandle()
     expect(tabletPhoto).not.toBeNull()
-    for (const [width, height] of [[834, 1194], [1194, 834]]) {
-      await page.setViewportSize({ width, height })
+
+    async function expectTabletFrame(width: number, height: number) {
       await expect(backdrop).toBeVisible()
       await expect(photo).toBeVisible()
       await expect(photo).toHaveCSS('object-fit', 'contain')
@@ -163,6 +191,14 @@ test.describe('avatar viewer on touch', () => {
       const box = await viewer.boundingBox()
       expect(box!.width).toBeLessThan(width)
       expect(box!.height).toBeLessThan(height)
+    }
+
+    try {
+      await expectTabletFrame(834, 1194)
+      await page.setViewportSize({ width: 1194, height: 834 })
+      await expectTabletFrame(1194, 834)
+    } finally {
+      await tabletPhoto?.dispose()
     }
     await page.touchscreen.tap(10, 10)
     await expect(viewer).toBeHidden()
