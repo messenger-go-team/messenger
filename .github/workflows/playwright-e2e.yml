@@ -39,6 +39,45 @@ jobs:
           cache: npm
           cache-dependency-path: qa/e2e/package-lock.json
 
+      - name: Exclude unused Microsoft APT feed from the hosted runner
+        if: runner.environment == 'github-hosted'
+        run: |
+          # Chromium dependencies come from Ubuntu, not this optional feed.
+          sudo python3 - /etc/apt <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          apt = Path(sys.argv[1])
+          repository = 'https://packages.microsoft.com/ubuntu/24.04/prod'
+          legacy = re.compile(r'^\s*deb(?:-src)?\s+(?:\[[^\]]+\]\s+)?' + re.escape(repository) + r'/?(?=\s|$)')
+          uris = re.compile(r'^URIs:[^\n]*(?:\n[ \t]+[^\n]+)*', re.IGNORECASE | re.MULTILINE)
+
+          def without_microsoft(stanza):
+              match = uris.search(stanza)
+              if not match:
+                  return stanza
+              original = match.group().split(':', 1)[1].split()
+              kept = [uri for uri in original if uri.rstrip('/') != repository]
+              if kept == original:
+                  return stanza
+              if not kept:
+                  return ''
+              return stanza[:match.start()] + 'URIs: ' + ' '.join(kept) + stanza[match.end():]
+
+          for source in [apt / 'sources.list', *(apt / 'sources.list.d').glob('*.list'), *(apt / 'sources.list.d').glob('*.sources')]:
+              if not source.is_file():
+                  continue
+              original = source.read_text()
+              if source.suffix == '.sources':
+                  filtered = ''.join(without_microsoft(part) for part in re.split(r'(\n[ \t]*\n)', original))
+              else:
+                  filtered = ''.join(line for line in original.splitlines(keepends=True) if not legacy.match(line))
+              if filtered != original:
+                  source.write_text(filtered)
+                  print(f'Excluded {repository} from {source}')
+          PY
+
       - name: Install test dependencies and Chromium
         working-directory: qa/e2e
         run: |

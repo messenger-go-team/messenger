@@ -1,29 +1,13 @@
-import { Dialog } from '@base-ui/react/dialog'
-import {
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  LoaderCircle,
-  RotateCcw,
-  X,
-} from 'lucide-react'
-import {
-  useRef,
-  useState,
-  type CSSProperties,
-  type MouseEvent,
-  type RefObject,
-  type TouchEvent,
-} from 'react'
+import { ChevronLeft, ChevronRight, Download, LoaderCircle, RotateCcw } from 'lucide-react'
+import { useRef, useState, type MouseEvent, type RefObject } from 'react'
 import type { MessageAttachment } from '@/api/attachments'
-import { useTwaBack } from '@/android/useTwaBack'
+import { PhotoViewerDialog } from '@/features/photo-viewer/PhotoViewerDialog'
+import {
+  isTouchLayout,
+  usePhotoViewerGestures,
+} from '@/features/photo-viewer/usePhotoViewerGestures'
 import type { RasterType } from './mediaKind'
 import { type AttachmentPreviewLoader, useAttachmentPhotoSource } from './useAttachmentPhotoSource'
-
-function isTouchLayout() {
-  return window.matchMedia?.('(pointer: coarse)').matches ?? false
-}
 
 /** object-fit: contain leaves clickable backdrop inside the element's box. */
 function isOutsidePhoto(img: HTMLImageElement, x: number, y: number) {
@@ -131,23 +115,23 @@ export function AttachmentPhotoViewer({
 }: ViewerProps) {
   const index = photos.findIndex((photo) => photo.key === activeKey)
   const photo = photos[index]
-  const closeRef = useRef<HTMLButtonElement>(null)
   const backdropRef = useRef<HTMLDivElement>(null)
-  const touch = useRef<{ id: number; x: number; y: number } | null>(null)
-  const suppressTap = useRef(false)
   const [retry, setRetry] = useState<{ key: string; attempt: number }>()
   // Keep the last measured window size while changing slides until the next
   // image is decoded. Nothing is retained after dismissal.
   const [imageRatio, setImageRatio] = useState<number>()
   const attempt = retry?.key === photo?.key ? retry?.attempt : undefined
+  const { touchBindings, shouldSuppressTap, reset } = usePhotoViewerGestures({
+    onDismiss: close,
+    onMove: move,
+  })
+
   function close() {
-    touch.current = null
+    reset()
     setRetry(undefined)
     setImageRatio(undefined)
     onClose()
   }
-
-  useTwaBack(Boolean(photo), 80, close)
 
   function move(step: -1 | 1) {
     const next = photos[index + step]
@@ -157,54 +141,8 @@ export function AttachmentPhotoViewer({
     }
   }
 
-  function touchStart(event: TouchEvent) {
-    const start = event.touches[0]
-    suppressTap.current = event.touches.length !== 1
-    touch.current =
-      event.touches.length === 1 && start
-        ? { id: start.identifier, x: start.clientX, y: start.clientY }
-        : null
-  }
-
-  function cancelTouch() {
-    touch.current = null
-    suppressTap.current = true
-  }
-
-  function touchMove(event: TouchEvent) {
-    const start = touch.current
-    const point = event.touches[0]
-    if (!start || event.touches.length !== 1 || !point || point.identifier !== start.id) {
-      cancelTouch()
-      return
-    }
-    if (Math.hypot(point.clientX - start.x, point.clientY - start.y) >= 12) {
-      suppressTap.current = true
-    }
-  }
-
-  function touchEnd(event: TouchEvent) {
-    const start = touch.current
-    touch.current = null
-    if (!start || event.touches.length) return
-    const end = Array.from(event.changedTouches).find((item) => item.identifier === start.id)
-    if (!end) return
-    const dx = end.clientX - start.x
-    const dy = end.clientY - start.y
-    if (Math.hypot(dx, dy) >= 12) suppressTap.current = true
-    if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      move(dx < 0 ? 1 : -1)
-    } else if (isTouchLayout() && dy >= 80 && dy > Math.abs(dx) * 1.7) {
-      close()
-    }
-  }
-
   function tapEdge(event: MouseEvent<HTMLButtonElement>, step: -1 | 1) {
-    const clickType = 'pointerType' in event.nativeEvent ? event.nativeEvent.pointerType : null
-    // A drag starting on an edge can be followed by a synthetic click. Keyboard and
-    // assistive-technology activation, which has detail 0, must still work.
-    if (event.detail && suppressTap.current && (clickType === 'touch' || isTouchLayout())) return
-    move(step)
+    if (!shouldSuppressTap(event)) move(step)
   }
 
   function clickFullscreenLetterbox(event: MouseEvent<HTMLDivElement>) {
@@ -227,133 +165,110 @@ export function AttachmentPhotoViewer({
   const downloadError = photo && errors?.get(photo.file.id)
   const showCaption = Boolean(caption?.trim())
   return (
-    <Dialog.Root
+    <PhotoViewerDialog
       open={Boolean(photo)}
-      onOpenChange={(open) => {
-        if (!open) close()
+      title="Просмотр фото"
+      trigger={trigger}
+      onClose={close}
+      ratio={imageRatio}
+      backdropRef={backdropRef}
+      onKeyDown={(event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault()
+          move(event.key === 'ArrowLeft' ? -1 : 1)
+        }
       }}
-    >
-      <Dialog.Portal>
-        <Dialog.Backdrop ref={backdropRef} className="attachment-photo-backdrop" />
-        <Dialog.Popup
-          className="attachment-photo-viewer"
-          data-panorama={imageRatio !== undefined && imageRatio >= 2.5 ? '' : undefined}
-          style={
-            imageRatio ? ({ '--attachment-photo-ratio': imageRatio } as CSSProperties) : undefined
-          }
-          initialFocus={closeRef}
-          finalFocus={() => (trigger.current?.isConnected ? trigger.current : false)}
-          onKeyDown={(event) => {
-            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-              event.preventDefault()
-              move(event.key === 'ArrowLeft' ? -1 : 1)
-            }
-          }}
-        >
-          <Dialog.Title className="sr-only">Просмотр фото</Dialog.Title>
-          {photo ? (
-            <>
-              <header className="attachment-photo-toolbar">
-                <Dialog.Close
-                  type="button"
-                  className="attachment-action"
-                  aria-label="Закрыть просмотр фото"
-                  ref={closeRef}
-                >
-                  <ArrowLeft className="attachment-photo-close-touch" aria-hidden="true" />
-                  <X className="attachment-photo-close-desktop" aria-hidden="true" />
-                </Dialog.Close>
-                <span className="attachment-photo-count" aria-live="polite">
-                  {index + 1} из {photos.length}
-                </span>
-                {onDownload ? (
-                  <button
-                    type="button"
-                    className="attachment-action"
-                    aria-label={
-                      downloadError ? 'Повторить скачивание оригинала' : 'Скачать оригинал'
-                    }
-                    title="Скачать оригинал"
-                    disabled={downloading}
-                    onClick={() => onDownload(photo.file)}
-                  >
-                    {downloading ? (
-                      <LoaderCircle aria-hidden="true" className="attachment-spinner" />
-                    ) : downloadError ? (
-                      <RotateCcw aria-hidden="true" />
-                    ) : (
-                      <Download aria-hidden="true" />
-                    )}
-                  </button>
-                ) : null}
-              </header>
-
-              <div
-                className="attachment-photo-stage"
-                onClick={clickFullscreenLetterbox}
-                onTouchStart={touchStart}
-                onTouchMove={touchMove}
-                onTouchEnd={touchEnd}
-                onTouchCancel={cancelTouch}
+      toolbar={
+        photo ? (
+          <>
+            <span className="attachment-photo-count" aria-live="polite">
+              {index + 1} из {photos.length}
+            </span>
+            {onDownload ? (
+              <button
+                type="button"
+                className="attachment-action"
+                aria-label={downloadError ? 'Повторить скачивание оригинала' : 'Скачать оригинал'}
+                title="Скачать оригинал"
+                disabled={downloading}
+                onClick={() => onDownload(photo.file)}
               >
-                <div className="attachment-photo-image">
-                  <ViewerImage
-                    key={JSON.stringify([photo.key, attempt])}
-                    photo={photo}
-                    load={load}
-                    reuse={attempt ? undefined : reuse}
-                    onMeasure={setImageRatio}
-                    onDecoded={onDecoded}
-                    onRetry={() => setRetry({ key: photo.key, attempt: (attempt ?? 0) + 1 })}
-                  />
+                {downloading ? (
+                  <LoaderCircle aria-hidden="true" className="attachment-spinner" />
+                ) : downloadError ? (
+                  <RotateCcw aria-hidden="true" />
+                ) : (
+                  <Download aria-hidden="true" />
+                )}
+              </button>
+            ) : null}
+          </>
+        ) : null
+      }
+    >
+      {photo ? (
+        <>
+          <div
+            className="attachment-photo-stage"
+            onClick={clickFullscreenLetterbox}
+            {...touchBindings}
+          >
+            <div className="attachment-photo-image">
+              <ViewerImage
+                key={JSON.stringify([photo.key, attempt])}
+                photo={photo}
+                load={load}
+                reuse={attempt ? undefined : reuse}
+                onMeasure={setImageRatio}
+                onDecoded={onDecoded}
+                onRetry={() => setRetry({ key: photo.key, attempt: (attempt ?? 0) + 1 })}
+              />
+            </div>
+            {photos.length > 1 ? (
+              <>
+                <button
+                  type="button"
+                  className="attachment-action attachment-photo-previous"
+                  aria-label="Предыдущее фото"
+                  aria-disabled={index <= 0}
+                  onClick={(event) => tapEdge(event, -1)}
+                >
+                  <ChevronLeft aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="attachment-action attachment-photo-next"
+                  aria-label="Следующее фото"
+                  aria-disabled={index >= photos.length - 1}
+                  onClick={(event) => tapEdge(event, 1)}
+                >
+                  <ChevronRight aria-hidden="true" />
+                </button>
+              </>
+            ) : null}
+          </div>
+          {showCaption || downloadError ? (
+            <footer className="attachment-photo-footer">
+              {showCaption ? (
+                <div
+                  className="attachment-photo-caption"
+                  role="region"
+                  aria-label="Подпись к фото"
+                  tabIndex={0}
+                >
+                  <p>{caption}</p>
                 </div>
-                {photos.length > 1 ? (
-                  <>
-                    <button
-                      type="button"
-                      className="attachment-action attachment-photo-previous"
-                      aria-label="Предыдущее фото"
-                      aria-disabled={index <= 0}
-                      onClick={(event) => tapEdge(event, -1)}
-                    >
-                      <ChevronLeft aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className="attachment-action attachment-photo-next"
-                      aria-label="Следующее фото"
-                      aria-disabled={index >= photos.length - 1}
-                      onClick={(event) => tapEdge(event, 1)}
-                    >
-                      <ChevronRight aria-hidden="true" />
-                    </button>
-                  </>
-                ) : null}
-              </div>
-              {showCaption || downloadError ? (
-                <footer className="attachment-photo-footer">
-                  {showCaption ? (
-                    <div
-                      className="attachment-photo-caption"
-                      role="region"
-                      aria-label="Подпись к фото"
-                      tabIndex={0}
-                    >
-                      <p>{caption}</p>
-                    </div>
-                  ) : null}
-                  {downloadError ? (
-                    <p className="attachment-photo-download-error" role="status">
-                      {downloadError}
-                    </p>
-                  ) : null}
-                </footer>
               ) : null}
-            </>
+              {downloadError ? (
+                <p className="attachment-photo-download-error" role="status">
+                  {downloadError}
+                </p>
+              ) : null}
+            </footer>
           ) : null}
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </>
+      ) : null}
+    </PhotoViewerDialog>
   )
 }
