@@ -55,6 +55,26 @@ test('the chat header opens an uncropped avatar without another GET and restores
   await expect(viewer.getByRole('button')).toHaveCount(1)
   await page.keyboard.press('Tab')
   await expect(close).toBeFocused()
+
+  const backdrop = page.locator('.attachment-photo-backdrop-single')
+  await page.setViewportSize({ width: 900, height: 768 })
+  await expect(backdrop).toBeVisible()
+  const compact = await viewer.boundingBox()
+  expect(compact!.width).toBeLessThan(900)
+  expect(compact!.height).toBeLessThan(768)
+  expect(compact!.x + compact!.width / 2).toBeCloseTo(450, 0)
+  expect(compact!.y + compact!.height / 2).toBeCloseTo(384, 0)
+  await expect(close).toBeFocused()
+
+  await page.setViewportSize({ width: 1194, height: 540 })
+  await expect(backdrop).toBeHidden()
+  const landscapePhone = await viewer.boundingBox()
+  expect(landscapePhone!.width).toBe(1194)
+  expect(landscapePhone!.height).toBe(540)
+  await expect(photo).toHaveCSS('object-fit', 'contain')
+  await expect(close).toBeFocused()
+
+  await page.setViewportSize({ width: 900, height: 768 })
   await page.keyboard.press('Escape')
   await expect(viewer).toBeHidden()
   await expect(trigger).toBeFocused()
@@ -64,8 +84,31 @@ test('the chat header opens an uncropped avatar without another GET and restores
   await page.mouse.click(10, 10)
   await expect(viewer).toBeHidden()
   await expect(trigger).toBeFocused()
+
+  // A hybrid browser may have primary pointer=fine and still emit touch events.
+  await trigger.click()
+  await expect(photo).toBeVisible()
+  expect(await page.evaluate(() => matchMedia('(pointer: fine)').matches)).toBe(true)
+  await photo.evaluate((target) => {
+    const { x, y, width } = target.getBoundingClientRect()
+    const touch = (offset: number) => new Touch({
+      identifier: 1, target, clientX: x + width / 2, clientY: y + 20 + offset,
+    })
+    for (const [type, offset] of [['touchstart', 0], ['touchmove', 60], ['touchend', 120]] as const) {
+      const point = touch(offset)
+      target.dispatchEvent(new TouchEvent(type, {
+        bubbles: true,
+        changedTouches: [point],
+        touches: type === 'touchend' ? [] : [point],
+      }))
+    }
+  })
+  await expect(viewer).toBeHidden()
+  await expect(trigger).toBeFocused()
   expect(avatarRequests).toHaveLength(1)
 
+  // Return to the side-by-side layout before searching for another user.
+  await page.setViewportSize({ width: 1440, height: 900 })
   await openPersonalChat(page, a, noPhoto, 201)
   await expect(thread(page, noPhoto).getByRole('button', {
     name: `Открыть фото профиля: ${noPhoto.username}`,
@@ -105,17 +148,24 @@ test.describe('avatar viewer on touch', () => {
     await expect(viewer).toBeHidden()
     await expect(trigger).toBeFocused()
 
+    const close = viewer.getByRole('button', { name: 'Закрыть просмотр фото', exact: true })
+    await page.setViewportSize({ width: 834, height: 1194 })
+    await trigger.tap()
+    const tabletPhoto = await photo.elementHandle()
+    expect(tabletPhoto).not.toBeNull()
     for (const [width, height] of [[834, 1194], [1194, 834]]) {
       await page.setViewportSize({ width, height })
-      await trigger.tap()
       await expect(backdrop).toBeVisible()
       await expect(photo).toBeVisible()
       await expect(photo).toHaveCSS('object-fit', 'contain')
+      await expect(close).toBeFocused()
+      expect(await photo.evaluate((image, original) => image === original, tabletPhoto!)).toBe(true)
       const box = await viewer.boundingBox()
       expect(box!.width).toBeLessThan(width)
       expect(box!.height).toBeLessThan(height)
-      await page.touchscreen.tap(10, 10)
-      await expect(viewer).toBeHidden()
     }
+    await page.touchscreen.tap(10, 10)
+    await expect(viewer).toBeHidden()
+    await expect(trigger).toBeFocused()
   })
 })

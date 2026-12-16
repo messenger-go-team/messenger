@@ -18,7 +18,10 @@ export function ChatPeerAvatar({
 }: ChatPeerAvatarProps) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [photo, setPhoto] = useState<LoadedAvatarPhoto>()
-  const { touchBindings, reset } = usePhotoViewerGestures(close)
+  const { touchBindings, reset } = usePhotoViewerGestures({
+    onDismiss: close,
+    dismissOnAnyTouch: true,
+  })
 
   function close() {
     reset()

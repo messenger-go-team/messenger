@@ -47,7 +47,10 @@ export function PhotoViewerDialog({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop ref={backdropRef} className="attachment-photo-backdrop" />
+        <Dialog.Backdrop
+          ref={backdropRef}
+          className={cn('attachment-photo-backdrop', single && 'attachment-photo-backdrop-single')}
+        />
         <Dialog.Popup
           className={cn('attachment-photo-viewer', single && 'attachment-photo-viewer-single')}
           data-panorama={ratio !== undefined && ratio >= 2.5 ? '' : undefined}

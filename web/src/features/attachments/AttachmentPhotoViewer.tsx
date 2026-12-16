@@ -121,7 +121,10 @@ export function AttachmentPhotoViewer({
   // image is decoded. Nothing is retained after dismissal.
   const [imageRatio, setImageRatio] = useState<number>()
   const attempt = retry?.key === photo?.key ? retry?.attempt : undefined
-  const { touchBindings, shouldSuppressTap, reset } = usePhotoViewerGestures(close, move)
+  const { touchBindings, shouldSuppressTap, reset } = usePhotoViewerGestures({
+    onDismiss: close,
+    onMove: move,
+  })
 
   function close() {
     reset()

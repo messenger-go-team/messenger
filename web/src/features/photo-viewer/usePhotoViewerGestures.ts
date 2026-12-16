@@ -4,7 +4,15 @@ export function isTouchLayout() {
   return window.matchMedia?.('(pointer: coarse)').matches ?? false
 }
 
-export function usePhotoViewerGestures(onDismiss: () => void, onMove?: (step: -1 | 1) => void) {
+export function usePhotoViewerGestures({
+  onDismiss,
+  onMove,
+  dismissOnAnyTouch = false,
+}: {
+  onDismiss: () => void
+  onMove?: (step: -1 | 1) => void
+  dismissOnAnyTouch?: boolean
+}) {
   const touch = useRef<{ id: number; x: number; y: number } | null>(null)
   const suppressTap = useRef(false)
 
@@ -45,7 +53,7 @@ export function usePhotoViewerGestures(onDismiss: () => void, onMove?: (step: -1
     if (Math.hypot(dx, dy) >= 12) suppressTap.current = true
     if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
       onMove?.(dx < 0 ? 1 : -1)
-    } else if (isTouchLayout() && dy >= 80 && dy > Math.abs(dx) * 1.7) {
+    } else if ((dismissOnAnyTouch || isTouchLayout()) && dy >= 80 && dy > Math.abs(dx) * 1.7) {
       onDismiss()
     }
   }
