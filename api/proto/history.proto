@@ -17,8 +17,16 @@ service HistoryService {
   // is unavailable for this sender and chat.
   rpc SaveMessage(SaveMessageRequest) returns (SaveMessageResponse);
   // SaveMessageWithAttachments requires nonempty attachment IDs. Use this
-  // method for all attachment writes: older servers reject it before saving.
+  // method for non-reply attachment writes: older servers reject it before saving.
   rpc SaveMessageWithAttachments(SaveMessageWithAttachmentsRequest) returns (SaveMessageWithAttachmentsResponse);
+  // SaveReply is planned for #302. Never fall back to another save RPC:
+  // an older History must reject the method before persisting a plain message.
+  // For a new reply, authorize the same-chat original in the save transaction.
+  // PERMISSION_DENIED: reply chat missing or sender not a member.
+  // NOT_FOUND: original unavailable; no reason or source data is disclosed.
+  // FAILED_PRECONDITION: attachment unavailable. ALREADY_EXISTS: changed
+  // body, attachment list or reply target for an existing idempotency key.
+  rpc SaveReply(SaveReplyRequest) returns (SaveReplyResponse);
   // GetChatMembers authorizes requester_id and returns current routing targets.
   rpc GetChatMembers(GetChatMembersRequest) returns (GetChatMembersResponse);
   // CheckMembership is a snapshot, not authorization for a subsequent write.
@@ -80,6 +88,19 @@ message SaveMessageWithAttachmentsRequest {
 }
 
 message SaveMessageWithAttachmentsResponse {
+  SaveMessageResponse saved = 1;
+}
+
+message SaveReplyRequest {
+  // Common save inputs. Attachments are optional and preserve order.
+  SaveMessageRequest message = 1;
+  // Required canonical, non-zero UUID of an original in message.chat_id.
+  // Persist the link, never a copy of the original text or files.
+  string reply_to_message_id = 2;
+}
+
+message SaveReplyResponse {
+  // Stable save result only; no quote or source IDs on the broadcast path.
   SaveMessageResponse saved = 1;
 }
 

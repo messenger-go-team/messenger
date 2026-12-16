@@ -21,6 +21,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	HistoryService_SaveMessage_FullMethodName                = "/messenger.history.v1.HistoryService/SaveMessage"
 	HistoryService_SaveMessageWithAttachments_FullMethodName = "/messenger.history.v1.HistoryService/SaveMessageWithAttachments"
+	HistoryService_SaveReply_FullMethodName                  = "/messenger.history.v1.HistoryService/SaveReply"
 	HistoryService_GetChatMembers_FullMethodName             = "/messenger.history.v1.HistoryService/GetChatMembers"
 	HistoryService_CheckMembership_FullMethodName            = "/messenger.history.v1.HistoryService/CheckMembership"
 	HistoryService_AdvanceReceipt_FullMethodName             = "/messenger.history.v1.HistoryService/AdvanceReceipt"
@@ -44,8 +45,16 @@ type HistoryServiceClient interface {
 	// is unavailable for this sender and chat.
 	SaveMessage(ctx context.Context, in *SaveMessageRequest, opts ...grpc.CallOption) (*SaveMessageResponse, error)
 	// SaveMessageWithAttachments requires nonempty attachment IDs. Use this
-	// method for all attachment writes: older servers reject it before saving.
+	// method for non-reply attachment writes: older servers reject it before saving.
 	SaveMessageWithAttachments(ctx context.Context, in *SaveMessageWithAttachmentsRequest, opts ...grpc.CallOption) (*SaveMessageWithAttachmentsResponse, error)
+	// SaveReply is planned for #302. Never fall back to another save RPC:
+	// an older History must reject the method before persisting a plain message.
+	// For a new reply, authorize the same-chat original in the save transaction.
+	// PERMISSION_DENIED: reply chat missing or sender not a member.
+	// NOT_FOUND: original unavailable; no reason or source data is disclosed.
+	// FAILED_PRECONDITION: attachment unavailable. ALREADY_EXISTS: changed
+	// body, attachment list or reply target for an existing idempotency key.
+	SaveReply(ctx context.Context, in *SaveReplyRequest, opts ...grpc.CallOption) (*SaveReplyResponse, error)
 	// GetChatMembers authorizes requester_id and returns current routing targets.
 	GetChatMembers(ctx context.Context, in *GetChatMembersRequest, opts ...grpc.CallOption) (*GetChatMembersResponse, error)
 	// CheckMembership is a snapshot, not authorization for a subsequent write.
@@ -94,6 +103,16 @@ func (c *historyServiceClient) SaveMessageWithAttachments(ctx context.Context, i
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SaveMessageWithAttachmentsResponse)
 	err := c.cc.Invoke(ctx, HistoryService_SaveMessageWithAttachments_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *historyServiceClient) SaveReply(ctx context.Context, in *SaveReplyRequest, opts ...grpc.CallOption) (*SaveReplyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SaveReplyResponse)
+	err := c.cc.Invoke(ctx, HistoryService_SaveReply_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -175,8 +194,16 @@ type HistoryServiceServer interface {
 	// is unavailable for this sender and chat.
 	SaveMessage(context.Context, *SaveMessageRequest) (*SaveMessageResponse, error)
 	// SaveMessageWithAttachments requires nonempty attachment IDs. Use this
-	// method for all attachment writes: older servers reject it before saving.
+	// method for non-reply attachment writes: older servers reject it before saving.
 	SaveMessageWithAttachments(context.Context, *SaveMessageWithAttachmentsRequest) (*SaveMessageWithAttachmentsResponse, error)
+	// SaveReply is planned for #302. Never fall back to another save RPC:
+	// an older History must reject the method before persisting a plain message.
+	// For a new reply, authorize the same-chat original in the save transaction.
+	// PERMISSION_DENIED: reply chat missing or sender not a member.
+	// NOT_FOUND: original unavailable; no reason or source data is disclosed.
+	// FAILED_PRECONDITION: attachment unavailable. ALREADY_EXISTS: changed
+	// body, attachment list or reply target for an existing idempotency key.
+	SaveReply(context.Context, *SaveReplyRequest) (*SaveReplyResponse, error)
 	// GetChatMembers authorizes requester_id and returns current routing targets.
 	GetChatMembers(context.Context, *GetChatMembersRequest) (*GetChatMembersResponse, error)
 	// CheckMembership is a snapshot, not authorization for a subsequent write.
@@ -216,6 +243,9 @@ func (UnimplementedHistoryServiceServer) SaveMessage(context.Context, *SaveMessa
 }
 func (UnimplementedHistoryServiceServer) SaveMessageWithAttachments(context.Context, *SaveMessageWithAttachmentsRequest) (*SaveMessageWithAttachmentsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SaveMessageWithAttachments not implemented")
+}
+func (UnimplementedHistoryServiceServer) SaveReply(context.Context, *SaveReplyRequest) (*SaveReplyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SaveReply not implemented")
 }
 func (UnimplementedHistoryServiceServer) GetChatMembers(context.Context, *GetChatMembersRequest) (*GetChatMembersResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetChatMembers not implemented")
@@ -288,6 +318,24 @@ func _HistoryService_SaveMessageWithAttachments_Handler(srv interface{}, ctx con
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(HistoryServiceServer).SaveMessageWithAttachments(ctx, req.(*SaveMessageWithAttachmentsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _HistoryService_SaveReply_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SaveReplyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HistoryServiceServer).SaveReply(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: HistoryService_SaveReply_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HistoryServiceServer).SaveReply(ctx, req.(*SaveReplyRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -414,6 +462,10 @@ var HistoryService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SaveMessageWithAttachments",
 			Handler:    _HistoryService_SaveMessageWithAttachments_Handler,
+		},
+		{
+			MethodName: "SaveReply",
+			Handler:    _HistoryService_SaveReply_Handler,
 		},
 		{
 			MethodName: "GetChatMembers",
