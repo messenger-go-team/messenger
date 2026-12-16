@@ -963,10 +963,10 @@
   }
 }
 
-/* Keep tablets and wide mouse layouts framed, even when a desktop window is short.
-   A touch phone can be wide in landscape but still has a short side below 600px. */
-@media (min-width: 600px) and (min-height: 600px),
-  (min-width: 600px) and (hover: hover) and (pointer: fine) {
+/* Match the app's 580px tablet breakpoint on both sides for touch layouts.
+   Mouse layouts of tablet width or greater stay framed even in short windows. */
+@media (min-width: 580px) and (min-height: 580px),
+  (min-width: 580px) and (hover: hover) and (pointer: fine) {
   .attachment-photo-backdrop-single {
     display: block;
   }
@@ -988,8 +988,15 @@
 }
 
 @media (min-width: 600px) and (min-height: 600px) and (pointer: coarse) {
-  .attachment-photo-viewer {
+  .attachment-photo-viewer:where(:not(.attachment-photo-viewer-single)) {
     /* A wide photo should not open a tall empty frame on a portrait tablet. */
+    --photo-compact-min-height: 360px;
+    height: var(--photo-compact-height, 100dvh);
+  }
+}
+
+@media (min-width: 580px) and (min-height: 580px) and (pointer: coarse) {
+  .attachment-photo-viewer-single {
     --photo-compact-min-height: 360px;
     height: var(--photo-compact-height, 100dvh);
   }

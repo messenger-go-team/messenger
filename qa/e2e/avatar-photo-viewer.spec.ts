@@ -190,7 +190,7 @@ test.describe('avatar viewer on a touch phone', () => {
 test.describe('avatar viewer on a touch tablet', () => {
   test.use({ viewport: { width: 834, height: 1194 }, hasTouch: true, isMobile: true })
 
-  test('rotation keeps the open framed photo and focus', async ({ page, request }) => {
+  test('rotation keeps the open photo and switches layout at the tablet breakpoint', async ({ page, request }) => {
     const { trigger, viewer, photo, backdrop, close } = await openChatWithAvatar(page, request)
     await trigger.tap()
     await expect(photo, 'the avatar opens from a tablet tap').toBeVisible()
@@ -210,8 +210,22 @@ test.describe('avatar viewer on a touch tablet', () => {
 
     try {
       await expectTabletFrame(834, 1194)
-      await page.setViewportSize({ width: 1194, height: 834 })
-      await expectTabletFrame(1194, 834)
+      for (const [width, height] of [[1194, 834], [580, 900], [900, 580]]) {
+        await page.setViewportSize({ width, height })
+        await expectTabletFrame(width, height)
+      }
+
+      // Below the app's tablet threshold on either side, keep a touch layout fullscreen.
+      for (const [width, height] of [[579, 900], [900, 579]]) {
+        await page.setViewportSize({ width, height })
+        await expect(backdrop).toBeHidden()
+        const box = await viewer.boundingBox()
+        expect(box!.width).toBe(width)
+        expect(box!.height).toBe(height)
+        await expect(close).toBeFocused()
+      }
+      await page.setViewportSize({ width: 580, height: 900 })
+      await expectTabletFrame(580, 900)
     } finally {
       await tabletPhoto?.dispose()
     }
