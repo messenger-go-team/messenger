@@ -1,3 +1,5 @@
+import { PWA_PRIMARY_ICON } from './assets.ts'
+
 /** No provider-provided text, icons or target URL are ever displayed/opened. */
 export const pushSource = String.raw`
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -54,7 +56,7 @@ async function showPush(target) {
     await self.registration.showNotification('Tiding', {
       body: target.type === 'later' ? 'Пора вернуться к сообщению' : 'Новое сообщение',
       tag: 'tiding:' + target.event_id,
-      icon: new URL('icons/icon-192.png', self.registration.scope).href,
+      icon: new URL(${JSON.stringify(PWA_PRIMARY_ICON)}, self.registration.scope).href,
       data: target,
       ...(focused ? {silent:true} : {})
     });
