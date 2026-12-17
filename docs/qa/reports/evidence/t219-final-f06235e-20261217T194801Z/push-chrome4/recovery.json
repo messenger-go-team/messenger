@@ -1,0 +1,155 @@
+{
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "started": "2026-12-17T20:12:41.338Z",
+  "attempts": [
+    {
+      "profile": 1,
+      "at": "2026-12-17T20:12:48.372Z",
+      "net": [
+        {
+          "at": "2026-12-17T20:12:51.478Z",
+          "method": "POST",
+          "path": "/auth/logout",
+          "status": 204
+        }
+      ],
+      "before": {
+        "subscription": true,
+        "notifications": 0,
+        "registrationCount": 1
+      },
+      "afterLogout": {
+        "subscription": false,
+        "notifications": 0,
+        "at": "2026-12-17T20:12:51.491Z"
+      },
+      "ok": true
+    },
+    {
+      "profile": 2,
+      "at": "2026-12-17T20:12:51.693Z",
+      "net": [
+        {
+          "at": "2026-12-17T20:12:54.730Z",
+          "method": "POST",
+          "path": "/auth/logout",
+          "status": 204
+        }
+      ],
+      "before": {
+        "subscription": true,
+        "notifications": 0,
+        "registrationCount": 1
+      },
+      "afterLogout": {
+        "subscription": false,
+        "notifications": 0,
+        "at": "2026-12-17T20:12:54.738Z"
+      },
+      "ok": true
+    },
+    {
+      "profile": 3,
+      "at": "2026-12-17T20:12:54.944Z",
+      "net": [
+        {
+          "at": "2026-12-17T20:12:57.847Z",
+          "method": "POST",
+          "path": "/auth/logout",
+          "status": 204
+        }
+      ],
+      "before": {
+        "subscription": true,
+        "notifications": 0,
+        "registrationCount": 1
+      },
+      "afterLogout": {
+        "subscription": false,
+        "notifications": 0,
+        "at": "2026-12-17T20:12:57.854Z"
+      },
+      "ok": true
+    },
+    {
+      "profile": 4,
+      "at": "2026-12-17T20:12:58.030Z",
+      "net": [
+        {
+          "at": "2026-12-17T20:13:00.897Z",
+          "method": "GET",
+          "path": "/notifications/push",
+          "status": 200
+        },
+        {
+          "at": "2026-12-17T20:13:57.782Z",
+          "method": "POST",
+          "path": "/auth/logout",
+          "status": 204
+        },
+        {
+          "at": "2026-12-17T20:13:57.796Z",
+          "method": "DELETE",
+          "path": "/notifications/push",
+          "status": 204
+        },
+        {
+          "at": "2026-12-17T20:13:58.413Z",
+          "method": "POST",
+          "path": "/auth/logout",
+          "status": 204
+        }
+      ],
+      "before": {
+        "subscription": true,
+        "notifications": 0,
+        "registrationCount": 1
+      },
+      "done": {
+        "at": "2026-12-17T20:13:00.964Z",
+        "id": "ca67e59b-4406-4af6-964a-f3a72b885304",
+        "due": "2026-12-17T20:13:26.902Z",
+        "subscribed": 1,
+        "status": 204,
+        "completed": "2026-12-17T20:13:01.082Z",
+        "remaining": 0,
+        "observations": 100,
+        "peak": 0,
+        "end": "2026-12-17T20:13:57.327Z",
+        "atReopen": {
+          "subscription": true,
+          "notifications": 0
+        }
+      },
+      "afterLogout": {
+        "subscription": false,
+        "notifications": 0,
+        "at": "2026-12-17T20:13:57.790Z"
+      },
+      "switchedA": {
+        "subscription": false,
+        "notifications": 0,
+        "registrationCount": 0,
+        "at": "2026-12-17T20:13:58.135Z"
+      },
+      "ok": true
+    }
+  ],
+  "release": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T20:12:48.371Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "end": "2026-12-17T20:13:58.584Z",
+  "endRelease": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T20:14:00.405Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  }
+}

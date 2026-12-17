@@ -1,0 +1,83 @@
+{
+  "scope": "Browser GET timing (responseEnd). Direct API calls use client wall time and are reported separately. Original GETs include the download.",
+  "browser": {
+    "thumbnails": {
+      "n": 3,
+      "longPx": 512,
+      "bytes": 15024,
+      "durationMs": 61.538
+    },
+    "originals": {
+      "n": 3,
+      "longPx": 1600,
+      "bytes": 69143,
+      "durationMs": 36.179
+    },
+    "rows": [
+      {
+        "path": "/chats/b32b9b79-6f6b-4e64-b214-a2bfc3bf049b/attachments/6360d8de-bf77-4ad5-ba8c-4073110b0a5f/thumbnail",
+        "dimensions": [
+          512,
+          384
+        ],
+        "bytes": 15024,
+        "elapsedMs": 45.161,
+        "sha256": "c2254f0612cee7c2fe5426a0b960cc81fe434c7c7877b34136d3a57ee89e6b33"
+      },
+      {
+        "path": "/chats/7369b3eb-4ed8-445f-b725-ff09b2e18f06/attachments/dc92cf88-039c-4abe-bad5-c00a54e9e9b1/thumbnail",
+        "dimensions": [
+          384,
+          512
+        ],
+        "bytes": 12705,
+        "elapsedMs": 41.689,
+        "sha256": "b65c6e185d74f383305acd0b8a428889748f99a7e8446966b62087d37545619a"
+      },
+      {
+        "path": "/chats/7369b3eb-4ed8-445f-b725-ff09b2e18f06/attachments/3edda18a-da07-4cae-b9ba-9d1332edf72a/thumbnail",
+        "dimensions": [
+          512,
+          384
+        ],
+        "bytes": 14694,
+        "elapsedMs": 61.538,
+        "sha256": "2721d512848638d1fb2d706d51807390628d89f330d2c94da50dcbe62090652b"
+      },
+      {
+        "path": "/chats/7369b3eb-4ed8-445f-b725-ff09b2e18f06/attachments/3edda18a-da07-4cae-b9ba-9d1332edf72a",
+        "dimensions": [
+          1600,
+          1200
+        ],
+        "bytes": 69143,
+        "elapsedMs": 36.121,
+        "sha256": "b9f7f1a7a6644e10da8cb507ca9f5968182f4163752b8fd1f57ecdc0cbdd0c85"
+      },
+      {
+        "path": "/chats/7369b3eb-4ed8-445f-b725-ff09b2e18f06/attachments/dc92cf88-039c-4abe-bad5-c00a54e9e9b1",
+        "dimensions": [
+          1200,
+          1600
+        ],
+        "bytes": 61174,
+        "elapsedMs": 36.179,
+        "sha256": "48ea0d644c498ffe60d5f11d8e68277d3e97bba9eb428fa6236a9b5ed61f8f7b"
+      },
+      {
+        "path": "/chats/7369b3eb-4ed8-445f-b725-ff09b2e18f06/attachments/3edda18a-da07-4cae-b9ba-9d1332edf72a",
+        "dimensions": [
+          1600,
+          1200
+        ],
+        "bytes": 69143,
+        "elapsedMs": 24.806,
+        "sha256": "b9f7f1a7a6644e10da8cb507ca9f5968182f4163752b8fd1f57ecdc0cbdd0c85"
+      }
+    ]
+  },
+  "directGetMs": {
+    "thumbnail": 11488,
+    "original": 11493
+  }
+}

@@ -1,0 +1,187 @@
+{
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "begin": "2026-12-17T20:16:32.217Z",
+  "status": "PASS",
+  "auth": [],
+  "icons": [],
+  "sections": [
+    {
+      "ui": "chats",
+      "width": 375,
+      "height": 812,
+      "documentWidth": 375,
+      "navInViewport": true
+    },
+    {
+      "ui": "contacts",
+      "width": 375,
+      "height": 812,
+      "documentWidth": 375,
+      "navInViewport": true
+    },
+    {
+      "ui": "profile",
+      "width": 375,
+      "height": 812,
+      "documentWidth": 375,
+      "navInViewport": true
+    },
+    {
+      "ui": "later",
+      "width": 375,
+      "height": 812,
+      "documentWidth": 375,
+      "navInViewport": true
+    },
+    {
+      "ui": "chat",
+      "width": 375,
+      "height": 812,
+      "documentWidth": 375,
+      "input": true,
+      "d": {
+        "x": 57,
+        "y": 753,
+        "width": 245,
+        "height": 42
+      },
+      "visible": true
+    },
+    {
+      "ui": "chats",
+      "width": 812,
+      "height": 375,
+      "documentWidth": 812,
+      "navInViewport": true
+    },
+    {
+      "ui": "contacts",
+      "width": 812,
+      "height": 375,
+      "documentWidth": 812,
+      "navInViewport": true
+    },
+    {
+      "ui": "profile",
+      "width": 812,
+      "height": 375,
+      "documentWidth": 812,
+      "navInViewport": true
+    },
+    {
+      "ui": "later",
+      "width": 812,
+      "height": 375,
+      "documentWidth": 812,
+      "navInViewport": true
+    },
+    {
+      "ui": "chat",
+      "width": 812,
+      "height": 375,
+      "documentWidth": 812,
+      "input": true,
+      "d": {
+        "x": 65,
+        "y": 316,
+        "width": 666,
+        "height": 42
+      },
+      "visible": true
+    },
+    {
+      "ui": "chats",
+      "width": 1024,
+      "height": 768,
+      "documentWidth": 1024,
+      "navInViewport": true
+    },
+    {
+      "ui": "contacts",
+      "width": 1024,
+      "height": 768,
+      "documentWidth": 1024,
+      "navInViewport": true
+    },
+    {
+      "ui": "profile",
+      "width": 1024,
+      "height": 768,
+      "documentWidth": 1024,
+      "navInViewport": true
+    },
+    {
+      "ui": "later",
+      "width": 1024,
+      "height": 768,
+      "documentWidth": 1024,
+      "navInViewport": true
+    },
+    {
+      "ui": "chat",
+      "width": 1024,
+      "height": 768,
+      "documentWidth": 1024,
+      "input": true,
+      "d": {
+        "x": 65,
+        "y": 709,
+        "width": 878,
+        "height": 42
+      },
+      "visible": true
+    },
+    {
+      "ui": "chats",
+      "width": 768,
+      "height": 1024,
+      "documentWidth": 768,
+      "navInViewport": true
+    },
+    {
+      "ui": "contacts",
+      "width": 768,
+      "height": 1024,
+      "documentWidth": 768,
+      "navInViewport": true
+    },
+    {
+      "ui": "profile",
+      "width": 768,
+      "height": 1024,
+      "documentWidth": 768,
+      "navInViewport": true
+    },
+    {
+      "ui": "later",
+      "width": 768,
+      "height": 1024,
+      "documentWidth": 768,
+      "navInViewport": true
+    },
+    {
+      "ui": "chat",
+      "width": 768,
+      "height": 1024,
+      "documentWidth": 768,
+      "input": true,
+      "d": {
+        "x": 65,
+        "y": 965,
+        "width": 622,
+        "height": 42
+      },
+      "visible": true
+    }
+  ],
+  "release": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T20:16:34.413Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "browser": "159.0.8154.59",
+  "end": "2026-12-17T20:16:40.832Z"
+}

@@ -1,0 +1,95 @@
+{
+  "startUTC": "2026-12-17T19:48:11.109Z",
+  "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "deployment": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:48:11.108Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "server": {
+    "utc": "2026-12-17T19:48:01Z",
+    "source": "staging-web/current/REVISION and rootless docker ps -a, org.opencontainers.image.revision",
+    "frontend": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+    "history-1": {
+      "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+      "status": "Up 39 minutes"
+    },
+    "chat-2": {
+      "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+      "status": "Up 39 minutes (healthy)"
+    },
+    "auth-1": {
+      "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+      "status": "Up 39 minutes"
+    },
+    "chat-1": {
+      "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+      "status": "Up 39 minutes (healthy)"
+    }
+  },
+  "browser": "Chrome 159.0.8154.59",
+  "https": {
+    "at": "2026-12-17T19:48:12.767Z",
+    "status": 200,
+    "url": "https://staging.tidingm.ru/app/"
+  },
+  "wss": [
+    {
+      "at": "2026-12-17T19:48:13.737Z",
+      "status": 101,
+      "requestId": "EI6TX6CVCSGS6DBKYGB26LJIPJ",
+      "protocol": "messenger.v1"
+    }
+  ],
+  "browserAssets": {
+    "/app/index.html": {
+      "sha256": "1790df284aff412889d1bf543a0b9f41830df6f16426e0990046edf60d6d93b5",
+      "at": "2026-12-17T19:48:12.400Z"
+    },
+    "/app/assets/index-CX2uOUIU.css": {
+      "sha256": "2aa6308438731a1b76ded2e3aad134d04f77faee3b3ff96d3aabdc8926ed36d5",
+      "at": "2026-12-17T19:48:12.546Z"
+    },
+    "/app/assets/index-DvFLUyFX.js": {
+      "sha256": "9ed829ef661fdf2e7503c80c90520f0bdbd9c03aa3c55097ae0bf7961a846ba6",
+      "at": "2026-12-17T19:48:12.797Z"
+    }
+  },
+  "zipSha256": "550b1d6861e41d09809fe78723add05128b7860967c4eb86993cefaeed038dd8",
+  "js": "/app/assets/index-DvFLUyFX.js",
+  "attachments": {
+    "at": "2026-12-17T19:48:13.766Z",
+    "path": "/attachments/limits",
+    "status": 200,
+    "end": "2026-12-17T19:48:25.270Z",
+    "uploads_enabled": true,
+    "max_files_per_message": 3,
+    "max_file_bytes": 10485760,
+    "max_message_bytes": 31457280,
+    "allowed_media_types": [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "application/pdf",
+      "text/plain"
+    ]
+  },
+  "push": {
+    "at": "2026-12-17T19:48:25.271Z",
+    "path": "/notifications/push",
+    "status": 200,
+    "end": "2026-12-17T19:48:25.296Z",
+    "enabled": true
+  },
+  "client": {
+    "permission": "default",
+    "registered": true,
+    "active": "activated",
+    "controller": true,
+    "subscribed": false
+  },
+  "endUTC": "2026-12-17T19:48:25.302Z"
+}

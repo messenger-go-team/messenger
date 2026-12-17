@@ -1,0 +1,187 @@
+{
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "release": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:54:26.167Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "started": "2026-12-17T19:54:30.832Z",
+  "browser": "159.0.8154.59",
+  "environment": "https://staging.tidingm.ru",
+  "probes": [
+    {
+      "width": 360,
+      "height": 810,
+      "status": "PASS",
+      "events": [
+        {
+          "at": "2026-12-17T19:54:31.524Z",
+          "type": "AB.browser.request",
+          "q": "первая r219s449ace0e",
+          "method": "GET"
+        },
+        {
+          "at": "2026-12-17T19:54:43.059Z",
+          "type": "AB.realResponse.held",
+          "status": 200,
+          "requestId": "5FSJI3QHQVIHYKG33QGN2PPIMK",
+          "marker": "ПрИвЕт первая r219s449ace0e",
+          "count": 1,
+          "seq": 1
+        },
+        {
+          "at": "2026-12-17T19:54:43.062Z",
+          "type": "switch.requested",
+          "from": "AB",
+          "to": "AC"
+        },
+        {
+          "at": "2026-12-17T19:54:43.111Z",
+          "type": "mobile.searchClosed"
+        },
+        {
+          "at": "2026-12-17T19:54:43.120Z",
+          "type": "AB.browser.requestfailed",
+          "error": "net::ERR_ABORTED"
+        },
+        {
+          "at": "2026-12-17T19:54:43.200Z",
+          "type": "AC.chatVisible"
+        },
+        {
+          "at": "2026-12-17T19:54:43.564Z",
+          "type": "AC.browser.request",
+          "q": "Маяк r219s449ace0e"
+        },
+        {
+          "at": "2026-12-17T19:54:43.591Z",
+          "type": "AC.response",
+          "status": 200,
+          "requestId": "EXY572OQO7WGKBF7AGQ2NBXVJG",
+          "marker": "Маяк r219s449ace0e",
+          "count": 1,
+          "seq": 1
+        },
+        {
+          "at": "2026-12-17T19:54:43.694Z",
+          "type": "AC.before",
+          "chat": "AC",
+          "query": "Маяк r219s449ace0e",
+          "counter": "1/1",
+          "result": "Маяк r219s449ace0e",
+          "verifiedId": true,
+          "foreignHits": 0
+        },
+        {
+          "at": "2026-12-17T19:54:43.694Z",
+          "type": "AB.releaseOriginal"
+        },
+        {
+          "at": "2026-12-17T19:54:43.774Z",
+          "type": "AC.after",
+          "chat": "AC",
+          "query": "Маяк r219s449ace0e",
+          "counter": "1/1",
+          "result": "Маяк r219s449ace0e",
+          "verifiedId": true,
+          "foreignHits": 0
+        }
+      ],
+      "branch": "app-cancelled"
+    },
+    {
+      "width": 1440,
+      "height": 810,
+      "status": "PASS",
+      "events": [
+        {
+          "at": "2026-12-17T19:54:44.420Z",
+          "type": "AB.browser.request",
+          "q": "первая r219s449ace0e",
+          "method": "GET"
+        },
+        {
+          "at": "2026-12-17T19:54:44.443Z",
+          "type": "AB.realResponse.held",
+          "status": 200,
+          "requestId": "VU5MIE2JWH37UGISSMRSM5C4N6",
+          "marker": "ПрИвЕт первая r219s449ace0e",
+          "count": 1,
+          "seq": 1
+        },
+        {
+          "at": "2026-12-17T19:54:44.445Z",
+          "type": "switch.requested",
+          "from": "AB",
+          "to": "AC"
+        },
+        {
+          "at": "2026-12-17T19:54:44.502Z",
+          "type": "AC.chatVisible"
+        },
+        {
+          "at": "2026-12-17T19:54:44.511Z",
+          "type": "AB.browser.requestfailed",
+          "error": "net::ERR_ABORTED"
+        },
+        {
+          "at": "2026-12-17T19:54:44.868Z",
+          "type": "AC.browser.request",
+          "q": "Маяк r219s449ace0e"
+        },
+        {
+          "at": "2026-12-17T19:54:44.895Z",
+          "type": "AC.response",
+          "status": 200,
+          "requestId": "LRAZ2VDIFQWFKPX2XBMLPCIXMH",
+          "marker": "Маяк r219s449ace0e",
+          "count": 1,
+          "seq": 1
+        },
+        {
+          "at": "2026-12-17T19:54:44.975Z",
+          "type": "AC.before",
+          "chat": "AC",
+          "query": "Маяк r219s449ace0e",
+          "counter": "1/1",
+          "result": "Маяк r219s449ace0e",
+          "verifiedId": true,
+          "foreignHits": 0
+        },
+        {
+          "at": "2026-12-17T19:54:44.975Z",
+          "type": "AB.releaseOriginal"
+        },
+        {
+          "at": "2026-12-17T19:54:45.067Z",
+          "type": "AC.after",
+          "chat": "AC",
+          "query": "Маяк r219s449ace0e",
+          "counter": "1/1",
+          "result": "Маяк r219s449ace0e",
+          "verifiedId": true,
+          "foreignHits": 0
+        }
+      ],
+      "branch": "app-cancelled"
+    }
+  ],
+  "assets": {
+    "/app/index.html": {
+      "sha256": "1790df284aff412889d1bf543a0b9f41830df6f16426e0990046edf60d6d93b5",
+      "at": "2026-12-17T19:54:43.862Z"
+    },
+    "/app/assets/index-DvFLUyFX.js": {
+      "sha256": "9ed829ef661fdf2e7503c80c90520f0bdbd9c03aa3c55097ae0bf7961a846ba6",
+      "at": "2026-12-17T19:54:43.913Z"
+    },
+    "/app/assets/index-CX2uOUIU.css": {
+      "sha256": "2aa6308438731a1b76ded2e3aad134d04f77faee3b3ff96d3aabdc8926ed36d5",
+      "at": "2026-12-17T19:54:43.866Z"
+    }
+  },
+  "finished": "2026-12-17T19:54:45.071Z"
+}
