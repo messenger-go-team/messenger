@@ -1,0 +1,470 @@
+openapi: 3.1.0
+info:
+  title: Messenger History API - пилот групп (проект)
+  version: 0.1.0
+  description: >-
+    Контракт #318 для последующей реализации. Маршруты не развёрнуты.
+    Действующие личные чаты описаны в history.yaml; их формы и поведение
+    не меняются. Маршруты доступа и вступления по ссылке открытой группы
+    описывает #319. Все операции требуют access JWT и возвращают
+    Cache-Control: no-store; идентификатор действующего пользователя всегда
+    берётся из токена. Недействительный или отсутствующий JWT даёт 401
+    до валидации запроса и до обращения к данным. После валидации состав,
+    роли и принадлежность периода проверяются на согласованном снимке.
+    Клиенты различают ошибки по status и code, а не по message.
+externalDocs:
+  description: Правила членства и совместимость со старой PWA
+  url: ../../docs/group-membership.md
+servers:
+  - url: /
+security:
+  - accessToken: []
+tags:
+  - name: Groups
+    description: Создание, персональный список и управление участниками.
+
+paths:
+  /chats/groups:
+    get:
+      operationId: listGroups
+      tags: [Groups]
+      summary: Получить группы с активным членством текущего пользователя
+      description: >-
+        Только для клиентов с поддержкой групп. Не включает читателей по
+        ссылке или бывших участников. last_message выбирается по максимальному
+        видимому seq, а не по общему последнему сообщению группы.
+        Счётчик персональный и не раскрывает сообщения в разрывах участия.
+        Сортировка по created_at последнего видимого сообщения по убыванию;
+        группы без видимых сообщений в конце; далее UUID по возрастанию.
+        GET не меняет курсор. GET /chats остаётся отдельным личным списком.
+      responses:
+        '200':
+          description: Персональный список групп.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupList'
+        '401':
+          $ref: './history.yaml#/components/responses/Unauthorized'
+        '503':
+          $ref: './history.yaml#/components/responses/ServiceUnavailable'
+    post:
+      operationId: createGroup
+      tags: [Groups]
+      summary: Создать группу с неизменяемым типом
+      description: >-
+        Создание группы и первого активного членства атомарны.
+        Создатель становится владельцем; новой группе неоткуда наследовать
+        историю. Отдельная успешная команда POST создаёт отдельную группу.
+        Проверяются структура JSON, затем тип, затем нормализованное название.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateGroup'
+      responses:
+        '201':
+          description: Созданная группа, без сообщений и с нулём непрочитанных.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupListItem'
+        '401':
+          $ref: './history.yaml#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/CreateGroupValidation'
+        '503':
+          $ref: './history.yaml#/components/responses/ServiceUnavailable'
+
+  /chats/groups/{chat_id}/members:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    get:
+      operationId: listGroupMembers
+      tags: [Groups]
+      summary: Получить активный состав группы
+      description: >-
+        Только для действующего участника. Отсутствующая или закрытая группа,
+        личный чат и отсутствие активного членства одинаково дают 404.
+        Ответ - снимок состава и владельца
+        с сортировкой по UUID пользователя. membership_id обозначает именно
+        текущий период, не постоянное отношение пользователя к группе.
+      responses:
+        '200':
+          description: Текущий состав, включая владельца.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupMembers'
+        '401':
+          $ref: './history.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/GroupNotFound'
+        '422':
+          $ref: '#/components/responses/InvalidGroupId'
+        '503':
+          $ref: './history.yaml#/components/responses/ServiceUnavailable'
+    post:
+      operationId: addClosedGroupMember
+      tags: [Groups]
+      summary: Добавить пользователя в закрытую группу по username
+      description: >-
+        После проверки формы запроса: нет доступной группы или активного
+        членства - 404, действующий участник без роли владельца - 403.
+        Для владельца открытой группы - 409 group_type_conflict. Роль и тип
+        проверяются до поиска username и проверки принятого ключа.
+        Владелец закрытой группы непосредственно активирует членство.
+        Если пользователь уже действует, новый период не создаётся.
+        Принятый ключ проверяется до повторного поиска username: совпадение
+        нормализованного username даёт 204 без изменений, в том числе после
+        выхода пользователя; другой username - 409 idempotency_conflict.
+        Для нового ключа неподтверждённое отсутствие пользователя из-за
+        сбоя Auth - 503, подтверждённое отсутствие - 422 group_user_not_found.
+        Проверка ключа, сохранение принятого результата (в том числе без
+        нового периода) и изменение членства атомарны и упорядочены вместе с
+        выходом или исключением.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: >-
+            Ровно одно значение UUID v4. Сравнение по значению UUID независимо
+            от регистра hex. Область ключа - группа и владелец, отправивший
+            команду. Хранить принятый ключ, включая успешный no-op, в течение
+            жизни группы. Для нового добавления после выхода нужен новый ключ.
+          schema:
+            type: string
+            format: uuid
+            pattern: '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}(?![\s\S])'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddGroupMember'
+      responses:
+        '204':
+          description: Пользователь добавлен или команда не требовала нового периода.
+        '401':
+          $ref: './history.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/GroupOwnerRequired'
+        '404':
+          $ref: '#/components/responses/GroupNotFound'
+        '409':
+          $ref: '#/components/responses/AddMemberConflict'
+        '422':
+          $ref: '#/components/responses/AddMemberValidation'
+        '503':
+          $ref: './history.yaml#/components/responses/ServiceUnavailable'
+
+  /chats/groups/{chat_id}/members/{membership_id}:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+      - name: membership_id
+        in: path
+        required: true
+        description: Неизменяемый идентификатор конкретного периода участия.
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: endGroupMembership
+      tags: [Groups]
+      summary: Выйти из группы или исключить другого участника
+      description: >-
+        Свой период определяется только по совпадению chat_id, membership_id
+        и пользователя из JWT. Повтор для своего завершённого периода даёт
+        204 без изменений после выхода, повторного вступления или закрытия
+        группы. Такой повтор не даёт прав читать группу или завершить новый
+        период. Доступ к чужому периоду требует текущей роли владельца.
+        Неактивному пользователю без совпадения со своим историческим
+        периодом возвращается единый 404. Действующему участнику без роли
+        владельца для любого запроса не своего периода возвращается 403
+        независимо от существования периода. Владелец получает 404, если
+        период не существует в указанной группе, или 204, если найденный
+        период уже завершён. Завершение активного периода возвращает 204.
+        При выходе владельца роль атомарно переходит самому раннему из
+        оставшихся текущих участников по дате их актуального вступления,
+        затем по UUID; последний выход закрывает группу.
+      responses:
+        '204':
+          description: Период завершён либо уже был завершён.
+        '401':
+          $ref: './history.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/GroupOwnerRequired'
+        '404':
+          $ref: '#/components/responses/GroupNotFound'
+        '422':
+          $ref: '#/components/responses/EndMembershipValidation'
+        '503':
+          $ref: './history.yaml#/components/responses/ServiceUnavailable'
+
+components:
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    GroupId:
+      name: chat_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    GroupNotFound:
+      description: >-
+        Нет доступной группы или запрошенного периода; не выдаёт закрытые данные.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: group_not_found
+          example:
+            code: group_not_found
+            message: Группа или период участия недоступны.
+    GroupOwnerRequired:
+      description: >-
+        Действующий участник пытается выполнить действие, доступное только владельцу.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: group_owner_required
+          example:
+            code: group_owner_required
+            message: Действие доступно только владельцу группы.
+    InvalidGroupId:
+      description: >-
+        Параметр chat_id не является UUID.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: invalid_group_id
+          example:
+            code: invalid_group_id
+            message: Передайте корректный идентификатор группы.
+    CreateGroupValidation:
+      description: >-
+        Некорректная структура JSON (в том числе пропущенное или лишнее поле),
+        тип группы либо название.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    enum: [invalid_group_request, invalid_group_type, invalid_group_title]
+          examples:
+            invalid_group_request:
+              value:
+                code: invalid_group_request
+                message: Проверьте структуру запроса.
+            invalid_group_type:
+              value:
+                code: invalid_group_type
+                message: Выберите открытый или закрытый тип.
+            invalid_group_title:
+              value:
+                code: invalid_group_title
+                message: Укажите допустимое название группы.
+    AddMemberConflict:
+      description: >-
+        Ключ уже принят для другого нормализованного username либо добавление
+        выполняется в открытой группе.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    enum: [idempotency_conflict, group_type_conflict]
+          examples:
+            idempotency_conflict:
+              value:
+                code: idempotency_conflict
+                message: Ключ уже использован для другой команды.
+            group_type_conflict:
+              value:
+                code: group_type_conflict
+                message: Маршрут предназначен для закрытой группы.
+    AddMemberValidation:
+      description: >-
+        Проверяются chat_id, затем Idempotency-Key, структура JSON (в том числе
+        пропущенное или лишнее поле), синтаксис username. Отсутствие пользователя
+        подтверждается Auth только после авторизации действия.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    enum: [invalid_group_id, invalid_idempotency_key, invalid_group_request, invalid_group_username, group_user_not_found]
+          examples:
+            invalid_group_id:
+              value:
+                code: invalid_group_id
+                message: Передайте корректный идентификатор группы.
+            invalid_idempotency_key:
+              value:
+                code: invalid_idempotency_key
+                message: Передайте один ключ UUID v4.
+            invalid_group_request:
+              value:
+                code: invalid_group_request
+                message: Проверьте структуру запроса.
+            invalid_group_username:
+              value:
+                code: invalid_group_username
+                message: Проверьте формат username.
+            group_user_not_found:
+              value:
+                code: group_user_not_found
+                message: Пользователь не найден.
+    EndMembershipValidation:
+      description: >-
+        Параметр chat_id или membership_id не является UUID.
+        При обеих ошибках проверяется chat_id первым.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    enum: [invalid_group_id, invalid_membership_id]
+          examples:
+            invalid_group_id:
+              value:
+                code: invalid_group_id
+                message: Передайте корректный идентификатор группы.
+            invalid_membership_id:
+              value:
+                code: invalid_membership_id
+                message: Передайте корректный идентификатор периода.
+  schemas:
+    GroupType:
+      type: string
+      enum: [open, closed]
+      description: Устанавливается при создании и не меняется в пилоте.
+    GroupTitleInput:
+      type: string
+      pattern: '^\p{White_Space}*[^\p{White_Space}\u0000\uD800-\uDFFF](?:[^\u0000\uD800-\uDFFF]{0,98}[^\p{White_Space}\u0000\uD800-\uDFFF])?\p{White_Space}*(?![\s\S])'
+      description: >-
+        На входе допускаются крайние Unicode White_Space. Сервер удаляет их
+        с обеих сторон (Go strings.TrimSpace), затем проверяет 1–100 кодовых
+        точек Unicode. U+0000 запрещён в любом месте; внутренние пробельные
+        символы сохраняются. U+FEFF не входит в White_Space.
+    GroupTitle:
+      type: string
+      minLength: 1
+      maxLength: 100
+      pattern: '^[^\p{White_Space}\u0000\uD800-\uDFFF](?:[^\u0000\uD800-\uDFFF]{0,98}[^\p{White_Space}\u0000\uD800-\uDFFF])?(?![\s\S])'
+      description: Сохранённое название без крайних Unicode White_Space и U+0000.
+    CreateGroup:
+      type: object
+      additionalProperties: false
+      required: [type, title]
+      properties:
+        type:
+          $ref: '#/components/schemas/GroupType'
+        title:
+          $ref: '#/components/schemas/GroupTitleInput'
+    AddGroupMember:
+      type: object
+      additionalProperties: false
+      required: [username]
+      properties:
+        username:
+          type: string
+          pattern: '^[A-Za-z0-9_]{3,32}$'
+          description: Имя аккаунта. Для поиска Auth и сравнения принятого ключа используется ASCII lowercase.
+    GroupList:
+      type: object
+      additionalProperties: false
+      required: [groups]
+      properties:
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupListItem'
+    GroupListItem:
+      type: object
+      additionalProperties: false
+      required: [id, type, title, created_at, owner_id, membership_id, last_message, unread_count]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/GroupType'
+        title:
+          $ref: '#/components/schemas/GroupTitle'
+        created_at:
+          type: string
+          format: date-time
+        owner_id:
+          type: string
+          format: uuid
+        membership_id:
+          type: string
+          format: uuid
+          description: Текущий период участия пользователя, которому адресован ответ.
+        last_message:
+          description: Видимое пользователю сообщение с максимальным seq либо null.
+          oneOf:
+            - $ref: './history.yaml#/components/schemas/Message'
+            - type: 'null'
+        unread_count:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Число видимых входящих сообщений после персонального курсора.
+    GroupMembers:
+      type: object
+      additionalProperties: false
+      required: [owner_id, members]
+      properties:
+        owner_id:
+          type: string
+          format: uuid
+        members:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/GroupMember'
+    GroupMember:
+      type: object
+      additionalProperties: false
+      required: [membership_id, user]
+      properties:
+        membership_id:
+          type: string
+          format: uuid
+        user:
+          $ref: './history.yaml#/components/schemas/UserSummary'

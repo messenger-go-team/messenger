@@ -51,6 +51,24 @@ describe('MessageAttachments', () => {
     expect(onDownload).toHaveBeenCalledExactlyOnceWith(image)
   })
 
+  it('shows the photo and download controls without a file-details panel', async () => {
+    const onDownload = vi.fn()
+    render(
+      <MessageAttachments
+        attachments={[image]}
+        preview={{ key: 'chat', load: vi.fn(), loadThumbnail: vi.fn() }}
+        onDownload={onDownload}
+      />,
+    )
+    const list = screen.getByRole('list', { name: 'Вложения к сообщению' })
+    expect(within(list).queryByText(image.file_name)).toBeNull()
+    expect(within(list).queryByText('2,1 КБ')).toBeNull()
+    expect(within(list).getByRole('button', { name: 'Показать фото: план.png' })).toBeVisible()
+
+    await userEvent.click(within(list).getByRole('button', { name: 'Скачать: план.png' }))
+    expect(onDownload).toHaveBeenCalledExactlyOnceWith(image)
+  })
+
   it('marks individual media tiles without moving the layout or marking unrelated downloads', () => {
     const other = { ...image, id: 'other', file_name: 'второе.png' }
     const { rerender } = render(

@@ -12,6 +12,7 @@ const manifestIcons = [
   ['icons/icon-512-v2.png', 512, 'any'],
   ['icons/icon-512-maskable-v2.png', 512, 'maskable'],
 ]
+const appleTouchIcon = ['icons/apple-touch-icon-v3.png', 180]
 const legacyIcons = [
   ['icons/icon-192.png', 192],
   ['icons/icon-512.png', 512],
@@ -57,7 +58,7 @@ if (manifest) {
   }
 }
 
-for (const [rel, size] of [...manifestIcons, ...legacyIcons]) {
+for (const [rel, size] of [...manifestIcons, appleTouchIcon, ...legacyIcons]) {
   const png = readNonEmpty(rel)
   if (!png) continue
   if (png.length < 24 || !png.subarray(0, 8).equals(PNG_SIGNATURE)) {
@@ -113,7 +114,7 @@ if (html) {
   }
   for (const [rel, href] of [
     ['manifest', `${base}manifest.webmanifest`],
-    ['apple-touch-icon', `${base}${manifestIcons[0][0]}`],
+    ['apple-touch-icon', `${base}${appleTouchIcon[0]}`],
   ]) {
     const count = html.split(`<link rel="${rel}" href="${href}">`).length - 1
     if (count !== 1) {
