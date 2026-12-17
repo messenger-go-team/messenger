@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { crc32 } from 'node:zlib'
@@ -421,6 +422,30 @@ test('no-thumbnail photo preview and download have separate targets at 320 and 3
     await viewer.getByRole('button', { name: 'Закрыть просмотр фото', exact: true }).click()
     await expect(viewer).toBeHidden()
   }
+
+  // The web composer sends at most three photos. Simulate a larger History response
+  // on the 320 px recipient, keeping the real last photo and its controls.
+  await peer.route((url) => url.pathname === `/chats/${chat}/messages`, async (route) => {
+    const response = await route.fetch()
+    const history = await response.json()
+    const photos = history.messages[0]?.attachments
+    if (photos?.length === 3) {
+      photos.unshift(...[4, 5].map((n) => ({ ...photos[0], id: randomUUID(), file_name: `extra-${n}.webp` })))
+    }
+    await route.fulfill({ response, json: history })
+  })
+  await reloadAndReadHistory(peer, chat)
+  const bubble = thread(peer, a).locator('[data-photo-bubble]')
+  const tiles = bubble.locator('.attachment-message-item')
+  await expect(tiles).toHaveCount(5)
+  const last = (await tiles.last().boundingBox())!
+  const overlay = bubble.locator('time').locator('..')
+  await expect(overlay).toHaveCSS('pointer-events', 'none')
+  const stamp = (await overlay.boundingBox())!
+  expect(stamp.x).toBeGreaterThanOrEqual(last.x)
+  expect(stamp.x + stamp.width).toBeLessThanOrEqual(last.x + last.width)
+  expect(stamp.y).toBeGreaterThanOrEqual(last.y)
+  expect(stamp.y + stamp.height).toBeLessThanOrEqual(last.y + last.height)
 })
 
 

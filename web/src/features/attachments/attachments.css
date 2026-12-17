@@ -158,10 +158,11 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+/* History can return more than three photos. Keep the last tile under the time overlay. */
 .attachment-draft-media[data-count='1'],
 .attachment-message-media[data-count='1'],
 .attachment-draft-media[data-count='3'] > :last-child,
-.attachment-message-media[data-count='3'] > :last-child {
+.attachment-message-media > :last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
 
@@ -475,8 +476,7 @@
   pointer-events: none;
 }
 
-.attachment-message-media[data-count='1'] .attachment-message-content,
-.attachment-message-media[data-count='3'] > :last-child .attachment-message-content {
+.attachment-message-media > :last-child:nth-child(odd) .attachment-message-content {
   aspect-ratio: 2 / 1;
 }
 
