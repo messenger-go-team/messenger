@@ -64,8 +64,8 @@ describe('PWA manifest (#151)', () => {
   })
 
   it.each([
-    ['/', '/manifest.webmanifest', '/icons/icon-192-v2.png'],
-    ['/app/', '/app/manifest.webmanifest', '/app/icons/icon-192-v2.png'],
+    ['/', '/manifest.webmanifest', '/icons/apple-touch-icon-v3.png'],
+    ['/app/', '/app/manifest.webmanifest', '/app/icons/apple-touch-icon-v3.png'],
   ])('resolves PWA links against base %s', (base, manifestHref, iconHref) => {
     expect(pwaHeadTags(base).map((tag) => tag.attrs)).toEqual([
       { rel: 'manifest', href: manifestHref },
@@ -88,7 +88,9 @@ describe('PWA manifest (#151)', () => {
       for (const url of ['/app/', '/app/chats/1']) {
         const html = await server.transformIndexHtml(url, source)
         expect(html).toContain('<link rel="manifest" href="/app/manifest.webmanifest">')
-        expect(html).toContain('<link rel="apple-touch-icon" href="/app/icons/icon-192-v2.png">')
+        expect(html).toContain(
+          '<link rel="apple-touch-icon" href="/app/icons/apple-touch-icon-v3.png">',
+        )
         expect(html).not.toContain('/app/app/')
       }
     } finally {

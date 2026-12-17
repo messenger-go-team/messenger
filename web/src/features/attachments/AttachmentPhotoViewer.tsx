@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Download, LoaderCircle, RotateCcw } from 'lucide-react'
+import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
 import { useRef, useState, type MouseEvent, type RefObject } from 'react'
 import type { MessageAttachment } from '@/api/attachments'
 import { PhotoViewerDialog } from '@/features/photo-viewer/PhotoViewerDialog'
@@ -6,6 +6,7 @@ import {
   isTouchLayout,
   usePhotoViewerGestures,
 } from '@/features/photo-viewer/usePhotoViewerGestures'
+import { AttachmentPhotoSaveMenu } from './AttachmentPhotoSaveMenu'
 import type { RasterType } from './mediaKind'
 import { type AttachmentPreviewLoader, useAttachmentPhotoSource } from './useAttachmentPhotoSource'
 
@@ -121,6 +122,7 @@ export function AttachmentPhotoViewer({
   // image is decoded. Nothing is retained after dismissal.
   const [imageRatio, setImageRatio] = useState<number>()
   const attempt = retry?.key === photo?.key ? retry?.attempt : undefined
+  const [decodedPhoto, setDecodedPhoto] = useState<{ key: string; blob: Blob }>()
   const { touchBindings, shouldSuppressTap, reset } = usePhotoViewerGestures({
     onDismiss: close,
     onMove: move,
@@ -130,6 +132,7 @@ export function AttachmentPhotoViewer({
     reset()
     setRetry(undefined)
     setImageRatio(undefined)
+    setDecodedPhoto(undefined)
     onClose()
   }
 
@@ -137,6 +140,7 @@ export function AttachmentPhotoViewer({
     const next = photos[index + step]
     if (index >= 0 && next) {
       setRetry(undefined)
+      setDecodedPhoto(undefined)
       onMove(next.key)
     }
   }
@@ -186,22 +190,14 @@ export function AttachmentPhotoViewer({
               {index + 1} из {photos.length}
             </span>
             {onDownload ? (
-              <button
-                type="button"
-                className="attachment-action"
-                aria-label={downloadError ? 'Повторить скачивание оригинала' : 'Скачать оригинал'}
-                title="Скачать оригинал"
-                disabled={downloading}
-                onClick={() => onDownload(photo.file)}
-              >
-                {downloading ? (
-                  <LoaderCircle aria-hidden="true" className="attachment-spinner" />
-                ) : downloadError ? (
-                  <RotateCcw aria-hidden="true" />
-                ) : (
-                  <Download aria-hidden="true" />
-                )}
-              </button>
+              <AttachmentPhotoSaveMenu
+                key={photo.key}
+                fileName={photo.file.file_name}
+                original={decodedPhoto?.key === photo.key ? decodedPhoto?.blob : undefined}
+                downloading={downloading}
+                downloadError={downloadError}
+                onDownload={() => onDownload(photo.file)}
+              />
             ) : null}
           </>
         ) : null
@@ -221,7 +217,10 @@ export function AttachmentPhotoViewer({
                 load={load}
                 reuse={attempt ? undefined : reuse}
                 onMeasure={setImageRatio}
-                onDecoded={onDecoded}
+                onDecoded={(key, blob) => {
+                  setDecodedPhoto({ key, blob })
+                  onDecoded(key, blob)
+                }}
                 onRetry={() => setRetry({ key: photo.key, attempt: (attempt ?? 0) + 1 })}
               />
             </div>
