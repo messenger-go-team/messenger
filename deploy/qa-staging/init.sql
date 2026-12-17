@@ -25,6 +25,9 @@ GRANT UPDATE (last_read_seq, last_delivered_seq, public_last_read_seq, public_la
     ON history.chat_members TO qa_history;
 GRANT UPDATE (id) ON history.messages TO qa_history;
 GRANT UPDATE (due_at, state, updated_at) ON history.later_entries TO qa_history;
+GRANT SELECT ON history.group_member_state, history.group_membership_periods TO qa_history;
+GRANT EXECUTE ON FUNCTION history.start_group_membership(uuid, uuid, text),
+    history.end_group_membership(uuid, uuid, uuid) TO qa_history;
 
 CREATE SCHEMA IF NOT EXISTS qa_control;
 CREATE TABLE IF NOT EXISTS qa_control.gates (
