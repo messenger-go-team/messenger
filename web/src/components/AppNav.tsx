@@ -16,7 +16,7 @@ export type AppNavActive = 'later' | 'chats' | 'contacts' | 'profile'
 
 interface AppNavProps {
   active: AppNavActive
-  /** «Выйти» только в side rail (md+). На mobile logout в профиле. */
+  /** «Выйти» только в desktop rail (lg+). В компактной раскладке выход в профиле. */
   onLogout?: () => void
   className?: string
 }
@@ -40,12 +40,16 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
         'h-[60px] w-full flex-row items-start justify-center gap-6 border-t px-1 pt-[15px]',
         // Tablet side rail 68px (Figma 537:109520): отступы 24/12, шаг плиток 28
         'md:h-auto md:w-[68px] md:flex-col md:items-stretch md:justify-between md:gap-0 md:border-t-0 md:border-r md:px-0 md:py-6',
+        // Short landscape may lose more height to the network banner. Keep a native scroll area
+        // even below the height that fits four full hit targets.
+        'md:max-lg:min-h-0 md:max-lg:overflow-y-auto md:max-lg:overscroll-y-contain',
+        'md:max-lg:[@media(max-height:340px)]:pt-3 md:max-lg:[@media(max-height:340px)]:pb-1',
         // Desktop side rail 48px
         'lg:w-12 lg:py-4',
         className,
       )}
     >
-      <div className="contents md:flex md:flex-col md:items-center md:gap-7 lg:gap-3">
+      <div className="contents md:flex md:flex-col md:items-center md:gap-7 md:max-lg:shrink-0 md:max-lg:[@media(max-height:340px)]:gap-1 lg:gap-3">
         <NavItem
           label="Важно"
           to="/later"
@@ -72,7 +76,7 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
         </NavItem>
       </div>
       {/* Tablet profile sits 24px above the bottom edge (Figma 537:109520). */}
-      <div className="contents md:flex md:min-h-11 md:flex-col md:items-center md:gap-2 lg:min-h-[76px]">
+      <div className="contents md:flex md:min-h-11 md:flex-col md:items-center md:gap-2 md:max-lg:shrink-0 lg:min-h-[76px]">
         <NavItem label="Профиль" to="/profile" active={active === 'profile'}>
           <NavIcon icon={UserRound} active={active === 'profile'} />
         </NavItem>
