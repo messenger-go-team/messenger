@@ -13,7 +13,8 @@ import { buttonVariants } from '@/components/ui/button'
 import type { User } from '@/api/auth'
 import type { AuthContextValue } from '@/features/auth/auth-context'
 import { useAuth } from '@/features/auth/useAuth'
-import { UserAvatar } from '@/features/avatar/UserAvatar'
+import { UserAvatar, type LoadedAvatarPhoto } from '@/features/avatar/UserAvatar'
+import { AvatarPhotoViewer } from '@/features/avatar/AvatarPhotoViewer'
 import { invalidateAvatarCache } from '@/features/avatar/avatarCache'
 import { messageFromAvatarError } from '@/features/avatar/avatarErrors'
 import { prepareAvatarFile } from '@/features/avatar/prepareAvatar'
@@ -41,6 +42,9 @@ const cameraBadgeClass =
 const sheetActionClass = 'h-11 w-full max-w-[312px] rounded-[8px] text-sm font-normal'
 /** Общий текст ошибки загрузки в макетах, без разбивки по коду API. */
 const UPLOAD_ERROR_TEXT = 'Загрузка фотографии не удалась. Попробуйте еще раз'
+
+type AvatarPreviewSource = 'menu' | 'sheet'
+type AvatarPreviewRequest = { scope: string; stage: AvatarPreviewSource | 'viewer' }
 
 const DESKTOP_QUERY = `(min-width: ${BREAKPOINTS.desktop}px)`
 
@@ -91,6 +95,7 @@ function ProfilePageContent({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const photoTriggerRef = useRef<HTMLButtonElement>(null)
   const sheetReplaceRef = useRef<HTMLButtonElement>(null)
+  const sheetPreviewRef = useRef<HTMLButtonElement>(null)
   const fileInputId = useId()
   const operation = useSyncExternalStore(subscribeAvatarOperation, getAvatarOperation)
   const uploading = operation === 'upload'
@@ -100,23 +105,84 @@ function ProfilePageContent({
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [avatarMenuOpen, setAvatarMenuOpen] = useState(false)
   const [compactSheetOpen, setCompactSheetOpen] = useState(false)
+  const [decodedAvatar, setDecodedAvatar] = useState<{
+    version: string
+    photo: LoadedAvatarPhoto
+  }>()
+  const [avatarPreview, setAvatarPreview] = useState<AvatarPreviewRequest>()
   const isDesktop = useSyncExternalStore(
     subscribeDesktop,
     getDesktopSnapshot,
     getDesktopServerSnapshot,
   )
 
-  const hasPhoto = Boolean(user?.avatar_version?.trim())
+  const avatarVersion = user?.avatar_version?.trim() || null
+  const hasPhoto = Boolean(avatarVersion)
   const compact = !isDesktop
-  // Derived: closing on desktop without setState-in-effect (eslint react-hooks).
-  const showCompactSheet = compact && compactSheetOpen
-  useTwaBack(avatarMenuOpen && !compact && hasPhoto, 55, () => setAvatarMenuOpen(false))
-  useTwaBack(showCompactSheet, 60, () => setCompactSheetOpen(false))
+  const previewScope = JSON.stringify([
+    avatarVersion,
+    Boolean(accessToken),
+    operation,
+    logoutOpen,
+    deleteOpen,
+  ])
+  if (
+    avatarPreview &&
+    (avatarPreview.scope !== previewScope ||
+      (avatarPreview.stage === 'menu' && compact) ||
+      (avatarPreview.stage === 'sheet' && !compact))
+  ) {
+    // Drop a pending handoff if its source was unmounted; a live viewer survives rotation.
+    setAvatarPreview(undefined)
+  }
+  const previewStage = avatarPreview?.scope === previewScope ? avatarPreview.stage : undefined
+  const availableAvatar =
+    accessToken &&
+    !operation &&
+    !logoutOpen &&
+    !deleteOpen &&
+    decodedAvatar?.version === avatarVersion
+      ? decodedAvatar.photo
+      : undefined
+  const showAvatarMenu = !compact && hasPhoto && avatarMenuOpen && !previewStage
+  const showCompactSheet = compact && compactSheetOpen && !previewStage
+  // Base UI finishes closing the actions on a later frame. Keep handling Back
+  // until the handoff settles; once open, the viewer's higher priority wins.
+  useTwaBack(showAvatarMenu || showCompactSheet || previewStage !== undefined, 60, () => {
+    setAvatarPreview(undefined)
+    setAvatarMenuOpen(false)
+    setCompactSheetOpen(false)
+  })
   useTwaBack(logoutOpen, 70, () => setLogoutOpen(false))
   useTwaBack(deleteOpen, 70, () => {
     if (!deleting) setDeleteOpen(false)
   })
   useTwaBack(notice !== null, 90, () => setNotice(null))
+
+  function onAvatarDecode(photo: LoadedAvatarPhoto | null) {
+    setDecodedAvatar(avatarVersion && photo ? { version: avatarVersion, photo } : undefined)
+    if (!photo) setAvatarPreview(undefined)
+  }
+
+  function requestAvatarPreview(source: AvatarPreviewSource) {
+    if (!availableAvatar) return
+    setNotice(null)
+    setAvatarPreview({ scope: previewScope, stage: source })
+    if (source === 'menu') setAvatarMenuOpen(false)
+    else setCompactSheetOpen(false)
+  }
+
+  function finishAvatarHandoff(source: AvatarPreviewSource, open: boolean) {
+    if (open) return
+    // Let Base UI finish unmounting the action layer before opening another modal.
+    setAvatarPreview((request) =>
+      request?.stage === source && request.scope === previewScope
+        ? availableAvatar
+          ? { ...request, stage: 'viewer' }
+          : undefined
+        : request,
+    )
+  }
 
   const openPicker = () => {
     setNotice(null)
@@ -214,10 +280,18 @@ function ProfilePageContent({
           <div className="flex w-full max-w-[344px] flex-col items-center text-center lg:my-auto lg:rounded-lg lg:bg-card lg:p-10">
             <div className="group relative">
               {hasPhoto && isDesktop ? (
-                <Menu.Root open={avatarMenuOpen} onOpenChange={setAvatarMenuOpen}>
+                <Menu.Root
+                  open={showAvatarMenu}
+                  onOpenChange={(open, details) => {
+                    if (open && previewStage) details.cancel()
+                    else setAvatarMenuOpen(open)
+                  }}
+                  onOpenChangeComplete={(open) => finishAvatarHandoff('menu', open)}
+                >
                   <Menu.Trigger
+                    ref={photoTriggerRef}
                     disabled={uploading || deleting || !accessToken}
-                    openOnHover
+                    openOnHover={!previewStage}
                     delay={100}
                     aria-label="Фото профиля"
                     className={cn(
@@ -231,16 +305,26 @@ function ProfilePageContent({
                       avatarVersion={user?.avatar_version}
                       size="lg"
                       uploading={uploading}
+                      onPhotoDecode={onAvatarDecode}
                     />
                   </Menu.Trigger>
                   <Menu.Portal>
                     <Menu.Positioner side="right" align="start" sideOffset={8} className="z-[50]">
                       <Menu.Popup
+                        finalFocus={() => (previewStage ? false : true)}
                         className={cn(
                           'w-[120px] rounded-lg bg-white py-1 text-foreground outline-none',
                           'shadow-[0_4px_16px_rgb(0_0_0_/0.06)]',
                         )}
                       >
+                        {availableAvatar ? (
+                          <Menu.Item
+                            className={menuItemClass}
+                            onClick={() => requestAvatarPreview('menu')}
+                          >
+                            Открыть фото
+                          </Menu.Item>
+                        ) : null}
                         <Menu.Item
                           className={menuItemClass}
                           onClick={() => {
@@ -285,6 +369,7 @@ function ProfilePageContent({
                     avatarVersion={user?.avatar_version}
                     size="lg"
                     uploading={uploading}
+                    onPhotoDecode={onAvatarDecode}
                   />
                   <span
                     className={cn(
@@ -437,16 +522,27 @@ function ProfilePageContent({
         onOpenChange={(open) => {
           if (!open) setCompactSheetOpen(false)
         }}
+        onOpenChangeComplete={(open) => finishAvatarHandoff('sheet', open)}
       >
         <Dialog.Portal>
           <Dialog.Backdrop className="fixed inset-0 z-[55] bg-[#0f172a]/10 lg:hidden md:left-[68px]" />
           <Dialog.Popup
-            initialFocus={sheetReplaceRef}
-            finalFocus={photoTriggerRef}
+            initialFocus={() => sheetPreviewRef.current ?? sheetReplaceRef.current}
+            finalFocus={() => (previewStage ? false : photoTriggerRef.current)}
             aria-modal="true"
             className="fixed inset-x-0 bottom-[68px] z-[56] flex flex-col items-center gap-2 border-0 bg-transparent p-0 px-6 shadow-none outline-none md:left-[68px] lg:hidden"
           >
             <Dialog.Title className="sr-only">Действия с фото</Dialog.Title>
+            {availableAvatar ? (
+              <button
+                ref={sheetPreviewRef}
+                type="button"
+                className={cn(buttonVariants({ variant: 'outline' }), sheetActionClass)}
+                onClick={() => requestAvatarPreview('sheet')}
+              >
+                Открыть фото
+              </button>
+            ) : null}
             <button
               ref={sheetReplaceRef}
               type="button"
@@ -467,6 +563,13 @@ function ProfilePageContent({
           </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>
+
+      <AvatarPhotoViewer
+        photo={previewStage === 'viewer' ? availableAvatar : undefined}
+        username={user?.username ?? ''}
+        trigger={photoTriggerRef}
+        onClose={() => setAvatarPreview(undefined)}
+      />
 
       <AlertDialog.Root open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialog.Portal>

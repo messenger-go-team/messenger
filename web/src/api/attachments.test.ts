@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { login } from '@/api/auth'
 import { ApiError } from '@/api/client'
+import { getMessageHistory } from '@/api/history'
 import { setApiUnauthorizedHandler } from '@/api/unauthorized'
 import { INITIAL_CHAT_ID } from '../../mocks/data/history'
 import {
@@ -15,6 +16,7 @@ import {
   attachmentAcceptValue,
   attachmentErrorMessage,
   downloadAttachment,
+  fetchAttachmentThumbnail,
   getAttachmentLimits,
   requestForAttachmentSession,
   uploadAttachment,
@@ -90,6 +92,47 @@ describe('attachment API', () => {
     const { blob, headers } = await downloadAttachment(INITIAL_CHAT_ID, attachment.id, token)
     expect(await blob.text()).toBe('report')
     expect(headers.get('Cache-Control')).toBe('no-store')
+  })
+
+  it('preserves thumbnail metadata from upload and history, and fetches the private copy separately', async () => {
+    const file = new File(['some PNG bytes'], 'photo.png', { type: 'image/png' })
+    const attachment = {
+      id: '00000000-0000-4000-8000-000000000022',
+      file_name: file.name,
+      media_type: file.type,
+      size_bytes: file.size,
+      has_thumbnail: true,
+    }
+    const original = vi.fn(() => HttpResponse.text('unexpected original'))
+    let seen = false
+    server.use(
+      http.post('/chats/:chatId/attachments', () =>
+        HttpResponse.json({ attachment, expires_at: '2026-12-17T00:00:00Z' }),
+      ),
+      http.get('/chats/:chatId/messages', () =>
+        HttpResponse.json({ messages: [{ attachments: [attachment] }] }),
+      ),
+      http.get('/chats/:chatId/attachments/:attachmentId', original),
+      http.get('/chats/:chatId/attachments/:attachmentId/thumbnail', ({ request, params }) => {
+        seen = true
+        expect(params).toMatchObject({ chatId: INITIAL_CHAT_ID, attachmentId: attachment.id })
+        expect(request.headers.get('authorization')).toBe('Bearer token')
+        return new HttpResponse('jpeg', { headers: { 'Content-Type': 'image/jpeg' } })
+      }),
+    )
+    expect((await uploadAttachment(INITIAL_CHAT_ID, file, 'token')).attachment).toEqual(attachment)
+    expect((await getMessageHistory(INITIAL_CHAT_ID, 'token')).messages[0]?.attachments).toEqual([
+      attachment,
+    ])
+    const { blob } = await fetchAttachmentThumbnail(INITIAL_CHAT_ID, attachment.id, 'token')
+    expect(vi.mocked(globalThis.fetch)).toHaveBeenLastCalledWith(
+      expect.stringMatching(/\/thumbnail$/),
+      expect.objectContaining({ cache: 'no-store' }),
+    )
+    expect(blob.type).toBe('image/jpeg')
+    expect(await blob.text()).toBe('jpeg')
+    expect(seen).toBe(true)
+    expect(original).not.toHaveBeenCalled()
   })
 
   it('leaves multipart boundaries to fetch and handles a non-JSON proxy rejection', async () => {

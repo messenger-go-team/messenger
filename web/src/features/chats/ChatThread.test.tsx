@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
@@ -144,6 +144,203 @@ describe('ChatThread', () => {
     const bubble = (await screen.findByText('Увидимся вечером?')).closest('li')
     expect(bubble).toBeTruthy()
     expect(await within(bubble as HTMLElement).findByText('просмотрено')).toBeInTheDocument()
+  })
+
+  it('opens the decoded peer avatar without another fetch and restores focus', async () => {
+    const peerId = '00000000-0000-4000-8000-000000000002'
+    const avatarVersion = crypto.randomUUID()
+    const getAvatar = vi.fn(
+      () =>
+        new HttpResponse(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+          headers: { 'Content-Type': 'image/png', 'Avatar-Version': avatarVersion },
+        }),
+    )
+    server.use(http.get(`/users/${peerId}/avatar`, getAvatar))
+    const user = userEvent.setup()
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    const thread = (chatId: string) => (
+      <AuthContext.Provider value={auth}>
+        <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+          <MemoryRouter>
+            <ChatThread
+              chatId={chatId}
+              peerId={peerId}
+              peerUsername="bob_2"
+              peerAvatarVersion={avatarVersion}
+            />
+          </MemoryRouter>
+        </WsProvider>
+      </AuthContext.Provider>
+    )
+    const { container, rerender } = render(thread(INITIAL_CHAT_ID))
+    const avatar = await waitFor(() => {
+      const image = container.querySelector('img[src^="blob:"]')
+      expect(image).toBeInstanceOf(HTMLImageElement)
+      return image as HTMLImageElement
+    })
+    expect(screen.queryByRole('button', { name: 'Открыть фото профиля: bob_2' })).toBeNull()
+    Object.defineProperties(avatar, {
+      naturalWidth: { value: 320 },
+      naturalHeight: { value: 160 },
+    })
+    fireEvent.load(avatar)
+    const trigger = screen.getByRole('button', { name: 'Открыть фото профиля: bob_2' })
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    const viewer = await screen.findByRole('dialog', { name: 'Фото профиля: bob_2' })
+    expect(within(viewer).getByRole('img', { name: 'Аватар пользователя bob_2' })).toHaveAttribute(
+      'src',
+      avatar.getAttribute('src'),
+    )
+    expect(within(viewer).queryByRole('button', { name: 'Скачать оригинал' })).toBeNull()
+    const close = within(viewer).getByRole('button', { name: 'Закрыть просмотр фото' })
+    await waitFor(() => expect(close).toHaveFocus())
+    await user.tab()
+    await waitFor(() => expect(close).toHaveFocus())
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(viewer).not.toBeInTheDocument())
+    await waitFor(() => expect(trigger).toHaveFocus())
+    expect(getAvatar).toHaveBeenCalledTimes(1)
+
+    class FakeCloseWatcher extends EventTarget {
+      static active?: FakeCloseWatcher
+      constructor() {
+        super()
+        FakeCloseWatcher.active = this
+      }
+      destroy() {
+        if (FakeCloseWatcher.active === this) FakeCloseWatcher.active = undefined
+      }
+    }
+
+    vi.stubGlobal('CloseWatcher', FakeCloseWatcher)
+    document.documentElement.setAttribute('data-android-pilot', '')
+    try {
+      await user.keyboard(' ')
+      const twaViewer = await screen.findByRole('dialog', { name: 'Фото профиля: bob_2' })
+      expect(FakeCloseWatcher.active).toBeDefined()
+      act(() => {
+        FakeCloseWatcher.active!.dispatchEvent(new Event('close'))
+      })
+      await waitFor(() => expect(twaViewer).not.toBeInTheDocument())
+      await waitFor(() => expect(trigger).toHaveFocus())
+      expect(trigger).toBeInTheDocument()
+    } finally {
+      document.documentElement.removeAttribute('data-android-pilot')
+    }
+
+    await user.click(trigger)
+    await screen.findByRole('dialog', { name: 'Фото профиля: bob_2' })
+    await act(async () => rerender(thread('00000000-0000-4000-8000-000000000089')))
+    expect(screen.queryByRole('dialog', { name: 'Фото профиля: bob_2' })).toBeNull()
+    expect(trigger).not.toBeInTheDocument()
+  })
+
+  it('does not open a photo viewer for an avatar with a decode error', async () => {
+    const peerId = '00000000-0000-4000-8000-000000000002'
+    const avatarVersion = crypto.randomUUID()
+    server.use(
+      http.get(
+        `/users/${peerId}/avatar`,
+        () =>
+          new HttpResponse(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
+            headers: { 'Content-Type': 'image/png', 'Avatar-Version': avatarVersion },
+          }),
+      ),
+    )
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    const { container } = render(
+      <AuthContext.Provider value={auth}>
+        <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+          <MemoryRouter>
+            <ChatThread
+              chatId={INITIAL_CHAT_ID}
+              peerId={peerId}
+              peerUsername="bob_2"
+              peerAvatarVersion={avatarVersion}
+            />
+          </MemoryRouter>
+        </WsProvider>
+      </AuthContext.Provider>,
+    )
+    const avatar = await waitFor(() => {
+      const image = container.querySelector('img[src^="blob:"]')
+      expect(image).toBeInstanceOf(HTMLImageElement)
+      return image as HTMLImageElement
+    })
+    fireEvent.error(avatar)
+    expect(screen.getByText('B', { exact: true })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Открыть фото профиля: bob_2' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Фото профиля: bob_2' })).toBeNull()
+  })
+
+  it('shows only the sending message text in the photo viewer, after gallery navigation too', async () => {
+    const caption = 'Первая строка.\nВторая <b>показывается как текст</b>.'
+    const longPhotoSize = 700 * 1024
+    function photo(id: string, file_name: string) {
+      return { id, file_name, media_type: 'image/png', size_bytes: longPhotoSize }
+    }
+    const bobId = '00000000-0000-4000-8000-000000000002'
+    const historyMessage = (id: string, seq: number, body: string) => ({
+      id,
+      chat_id: INITIAL_CHAT_ID,
+      seq,
+      sender_id: bobId,
+      body,
+      created_at: '2026-11-19T10:01:00Z',
+    })
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, () =>
+        HttpResponse.json({
+          messages: [
+            {
+              ...historyMessage('20000000-0000-4000-8000-000000000001', 1, caption),
+              attachments: [
+                photo('60000000-0000-4000-8000-000000000001', 'one.png'),
+                photo('60000000-0000-4000-8000-000000000002', 'two.png'),
+              ],
+            },
+            historyMessage('20000000-0000-4000-8000-000000000002', 2, 'Текст другого сообщения'),
+            {
+              ...historyMessage('20000000-0000-4000-8000-000000000003', 3, '  \n  '),
+              attachments: [photo('60000000-0000-4000-8000-000000000003', 'three.png')],
+            },
+          ],
+          next_before_seq: null,
+          next_after_seq: 3,
+          has_more_before: false,
+          has_more_after: false,
+        }),
+      ),
+      http.get(
+        `/chats/${INITIAL_CHAT_ID}/attachments/:fileId`,
+        () =>
+          new HttpResponse(new Uint8Array(longPhotoSize), {
+            headers: { 'Content-Type': 'application/octet-stream' },
+          }),
+      ),
+    )
+    const user = userEvent.setup()
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    renderThread(auth, mockWs)
+
+    await user.click(await screen.findByRole('button', { name: 'Показать фото: one.png' }))
+    const viewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
+    const captionRegion = within(viewer).getByRole('region', { name: 'Подпись к фото' })
+    expect(captionRegion.textContent).toBe(caption)
+    expect(captionRegion.querySelector('b')).toBeNull()
+    expect(within(viewer).queryByText('Текст другого сообщения')).toBeNull()
+    await user.click(within(viewer).getByRole('button', { name: 'Следующее фото' }))
+    expect(within(viewer).getByText('2 из 2')).toBeInTheDocument()
+    expect(captionRegion.textContent).toBe(caption)
+    await user.click(within(viewer).getByRole('button', { name: 'Закрыть просмотр фото' }))
+
+    await user.click(await screen.findByRole('button', { name: 'Показать фото: three.png' }))
+    const anotherViewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
+    expect(within(anotherViewer).queryByRole('region', { name: 'Подпись к фото' })).toBeNull()
   })
 
   it('updates outgoing ticks from the peer public delivered and read events', async () => {

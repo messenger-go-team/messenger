@@ -19,8 +19,9 @@ func IsAllowedMediaType(mediaType string) bool {
 }
 
 type Metadata struct {
-	ID        string `json:"id"`
-	FileName  string `json:"file_name"`
-	MediaType string `json:"media_type"`
-	SizeBytes int64  `json:"size_bytes"`
+	ID           string `json:"id"`
+	FileName     string `json:"file_name"`
+	MediaType    string `json:"media_type"`
+	SizeBytes    int64  `json:"size_bytes"`
+	HasThumbnail bool   `json:"has_thumbnail,omitempty"`
 }

@@ -158,10 +158,11 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+/* History can return more than three photos. Keep the last tile under the time overlay. */
 .attachment-draft-media[data-count='1'],
 .attachment-message-media[data-count='1'],
 .attachment-draft-media[data-count='3'] > :last-child,
-.attachment-message-media[data-count='3'] > :last-child {
+.attachment-message-media > :last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
 
@@ -475,8 +476,7 @@
   pointer-events: none;
 }
 
-.attachment-message-media[data-count='1'] .attachment-message-content,
-.attachment-message-media[data-count='3'] > :last-child .attachment-message-content {
+.attachment-message-media > :last-child:nth-child(odd) .attachment-message-content {
   aspect-ratio: 2 / 1;
 }
 
@@ -556,6 +556,7 @@
   font-size: 0.75rem;
   line-height: 1.15;
   pointer-events: auto;
+  touch-action: manipulation;
 }
 
 .attachment-preview-trigger:focus-visible {
@@ -575,6 +576,11 @@
   visibility: visible;
 }
 
+.attachment-preview-trigger img {
+  position: absolute;
+  inset: 0;
+}
+
 .attachment-message-media .attachment-message-preview {
   position: absolute;
   inset: 0;
@@ -583,7 +589,7 @@
   pointer-events: none;
 }
 
-/* Manual photo controls occupy their own row above the file info and download. */
+/* The manual open button remains visible while no thumbnail can be displayed. */
 .attachment-message-media .attachment-message-preview[data-manual] {
   position: static;
   display: grid;
@@ -599,12 +605,6 @@
   transform: none;
 }
 
-.attachment-message-media .attachment-message-preview[data-manual] img {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-
 .attachment-message-media .attachment-message-preview[data-manual] + .attachment-file-glyph {
   visibility: hidden;
 }
@@ -613,17 +613,40 @@
   background: var(--border);
 }
 
-.attachment-message-media
-  .attachment-message-content:has(img[data-ready])
-  .attachment-file-description {
-  position: relative;
-  padding: 3px 6px;
-  border-radius: 6px;
-  background: var(--card);
-}
-
 .attachment-message-media .attachment-download {
   position: relative;
+}
+
+[data-photo-bubble] > .attachment-message-media {
+  --attachment-media-radius: 0px;
+  width: 100%;
+}
+
+[data-photo-bubble] .attachment-message-content {
+  padding: 0;
+}
+
+[data-photo-bubble] .attachment-message-media[data-count='1'] .attachment-message-content {
+  aspect-ratio: 3 / 2;
+}
+
+[data-photo-bubble] .attachment-download {
+  grid-column: 1;
+  justify-self: start;
+  margin: 0 0 8px 8px;
+}
+
+[data-photo-bubble] .attachment-message-content:has(img[data-ready]) .attachment-download {
+  position: absolute;
+  z-index: 2;
+  grid-area: auto;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+  margin: 0;
+}
+
+[data-photo-bubble] .attachment-item-error {
+  padding-inline: 8px;
 }
 
 .attachment-message:not(.attachment-message-media) .attachment-message-content[data-preview] {
@@ -641,4 +664,438 @@
 .attachment-message:not(.attachment-message-media) .attachment-message-preview img {
   position: absolute;
   inset: 0;
+}
+
+.attachment-preview-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: zoom-in;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.attachment-preview-photo:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.attachment-photo-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 84;
+  background-color: rgb(25 44 66 / 33%);
+  backdrop-filter: blur(5px);
+}
+
+.dark .attachment-photo-backdrop {
+  background-color: rgb(7 14 26 / 40%);
+}
+
+.attachment-photo-viewer {
+  --photo-dialog-height: min(86dvh, 960px, calc(100dvh - 24px));
+  --photo-ratio: var(--attachment-photo-ratio, 1.35);
+  /* Reserve room for the toolbar/caption and for arrow gutters on mouse layouts. */
+  --photo-frame-height: max(0px, calc(var(--photo-dialog-height) - 118px));
+  --photo-dialog-width: clamp(
+    360px,
+    calc(var(--photo-frame-height) * var(--photo-ratio) + var(--photo-frame-gutters, 16px)),
+    min(84vw, 1280px)
+  );
+  --photo-content-width: calc(var(--photo-dialog-width) - var(--photo-frame-gutters, 16px) - 2px);
+  --photo-compact-height: clamp(
+    var(--photo-compact-min-height, min(240px, var(--photo-dialog-height))),
+    calc(
+      var(--photo-content-width) / var(--photo-ratio) + var(--photo-compact-chrome, 84px) +
+        var(--photo-frame-block-extra, 0px)
+    ),
+    var(--photo-dialog-height)
+  );
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  width: 100%;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  outline: none;
+  background: var(--background);
+  color: var(--foreground);
+  overscroll-behavior: contain;
+}
+
+.attachment-photo-toolbar {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  min-height: 64px;
+  padding-inline: 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+  color: var(--card-foreground);
+}
+
+.attachment-photo-toolbar .attachment-action:last-child:not(.attachment-photo-close) {
+  grid-column: 3;
+}
+
+.attachment-photo-viewer .attachment-action {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.attachment-photo-viewer .attachment-action svg {
+  width: 20px;
+  height: 20px;
+}
+
+.attachment-photo-viewer .attachment-photo-close-touch {
+  display: none;
+}
+
+.attachment-photo-save-trigger {
+  grid-column: 3;
+}
+
+.attachment-photo-save-positioner {
+  z-index: 86;
+}
+
+.attachment-photo-save-menu {
+  display: grid;
+  width: min(244px, calc(100vw - 16px));
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--shadow-md);
+  outline: none;
+}
+
+.attachment-photo-save-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 8px;
+  border-radius: 6px;
+  color: var(--foreground);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.attachment-photo-save-item:is([data-highlighted], :first-child:not([data-disabled])) {
+  background: var(--muted);
+}
+
+.attachment-photo-save-menu:has(.attachment-photo-save-item[data-highlighted]:not(:first-child))
+  .attachment-photo-save-item:first-child:not([data-highlighted]) {
+  background: transparent;
+}
+
+.attachment-photo-save-item[data-disabled] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.attachment-photo-save-item svg {
+  width: 18px;
+  height: 18px;
+  color: var(--muted-foreground);
+}
+
+.attachment-photo-share-error {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 64px;
+  inset-inline: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--foreground);
+  text-align: center;
+}
+
+.attachment-photo-count {
+  grid-column: 2;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.attachment-photo-stage {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+  padding: 8px;
+  touch-action: pinch-zoom;
+}
+
+.attachment-photo-image {
+  display: grid;
+  grid-area: 1 / 1;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+
+.attachment-photo-image img {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+  user-select: none;
+  -webkit-touch-callout: none;
+  visibility: hidden;
+}
+
+.attachment-photo-image img[data-ready] {
+  visibility: visible;
+}
+
+.attachment-photo-status {
+  grid-area: 1 / 1;
+  max-width: 100%;
+  padding: 8px;
+  margin: 0;
+  text-align: center;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.attachment-photo-status + img {
+  grid-area: 1 / 1;
+}
+
+.attachment-photo-stage :is(.attachment-photo-previous, .attachment-photo-next) {
+  z-index: 1;
+  grid-area: 1 / 1;
+  align-self: center;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--card-foreground);
+}
+
+.attachment-photo-previous {
+  justify-self: start;
+}
+
+.attachment-photo-next {
+  justify-self: end;
+}
+
+.attachment-photo-stage .attachment-action[aria-disabled='true'] {
+  opacity: 0.44;
+  cursor: default;
+}
+
+.attachment-photo-footer {
+  display: grid;
+  min-width: 0;
+  justify-items: center;
+}
+
+.attachment-photo-caption {
+  min-width: 0;
+  max-width: min(calc(100% - 16px), 48rem);
+  max-height: min(24dvh, 9.5rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
+  padding: 8px 12px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  color: var(--foreground);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.attachment-photo-caption p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.attachment-photo-caption:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.attachment-photo-download-error {
+  margin: 0;
+  padding: 8px 12px;
+  text-align: center;
+  color: var(--destructive);
+  font-size: 0.8125rem;
+}
+
+@media (pointer: fine) and (min-width: 768px) {
+  .attachment-photo-viewer {
+    --photo-frame-gutters: 144px;
+    --photo-frame-block-extra: 8px;
+  }
+
+  .attachment-photo-stage {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    gap: 12px;
+    padding: 12px 16px;
+  }
+  .attachment-photo-stage .attachment-photo-image {
+    grid-column: 2;
+  }
+  .attachment-photo-stage .attachment-photo-next {
+    grid-column: 3;
+  }
+
+  .attachment-photo-viewer-single {
+    --photo-frame-gutters: 32px;
+  }
+
+  .attachment-photo-viewer-single .attachment-photo-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .attachment-photo-viewer-single .attachment-photo-image {
+    grid-column: 1;
+  }
+}
+
+@media (pointer: coarse) {
+  .attachment-photo-viewer .attachment-photo-close-touch {
+    display: block;
+  }
+  .attachment-photo-viewer .attachment-photo-close-desktop {
+    display: none;
+  }
+
+  /* These are real keyboard/screen-reader controls, but the touch edge zones
+     leave the whole width for the image and are only drawn on focus. */
+  .attachment-photo-stage :is(.attachment-photo-previous, .attachment-photo-next) {
+    position: absolute;
+    inset-block: 0;
+    width: clamp(44px, 17%, 96px);
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .attachment-photo-stage
+    :is(.attachment-photo-previous, .attachment-photo-next):is(:hover, :active, :focus) {
+    outline: none;
+    background: transparent;
+  }
+
+  .attachment-photo-stage :is(.attachment-photo-previous, .attachment-photo-next) svg {
+    visibility: hidden;
+  }
+
+  .attachment-photo-stage
+    :is(.attachment-photo-previous, .attachment-photo-next):focus-visible
+    svg {
+    visibility: visible;
+    box-sizing: content-box;
+    padding: 9px;
+    border-radius: 12px;
+    outline: 2px solid var(--ring);
+    background: var(--card);
+  }
+
+  .attachment-photo-stage .attachment-photo-previous {
+    inset-inline-start: 0;
+  }
+  .attachment-photo-stage .attachment-photo-next {
+    inset-inline-end: 0;
+  }
+}
+
+/* Use the framed viewer on tablets (even when rotated) and wide desktop.
+   A phone's short side is below 600px even in landscape. */
+@media (min-width: 600px) and (min-height: 600px) and (pointer: coarse),
+  (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .attachment-photo-backdrop:where(:not(.attachment-photo-backdrop-single)) {
+    display: block;
+  }
+
+  .attachment-photo-viewer:where(:not(.attachment-photo-viewer-single)) {
+    inset: 50% auto auto 50%;
+    width: var(--photo-dialog-width);
+    height: var(--photo-dialog-height);
+    transform: translate(-50%, -50%);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: 0 18px 64px rgb(15 23 42 / 25%);
+  }
+
+  .attachment-photo-viewer[data-panorama]:where(:not(.attachment-photo-viewer-single)) {
+    height: var(--photo-compact-height);
+  }
+
+  .attachment-photo-viewer:has(.attachment-photo-caption) {
+    --photo-compact-chrome: 140px;
+  }
+
+  .attachment-photo-caption {
+    /* The bottom padding (8px) and this margin leave 28px below the text. */
+    margin-bottom: 20px;
+  }
+}
+
+/* Match the app's 580px tablet breakpoint on both sides for touch layouts.
+   Mouse layouts of tablet width or greater stay framed even in short windows. */
+@media (min-width: 580px) and (min-height: 580px),
+  (min-width: 580px) and (hover: hover) and (pointer: fine) {
+  .attachment-photo-backdrop-single {
+    display: block;
+  }
+
+  .attachment-photo-viewer-single {
+    inset: 50% auto auto 50%;
+    width: var(--photo-dialog-width);
+    height: var(--photo-dialog-height);
+    transform: translate(-50%, -50%);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: 0 18px 64px rgb(15 23 42 / 25%);
+  }
+
+  .attachment-photo-viewer-single[data-panorama] {
+    height: var(--photo-compact-height);
+  }
+}
+
+@media (min-width: 600px) and (min-height: 600px) and (pointer: coarse) {
+  .attachment-photo-viewer:where(:not(.attachment-photo-viewer-single)) {
+    /* A wide photo should not open a tall empty frame on a portrait tablet. */
+    --photo-compact-min-height: 360px;
+    height: var(--photo-compact-height, 100dvh);
+  }
+}
+
+@media (min-width: 580px) and (min-height: 580px) and (pointer: coarse) {
+  .attachment-photo-viewer-single {
+    --photo-compact-min-height: 360px;
+    height: var(--photo-compact-height, 100dvh);
+  }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+  .attachment-photo-toolbar {
+    min-height: 52px;
+  }
 }

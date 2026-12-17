@@ -107,7 +107,7 @@ func (r *Repository) Ready(ctx context.Context) error {
 		`SELECT chat_id,user_id,role,last_read_seq,last_delivered_seq FROM history.chat_members LIMIT 0`,
 		`SELECT user_low_id,user_high_id,chat_id FROM history.personal_chat_pairs LIMIT 0`,
 		`SELECT id,chat_id,seq,sender_id,client_msg_id,body,created_at FROM history.messages LIMIT 0`,
-		`SELECT id,chat_id,uploader_id,state,expires_at,message_id,position,filename,content_type,size_bytes FROM history.attachments LIMIT 0`,
+		`SELECT id,chat_id,uploader_id,state,expires_at,message_id,position,filename,content_type,size_bytes,thumbnail_data FROM history.attachments LIMIT 0`,
 	} {
 		rows, err := r.DB.QueryContext(ctx, q)
 		if err != nil {

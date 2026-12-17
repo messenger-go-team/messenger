@@ -995,6 +995,7 @@ describe('MessengerWebSocketClient connection and events', () => {
         file_name: 'photo.png',
         media_type: 'image/png',
         size_bytes: 4096,
+        has_thumbnail: true,
       },
     ]
     const selected = files.map((file) => ({ ...file }))

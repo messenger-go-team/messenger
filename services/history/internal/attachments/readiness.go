@@ -17,7 +17,7 @@ func (s *Store) Ready(ctx context.Context) error {
 
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, object_key, chat_id, uploader_id,
 		filename, content_type, size_bytes, reserved_bytes, state, created_at,
-		expires_at, message_id FROM history.attachments LIMIT 0`)
+		expires_at, message_id, thumbnail_type, thumbnail_data FROM history.attachments LIMIT 0`)
 	if err != nil {
 		return err
 	}

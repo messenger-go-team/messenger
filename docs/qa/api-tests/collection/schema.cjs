@@ -59,7 +59,7 @@ function responseSchema(api, route, method, status) {
   cache.set(key, result);
   return result;
 }
-function validateResponse(api, route, method, status, body, headers = {}) {
+function validateResponse(api, route, method, status, body, headers = {}, options = {}) {
   const { response, validate } = responseSchema(api, route, method, status);
   if (status === 204) {
     assert.equal(body, "", "204 must have no JSON body");
@@ -84,5 +84,14 @@ function validateResponse(api, route, method, status, body, headers = {}) {
     valid,
     "OpenAPI response mismatch: " + JSON.stringify(validate.errors),
   );
+  if (api === "history" && route === "/chats/{chat_id}/messages/{message_id}/context"
+      && method === "get" && Number(status) === 200) {
+    // JSON Schema cannot relate target_message_id to another field's value.
+    const targets = body.messages.filter(({ id }) => id === body.target_message_id);
+    assert.equal(targets.length, 1, "message context must contain its target exactly once");
+    const needsQuote = options.includeReplyQuote === true && targets[0].has_reply === true;
+    assert.equal(Object.hasOwn(body, "reply_quote"), needsQuote,
+      "reply_quote must match requested projection and target marker");
+  }
 }
 module.exports = { specs, resolve, responseSchema, validateResponse };

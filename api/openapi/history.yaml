@@ -7,6 +7,8 @@ info:
     и личного списка «Требует внимания».
     Пользователь определяется по access JWT; права на чат проверяются
     по участию пользователя в chat_members.
+    Проект группового API вынесен отдельно в history-groups.yaml;
+    действующие маршруты и форматы здесь не расширяются.
 servers:
   - url: /
     description: Относительно внешнего домена; маршрутизацию выполняет Nginx.
@@ -83,8 +85,9 @@ paths:
       operationId: listChats
       summary: Получить список чатов текущего пользователя
       description: >-
-        Возвращает только чаты, в которых текущий пользователь состоит
-        участником. unread_count — число сообщений других участников после
+        Всегда возвращает только личные чаты, в которых текущий пользователь
+        состоит участником. Группы не добавляются в этот ответ даже после
+        их включения для новой PWA. unread_count — число сообщений других участников после
         последнего прочитанного seq текущего пользователя. Чаты сортируются
         по времени последнего сообщения по убыванию; чаты без сообщений идут
         после чатов с сообщениями. При одинаковом времени порядок фиксируется
@@ -431,6 +434,17 @@ paths:
         сообщения, потери доступа или несовпадения chat_id/message_id ответ
         одинаковый: 404 без данных сообщения. Здесь не применяется 403
         обычной выдачи истории.
+        По контракту ответов #301 (реализация #302) только явный
+        include_reply_quote=true запрашивает проекцию оригинала целевого
+        ответа, в том числе при limit=1. ID в запросе — ID самого ответа,
+        не скрытый ID оригинала. Без этого параметра сервер не запрашивает
+        оригинал и не возвращает reply_quote, даже если у цели has_reply.
+        При включённой проекции и доступном ответе недоступный оригинал даёт
+        200 с нейтральной цитатой. Временная невозможность проверить доступ
+        или прочитать актуальную цитату даёт 503, не 404 и не 200 с
+        устаревшими данными. Для запросов с проекцией Cache-Control: private,
+        no-store. Старый History может отклонить новый параметр с 422;
+        обычное чтение контекста без проекции продолжает работать.
         Ответ всегда включает цель ровно один раз; все сообщения принадлежат
         указанному чату и упорядочены по seq по возрастанию. Из limit - 1
         соседних мест floor((limit - 1) / 2) отводится ближайшим более старым
@@ -441,9 +455,10 @@ paths:
         Курсоры равны seq первого и последнего сообщения окна. Для продолжения
         клиент вызывает обычный GET /chats/{chat_id}/messages с before_seq
         либо after_seq соответственно. Флаги has_more описывают наличие
-        сообщений за границами окна на момент ответа. Единственный допустимый
-        query-параметр — limit, не более одного значения. before_seq, after_seq
-        и другие параметры в запросе контекста дают 422.
+        сообщений за границами окна на момент ответа. Допустимы limit и
+        include_reply_quote, каждый не более одного раза. Для второго
+        допустимо только точное значение true. before_seq, after_seq,
+        другие параметры или повтор значения дают 422.
         Операция не меняет last_read_seq. Окно навигации не подтверждает
         синхронизацию всей истории: клиент сохраняет отдельный курсор
         восстановления, объединяет REST и WS по серверному ID или (chat_id, seq)
@@ -463,6 +478,16 @@ paths:
             maximum: 100
             default: 50
           example: 3
+        - name: include_reply_quote
+          in: query
+          required: false
+          description: >-
+            Только true. Запрашивает цитату целевого ответа после
+            отдельной проверки текущего доступа к оригиналу. При отсутствии
+            параметра оригинал не запрашивается.
+          schema:
+            type: boolean
+            const: true
       responses:
         '200':
           description: Непустое окно, содержащее целевое сообщение.
@@ -760,6 +785,74 @@ paths:
               example:
                 code: invalid_attachment_path
                 message: Некорректный идентификатор чата или вложения.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /chats/{chat_id}/attachments/{attachment_id}/thumbnail:
+    parameters:
+      - $ref: '#/components/parameters/AttachmentChatId'
+      - $ref: '#/components/parameters/AttachmentId'
+    get:
+      tags: [Attachments]
+      operationId: getAttachmentThumbnail
+      summary: Получить миниатюру отправленного изображения
+      description: >-
+        Требует access JWT и текущее членство в личном чате, как скачивание
+        оригинала. Возвращает уменьшенную копию JPEG, PNG или WebP, подготовленную
+        при загрузке, в JPEG или PNG. Не загружает оригинал и не генерирует
+        миниатюру при чтении. До 512 пикселей по длинной стороне и до 48 КиБ,
+        строго меньше оригинала по байтам.
+        Запрашивайте только при has_thumbnail=true; при 404 показывайте действие
+        для открытия оригинала. Не кешируйте ответ в браузере или service worker.
+      security:
+        - accessToken: []
+      responses:
+        '200':
+          description: Байты миниатюры для отображения в чате.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/AttachmentNoStore'
+            Content-Disposition:
+              required: true
+              schema:
+                type: string
+                const: inline
+            Content-Length:
+              required: true
+              schema:
+                type: string
+                pattern: '^[1-9][0-9]*$'
+            X-Content-Type-Options:
+              required: true
+              schema:
+                type: string
+                const: nosniff
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Миниатюра отсутствует или вложение недоступно.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: attachment_not_found
+                message: Вложение не найдено.
+        '422':
+          description: Некорректный UUID чата или вложения.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
 
@@ -1121,6 +1214,11 @@ components:
           minimum: 1
           maximum: 9007199254740991
           description: Фактический размер файла в байтах.
+        has_thumbnail:
+          type: boolean
+          description: >-
+            Когда true, History подготовил уменьшенную копию изображения.
+            Отсутствующее поле эквивалентно false. Доступ проверяется при GET.
     AttachmentLimits:
       type: object
       additionalProperties: false
@@ -1223,6 +1321,13 @@ components:
             message.send. Сообщения без вложений не содержат этого поля.
           items:
             $ref: '#/components/schemas/Attachment'
+        has_reply:
+          type: boolean
+          const: true
+          description: >-
+            Опциональный признак сохранённой связи с оригиналом (#301,
+            реализация #302). Для прежних и обычных сообщений отсутствует.
+            Не обещает доступ к оригиналу и не содержит его ID.
         created_at:
           type: string
           format: date-time
@@ -1397,6 +1502,13 @@ components:
           description: Ближайшие соседи и цель, без дублей, по seq по возрастанию.
           items:
             $ref: '#/components/schemas/Message'
+        reply_quote:
+          description: >-
+            Цитата только целевого ответа, не его соседей. Обязательна только
+            при include_reply_quote=true и цели с has_reply: true; иначе
+            отсутствует (не null).
+            Это актуальная проекция для данного пользователя, а не сохранённая копия.
+          $ref: '#/components/schemas/ReplyQuote'
         next_before_seq:
           type: integer
           format: int64
@@ -1413,6 +1525,56 @@ components:
           type: boolean
         has_more_after:
           type: boolean
+    ReplyQuote:
+      description: >-
+        Только один уровень цитаты. Свежие права проверяются для ответа
+        и независимо для оригинала в том же чате. Для unavailable/deleted
+        возвращается только state: никакого ID оригинала, автора, seq,
+        фрагмента, имени файла, вложений, миниатюр или URL.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [state, message_id, sender_id, excerpt, has_attachments]
+          if:
+            properties:
+              excerpt:
+                const: ''
+          then:
+            properties:
+              has_attachments:
+                const: true
+          properties:
+            state:
+              const: available
+            message_id:
+              type: string
+              format: uuid
+            sender_id:
+              type: string
+              format: uuid
+            excerpt:
+              type: string
+              maxLength: 160
+              description: >-
+                Первые до 160 Unicode code points текущего текста или подписи.
+                Без нормализации, HTML и добавленного многоточия. Пустая
+                строка допустима для оригинала только с файлами.
+            has_attachments:
+              type: boolean
+              description: Есть сохранённые доступные вложения; метаданные не выдаются.
+        - type: object
+          additionalProperties: false
+          required: [state]
+          properties:
+            state:
+              type: string
+              enum: [unavailable, deleted]
+              description: >-
+                unavailable объединяет отсутствие, скрытие и запрет доступа
+                без раскрытия причины. deleted допустим только после #311,
+                если независимо от удаления доказано текущее право увидеть
+                оригинал (с учётом личного скрытия и интервалов доступа);
+                иначе используется unavailable.
     LaterTimestamp:
       type: string
       format: date-time

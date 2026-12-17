@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { PWA_PUBLIC_ASSETS } from './assets.ts'
+import { PWA_LEGACY_ICONS, PWA_PRECACHE_ASSETS, PWA_PUBLIC_ASSETS } from './assets.ts'
 import { copyPwaAssets } from './copyPwaAssets.ts'
 import { pwaHeadTags, pwaHeadTagsPlugin } from './headTags.ts'
 
@@ -20,6 +20,7 @@ describe('PWA manifest (#151)', () => {
   it('declares name, icons, colors, scope, start_url, and standalone', () => {
     const raw = readFileSync(path.join(publicDir, 'manifest.webmanifest'), 'utf8')
     const manifest = JSON.parse(raw) as {
+      id?: string
       name?: string
       short_name?: string
       start_url?: string
@@ -32,23 +33,27 @@ describe('PWA manifest (#151)', () => {
 
     expect(manifest.name).toBe('Tiding')
     expect(manifest.short_name).toBe('Tiding')
+    // No explicit id: the browser's app identity must still resolve from the same start_url.
+    expect(manifest.id).toBeUndefined()
     expect(manifest.start_url).toBe('./')
     expect(manifest.scope).toBe('./')
     expect(manifest.display).toBe('standalone')
     expect(manifest.background_color).toBe('#f8fafc')
     expect(manifest.theme_color).toBe('#38bdf8')
-    expect(manifest.icons?.map((icon) => icon.sizes).sort()).toEqual([
-      '192x192',
-      '512x512',
-      '512x512',
+    expect(manifest.icons).toEqual([
+      { src: 'icons/icon-192-v2.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: 'icons/icon-512-v2.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      {
+        src: 'icons/icon-512-maskable-v2.png',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
     ])
-    expect(manifest.icons?.some((icon) => icon.purpose === 'maskable')).toBe(true)
-    expect(manifest.icons?.some((icon) => icon.purpose === 'any' && icon.sizes === '192x192')).toBe(
-      true,
-    )
-    expect(manifest.icons?.some((icon) => icon.purpose === 'any' && icon.sizes === '512x512')).toBe(
-      true,
-    )
+    expect(manifest.icons?.map((icon) => icon.src)).toEqual(PWA_PRECACHE_ASSETS.slice(1))
+    for (const legacy of PWA_LEGACY_ICONS) {
+      expect(manifest.icons?.some((icon) => icon.src === legacy)).toBe(false)
+    }
   })
 
   it('keeps theme-color in index.html and leaves PWA links to the plugin', () => {
@@ -59,8 +64,8 @@ describe('PWA manifest (#151)', () => {
   })
 
   it.each([
-    ['/', '/manifest.webmanifest', '/icons/icon-192.png'],
-    ['/app/', '/app/manifest.webmanifest', '/app/icons/icon-192.png'],
+    ['/', '/manifest.webmanifest', '/icons/apple-touch-icon-v3.png'],
+    ['/app/', '/app/manifest.webmanifest', '/app/icons/apple-touch-icon-v3.png'],
   ])('resolves PWA links against base %s', (base, manifestHref, iconHref) => {
     expect(pwaHeadTags(base).map((tag) => tag.attrs)).toEqual([
       { rel: 'manifest', href: manifestHref },
@@ -83,7 +88,9 @@ describe('PWA manifest (#151)', () => {
       for (const url of ['/app/', '/app/chats/1']) {
         const html = await server.transformIndexHtml(url, source)
         expect(html).toContain('<link rel="manifest" href="/app/manifest.webmanifest">')
-        expect(html).toContain('<link rel="apple-touch-icon" href="/app/icons/icon-192.png">')
+        expect(html).toContain(
+          '<link rel="apple-touch-icon" href="/app/icons/apple-touch-icon-v3.png">',
+        )
         expect(html).not.toContain('/app/app/')
       }
     } finally {

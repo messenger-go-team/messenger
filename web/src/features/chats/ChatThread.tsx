@@ -44,12 +44,15 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AttachmentPicker } from '@/features/attachments/AttachmentPicker'
 import { MessageAttachments } from '@/features/attachments/MessageAttachments'
-import { areMessageAttachmentsMedia } from '@/features/attachments/mediaKind'
+import {
+  areMessageAttachmentsMedia,
+  areMessageAttachmentsPhotos,
+} from '@/features/attachments/mediaKind'
 import { useAttachmentDownload } from '@/features/attachments/useAttachmentDownload'
 import { useAttachmentPreview } from '@/features/attachments/useAttachmentPreview'
 import { useAttachmentDraft } from '@/features/attachments/useAttachmentDraft'
 import { useAuth } from '@/features/auth/useAuth'
-import { UserAvatar } from '@/features/avatar/UserAvatar'
+import { ChatPeerAvatar } from './ChatPeerAvatar'
 import {
   clearChatAccessDenial,
   getChatAccessSnapshot,
@@ -1074,14 +1077,15 @@ export function ChatThread({
           <ArrowLeft className="size-5" />
         </Link>
         <span className="relative inline-flex shrink-0">
-          <UserAvatar
+          <ChatPeerAvatar
+            key={JSON.stringify([searchIdentity, peerId, peerAvatarVersion, Boolean(accessToken)])}
             userId={peerId}
             username={title}
             avatarVersion={peerAvatarVersion}
-            size="md"
+            allowOpen={!accessBlocked && Boolean(accessToken)}
           />
           {peerPresence?.status === 'online' && (
-            <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-card bg-green-500" />
+            <span className="pointer-events-none absolute right-0 bottom-0 size-3 rounded-full border-2 border-card bg-green-500" />
           )}
         </span>
         <div className="min-w-0 flex-1">
@@ -1250,6 +1254,13 @@ export function ChatThread({
                 ? formatChatDay(message.createdAt, today, yesterday)
                 : ''
               const isMediaGallery = areMessageAttachmentsMedia(message.attachments)
+              const isPhotoGallery = areMessageAttachmentsPhotos(message.attachments)
+              const hasCaption = Boolean(isPhotoGallery ? message.body.trim() : message.body)
+              const hasPhotoTimeOverlay =
+                isPhotoGallery &&
+                !hasCaption &&
+                message.status !== 'failed' &&
+                !message.attachments?.some(({ id }) => attachmentDownload.errors.has(id))
               const startsDay = day !== '' && day !== previousDay
               if (day) previousDay = day
               const clock = message.createdAt ? formatChatMessageTime(message.createdAt) : ''
@@ -1289,14 +1300,18 @@ export function ChatThread({
                     />
                   ) : null}
                   <div
+                    data-photo-bubble={isPhotoGallery || undefined}
                     className={cn(
-                      // Figma Message / Bubble: top 12, sides 16, bottom 4, gap 8, max 480
-                      'flex min-w-0 max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-1 pl-4 text-sm',
+                      'flex min-w-0 max-w-[min(100%,480px)] flex-col text-sm',
+                      isPhotoGallery
+                        ? 'relative w-[480px] overflow-hidden'
+                        : 'gap-2 pt-3 pr-4 pb-1 pl-4',
                       message.attachments?.length && 'max-w-[min(88%,480px)]',
                       getBubbleCornerClasses(messages, index),
                       startsDay && (message.mine ? 'lg:rounded-tr-[16px]' : 'lg:rounded-tl-[16px]'),
                       message.mine ? 'lg:rounded-br-[2px]' : 'lg:rounded-bl-[2px]',
-                      'border text-foreground',
+                      'text-foreground',
+                      !isPhotoGallery && 'border',
                       highlight === 'search'
                         ? [
                             // A search hit is a solid fill, without the normal border or glow.
@@ -1320,6 +1335,8 @@ export function ChatThread({
                     {message.attachments?.length ? (
                       <MessageAttachments
                         attachments={message.attachments}
+                        scrollRoot={listRef}
+                        caption={message.body}
                         mine={message.mine}
                         sendFailed={message.status === 'failed'}
                         preview={
@@ -1336,13 +1353,26 @@ export function ChatThread({
                         errors={attachmentDownload.errors}
                       />
                     ) : null}
-                    {message.body ? (
-                      <p className="whitespace-pre-wrap break-words">{message.body}</p>
+                    {hasCaption ? (
+                      <p
+                        className={cn(
+                          'whitespace-pre-wrap break-words',
+                          isPhotoGallery && 'px-4 pt-3',
+                        )}
+                      >
+                        {message.body}
+                      </p>
                     ) : null}
                     <div
                       className={cn(
-                        'flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground lg:-mr-1',
-                        highlight === 'search' && 'dark:text-slate-600',
+                        'flex items-center justify-end gap-1.5 text-[11px]',
+                        hasPhotoTimeOverlay
+                          ? 'pointer-events-none absolute right-2 bottom-2 z-10 rounded-full bg-black/70 px-2 py-0.5 text-white'
+                          : [
+                              'text-muted-foreground',
+                              isPhotoGallery ? 'px-3 pt-1 pb-1' : 'lg:-mr-1',
+                              highlight === 'search' && 'dark:text-slate-600',
+                            ],
                       )}
                     >
                       {message.createdAt && message.status !== 'sending' ? (

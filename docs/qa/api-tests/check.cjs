@@ -38,12 +38,13 @@ for (const filename of generated.keys()) {
   );
 }
 assert.equal(new Set(cases.map((c) => c.id)).size, cases.length);
-// Pending live attachment routes are implemented in #249. Once an operation
-// has a live case, require the same response coverage as for deployed routes.
+// Attachment routes have live coverage in the History Go integration suite.
+// Once an operation has a Bruno case, require full response coverage here too.
 const pendingAttachmentOperations = new Set([
   "getAttachmentLimits",
   "uploadAttachment",
   "downloadAttachment",
+  "getAttachmentThumbnail",
 ]);
 for (const [api, spec] of Object.entries(specs))
   for (const [route, ops] of Object.entries(spec.paths))
@@ -114,6 +115,18 @@ const attachmentUpload = historySchemas.AttachmentUpload.example;
 const checkUpload = (body) =>
   validateResponse("history", "/chats/{chat_id}/attachments", "post", 201, body, headers);
 checkUpload(attachmentUpload);
+checkUpload({ ...attachmentUpload, attachment: {
+  ...attachmentUpload.attachment, media_type: "image/png", has_thumbnail: true,
+} });
+const thumbnailRoute = "/chats/{chat_id}/attachments/{attachment_id}/thumbnail";
+for (const mediaType of ["image/jpeg", "image/png"]) {
+  validateResponse("history", thumbnailRoute, "get", 200, null, {
+    "content-type": mediaType, "content-length": "512",
+  });
+}
+assert.throws(() => validateResponse("history", thumbnailRoute, "get", 200, null, {
+  "content-type": "application/octet-stream", "content-length": "512",
+}));
 
 const limitsExample = specs.history.paths["/attachments/limits"].get.responses["200"]
   .content["application/json"].example;
@@ -201,6 +214,7 @@ const attachmentWithoutName = {
   file_name: "",
   media_type: longestMediaType,
   size_bytes: historySchemas.Attachment.properties.size_bytes.maximum,
+  has_thumbnail: true, // Conservative bound also combines the longest MIME.
 };
 // A caption code point can use two JSON Unicode escapes. A byte of a UTF-8
 // filename can contribute at most one such escape to the serialized event.
@@ -211,6 +225,9 @@ const eventBytes = Buffer.byteLength(JSON.stringify(emptyEvent)) + captionBytes
   + maxFiles - 1; // Commas between attachments.
 assert.ok(eventBytes <= 64 * 1024, `message.new can take ${eventBytes} bytes`);
 console.log(`Attachment names checked at 255/256 UTF-8 bytes; message.new budget: ${eventBytes} bytes`);
+const replyEventBytes = eventBytes + Buffer.byteLength(',"has_reply":true');
+assert.ok(replyEventBytes <= 64 * 1024, `message.new reply can take ${replyEventBytes} bytes`);
+console.log(`message.new reply budget: ${replyEventBytes} bytes`);
 
 validateResponse("auth", "/me", "get", 200, user, headers);
 for (const mutation of [
@@ -272,3 +289,5 @@ assert.ok(steps.indexOf(upload) > steps.indexOf(verifier));
 assert.match(upload.if, /steps\.verify_reports\.outcome == 'success'/);
 assert.ok(!upload.if.includes("always()"));
 console.log("Artifact upload requires successful content verification");
+
+require("./reply-controls.cjs");

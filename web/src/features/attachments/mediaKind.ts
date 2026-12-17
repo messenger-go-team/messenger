@@ -8,8 +8,14 @@ export function areMessageAttachmentsMedia(attachments?: readonly MessageAttachm
   )
 }
 
-// Only small originals can be fetched automatically; larger photos need a click.
-export const MAX_AUTO_PREVIEW_BYTES = 512 * 1024
+export function areMessageAttachmentsPhotos(attachments?: readonly MessageAttachment[]): boolean {
+  return Boolean(
+    attachments?.length && attachments.every(({ media_type }) => attachmentRasterType(media_type)),
+  )
+}
+
+// The chat feed fetches only server derivatives, never originals.
+export const MAX_THUMBNAIL_BYTES = 48 * 1024
 export const MAX_PREVIEW_BYTES = 10 * 1024 * 1024
 
 export type RasterType = 'image/jpeg' | 'image/png' | 'image/webp'

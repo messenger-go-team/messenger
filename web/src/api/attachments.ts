@@ -7,6 +7,7 @@ export interface MessageAttachment {
   file_name: string
   media_type: string
   size_bytes: number
+  has_thumbnail?: boolean
 }
 
 export interface AttachmentLimits {
@@ -135,6 +136,7 @@ export async function uploadAttachment(
     !extensions.has(attachment.media_type) ||
     !assertPositiveSafeInteger(attachment.size_bytes) ||
     attachment.size_bytes !== file.size ||
+    (attachment.has_thumbnail !== undefined && typeof attachment.has_thumbnail !== 'boolean') ||
     typeof result.expires_at !== 'string' ||
     !Number.isFinite(Date.parse(result.expires_at))
   ) {
@@ -151,6 +153,23 @@ export function downloadAttachment(
 ): Promise<{ blob: Blob; headers: Headers }> {
   return apiRequestBlob(
     `/chats/${encodeURIComponent(chatId)}/attachments/${encodeURIComponent(attachmentId)}`,
+    {
+      headers: headers(accessToken),
+      signal,
+      cache: 'no-store',
+      unauthorizedHandling: 'caller',
+    },
+  )
+}
+
+export function fetchAttachmentThumbnail(
+  chatId: string,
+  attachmentId: string,
+  accessToken: string,
+  signal?: AbortSignal,
+): Promise<{ blob: Blob; headers: Headers }> {
+  return apiRequestBlob(
+    `/chats/${encodeURIComponent(chatId)}/attachments/${encodeURIComponent(attachmentId)}/thumbnail`,
     {
       headers: headers(accessToken),
       signal,
