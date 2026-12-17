@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useId, useRef, useState } from 'rea
 import { useLocation, useNavigate } from 'react-router'
 import { Plus, Search, Users } from 'lucide-react'
 import { addContact, getContacts, removeContact, searchUsers, type UserSummary } from '@/api/auth'
+import { isAndroidTwa } from '@/android/twa'
 import { ApiError } from '@/api/client'
 import { createPersonalChat } from '@/api/history'
 import { markUnauthorizedRequest } from '@/api/unauthorized'
@@ -259,6 +260,7 @@ export function ContactsPage() {
     [runAction],
   )
 
+  const androidPilot = isAndroidTwa()
   const showListRetry = Boolean(listError)
   const showListPlaceholder = contacts.length === 0 && (listStatus === 'loading' || showListRetry)
   const showGlobalEmpty =
@@ -375,6 +377,7 @@ export function ContactsPage() {
                     selected={selectedChat?.contactId === item.id}
                     isContact
                     busy={busyId === item.id}
+                    writePending={busyId === item.id && pendingAction?.kind === 'write'}
                     disabled={busyId !== null}
                     onWrite={() => openChat(item)}
                     onToggle={() => toggleContact(item, true)}
@@ -417,6 +420,7 @@ export function ContactsPage() {
                     selected={selectedChat?.contactId === item.id}
                     isContact={false}
                     busy={busyId === item.id}
+                    writePending={busyId === item.id && pendingAction?.kind === 'write'}
                     disabled={busyId !== null}
                     onWrite={() => openChat(item)}
                     onToggle={() => toggleContact(item, false)}
@@ -487,11 +491,18 @@ export function ContactsPage() {
       {listError && showListPlaceholder ? (
         <RetryPanel
           overlay
-          className={
+          className={cn(
             selectedChat
               ? 'max-lg:hidden lg:left-12 lg:right-auto lg:w-[344px]'
-              : 'max-md:bottom-[72px] max-md:z-[31] max-md:items-end-safe max-md:overflow-y-auto'
-          }
+              : androidPilot
+                ? 'max-md:bottom-[72px] max-md:z-[31] max-md:items-end-safe max-md:overflow-y-auto'
+                : [
+                    'max-lg:items-center-safe max-lg:overflow-y-auto max-lg:py-2 max-md:z-[31]',
+                    // Center in the full app viewport, except when the keyboard or landscape
+                    // leaves too little room to keep the retry button above the bottom tabs.
+                    'max-md:bottom-[clamp(0px,calc(420px-100%),72px)]',
+                  ],
+          )}
           message={listError}
           onRetry={() => setReloadKey((value) => value + 1)}
         />
@@ -505,6 +516,7 @@ function ContactRow({
   selected,
   isContact,
   busy,
+  writePending,
   disabled,
   onWrite,
   onToggle,
@@ -513,13 +525,24 @@ function ContactRow({
   selected: boolean
   isContact: boolean
   busy: boolean
+  writePending: boolean
   disabled: boolean
   onWrite: () => void
   onToggle: () => void
 }) {
+  const openingChat = writePending && !isAndroidTwa()
+  const toggleIcon = isContact ? (
+    <img src={contactTrashIcon} alt="" className="size-8" />
+  ) : (
+    <Plus aria-hidden="true" className="size-4" />
+  )
   return (
     <li
-      className={cn('border-b border-border', selected && 'bg-muted')}
+      className={cn(
+        'border-b border-border',
+        selected && 'bg-muted',
+        openingChat && 'max-lg:bg-[#E2E8F0] dark:max-lg:bg-muted',
+      )}
       aria-current={selected ? 'true' : undefined}
     >
       {/* Figma Contact Item mobile 466:51255 / tablet 492:57672: h 76, отступы 16/16 и 16/24, аватар 36 */}
@@ -538,21 +561,25 @@ function ContactRow({
           type="button"
           size="icon"
           variant="ghost"
-          className={
+          className={cn(
             isContact
               ? 'max-lg:size-11'
-              : 'rounded-full max-lg:size-11 border-0 bg-primary text-white hover:bg-primary/90 hover:text-white dark:text-primary-foreground dark:hover:bg-primary/90 dark:hover:text-primary-foreground'
-          }
+              : 'rounded-full max-lg:size-11 border-0 bg-primary text-white hover:bg-primary/90 hover:text-white dark:text-primary-foreground dark:hover:bg-primary/90 dark:hover:text-primary-foreground',
+            openingChat && 'max-lg:disabled:opacity-100',
+          )}
           disabled={disabled}
           aria-label={isContact ? `Удалить ${user.username}` : `Добавить ${user.username}`}
           onClick={onToggle}
         >
-          {busy ? (
+          {openingChat ? (
+            <>
+              <span className="lg:hidden">{toggleIcon}</span>
+              <span className="hidden lg:inline">…</span>
+            </>
+          ) : busy ? (
             '…'
-          ) : isContact ? (
-            <img src={contactTrashIcon} alt="" className="size-8" />
           ) : (
-            <Plus aria-hidden="true" className="size-4" />
+            toggleIcon
           )}
         </Button>
         <Button
@@ -561,12 +588,24 @@ function ContactRow({
           className={cn(
             'h-11 rounded-[8px] px-4 lg:h-8 lg:min-w-[86px] lg:px-2',
             selected && 'border-transparent bg-[#acf0f2] text-slate-900 hover:bg-[#acf0f2]',
+            openingChat &&
+              'max-lg:w-[98px] max-lg:border-transparent max-lg:bg-[#B2E8EC] max-lg:text-[#38BDF8] max-lg:transition-none max-lg:disabled:opacity-100 dark:max-lg:text-slate-900',
           )}
           disabled={disabled}
+          aria-busy={writePending || undefined}
           aria-label={`Написать ${user.username}`}
           onClick={onWrite}
         >
-          {busy ? '…' : 'Написать'}
+          {openingChat ? (
+            <>
+              <span className="lg:hidden">Написать</span>
+              <span className="hidden lg:inline">…</span>
+            </>
+          ) : busy ? (
+            '…'
+          ) : (
+            'Написать'
+          )}
         </Button>
       </div>
     </li>

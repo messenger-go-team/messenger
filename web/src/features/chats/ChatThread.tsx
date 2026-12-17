@@ -1,3 +1,4 @@
+import { isAndroidTwa } from '@/android/twa'
 import { useTwaBack } from '@/android/useTwaBack'
 import {
   useContext,
@@ -15,6 +16,7 @@ import {
 import { SoundContext } from '@/features/notifications/sound-context'
 import { Link } from 'react-router'
 import {
+  ArrowDown,
   ArrowLeft,
   Check,
   CheckCheck,
@@ -136,6 +138,11 @@ export function ChatThread({
   const laterReminders = useOptionalLaterReminders()
   const composerId = useId()
   const listRef = useRef<HTMLDivElement>(null)
+  const newMessagesDividerRef = useRef<HTMLDivElement>(null)
+  const failedRetryTriggerRef = useRef<HTMLButtonElement>(null)
+  const failedRetryPanelRef = useRef<HTMLButtonElement>(null)
+  const failedRetryLabel = useId()
+  const androidPilot = isAndroidTwa()
   const stickToBottomRef = useRef(true)
   const markedSeqRef = useRef(0)
   const markInFlightRef = useRef(false)
@@ -208,6 +215,49 @@ export function ChatThread({
     setSearchState({ identity: searchIdentity, open: false })
   }
   const searchOpen = searchState.identity === searchIdentity && searchState.open
+  const [failedRetryState, setFailedRetryState] = useState<{
+    identity: string
+    key: string
+  } | null>(null)
+  const openFailedRetryKey =
+    failedRetryState?.identity === searchIdentity ? failedRetryState.key : null
+  if (failedRetryState && openFailedRetryKey === null) setFailedRetryState(null)
+  useLayoutEffect(() => {
+    const list = listRef.current
+    const panel = failedRetryPanelRef.current
+    if (!openFailedRetryKey || !list || !panel) return
+    // A card attached to the newest message can extend past the old scrollport.
+    // Nudge only the feed; do not scroll the page or move the composer.
+    const bottomOverflow =
+      panel.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom
+    if (bottomOverflow > 0) list.scrollTop += Math.ceil(bottomOverflow + 2)
+  }, [openFailedRetryKey])
+  useEffect(() => {
+    if (!openFailedRetryKey) return
+    const dismissOutside = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest('[data-send-retry]')) {
+        setFailedRetryState(null)
+      }
+    }
+    const dismissWithEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.preventDefault()
+      failedRetryTriggerRef.current?.focus()
+      setFailedRetryState(null)
+    }
+    const desktop = window.matchMedia?.(DESKTOP_QUERY)
+    const closeOnDesktop = (event: MediaQueryListEvent) => {
+      if (event.matches) setFailedRetryState(null)
+    }
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('keydown', dismissWithEscape)
+    desktop?.addEventListener?.('change', closeOnDesktop)
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside)
+      document.removeEventListener('keydown', dismissWithEscape)
+      desktop?.removeEventListener?.('change', closeOnDesktop)
+    }
+  }, [openFailedRetryKey])
   const [draft, setDraft] = useState('')
   const draftIdentity = `${userId}:${sessionEpoch}:${chatId}`
   const [draftOwner, setDraftOwner] = useState(draftIdentity)
@@ -238,6 +288,19 @@ export function ChatThread({
   const [visibilityTick, setVisibilityTick] = useState(0)
   const [visibleSeqs, setVisibleSeqs] = useState<readonly number[]>([])
   const [showNewMessagesChip, setShowNewMessagesChip] = useState(false)
+  const [newMessagesBoundary, setNewMessagesBoundary] = useState<{
+    id: string
+    seq: number
+    identity: string
+    awaiting: boolean
+  } | null>(null)
+  const settleNewMessagesBoundary = useCallback(() => {
+    // At the bottom the jump button is no longer needed, but the person has only
+    // just reached the divider. Keep the line until a new burst or a new window.
+    setNewMessagesBoundary((boundary) =>
+      boundary?.awaiting ? { ...boundary, awaiting: false } : boundary,
+    )
+  }, [])
   /** Тик после restore scroll (before_seq) — пересчитать chip по геометрии. */
   const [layoutTick, setLayoutTick] = useState(0)
   /**
@@ -270,6 +333,7 @@ export function ChatThread({
     resetVisibleSeqs()
     knownMessageIdsRef.current = new Set()
     setShowNewMessagesChip(false)
+    setNewMessagesBoundary(null)
     setHistoryError(ACCESS_DENIED_MESSAGE)
     setHistoryStatus('error')
   }, [resetVisibleSeqs])
@@ -322,6 +386,7 @@ export function ChatThread({
       setHistoryStatus('loading')
       knownMessageIdsRef.current = new Set()
       setShowNewMessagesChip(false)
+      setNewMessagesBoundary(null)
     }
     setHistoryError(null)
     // Границы окна (hasMoreBefore/After) не сбрасываем до applyPage / denyHistoryAccess:
@@ -351,6 +416,8 @@ export function ChatThread({
       ) => {
         if (!settleConfirmation(confirmAccessIfCurrent(denialGenAtStart, requestId))) return
         const isLatest = windowMode === 'latest'
+        setShowNewMessagesChip(false)
+        setNewMessagesBoundary(null)
         setHistory(messages)
         setLatestReadAnchor(isLatest ? { chatId, seq: messages.at(-1)?.seq ?? 0 } : null)
         setHasMoreBefore(hasBefore)
@@ -647,6 +714,13 @@ export function ChatThread({
     }
   }, [accessToken, chatId, client, snapshot.recoveryVersion, snapshot.transport, user])
 
+  if (
+    openFailedRetryKey &&
+    !messages.some((message) => message.key === openFailedRetryKey && message.status === 'failed')
+  ) {
+    setFailedRetryState(null)
+  }
+
   const showFeed = !accessBlocked && messages.length > 0
   const feedOverlapsComposer = showFeed && viewStatus !== 'loading'
   const today = new Date()
@@ -669,6 +743,7 @@ export function ChatThread({
         if (item.id) knownMessageIdsRef.current.add(item.id)
       }
       setShowNewMessagesChip(false)
+      settleNewMessagesBoundary()
       return
     }
 
@@ -679,6 +754,7 @@ export function ChatThread({
       if (!list) return
       const listBottom = list.getBoundingClientRect().bottom + getComposerOverlap(list)
       let showChip = false
+      let firstNew: { id: string; seq: number } | null = null
       for (const item of messages) {
         if (!item.id) continue
         if (item.mine) {
@@ -694,9 +770,20 @@ export function ChatThread({
         knownMessageIdsRef.current.add(item.id)
         // Верх строки на нижней границе окна или ниже → chip. Частично видимое / выше — нет.
         // Уже показанный chip не гасим видимым входящим.
-        if (rowRect.top >= listBottom) showChip = true
+        if (rowRect.top >= listBottom) {
+          showChip = true
+          if (!firstNew && item.seq != null) firstNew = { id: item.id, seq: item.seq }
+        }
       }
       if (showChip) setShowNewMessagesChip(true)
+      if (firstNew && !androidPilot) {
+        const earliest = { ...firstNew, identity: searchIdentity, awaiting: true }
+        setNewMessagesBoundary((current) =>
+          current?.awaiting && current.identity === searchIdentity && current.seq <= earliest.seq
+            ? current
+            : earliest,
+        )
+      }
     }
 
     // Два кадра: после отрисовки строки и после возможного restore scroll.
@@ -707,7 +794,7 @@ export function ChatThread({
       cancelled = true
       window.cancelAnimationFrame(frame)
     }
-  }, [layoutTick, messages])
+  }, [androidPilot, layoutTick, messages, searchIdentity, settleNewMessagesBoundary])
 
   useEffect(() => {
     if (!highlightedMessage) return
@@ -881,9 +968,30 @@ export function ChatThread({
     const atBottom = distanceFromBottom < 80
     // В окне контекста низ ленты — не конец чата: к нему не «прилипаем».
     stickToBottomRef.current = atBottom && !hasMoreAfter
-    if (atBottom) setShowNewMessagesChip(false)
+    if (atBottom) {
+      setShowNewMessagesChip(false)
+      settleNewMessagesBoundary()
+    }
     if (target.scrollTop < 48) void loadOlder()
     if (hasMoreAfter && distanceFromBottom < 48) void loadNewer()
+  }
+
+  const jumpToNewMessages = () => {
+    setShowNewMessagesChip(false)
+    settleNewMessagesBoundary()
+    const list = listRef.current
+    if (!list) return
+    const divider = newMessagesDividerRef.current
+    if (divider?.offsetHeight) {
+      // Only compact web displays the divider. Jump to the boundary, not past it.
+      list.scrollTop +=
+        divider.getBoundingClientRect().top -
+        list.getBoundingClientRect().top -
+        (list.clientHeight - divider.offsetHeight) / 2
+      return
+    }
+    stickToBottomRef.current = true
+    list.scrollTop = list.scrollHeight
   }
 
   const bindMessageNode = (message: ThreadMessage, node: HTMLElement | null) => {
@@ -1231,18 +1339,31 @@ export function ChatThread({
         ) : null}
 
         {showNewMessagesChip && !accessBlocked ? (
-          <div className="sticky top-0 z-10 mb-3 flex justify-center">
+          <div
+            className={cn(
+              'sticky top-0 z-10 mb-3 flex justify-center',
+              !androidPilot &&
+                'max-lg:pointer-events-none max-lg:top-[calc(100%-3.25rem)] max-lg:mb-0 max-lg:h-0 max-lg:justify-end',
+            )}
+          >
             <button
               type="button"
-              className="rounded-full border border-border bg-card px-3 py-1 text-xs font-medium shadow-sm"
-              onClick={() => {
-                stickToBottomRef.current = true
-                setShowNewMessagesChip(false)
-                const list = listRef.current
-                if (list) list.scrollTop = list.scrollHeight
-              }}
+              className={cn(
+                'rounded-full border border-border bg-card px-3 py-1 text-xs font-medium shadow-sm',
+                !androidPilot &&
+                  'max-lg:pointer-events-auto max-lg:inline-flex max-lg:size-11 max-lg:shrink-0 max-lg:items-center max-lg:justify-center max-lg:p-0 max-lg:text-[#38BDF8]',
+              )}
+              aria-label="Новые сообщения"
+              onClick={jumpToNewMessages}
             >
-              Новые сообщения
+              {androidPilot ? (
+                'Новые сообщения'
+              ) : (
+                <>
+                  <span className="max-lg:hidden">Новые сообщения</span>
+                  <ArrowDown className="size-5 lg:hidden" aria-hidden="true" />
+                </>
+              )}
             </button>
           </div>
         ) : null}
@@ -1266,19 +1387,44 @@ export function ChatThread({
               const startsDay = day !== '' && day !== previousDay
               if (day) previousDay = day
               const clock = message.createdAt ? formatChatMessageTime(message.createdAt) : ''
-              const listTime = message.createdAt ? formatChatListTime(message.createdAt, today) : ''
+              const pilotListTime =
+                androidPilot && message.createdAt
+                  ? formatChatListTime(message.createdAt, today)
+                  : clock
+              const hasCompactRetry =
+                !androidPilot &&
+                message.status === 'failed' &&
+                message.errorCode !== 'attachment_unavailable' &&
+                !message.attachments?.length
+              const retryPanelOpen = hasCompactRetry && openFailedRetryKey === message.key
               const highlight =
                 highlightedMessage && message.id === highlightedMessage.messageId
                   ? highlightedMessage.source
                   : null
               return [
                 startsDay && (
-                  <li key={`day:${message.key}`} className="my-1 hidden justify-center lg:flex">
+                  <li
+                    key={`day:${message.key}`}
+                    className={cn('my-1 justify-center', androidPilot ? 'hidden lg:flex' : 'flex')}
+                  >
                     <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                       {day}
                     </span>
                   </li>
                 ),
+                newMessagesBoundary?.identity === searchIdentity &&
+                  newMessagesBoundary.id === message.id && (
+                    <li key={`new:${message.key}`} className="mx-3 my-1 lg:hidden">
+                      <div
+                        ref={newMessagesDividerRef}
+                        role="separator"
+                        aria-label="Новые сообщения"
+                        className="flex items-center gap-2 whitespace-nowrap text-xs/4 text-[#38BDF8] before:h-px before:flex-1 before:bg-[#38BDF8]/50 after:h-px after:flex-1 after:bg-[#38BDF8]/50"
+                      >
+                        Новые сообщения
+                      </div>
+                    </li>
+                  ),
                 <li
                   key={message.key}
                   ref={(node) => bindMessageNode(message, node)}
@@ -1329,7 +1475,11 @@ export function ChatThread({
                           ],
                       message.status === 'failed' &&
                         !isMediaGallery &&
-                        'ring-2 ring-destructive/60',
+                        (hasCompactRetry
+                          ? 'lg:ring-2 lg:ring-destructive/60'
+                          : 'ring-2 ring-destructive/60'),
+                      hasCompactRetry && 'max-lg:relative',
+                      retryPanelOpen && 'max-lg:mb-6',
                       message.status === 'sending' && 'opacity-80',
                       highlight === 'later' && 'ring-2 ring-primary',
                     )}
@@ -1379,17 +1529,43 @@ export function ChatThread({
                     >
                       {message.createdAt && message.status !== 'sending' ? (
                         <time dateTime={message.createdAt}>
-                          {listTime === clock ? (
+                          {pilotListTime === clock ? (
                             clock
                           ) : (
                             <>
-                              <span className="lg:hidden">{listTime}</span>
+                              <span className="lg:hidden">{pilotListTime}</span>
                               <span className="hidden lg:inline">{clock}</span>
                             </>
                           )}
                         </time>
                       ) : null}
-                      {message.mine ? <StatusLabel status={message.status} /> : null}
+                      {hasCompactRetry ? (
+                        <>
+                          <span className="hidden lg:contents">
+                            <StatusLabel status="failed" />
+                          </span>
+                          <button
+                            ref={retryPanelOpen ? failedRetryTriggerRef : undefined}
+                            type="button"
+                            data-send-retry
+                            aria-label="Ошибка отправки"
+                            aria-expanded={retryPanelOpen}
+                            aria-controls={retryPanelOpen ? failedRetryLabel : undefined}
+                            className="relative inline-flex size-3 shrink-0 items-center justify-center rounded-full text-destructive before:absolute before:-inset-2 focus-visible:outline-2 focus-visible:outline-offset-2 lg:hidden"
+                            onClick={() =>
+                              setFailedRetryState(
+                                retryPanelOpen
+                                  ? null
+                                  : { identity: searchIdentity, key: message.key },
+                              )
+                            }
+                          >
+                            <CircleAlert className="size-3" aria-hidden="true" />
+                          </button>
+                        </>
+                      ) : message.mine ? (
+                        <StatusLabel status={message.status} />
+                      ) : null}
                       {message.status === 'failed' &&
                       message.errorCode === 'attachment_unavailable' ? (
                         <button
@@ -1414,12 +1590,37 @@ export function ChatThread({
                       ) : message.status === 'failed' ? (
                         <button
                           type="button"
-                          className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
-                          onClick={() => retry(message)}
+                          id={retryPanelOpen ? failedRetryLabel : undefined}
+                          ref={retryPanelOpen ? failedRetryPanelRef : undefined}
+                          data-send-retry={hasCompactRetry || undefined}
+                          className={cn(
+                            'inline-flex items-center gap-1 underline-offset-2 hover:underline',
+                            hasCompactRetry && [
+                              retryPanelOpen ? 'max-lg:flex' : 'max-lg:hidden',
+                              'max-lg:absolute max-lg:top-[calc(100%-5px)] max-lg:right-2 max-lg:z-10 max-lg:h-7 max-lg:w-[min(180px,calc(100vw-32px))] max-lg:justify-start max-lg:gap-2 max-lg:rounded-md max-lg:border max-lg:bg-card max-lg:px-2 max-lg:text-sm/5 max-lg:text-foreground max-lg:shadow-sm max-lg:focus-visible:outline-2',
+                            ],
+                          )}
+                          onClick={() => {
+                            if (retryPanelOpen) setFailedRetryState(null)
+                            retry(message)
+                          }}
                           aria-label="Повторить отправку"
                         >
-                          <RotateCcw className="size-3" />
-                          Повторить
+                          <RotateCcw
+                            className={cn(
+                              'size-3',
+                              hasCompactRetry && 'max-lg:size-4 max-lg:text-muted-foreground',
+                            )}
+                            aria-hidden="true"
+                          />
+                          {hasCompactRetry ? (
+                            <>
+                              <span className="lg:hidden">Повторить отправку</span>
+                              <span className="hidden lg:inline">Повторить</span>
+                            </>
+                          ) : (
+                            'Повторить'
+                          )}
                         </button>
                       ) : null}
                     </div>

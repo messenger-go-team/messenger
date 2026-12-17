@@ -696,6 +696,37 @@ describe('ChatThread', () => {
     expect(await screen.findByText('Сохранено без срока')).toHaveAttribute('role', 'status')
   })
 
+  it('uses the clock inside a dated bubble and puts the date in its own row', async () => {
+    const createdAt = new Date(2026, 3, 4, 13, 27).toISOString()
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, () =>
+        HttpResponse.json({
+          messages: [
+            {
+              id: '40000000-0000-4000-8000-000000000022',
+              chat_id: INITIAL_CHAT_ID,
+              seq: 22,
+              sender_id: ALICE.id,
+              body: 'Сообщение из прошлой даты',
+              created_at: createdAt,
+            },
+          ],
+          next_before_seq: null,
+          next_after_seq: 22,
+          has_more_before: false,
+          has_more_after: false,
+        }),
+      ),
+    )
+    renderThread(await authValue(), new MockWebSocketServer({ senderId: ALICE.id }))
+
+    const row = (await screen.findByText('Сообщение из прошлой даты')).closest('li')
+    expect(row?.querySelector('time')).toHaveTextContent(/^13:27$/)
+    expect(row?.querySelector('time')).toHaveAttribute('dateTime', createdAt)
+    expect(row?.previousElementSibling).toHaveTextContent('04.04.2026')
+    expect(row?.previousElementSibling).not.toHaveClass('hidden')
+  })
+
   it('shows failed status and retries with the same client_msg_id', async () => {
     const auth = await authValue()
     const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
@@ -718,12 +749,40 @@ describe('ChatThread', () => {
 
     const bubble = (await screen.findByText('повтор')).closest('li')
     expect(bubble).toBeTruthy()
-    expect(await within(bubble as HTMLElement).findByText('ошибка')).toBeInTheDocument()
+    const retryTrigger = await within(bubble as HTMLElement).findByRole('button', {
+      name: 'Ошибка отправки',
+    })
+    const retry = within(bubble as HTMLElement).getByRole('button', { name: 'Повторить отправку' })
+    expect(retryTrigger).toHaveAttribute('aria-expanded', 'false')
+    expect(retry).toHaveClass('max-lg:hidden')
     expect(bubble?.querySelector('time')).toBeNull()
     expect(screen.queryByText(/(?:31\.12\.1969|01\.01\.1970)/)).not.toBeInTheDocument()
-    await user.click(
-      within(bubble as HTMLElement).getByRole('button', { name: 'Повторить отправку' }),
+
+    // At the newest row a 28px card can extend below the feed's clip edge.
+    const feed = screen.getByTestId('chat-thread-scroll')
+    feed.scrollTop = 100
+    vi.spyOn(feed, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 72, 375, 676))
+    vi.spyOn(retry, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(169, 725 - (feed.scrollTop - 100), 180, 28),
     )
+    await user.click(retryTrigger)
+    expect(feed.scrollTop).toBe(107)
+    expect(retry.getBoundingClientRect().bottom).toBeLessThan(feed.getBoundingClientRect().bottom)
+    expect(retryTrigger).toHaveAttribute('aria-expanded', 'true')
+    expect(retryTrigger).toHaveAttribute('aria-controls', retry.id)
+    expect(retry).toHaveClass('max-lg:flex')
+    expect(retry).toHaveTextContent('Повторить отправку')
+    expect(mockWs.received).toHaveLength(1)
+
+    await user.tab()
+    expect(retry).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(retryTrigger).toHaveFocus()
+    expect(retryTrigger).toHaveAttribute('aria-expanded', 'false')
+    expect(mockWs.received).toHaveLength(1)
+
+    await user.click(retryTrigger)
+    await user.click(retry)
 
     await waitFor(() => {
       expect(mockWs.received.length).toBeGreaterThanOrEqual(2)
@@ -1388,6 +1447,10 @@ describe('ChatThread', () => {
     expect(await screen.findByText('gap-incoming-ws')).toBeInTheDocument()
     await placeRows({ 'gap-incoming-ws': 'below', 'mine-seq-22': 'below', 'mine-seq-20': 'inside' })
     expect(await screen.findByRole('button', { name: 'Новые сообщения' })).toBeInTheDocument()
+    const divider = screen.getByRole('separator', { name: 'Новые сообщения' })
+    const incomingRow = screen.getByText('gap-incoming-ws').closest('li')
+    expect(divider.closest('li')?.nextElementSibling).toBe(incomingRow)
+    expect(divider.closest('li')).toHaveClass('lg:hidden')
   })
 
   it('1b · chip for late incoming seq=21 below fold via after_seq after reconnect', async () => {
@@ -1767,6 +1830,7 @@ describe('ChatThread', () => {
     })
     expect(screen.queryByRole('button', { name: 'Новые сообщения' })).not.toBeInTheDocument()
     expect(scroller.scrollTop).toBe(scroller.scrollHeight)
+    expect(screen.getByRole('separator', { name: 'Новые сообщения' })).toBeInTheDocument()
 
     await scrollThreadAwayFromBottom()
     await act(async () => {
