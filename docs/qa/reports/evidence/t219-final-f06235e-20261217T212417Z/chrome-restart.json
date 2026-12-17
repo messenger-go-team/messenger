@@ -1,0 +1,171 @@
+{
+  "phase": "chrome-restart",
+  "start": "2026-12-17T21:33:12.792Z",
+  "method": "OPPO USB; foreground Android activity and visible T219 chat. Read-only diagnostics for this test message only.",
+  "client": "Chrome 159.0.8154.81",
+  "chat_id": "b32b9b79-6f6b-4e64-b214-a2bfc3bf049b",
+  "message_id": "9d9c8897-f59d-467a-9916-747b702aaab1",
+  "attachment_id": "476cc5bd-a6ea-481d-98df-1a7f7d409e0e",
+  "headers": [],
+  "status": "PASS",
+  "foreground": {
+    "activity": "com.google.android.apps.chrome.Main",
+    "at": "2026-12-17T21:33:12.940Z"
+  },
+  "before": {
+    "testChat": true,
+    "testPeer": true,
+    "markerShown": true,
+    "chatControl": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "testMessage": "9d9c8897-f59d-467a-9916-747b702aaab1",
+    "matches": 1,
+    "uniqueMark": true,
+    "preview": {
+      "size": [
+        512,
+        384
+      ],
+      "rect": [
+        44,
+        306.2,
+        295.7,
+        197.1
+      ],
+      "complete": true,
+      "visible": true,
+      "blob": true,
+      "sha256": "e3246257398e9f7e3d85ddab7a1d137ac26882cd3235a5f1e860a18a0157c29f",
+      "bytes": 14319,
+      "mime": "image/jpeg"
+    },
+    "button": [
+      44,
+      306.2,
+      295.7,
+      197.1
+    ],
+    "opened": null,
+    "viewport": [
+      360,
+      650,
+      3
+    ],
+    "displayStandalone": false,
+    "referrerIsStagingAPK": false,
+    "startQuery": false,
+    "loadedAt": "2026-12-17T21:32:58.944Z",
+    "assets": {
+      "entry": "/app/assets/index-DvFLUyFX.js",
+      "cachedEntryHash": "9ed829ef661fdf2e7503c80c90520f0bdbd9c03aa3c55097ae0bf7961a846ba6",
+      "releaseCache": "tiding-shell-2addf3d82b0b",
+      "active": "activated",
+      "scopeIsStaging": true
+    },
+    "records": [
+      {
+        "kind": "thumbnail",
+        "initiator": "fetch",
+        "fromStartMs": 307,
+        "utc": "2026-12-17T21:32:59.251Z",
+        "durationMs": 69,
+        "decodedBodySize": 14319,
+        "transferSize": 14619,
+        "status": 200
+      }
+    ]
+  },
+  "action": {
+    "at": "2026-12-17T21:33:13.203Z",
+    "type": "passive-feed-observation"
+  },
+  "after": {
+    "testChat": true,
+    "testPeer": true,
+    "markerShown": true,
+    "chatControl": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "testMessage": "9d9c8897-f59d-467a-9916-747b702aaab1",
+    "matches": 1,
+    "uniqueMark": true,
+    "preview": {
+      "size": [
+        512,
+        384
+      ],
+      "rect": [
+        44,
+        306.2,
+        295.7,
+        197.1
+      ],
+      "complete": true,
+      "visible": true,
+      "blob": true,
+      "sha256": "e3246257398e9f7e3d85ddab7a1d137ac26882cd3235a5f1e860a18a0157c29f",
+      "bytes": 14319,
+      "mime": "image/jpeg"
+    },
+    "button": [
+      44,
+      306.2,
+      295.7,
+      197.1
+    ],
+    "opened": null,
+    "viewport": [
+      360,
+      650,
+      3
+    ],
+    "displayStandalone": false,
+    "referrerIsStagingAPK": false,
+    "startQuery": false,
+    "loadedAt": "2026-12-17T21:32:58.944Z",
+    "assets": {
+      "entry": "/app/assets/index-DvFLUyFX.js",
+      "cachedEntryHash": "9ed829ef661fdf2e7503c80c90520f0bdbd9c03aa3c55097ae0bf7961a846ba6",
+      "releaseCache": "tiding-shell-2addf3d82b0b",
+      "active": "activated",
+      "scopeIsStaging": true
+    },
+    "records": [
+      {
+        "kind": "thumbnail",
+        "initiator": "fetch",
+        "fromStartMs": 307,
+        "utc": "2026-12-17T21:32:59.251Z",
+        "durationMs": 69,
+        "decodedBodySize": 14319,
+        "transferSize": 14619,
+        "status": 200
+      }
+    ]
+  },
+  "webview": {
+    "x": 0,
+    "y": 288,
+    "x1": 1080,
+    "y1": 2240,
+    "addressBar": true,
+    "source": "Chrome toolbar, browser viewport and device insets. Message identified by visible page DOM."
+  },
+  "screenshot": {
+    "time": "2026-12-17T21:33:16.641Z",
+    "sha256": "e58823bbf4322517446e8cd1aafa7944343c5aff85b49a8dfd178b2192e86e71",
+    "file": "chrome-restart.png",
+    "width": 1080,
+    "height": 2120,
+    "systemBarsExcluded": true,
+    "purplePixels": 443907
+  },
+  "end": "2026-12-17T21:33:17.073Z"
+}

@@ -1,0 +1,214 @@
+{
+  "phase": "apk-viewer",
+  "start": "2026-12-17T21:34:06.202Z",
+  "method": "OPPO USB; foreground Android activity and visible T219 chat. Read-only diagnostics for this test message only.",
+  "client": "Tiding Staging 0.1.4",
+  "chat_id": "b32b9b79-6f6b-4e64-b214-a2bfc3bf049b",
+  "message_id": "9d9c8897-f59d-467a-9916-747b702aaab1",
+  "attachment_id": "476cc5bd-a6ea-481d-98df-1a7f7d409e0e",
+  "headers": [
+    {
+      "at": "2026-12-17T21:34:09.409Z",
+      "path": "/chats/b32b9b79-6f6b-4e64-b214-a2bfc3bf049b/attachments/476cc5bd-a6ea-481d-98df-1a7f7d409e0e",
+      "status": 200,
+      "mime": "application/octet-stream",
+      "cache": "no-store",
+      "contentLength": "68324",
+      "fromDiskCache": false,
+      "fromServiceWorker": false
+    }
+  ],
+  "status": "PASS",
+  "foreground": {
+    "activity": "org.chromium.chrome.browser.customtabs.CustomTabActivity",
+    "at": "2026-12-17T21:34:06.349Z"
+  },
+  "before": {
+    "testChat": true,
+    "testPeer": true,
+    "markerShown": true,
+    "chatControl": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "testMessage": "9d9c8897-f59d-467a-9916-747b702aaab1",
+    "matches": 1,
+    "uniqueMark": true,
+    "preview": {
+      "size": [
+        512,
+        384
+      ],
+      "rect": [
+        44,
+        352.8,
+        295.7,
+        197.1
+      ],
+      "complete": true,
+      "visible": true,
+      "blob": true,
+      "sha256": "e3246257398e9f7e3d85ddab7a1d137ac26882cd3235a5f1e860a18a0157c29f",
+      "bytes": 14319,
+      "mime": "image/jpeg"
+    },
+    "button": [
+      44,
+      352.8,
+      295.7,
+      197.1
+    ],
+    "opened": null,
+    "viewport": [
+      360,
+      706,
+      3
+    ],
+    "displayStandalone": true,
+    "referrerIsStagingAPK": true,
+    "startQuery": false,
+    "loadedAt": "2026-12-17T21:33:27.735Z",
+    "assets": {
+      "entry": "/app/assets/index-DvFLUyFX.js",
+      "cachedEntryHash": "9ed829ef661fdf2e7503c80c90520f0bdbd9c03aa3c55097ae0bf7961a846ba6",
+      "releaseCache": "tiding-shell-2addf3d82b0b",
+      "active": "activated",
+      "scopeIsStaging": true
+    },
+    "records": [
+      {
+        "kind": "thumbnail",
+        "initiator": "fetch",
+        "fromStartMs": 27198,
+        "utc": "2026-12-17T21:33:54.934Z",
+        "durationMs": 63.9,
+        "decodedBodySize": 14319,
+        "transferSize": 14619,
+        "status": 200
+      }
+    ]
+  },
+  "action": {
+    "at": "2026-12-17T21:34:09.174Z",
+    "type": "open-original",
+    "bounds": {
+      "x": 0,
+      "y": 120,
+      "x1": 1080,
+      "y1": 2240,
+      "addressBar": false
+    }
+  },
+  "after": {
+    "testChat": true,
+    "testPeer": true,
+    "markerShown": true,
+    "chatControl": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "testMessage": "9d9c8897-f59d-467a-9916-747b702aaab1",
+    "matches": 1,
+    "uniqueMark": true,
+    "preview": {
+      "size": [
+        512,
+        384
+      ],
+      "rect": [
+        44,
+        352.8,
+        295.7,
+        197.1
+      ],
+      "complete": true,
+      "visible": true,
+      "blob": true,
+      "sha256": "e3246257398e9f7e3d85ddab7a1d137ac26882cd3235a5f1e860a18a0157c29f",
+      "bytes": 14319,
+      "mime": "image/jpeg"
+    },
+    "button": [
+      44,
+      352.8,
+      295.7,
+      197.1
+    ],
+    "opened": {
+      "size": [
+        1600,
+        1200
+      ],
+      "rect": [
+        8,
+        72,
+        344,
+        583.7
+      ],
+      "complete": true,
+      "visible": true,
+      "blob": true,
+      "sha256": "8f26bb84e972318104a0dc1e29bc1be4e182f82f87565d47bbcb959b7df054fd",
+      "bytes": 68324,
+      "mime": "image/jpeg"
+    },
+    "viewport": [
+      360,
+      706,
+      3
+    ],
+    "displayStandalone": true,
+    "referrerIsStagingAPK": true,
+    "startQuery": false,
+    "loadedAt": "2026-12-17T21:33:27.735Z",
+    "assets": {
+      "entry": "/app/assets/index-DvFLUyFX.js",
+      "cachedEntryHash": "9ed829ef661fdf2e7503c80c90520f0bdbd9c03aa3c55097ae0bf7961a846ba6",
+      "releaseCache": "tiding-shell-2addf3d82b0b",
+      "active": "activated",
+      "scopeIsStaging": true
+    },
+    "records": [
+      {
+        "kind": "thumbnail",
+        "initiator": "fetch",
+        "fromStartMs": 27198,
+        "utc": "2026-12-17T21:33:54.934Z",
+        "durationMs": 63.9,
+        "decodedBodySize": 14319,
+        "transferSize": 14619,
+        "status": 200
+      },
+      {
+        "kind": "original",
+        "initiator": "fetch",
+        "fromStartMs": 41428,
+        "utc": "2026-12-17T21:34:09.163Z",
+        "durationMs": 66.6,
+        "decodedBodySize": 68324,
+        "transferSize": 68624,
+        "status": 200
+      }
+    ]
+  },
+  "webview": {
+    "x": 0,
+    "y": 120,
+    "x1": 1080,
+    "y1": 2240,
+    "addressBar": false
+  },
+  "screenshot": {
+    "time": "2026-12-17T21:34:12.810Z",
+    "sha256": "5a6d443da6bf7d8f67bd7a29aa6bf6172f374c6e63b6709090b91fb606408ed2",
+    "file": "apk-viewer.png",
+    "width": 1080,
+    "height": 2120,
+    "systemBarsExcluded": true
+  },
+  "end": "2026-12-17T21:34:13.153Z"
+}
