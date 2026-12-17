@@ -11,10 +11,14 @@ option go_package = "github.com/messenger-go-team/messenger/api/gen/history/v1;h
 // Internal Chat -> History contract, not registered until the mutation rollout.
 // See docs/message-events.md for authorization, deduplication and recovery.
 service MessageEventService {
-  // Commit before OK. Repeating an identical command returns its original event.
+  // Commit before OK. Check current membership before the dedup key; revoked
+  // membership returns PERMISSION_DENIED with no result. A current member's
+  // exact retry returns the original permitted operation reference, no content.
   rpc MutateMessage(MutateMessageRequest) returns (MutateMessageResponse);
-  // Project a committed notification for one current recipient; never replay
-  // content from a log. NOT_FOUND for an invisible or superseded notification.
+  // Project a committed notification at read time for one current recipient;
+  // never replay content from a log. NOT_FOUND for an invisible or superseded
+  // notification. This is not a delivery grant: the final nonblocking transport
+  // handoff must be ordered with visibility-changing commits for that recipient.
   rpc GetMessageEvent(GetMessageEventRequest) returns (GetMessageEventResponse);
 }
 
@@ -66,8 +70,9 @@ message GetMessageEventRequest {
 
 message GetMessageEventResponse {
   MessageEvent event = 1;
-  // Present only for a currently visible, unmodified NEW. This is a live
-  // projection, not part of the journal, Redis notification or mutation ack.
+  // Present only for a NEW that is visible and unmodified at read time.
+  // Not part of the journal, Redis notification or mutation ack. Drop pending
+  // data if the writer cannot prove it is still authorized at handoff.
   NewMessageProjection created = 2;
 }
 

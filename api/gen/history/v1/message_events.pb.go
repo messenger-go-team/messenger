@@ -407,8 +407,9 @@ func (x *GetMessageEventRequest) GetRequesterId() string {
 type GetMessageEventResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Event *MessageEvent          `protobuf:"bytes,1,opt,name=event,proto3" json:"event,omitempty"`
-	// Present only for a currently visible, unmodified NEW. This is a live
-	// projection, not part of the journal, Redis notification or mutation ack.
+	// Present only for a NEW that is visible and unmodified at read time.
+	// Not part of the journal, Redis notification or mutation ack. Drop pending
+	// data if the writer cannot prove it is still authorized at handoff.
 	Created       *NewMessageProjection `protobuf:"bytes,2,opt,name=created,proto3" json:"created,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

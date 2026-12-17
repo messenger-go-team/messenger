@@ -136,4 +136,82 @@ function recovery(message) {
   assert.deepEqual(versions.get(message.id), { status: "deleted", version_seq: 44 });
 }
 
-module.exports = (envelope, attachment) => recovery(budget(envelope, attachment));
+
+/** Decision vectors for #305; these do not execute REST, RPC or a socket writer. */
+function reviewVectors() {
+  const operation = specs.history.paths["/chats/{chat_id}/read"].post;
+  const error = operation.responses["422"].content["application/json"];
+  assert.equal(error.example.code, "validation_error");
+
+  // 41 and 44 are creations. 42 is a mutation; 43 is unused. 44 remains
+  // a creation position after deletion, but a later operation is not one.
+  const receipts = { privateRead: 41, privateDelivered: 41, publicRead: 41, publicDelivered: 41 };
+  function acknowledge({ member = true, active = true, mode = "ws-read", seq }) {
+    if (!member) return { http: [403, "chat_membership_required"], ws: "forbidden",
+      rpc: "PERMISSION_DENIED", receipts, broadcast: false };
+    if (seq < 0 || seq > 45 || (active && ![0, 41, 44].includes(seq)))
+      return { http: [422, "validation_error"], ws: "invalid_seq", rpc: "OUT_OF_RANGE",
+        receipts, broadcast: false };
+    const next = Math.max(receipts.publicRead, seq);
+    if (mode === "rest-read") return { receipts: { ...receipts, privateRead: next,
+      privateDelivered: next } };
+    if (mode === "ws-delivered") return { receipts: { ...receipts, publicDelivered: next } };
+    assert.equal(mode, "ws-read");
+    return { receipts: { privateRead: next, privateDelivered: next,
+      publicRead: next, publicDelivered: next } };
+  }
+  for (const mode of ["rest-read", "ws-read", "ws-delivered"]) {
+    const rejection = { http: [422, error.example.code], ws: "invalid_seq", rpc: "OUT_OF_RANGE",
+      receipts, broadcast: false };
+    assert.deepEqual(acknowledge({ mode, seq: 42 }), rejection);
+    assert.deepEqual(acknowledge({ mode, seq: 43 }), rejection);
+    assert.equal(acknowledge({ mode, member: false, seq: 42 }).rpc, "PERMISSION_DENIED");
+    assert.deepEqual(acknowledge({ mode, seq: 0 }).receipts, receipts);
+  }
+  assert.equal(acknowledge({ active: false, seq: 42 }).receipts.publicRead, 42);
+  assert.equal(acknowledge({ seq: 44 }).receipts.publicRead, 44);
+  assert.deepEqual(acknowledge({ mode: "rest-read", seq: 44 }).receipts,
+    { ...receipts, privateRead: 44, privateDelivered: 44 });
+  assert.deepEqual(acknowledge({ mode: "ws-delivered", seq: 44 }).receipts,
+    { ...receipts, publicDelivered: 44 });
+  assert.equal(acknowledge({ seq: 45 }).rpc, "OUT_OF_RANGE");
+
+  function retry({ member, sameKeyAndCommand, status, result }) {
+    if (!member) return { rpc: "PERMISSION_DENIED", ws: "forbidden" };
+    assert.ok(sameKeyAndCommand && ["hidden", "deleted"].includes(status));
+    return { rpc: "OK", ack: { ...result, duplicate: true }, broadcast: false };
+  }
+  const save = { message_id: "40000000-0000-4000-8000-000000000044", seq: 44,
+    created_at: "2026-12-17T00:00:00Z" };
+  const mutation = { event: { message_id: save.message_id, message_seq: 44, seq: 45,
+    type: "message.deleted" } };
+  for (const result of [save, mutation]) {
+    assert.deepEqual(retry({ member: false, sameKeyAndCommand: true, result }),
+      { rpc: "PERMISSION_DENIED", ws: "forbidden" });
+    for (const status of ["hidden", "deleted"])
+      assert.deepEqual(retry({ member: true, sameKeyAndCommand: true, status, result }),
+        { rpc: "OK", ack: { ...result, duplicate: true }, broadcast: false });
+  }
+
+  // Read is already complete and the old body is buffered in Chat.
+  // Evaluate the final barrier, not the snapshot returned by GetMessageEvent.
+  function handoff({ commitBefore, effect, recipient, ready = true, ordered = true }) {
+    if (!ready || !ordered) return "drop";
+    if (commitBefore && (["edit", "delete"].includes(effect) ||
+      (["hide", "revoke"].includes(effect) && recipient === "A"))) return "drop";
+    return "handed_off";
+  }
+  for (const effect of ["edit", "delete", "hide", "revoke"]) {
+    assert.equal(handoff({ commitBefore: true, effect, recipient: "A" }), "drop");
+    assert.equal(handoff({ commitBefore: false, effect, recipient: "A" }), "handed_off");
+  }
+  for (const effect of ["hide", "revoke"])
+    assert.equal(handoff({ commitBefore: true, effect, recipient: "B" }), "handed_off");
+  assert.equal(handoff({ ready: false }), "drop");
+  assert.equal(handoff({ ordered: false }), "drop");
+}
+
+module.exports = (envelope, attachment) => {
+  recovery(budget(envelope, attachment));
+  reviewVectors();
+};

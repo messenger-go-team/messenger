@@ -133,7 +133,11 @@ components:
         snapshot_seq:
           $ref: '#/components/schemas/Cursor'
         last_message_seq:
-          description: Позиция последнего создания в чате, включая погашенные; 0 для пустого.
+          description: >-
+            Позиция последнего создания в чате, включая погашенные; 0 для
+            пустого чата. При включённом потоке это допустимая цель явного
+            «прочитать всё». snapshot_seq, next_after_seq и версии состояния
+            не являются подтверждениями создания и сами не двигают курсоры.
           $ref: '#/components/schemas/Cursor'
         items:
           type: array

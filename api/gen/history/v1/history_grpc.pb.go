@@ -55,9 +55,13 @@ type HistoryServiceClient interface {
 	// update. Return OK only after commit, including for a repeat or older seq.
 	// INVALID_ARGUMENT: malformed request (UUID, kind or missing seq).
 	// NOT_FOUND: missing chat. PERMISSION_DENIED: actor is not a member.
-	// Check membership before reporting chat type or bounds based on last_seq.
+	// Check membership before reporting chat type or classifying the position.
 	// FAILED_PRECONDITION: chat is not personal. OUT_OF_RANGE: seq outside
-	// 0..min(chat.last_seq, 9007199254740991). A seq need not identify a row.
+	// 0..min(chat.last_seq, 9007199254740991). Before #305 activation a seq
+	// need not identify a row. Once active for this chat, zero is a no-op and
+	// nonzero seq must identify a retained creation position, even after removal.
+	// A mutation seq and an unused position both return OUT_OF_RANGE, without
+	// cursor updates or revealing why the position was rejected.
 	// UNAVAILABLE: storage unavailable or commit result unknown. Deadline and
 	// cancellation may leave the caller uncertain whether the update committed.
 	AdvanceReceipt(ctx context.Context, in *AdvanceReceiptRequest, opts ...grpc.CallOption) (*AdvanceReceiptResponse, error)
@@ -186,9 +190,13 @@ type HistoryServiceServer interface {
 	// update. Return OK only after commit, including for a repeat or older seq.
 	// INVALID_ARGUMENT: malformed request (UUID, kind or missing seq).
 	// NOT_FOUND: missing chat. PERMISSION_DENIED: actor is not a member.
-	// Check membership before reporting chat type or bounds based on last_seq.
+	// Check membership before reporting chat type or classifying the position.
 	// FAILED_PRECONDITION: chat is not personal. OUT_OF_RANGE: seq outside
-	// 0..min(chat.last_seq, 9007199254740991). A seq need not identify a row.
+	// 0..min(chat.last_seq, 9007199254740991). Before #305 activation a seq
+	// need not identify a row. Once active for this chat, zero is a no-op and
+	// nonzero seq must identify a retained creation position, even after removal.
+	// A mutation seq and an unused position both return OUT_OF_RANGE, without
+	// cursor updates or revealing why the position was rejected.
 	// UNAVAILABLE: storage unavailable or commit result unknown. Deadline and
 	// cancellation may leave the caller uncertain whether the update committed.
 	AdvanceReceipt(context.Context, *AdvanceReceiptRequest) (*AdvanceReceiptResponse, error)

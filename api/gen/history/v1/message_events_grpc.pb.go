@@ -30,10 +30,14 @@ const (
 // Internal Chat -> History contract, not registered until the mutation rollout.
 // See docs/message-events.md for authorization, deduplication and recovery.
 type MessageEventServiceClient interface {
-	// Commit before OK. Repeating an identical command returns its original event.
+	// Commit before OK. Check current membership before the dedup key; revoked
+	// membership returns PERMISSION_DENIED with no result. A current member's
+	// exact retry returns the original permitted operation reference, no content.
 	MutateMessage(ctx context.Context, in *MutateMessageRequest, opts ...grpc.CallOption) (*MutateMessageResponse, error)
-	// Project a committed notification for one current recipient; never replay
-	// content from a log. NOT_FOUND for an invisible or superseded notification.
+	// Project a committed notification at read time for one current recipient;
+	// never replay content from a log. NOT_FOUND for an invisible or superseded
+	// notification. This is not a delivery grant: the final nonblocking transport
+	// handoff must be ordered with visibility-changing commits for that recipient.
 	GetMessageEvent(ctx context.Context, in *GetMessageEventRequest, opts ...grpc.CallOption) (*GetMessageEventResponse, error)
 }
 
@@ -72,10 +76,14 @@ func (c *messageEventServiceClient) GetMessageEvent(ctx context.Context, in *Get
 // Internal Chat -> History contract, not registered until the mutation rollout.
 // See docs/message-events.md for authorization, deduplication and recovery.
 type MessageEventServiceServer interface {
-	// Commit before OK. Repeating an identical command returns its original event.
+	// Commit before OK. Check current membership before the dedup key; revoked
+	// membership returns PERMISSION_DENIED with no result. A current member's
+	// exact retry returns the original permitted operation reference, no content.
 	MutateMessage(context.Context, *MutateMessageRequest) (*MutateMessageResponse, error)
-	// Project a committed notification for one current recipient; never replay
-	// content from a log. NOT_FOUND for an invisible or superseded notification.
+	// Project a committed notification at read time for one current recipient;
+	// never replay content from a log. NOT_FOUND for an invisible or superseded
+	// notification. This is not a delivery grant: the final nonblocking transport
+	// handoff must be ordered with visibility-changing commits for that recipient.
 	GetMessageEvent(context.Context, *GetMessageEventRequest) (*GetMessageEventResponse, error)
 	mustEmbedUnimplementedMessageEventServiceServer()
 }
