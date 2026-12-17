@@ -329,8 +329,24 @@ func TestGroupMembershipUpgradeWithRuntimeRole(t *testing.T) {
 		}
 		return out
 	}
-	before := save(chat.ID, userA, "saved on v8")
+	before := messages.Saved{Seq: 1}
+	legacyTx, err := legacy.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = legacyTx.Rollback() }()
+	if _, err := legacyTx.ExecContext(t.Context(), `UPDATE history.chats SET last_seq=1 WHERE id=$1`, chat.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := legacyTx.QueryRowContext(t.Context(), `INSERT INTO history.messages(chat_id,sender_id,client_msg_id,seq,body) VALUES($1,$2,$3,1,'saved on v8') RETURNING id`,
+		chat.ID, userA, messageKey(t)).Scan(&before.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := legacyTx.Commit(); err != nil {
+		t.Fatal(err)
+	}
 	applyHistoryMigration(t, db, "000009_group_membership")
+	applyHistoryMigration(t, db, "000010_message_replies")
 	if after := save(chat.ID, userB, "same v8 writer on v9"); before.Seq != 1 || after.Seq != 2 {
 		t.Fatal(before, after)
 	}

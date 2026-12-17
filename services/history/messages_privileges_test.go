@@ -74,6 +74,12 @@ func TestMessageReadinessPrivileges(t *testing.T) {
 	if _, err := db.Exec(`GRANT UPDATE(role,last_read_seq,last_delivered_seq) ON history.chat_members TO ` + quoted); err != nil {
 		t.Fatal(err)
 	}
+	if err := repo.Ready(t.Context()); err == nil {
+		t.Fatal("readiness ignored reply source row-lock privilege")
+	}
+	if _, err := db.Exec(`GRANT UPDATE(id) ON history.messages TO ` + quoted); err != nil {
+		t.Fatal(err)
+	}
 	if err := repo.Ready(t.Context()); err != nil {
 		t.Fatal("column-level row-lock grant not recognized", err)
 	}

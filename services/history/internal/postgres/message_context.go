@@ -9,7 +9,7 @@ import (
 	"github.com/messenger-go-team/messenger/services/history/internal/reading"
 )
 
-func (r *Repository) MessageContext(ctx context.Context, chat, user, target string, limit int) (reading.MessageContext, error) {
+func (r *Repository) MessageContext(ctx context.Context, chat, user, target string, limit int, includeReplyQuote bool) (reading.MessageContext, error) {
 	// Authorization, the target and both sides of the window share a read-only snapshot.
 	tx, err := r.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
@@ -26,6 +26,14 @@ func (r *Repository) MessageContext(ctx context.Context, chat, user, target stri
 	}
 	if err != nil {
 		return reading.MessageContext{}, err
+	}
+
+	var quote *reading.ReplyQuote
+	if includeReplyQuote && message.HasReply {
+		quote, err = readReplyQuote(ctx, tx, chat, user, message.ID)
+		if err != nil {
+			return reading.MessageContext{}, err
+		}
 	}
 
 	// Each side fetches one extra row to detect a continuation across gaps in seq.
@@ -54,9 +62,35 @@ func (r *Repository) MessageContext(ctx context.Context, chat, user, target stri
 	return reading.MessageContext{
 		TargetMessageID: message.ID,
 		Messages:        window,
+		ReplyQuote:      quote,
 		Before:          window[0].Seq,
 		After:           window[len(window)-1].Seq,
 		MoreBefore:      moreBefore,
 		MoreAfter:       moreAfter,
 	}, nil
+}
+
+// The opt-in lookup never follows another reply or selects file metadata.
+// For personal chats the entire message history is visible to a current
+// member. Refuse projection for any other type until its rules are implemented.
+func readReplyQuote(ctx context.Context, tx *sql.Tx, chat, user, reply string) (*reading.ReplyQuote, error) {
+	var original reading.ReplyOriginal
+	err := tx.QueryRowContext(ctx, `SELECT source.id,source.sender_id,left(source.body,160),
+ EXISTS(SELECT 1 FROM history.attachments a WHERE a.message_id=source.id AND a.chat_id=source.chat_id AND a.state='ready')
+ FROM history.messages reply
+ JOIN history.chats c ON c.id=reply.chat_id AND c.type='personal'
+ JOIN history.chat_members viewer ON viewer.chat_id=c.id AND viewer.user_id=$2
+ JOIN history.messages source ON source.chat_id=c.id AND source.id=reply.reply_to_message_id
+ WHERE reply.chat_id=$1 AND reply.id=$3`, chat, user, reply).
+		Scan(&original.MessageID, &original.SenderID, &original.Excerpt, &original.HasAttachments)
+	if errors.Is(err, sql.ErrNoRows) {
+		return &reading.ReplyQuote{State: "unavailable"}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if original.Excerpt == "" && !original.HasAttachments {
+		return &reading.ReplyQuote{State: "unavailable"}, nil
+	}
+	return &reading.ReplyQuote{State: "available", ReplyOriginal: &original}, nil
 }
