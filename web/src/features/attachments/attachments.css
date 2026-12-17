@@ -158,10 +158,11 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+/* History can return more than three photos. Keep the last tile under the time overlay. */
 .attachment-draft-media[data-count='1'],
 .attachment-message-media[data-count='1'],
 .attachment-draft-media[data-count='3'] > :last-child,
-.attachment-message-media[data-count='3'] > :last-child {
+.attachment-message-media > :last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
 
@@ -475,8 +476,7 @@
   pointer-events: none;
 }
 
-.attachment-message-media[data-count='1'] .attachment-message-content,
-.attachment-message-media[data-count='3'] > :last-child .attachment-message-content {
+.attachment-message-media > :last-child:nth-child(odd) .attachment-message-content {
   aspect-ratio: 2 / 1;
 }
 
@@ -589,7 +589,7 @@
   pointer-events: none;
 }
 
-/* Manual photo controls occupy their own row above the file info and download. */
+/* The manual open button remains visible while no thumbnail can be displayed. */
 .attachment-message-media .attachment-message-preview[data-manual] {
   position: static;
   display: grid;
@@ -613,17 +613,40 @@
   background: var(--border);
 }
 
-.attachment-message-media
-  .attachment-message-content:has(img[data-ready])
-  .attachment-file-description {
-  position: relative;
-  padding: 3px 6px;
-  border-radius: 6px;
-  background: var(--card);
-}
-
 .attachment-message-media .attachment-download {
   position: relative;
+}
+
+[data-photo-bubble] > .attachment-message-media {
+  --attachment-media-radius: 0px;
+  width: 100%;
+}
+
+[data-photo-bubble] .attachment-message-content {
+  padding: 0;
+}
+
+[data-photo-bubble] .attachment-message-media[data-count='1'] .attachment-message-content {
+  aspect-ratio: 3 / 2;
+}
+
+[data-photo-bubble] .attachment-download {
+  grid-column: 1;
+  justify-self: start;
+  margin: 0 0 8px 8px;
+}
+
+[data-photo-bubble] .attachment-message-content:has(img[data-ready]) .attachment-download {
+  position: absolute;
+  z-index: 2;
+  grid-area: auto;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+  margin: 0;
+}
+
+[data-photo-bubble] .attachment-item-error {
+  padding-inline: 8px;
 }
 
 .attachment-message:not(.attachment-message-media) .attachment-message-content[data-preview] {
