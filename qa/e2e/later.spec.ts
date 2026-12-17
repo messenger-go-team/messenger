@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import {
+  history,
   login,
   loginFromForm,
   messageRow,
@@ -168,4 +169,91 @@ test('Later opens the saved message, stays private after an account switch and c
   const completedList = await request.get('/later', { headers: { Authorization: `Bearer ${token}` } })
   expect(completedList.status()).toBe(200)
   expect(await completedList.json()).toMatchObject({ entries: [] })
+})
+
+test('compact Later uses the counter and arrow hit target and opens a read-only context', async ({
+  page, peer, request,
+}) => {
+  await page.setViewportSize({ width: 768, height: 1024 })
+  const a = await register(request)
+  const b = await register(request)
+  const token = await login(page, a)
+  await login(peer, b)
+
+  const chatId = await openPersonalChat(page, a, b, 201)
+  await page.getByRole('link', { name: 'К списку чатов' }).click()
+  expect(await openPersonalChat(peer, b, a, 200)).toBe(chatId)
+  const body = `E2E compact Later ${randomUUID()}`
+  await sendMessage(peer, a, body)
+  let messageId = ''
+  await expect.poll(async () => {
+    messageId = (await history(request, chatId, token)).find((item) => item.body === body)?.id ?? ''
+    return messageId
+  }).not.toBe('')
+  const saved = await request.post('/later', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { chat_id: chatId, message_id: messageId, due_at: null },
+  })
+  expect(saved.status()).toBe(201)
+
+  await page.bringToFront()
+  expect(await page.evaluate(() => document.hidden)).toBe(false)
+  const unreadCount = async () => {
+    const response = await request.get('/chats', { headers: { Authorization: `Bearer ${token}` } })
+    expect(response.status()).toBe(200)
+    const { chats } = await response.json() as { chats: { id: string; unread_count: number }[] }
+    return chats.find((item) => item.id === chatId)?.unread_count
+  }
+  await expect.poll(unreadCount).toBe(1)
+
+  await openLater(page)
+  const heading = page.getByRole('heading', { name: 'Без срока', exact: true })
+  const button = heading.getByRole('button', { name: 'Без срока', exact: true })
+  await expect(button).toHaveAttribute('aria-description', 'Напоминаний: 1')
+  for (const [width, height] of [[375, 812], [768, 1024]]) {
+    await page.setViewportSize({ width, height })
+    const bounds = await button.boundingBox()
+    expect([bounds?.width, bounds?.height]).toEqual([52, 44])
+    await expect(button).toHaveAttribute('aria-expanded', 'false')
+    await heading.getByText('Без срока', { exact: true }).click()
+    await expect(button).toHaveAttribute('aria-expanded', 'false')
+  }
+  await button.focus()
+  await page.keyboard.press('Enter')
+  await expect(button).toHaveAttribute('aria-expanded', 'true')
+
+  const clock = page.locator('button[aria-label="Перенести"]')
+  await clock.click()
+  const reschedule = page.getByRole('dialog', { name: 'Перенести напоминание' })
+  await expect(reschedule).toBeVisible()
+  await expect.poll(async () => {
+    const [anchor, popup] = await Promise.all([clock.boundingBox(), reschedule.boundingBox()])
+    return anchor && popup
+      ? [Math.round(popup.y - (anchor.y + anchor.height)), Math.round(popup.x + popup.width - (anchor.x + anchor.width))]
+      : null
+  }).toEqual([0, 0])
+  await page.keyboard.press('Escape')
+
+  const reads: string[] = []
+  page.on('request', (req) => {
+    if (req.method() === 'POST' && new URL(req.url()).pathname === `/chats/${chatId}/read`) reads.push(req.url())
+  })
+  const [context] = await Promise.all([
+    waitForResponse(page, 'GET', `/chats/${chatId}/messages/${messageId}/context`),
+    page.getByRole('link', { name: 'Открыть', exact: true }).click(),
+  ])
+  expect(context.status()).toBe(200)
+  await expect(page).toHaveURL(/\/app\/later$/)
+  const original = messageRow(page, b, body)
+  await expect(original).toBeInViewport()
+  const openChat = page.getByRole('link', { name: 'Открыть чат', exact: true })
+  await expect(page.getByRole('textbox', { name: 'Сообщение', exact: true })).toBeHidden()
+  const cta = await openChat.boundingBox()
+  expect([cta?.width, cta?.height]).toEqual([132, 44])
+  expect(await unreadCount()).toBe(1)
+  expect(reads).toHaveLength(0)
+  await openChat.click()
+  await expect(page).toHaveURL(new URL(`/app/chats/${chatId}`, page.url()).href)
+  await expect(original).toBeInViewport()
+  await expect(page.getByRole('textbox', { name: 'Сообщение', exact: true })).toBeVisible()
 })

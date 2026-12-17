@@ -1,5 +1,6 @@
+import { isAndroidTwa } from '@/android/twa'
 import { useTwaBack } from '@/android/useTwaBack'
-import { useState, type Ref } from 'react'
+import { useLayoutEffect, useState, type Ref } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { ChevronLeft, ChevronRight, Clock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -53,7 +54,31 @@ export function LaterDateTimeFields({
   const [dateDraft, setDateDraft] = useState<string | null>(null)
   const [dateSelected, setDateSelected] = useState(false)
   const [month, setMonth] = useState<Date | null>(null)
-  useTwaBack(month !== null, 80, () => setMonth(null))
+  const [calendarPositioner, setCalendarPositioner] = useState<HTMLDivElement | null>(null)
+  const calendarOpen = month !== null
+  const compactWeb = !isAndroidTwa()
+  useTwaBack(calendarOpen, 80, () => setMonth(null))
+
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport
+    if (!compactWeb || !calendarPositioner || !viewport) return
+
+    // The portal is outside #root. Follow the same visual viewport offset as
+    // the app shell when a mobile browser pans it above the on-screen keyboard.
+    const syncViewportTop = () => {
+      calendarPositioner.style.setProperty(
+        '--later-calendar-viewport-top',
+        String(Math.round(viewport.offsetTop)) + 'px',
+      )
+    }
+    syncViewportTop()
+    viewport.addEventListener('resize', syncViewportTop)
+    viewport.addEventListener('scroll', syncViewportTop)
+    return () => {
+      viewport.removeEventListener('resize', syncViewportTop)
+      viewport.removeEventListener('scroll', syncViewportTop)
+    }
+  }, [calendarPositioner, compactWeb])
   const fieldClass = cn(
     'mt-1 flex h-9 items-center rounded-[8px] border border-border',
     (compactOnDesktop || desktopChatReminder) && 'lg:h-8',
@@ -171,20 +196,39 @@ export function LaterDateTimeFields({
             positionMethod="fixed"
             collisionPadding={8}
             sticky
-            className="z-[70]"
+            ref={setCalendarPositioner}
+            className={cn(
+              'z-[70]',
+              compactWeb &&
+                'max-md:top-[calc(var(--later-calendar-viewport-top,0px)+var(--app-height,100dvh)/2)]! max-md:left-1/2! max-md:-translate-1/2 max-md:transform-none!',
+            )}
           >
             <Popover.Popup
+              data-slot="later-calendar-popup"
               aria-label="Выбор даты"
               initialFocus={(interaction) => interaction === 'keyboard' || interaction === 'touch'}
-              className="max-h-(--available-height) w-[min(274px,calc(100vw-16px))] overflow-auto rounded-lg border border-border bg-card p-2.5 shadow-lg max-md:w-[min(343px,calc(100vw-16px))]"
+              className={cn(
+                'max-h-(--available-height) w-[min(274px,calc(100vw-16px))] overflow-auto rounded-lg border border-border bg-card p-2.5 shadow-lg',
+                compactWeb
+                  ? 'max-lg:h-[420px] max-lg:w-[min(343px,calc(100vw-16px))] max-lg:overscroll-contain max-lg:px-4 max-lg:pt-[11px] max-lg:pb-[7px] max-md:max-h-[max(0px,calc(var(--app-height,100dvh)-16px))]'
+                  : 'max-md:w-[min(343px,calc(100vw-16px))]',
+              )}
             >
               <div role="group" aria-label="Календарь">
-                <div className="mb-2 flex items-center justify-between gap-1">
+                <div
+                  className={cn(
+                    'mb-2 flex items-center justify-between gap-1',
+                    compactWeb && 'max-lg:mb-3',
+                  )}
+                >
                   <button
                     type="button"
                     aria-label="Предыдущий месяц"
                     disabled={localDateInputValue(month).slice(0, 7) <= today.slice(0, 7)}
-                    className="rounded-lg border border-border p-1.5 hover:bg-muted disabled:opacity-40"
+                    className={cn(
+                      'rounded-lg border border-border p-1.5 hover:bg-muted disabled:opacity-40',
+                      compactWeb && 'max-lg:grid max-lg:size-10 max-lg:place-items-center',
+                    )}
                     onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
                   >
                     <ChevronLeft className="size-4" aria-hidden />
@@ -195,15 +239,32 @@ export function LaterDateTimeFields({
                   <button
                     type="button"
                     aria-label="Следующий месяц"
-                    className="rounded-lg border border-border p-1.5 hover:bg-muted"
+                    className={cn(
+                      'rounded-lg border border-border p-1.5 hover:bg-muted',
+                      compactWeb && 'max-lg:grid max-lg:size-10 max-lg:place-items-center',
+                    )}
                     onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
                   >
                     <ChevronRight className="size-4" aria-hidden />
                   </button>
                 </div>
-                <div className="grid grid-cols-7 text-center text-sm">
+                <div
+                  className={cn(
+                    'grid grid-cols-7 text-center text-sm',
+                    compactWeb && 'max-lg:grid-rows-[36px]',
+                    compactWeb &&
+                      (onClearDate ? 'max-lg:auto-rows-[44px]' : 'max-lg:auto-rows-[52px]'),
+                  )}
+                >
                   {weekdays.map((day) => (
-                    <span key={day} aria-hidden className="py-2 text-xs text-muted-foreground">
+                    <span
+                      key={day}
+                      aria-hidden
+                      className={cn(
+                        'py-2 text-xs text-muted-foreground',
+                        compactWeb && 'max-lg:grid max-lg:place-items-center max-lg:py-0',
+                      )}
+                    >
                       {day}
                     </span>
                   ))}
@@ -221,6 +282,7 @@ export function LaterDateTimeFields({
                         disabled={outsideMonth || value < today}
                         className={cn(
                           'h-10 rounded enabled:hover:bg-muted enabled:aria-pressed:bg-[#52D6E1] enabled:aria-pressed:text-[#0F172A]',
+                          compactWeb && 'max-lg:m-auto max-lg:h-11 max-lg:w-full max-lg:max-w-11',
                           outsideMonth ? 'text-muted-foreground/60' : 'text-foreground',
                         )}
                         onClick={() => {

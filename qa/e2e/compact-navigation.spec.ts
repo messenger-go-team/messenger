@@ -15,8 +15,12 @@ test('tablet navigation remains accessible in short landscape with the network b
   await login(page, await register(request))
 
   // Exercise the real network banner without failing requests from the test backend.
-  await page.evaluate(() => window.dispatchEvent(new Event('offline')))
-  await expect(page.getByTestId('network-status-banner')).toBeVisible()
+  const banner = page.getByTestId('network-status-banner')
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
+    window.dispatchEvent(new Event('offline'))
+  })
+  await expect(banner).toBeVisible()
 
   const rail = page.getByRole('navigation', { name: 'Основная навигация' })
   const profile = rail.getByRole('link', { name: 'Профиль', exact: true })
@@ -55,28 +59,56 @@ test('tablet navigation remains accessible in short landscape with the network b
   await expect(page.getByRole('button', { name: 'Выйти', exact: true })).toBeVisible()
 })
 
-test('the Later privacy caption stays hidden in compact web but shows in Android Pilot', async ({
+test('the Later privacy caption and header rule match compact web without moving Android Pilot', async ({
   page, request,
 }) => {
-  await page.setViewportSize({ width: 360, height: 800 })
+  await page.setViewportSize({ width: 375, height: 812 })
   await login(page, await register(request))
   await page.getByRole('link', { name: 'Важно' }).click()
   const header = page.locator('[data-slot="android-later-header"]')
   const caption = header.getByText('Видно только вам', { exact: true })
-  await expect(header.getByRole('heading', { name: 'Требует внимания' })).toBeVisible()
-  await expect(caption).toBeHidden()
+  const title = header.getByRole('heading', { name: 'Требует внимания', exact: true })
+  await expect(title).toBeVisible()
+  const geometry = () => Promise.all([header.boundingBox(), title.boundingBox(), caption.boundingBox()])
+    .then(([frame, heading, label]) => frame && heading && label
+      ? [frame.height, heading.y - frame.y, label.y - heading.y - heading.height, label.height, label.x]
+      : null)
+  const headingTextTop = (heading: Locator) => heading.evaluate((element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    return range.getBoundingClientRect().y - element.closest('header')!.getBoundingClientRect().y
+  })
+  for (const [width, height, inset, titleTop] of [[375, 812, 16, 16], [768, 1024, 92, 40]]) {
+    await page.setViewportSize({ width, height })
+    await expect(caption).toBeVisible()
+    await expect(caption).toHaveCSS('color', 'rgb(148, 163, 184)')
+    await expect(header).toHaveCSS('border-bottom-width', '2px')
+    await expect(header).toHaveCSS('border-bottom-color', 'rgb(240, 243, 247)')
+    await expect.poll(geometry).toEqual([133, titleTop, 15, 20, inset])
+    await page.evaluate(() => document.fonts.ready)
+    const baseline = await headingTextTop(title)
+    const tabs = page.getByRole('navigation', { name: 'Основная навигация' })
+    const peers = width === 375 ? ['Чаты', 'Контакты', 'Профиль'] : ['Чаты', 'Профиль']
+    for (const peer of peers) {
+      await tabs.getByRole('link', { name: peer, exact: true }).click()
+      const other = page.getByRole('heading', { name: peer, exact: true })
+      await expect(other).toBeVisible()
+      await expect.poll(() => headingTextTop(other)).toBeCloseTo(baseline, 0)
+    }
+    await tabs.getByRole('link', { name: 'Важно', exact: true }).click()
+    await expect(title).toBeVisible()
+  }
 
   // CI uses the production bundle. Toggle the presentation marker that
   // staging launch sets, and check its actual rendered CSS.
+  await page.setViewportSize({ width: 360, height: 800 })
   await page.locator('html').evaluate((node) => node.setAttribute('data-android-pilot', ''))
   await expect(caption).toBeVisible()
-  await expect.poll(async () => {
-    const [frame, label] = await Promise.all([header.boundingBox(), caption.boundingBox()])
-    return frame && label ? [frame.height, label.y - frame.y, label.height] : null
-  }).toEqual([129, 76, 20])
+  await expect.poll(geometry).toEqual([129, 37, 15, 20, 16])
 
   await page.locator('html').evaluate((node) => node.removeAttribute('data-android-pilot'))
-  await expect(caption).toBeHidden()
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(caption).toBeVisible()
+  await expect(header).toHaveCSS('border-bottom-width', '1px')
+  await expect.poll(async () => (await header.boundingBox())?.height).toBe(108)
 })

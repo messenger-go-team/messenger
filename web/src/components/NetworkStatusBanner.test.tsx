@@ -1,5 +1,5 @@
 import { act, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NetworkStatusBanner } from '@/components/NetworkStatusBanner'
 import type { TransportState } from '@/ws'
 
@@ -20,6 +20,8 @@ describe('NetworkStatusBanner', () => {
     vi.stubGlobal('navigator', { onLine: true })
     mockTransport('connected')
   })
+
+  afterEach(() => vi.unstubAllGlobals())
 
   it('hides while online and WS connected', () => {
     render(<NetworkStatusBanner />)
@@ -47,11 +49,13 @@ describe('NetworkStatusBanner', () => {
     expect(screen.queryByTestId('network-status-banner')).not.toBeInTheDocument()
 
     act(() => {
+      vi.stubGlobal('navigator', { onLine: false })
       window.dispatchEvent(new Event('offline'))
     })
     expect(screen.getByTestId('network-status-banner')).toBeInTheDocument()
 
     act(() => {
+      vi.stubGlobal('navigator', { onLine: true })
       window.dispatchEvent(new Event('online'))
     })
     expect(screen.queryByTestId('network-status-banner')).not.toBeInTheDocument()

@@ -82,6 +82,20 @@ import { cn } from '@/lib/utils'
 import { ChatSearchPanel } from '@/features/chats/ChatSearchPanel'
 
 const DESKTOP_QUERY = `(min-width: ${BREAKPOINTS.desktop}px)`
+const COMPACT_QUERY = `(width < ${BREAKPOINTS.desktop}px)`
+const ACTION_SURFACE = '[data-message-action-surface]'
+// The feature's date popover is portaled independently of the reminder dialog.
+const ACTION_OVERLAY = '[data-message-action-overlay],[data-slot="later-calendar-popup"]'
+
+function subscribeToCompactLayout(onChange: () => void) {
+  const media = window.matchMedia?.(COMPACT_QUERY)
+  media?.addEventListener?.('change', onChange)
+  return () => media?.removeEventListener?.('change', onChange)
+}
+
+function isCompactLayout() {
+  return window.matchMedia?.(COMPACT_QUERY).matches ?? false
+}
 const HISTORY_PAGE_SIZE = 50
 const MAX_BODY_LENGTH = 4096
 /** Сколько держать подсветку после scrollIntoView. */
@@ -119,6 +133,11 @@ interface ChatThreadProps {
   onFocusConsumed?: () => void
   onMessageUnavailable?: () => void
   backTo?: 'contacts' | 'later'
+  /** The compact Web Later pane is a read-only context preview, not the normal thread. */
+  compactLaterPreview?: {
+    to: string
+    state?: { focusMessageId?: string; peerUsername?: string }
+  }
 }
 
 /** Окно переписки: REST-история вверх, WS send/ack/new, mark-read, индикатор связи. */
@@ -132,6 +151,7 @@ export function ChatThread({
   onFocusConsumed,
   onMessageUnavailable,
   backTo,
+  compactLaterPreview,
 }: ChatThreadProps) {
   const { user, accessToken, coordinatorEpoch } = useAuth()
   const { client, snapshot } = useWs()
@@ -143,6 +163,11 @@ export function ChatThread({
   const failedRetryPanelRef = useRef<HTMLButtonElement>(null)
   const failedRetryLabel = useId()
   const androidPilot = isAndroidTwa()
+  const compactWeb =
+    useSyncExternalStore(subscribeToCompactLayout, isCompactLayout, () => false) && !androidPilot
+  const readOnlyPreview = compactWeb && Boolean(compactLaterPreview)
+  const compactActions = compactWeb && !readOnlyPreview
+  const activeActionRowRef = useRef<HTMLLIElement>(null)
   const stickToBottomRef = useRef(true)
   const markedSeqRef = useRef(0)
   const markInFlightRef = useRef(false)
@@ -186,10 +211,57 @@ export function ChatThread({
     [accessBlocked, chatId, sounds],
   )
   const searchIdentity = `${userId}:${sessionEpoch}:${chatId}:${accessBlocked ? 'blocked' : 'active'}`
+  const [actionSelection, setActionSelection] = useState<{ identity: string; id: string } | null>(
+    null,
+  )
+  const activeActionId =
+    compactActions && actionSelection?.identity === searchIdentity ? actionSelection.id : null
+  if (actionSelection && activeActionId === null) setActionSelection(null)
   useLayoutEffect(() => {
-    if (accessBlocked) return
+    const list = listRef.current
+    const pill = activeActionRowRef.current?.querySelector(
+      '[data-slot="compact-message-action-pill"]',
+    )
+    if (!activeActionId || !list || !pill) return
+
+    // Sticky keeps the action beside the visible portion of a tall message. If the
+    // person taps a row with less than one pill visible, reveal only the extra pixels.
+    const viewport = list.getBoundingClientRect()
+    const { top, bottom, height } = pill.getBoundingClientRect()
+    if (bottom > viewport.bottom) {
+      list.scrollTop += Math.min(height + 2, Math.ceil(bottom - viewport.bottom + 2))
+    } else if (top < viewport.top) {
+      list.scrollTop -= Math.min(height + 2, Math.ceil(viewport.top - top + 2))
+    }
+  }, [activeActionId])
+  useEffect(() => {
+    if (!activeActionId) return
+    const dismissOutside = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (target.closest(ACTION_OVERLAY)) return
+      if (target.closest(ACTION_SURFACE) && activeActionRowRef.current?.contains(target)) return
+      setActionSelection(null)
+    }
+    const dismissWithEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (activeActionRowRef.current?.contains(document.activeElement)) {
+        event.preventDefault()
+        activeActionRowRef.current?.focus({ preventScroll: true })
+      }
+      setActionSelection(null)
+    }
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('keydown', dismissWithEscape)
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside)
+      document.removeEventListener('keydown', dismissWithEscape)
+    }
+  }, [activeActionId])
+  useLayoutEffect(() => {
+    if (accessBlocked || readOnlyPreview) return
     return () => client?.setTyping(chatId, false)
-  }, [accessBlocked, chatId, client])
+  }, [accessBlocked, chatId, client, readOnlyPreview])
   useLayoutEffect(() => {
     if (accessBlocked && peerId) client?.forgetPeerActivity(chatId, peerId)
   }, [accessBlocked, chatId, client, peerId])
@@ -220,7 +292,7 @@ export function ChatThread({
     key: string
   } | null>(null)
   const openFailedRetryKey =
-    failedRetryState?.identity === searchIdentity ? failedRetryState.key : null
+    !readOnlyPreview && failedRetryState?.identity === searchIdentity ? failedRetryState.key : null
   if (failedRetryState && openFailedRetryKey === null) setFailedRetryState(null)
   useLayoutEffect(() => {
     const list = listRef.current
@@ -271,22 +343,33 @@ export function ChatThread({
   // Keep the transaction identity separate from React state: a second tap,
   // a session change or closing the dialog can happen while HTTP is pending.
   const attachmentSendRef = useRef<symbol | null>(null)
-  const [pickerClient, setPickerClient] = useState(client)
-  if (pickerClient !== client) {
-    setPickerClient(client)
+  const [pickerContext, setPickerContext] = useState({ client, readOnlyPreview })
+  if (pickerContext.client !== client || pickerContext.readOnlyPreview !== readOnlyPreview) {
+    setPickerContext({ client, readOnlyPreview })
     if (picker?.sending) {
-      setPickerState({ ...picker, sending: false, sendError: 'Соединение изменилось. Повторите.' })
+      setPickerState({
+        ...picker,
+        sending: false,
+        sendError: readOnlyPreview
+          ? 'Режим просмотра изменился. Повторите.'
+          : 'Соединение изменилось. Повторите.',
+      })
     }
   }
   useLayoutEffect(() => {
     return () => {
       attachmentSendRef.current = null
     }
-  }, [searchIdentity, client])
+  }, [searchIdentity, client, readOnlyPreview])
   const [composerOverFeed, setComposerOverFeed] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [visibilityTick, setVisibilityTick] = useState(0)
   const [visibleSeqs, setVisibleSeqs] = useState<readonly number[]>([])
+  const [visibilityPreviewMode, setVisibilityPreviewMode] = useState(readOnlyPreview)
+  if (visibilityPreviewMode !== readOnlyPreview) {
+    setVisibilityPreviewMode(readOnlyPreview)
+    setVisibleSeqs([])
+  }
   const [showNewMessagesChip, setShowNewMessagesChip] = useState(false)
   const [newMessagesBoundary, setNewMessagesBoundary] = useState<{
     id: string
@@ -323,6 +406,13 @@ export function ChatThread({
     visibleSeqsRef.current = new Set()
     setVisibleSeqs([])
   }, [])
+
+  useLayoutEffect(() => {
+    if (!readOnlyPreview) return
+    // Do not carry intersections from an ordinary thread into or through the Later preview.
+    pendingMarkSeqRef.current = 0
+    visibleSeqsRef.current = new Set()
+  }, [readOnlyPreview])
 
   /** LATER-17 / #184: отказ в доступе общий для чата в сессии. */
   const showAccessDenied = useCallback(() => {
@@ -721,8 +811,12 @@ export function ChatThread({
     setFailedRetryState(null)
   }
 
+  if (activeActionId && !messages.some((message) => message.id === activeActionId)) {
+    setActionSelection(null)
+  }
+
   const showFeed = !accessBlocked && messages.length > 0
-  const feedOverlapsComposer = showFeed && viewStatus !== 'loading'
+  const feedOverlapsComposer = !readOnlyPreview && showFeed && viewStatus !== 'loading'
   const today = new Date()
   const yesterday = new Date(today)
   yesterday.setDate(today.getDate() - 1)
@@ -813,7 +907,7 @@ export function ChatThread({
   const latestPageEnd = latestReadAnchor?.chatId === chatId ? latestReadAnchor.seq : null
 
   useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return
+    if (readOnlyPreview || typeof IntersectionObserver === 'undefined') return
     if (viewStatus !== 'ready' && viewStatus !== 'empty') return
     const root = listRef.current
     if (!root) return
@@ -861,10 +955,10 @@ export function ChatThread({
       desktop?.removeEventListener?.('change', observe)
       observer.disconnect()
     }
-  }, [messages, viewStatus, visibilityTick])
+  }, [messages, readOnlyPreview, viewStatus, visibilityTick])
 
   useEffect(() => {
-    if (!client || !user || document.hidden) return
+    if (readOnlyPreview || !client || !user || document.hidden) return
     if (viewStatus !== 'ready' && viewStatus !== 'empty') return
     const base = client.getReceipts(chatId, user.id)?.readSeq ?? 0
     const seq = resolvePublicReadSeq({
@@ -883,6 +977,7 @@ export function ChatThread({
     client,
     history,
     latestPageEnd,
+    readOnlyPreview,
     snapshot.messages,
     snapshot.receipts,
     syncedCursor,
@@ -893,7 +988,7 @@ export function ChatThread({
   ])
 
   useEffect(() => {
-    if (!accessToken || !user || document.hidden) return
+    if (readOnlyPreview || !accessToken || !user || document.hidden) return
     if (viewStatus !== 'ready' && viewStatus !== 'empty') return
 
     const seqToMark = resolveMarkReadSeq({
@@ -934,6 +1029,7 @@ export function ChatThread({
     viewStatus,
     messages,
     onReadCommitted,
+    readOnlyPreview,
     sessionEpoch,
     snapshot.history,
     syncedCursor,
@@ -1018,6 +1114,7 @@ export function ChatThread({
     failedClientMsgId?: string,
   ) => {
     if (
+      readOnlyPreview ||
       accessBlocked ||
       !client ||
       !user ||
@@ -1054,7 +1151,7 @@ export function ChatThread({
   const send = (event: FormEvent) => {
     event.preventDefault()
     const body = draft.trim()
-    if (accessBlocked || picker || !body || !client || !user) return
+    if (readOnlyPreview || accessBlocked || picker || !body || !client || !user) return
     const error = queueMessage(body)
     if (!error) setDraft('')
     setSendError(error)
@@ -1072,7 +1169,7 @@ export function ChatThread({
   })
 
   const openAttachments = (kind: 'media' | 'file', failed?: ThreadMessage) => {
-    if (accessBlocked || !client || !accessToken) return
+    if (readOnlyPreview || accessBlocked || !client || !accessToken) return
     if (failed && (!failed.clientMsgId || failed.chatId !== chatId.toLowerCase())) return
     setSendError(null)
     client.setTyping(chatId, false)
@@ -1090,7 +1187,7 @@ export function ChatThread({
   }
 
   const sendAttachments = async () => {
-    if (!picker || attachmentSendRef.current || accessBlocked || !client) return
+    if (readOnlyPreview || !picker || attachmentSendRef.current || accessBlocked || !client) return
     const request = Symbol()
     attachmentSendRef.current = request
     setPickerState({ ...picker, sending: true, sendError: null })
@@ -1126,13 +1223,14 @@ export function ChatThread({
   }
 
   const retry = (message: ThreadMessage) => {
-    if (!client || !message.clientMsgId) return
+    if (readOnlyPreview || !client || !message.clientMsgId) return
     client.retryMessage(message.clientMsgId)
   }
 
   const title = peerUsername?.trim() || 'Чат'
-  const canSend = Boolean(draft.trim() && client && !accessBlocked)
+  const canSend = Boolean(!readOnlyPreview && draft.trim() && client && !accessBlocked)
   const canAttach = Boolean(
+    !readOnlyPreview &&
     accessToken &&
     client &&
     !accessBlocked &&
@@ -1393,10 +1491,29 @@ export function ChatThread({
                   : clock
               const hasCompactRetry =
                 !androidPilot &&
+                !readOnlyPreview &&
                 message.status === 'failed' &&
                 message.errorCode !== 'attachment_unavailable' &&
                 !message.attachments?.length
               const retryPanelOpen = hasCompactRetry && openFailedRetryKey === message.key
+              const selectable = Boolean(compactActions && message.id && accessToken)
+              const actionsActive = selectable && activeActionId === message.id
+              const activateActions = () => {
+                if (selectable && message.id) {
+                  setActionSelection({ identity: searchIdentity, id: message.id })
+                }
+              }
+              const menuBeforeBubble = message.mine === compactWeb
+              const messageMenu =
+                !readOnlyPreview && message.id && accessToken && (!compactWeb || actionsActive) ? (
+                  <MessageLaterMenu
+                    accessToken={accessToken}
+                    chatId={chatId}
+                    messageId={message.id}
+                    align={menuBeforeBubble ? 'start' : 'end'}
+                    compactPill={compactWeb}
+                  />
+                ) : null
               const highlight =
                 highlightedMessage && message.id === highlightedMessage.messageId
                   ? highlightedMessage.source
@@ -1427,10 +1544,33 @@ export function ChatThread({
                   ),
                 <li
                   key={message.key}
-                  ref={(node) => bindMessageNode(message, node)}
+                  ref={(node) => {
+                    bindMessageNode(message, node)
+                    if (actionsActive) activeActionRowRef.current = node
+                  }}
                   data-seq={message.seq}
                   data-message-id={message.id}
                   data-highlighted={highlight ? 'true' : undefined}
+                  data-message-actions-active={actionsActive || undefined}
+                  tabIndex={selectable ? 0 : undefined}
+                  onFocus={
+                    selectable
+                      ? (event) => {
+                          if (event.target === event.currentTarget) activateActions()
+                        }
+                      : undefined
+                  }
+                  onKeyDown={
+                    selectable
+                      ? (event) => {
+                          if (event.target !== event.currentTarget) return
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault()
+                            activateActions()
+                          }
+                        }
+                      : undefined
+                  }
                   className={cn(
                     'group/bubble flex items-end gap-1',
                     message.mine ? 'justify-end' : 'justify-start',
@@ -1439,16 +1579,26 @@ export function ChatThread({
                       'animate-in fade-in slide-in-from-bottom-1 duration-200',
                   )}
                 >
-                  {!message.mine && message.id && accessToken ? (
-                    <MessageLaterMenu
-                      accessToken={accessToken}
-                      chatId={chatId}
-                      messageId={message.id}
-                      align="start"
-                    />
-                  ) : null}
+                  {menuBeforeBubble ? messageMenu : null}
                   <div
                     data-photo-bubble={isPhotoGallery || undefined}
+                    data-message-action-surface={selectable || undefined}
+                    onClick={
+                      selectable
+                        ? (event) => {
+                            const target = event.target
+                            if (
+                              !(target instanceof Element) ||
+                              target.closest(
+                                'a,button,input,textarea,select,[role="button"],[contenteditable]',
+                              ) ||
+                              window.getSelection()?.toString()
+                            )
+                              return
+                            activateActions()
+                          }
+                        : undefined
+                    }
                     className={cn(
                       'flex min-w-0 max-w-[min(100%,480px)] flex-col text-sm',
                       isPhotoGallery
@@ -1468,7 +1618,8 @@ export function ChatThread({
                           ]
                         : [
                             'transition-[box-shadow] duration-1000 ease-out motion-reduce:transition-none',
-                            'group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-2 group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-primary',
+                            !compactWeb &&
+                              'group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-2 group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-primary',
                             message.mine
                               ? 'border-[#A5E8F0] bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4] shadow-[0_4px_12px_rgba(56,189,248,0.15)]'
                               : 'border-border bg-card shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
@@ -1482,6 +1633,7 @@ export function ChatThread({
                       retryPanelOpen && 'max-lg:mb-6',
                       message.status === 'sending' && 'opacity-80',
                       highlight === 'later' && 'ring-2 ring-primary',
+                      actionsActive && 'outline-1 outline-[#B2E8EC]',
                     )}
                   >
                     {message.attachments?.length ? (
@@ -1566,7 +1718,8 @@ export function ChatThread({
                       ) : message.mine ? (
                         <StatusLabel status={message.status} />
                       ) : null}
-                      {message.status === 'failed' &&
+                      {!readOnlyPreview &&
+                      message.status === 'failed' &&
                       message.errorCode === 'attachment_unavailable' ? (
                         <button
                           type="button"
@@ -1587,7 +1740,7 @@ export function ChatThread({
                           <RotateCcw className="size-3" aria-hidden="true" />
                           Выбрать вложения заново
                         </button>
-                      ) : message.status === 'failed' ? (
+                      ) : !readOnlyPreview && message.status === 'failed' ? (
                         <button
                           type="button"
                           id={retryPanelOpen ? failedRetryLabel : undefined}
@@ -1625,14 +1778,7 @@ export function ChatThread({
                       ) : null}
                     </div>
                   </div>
-                  {message.mine && message.id && accessToken ? (
-                    <MessageLaterMenu
-                      accessToken={accessToken}
-                      chatId={chatId}
-                      messageId={message.id}
-                      align="end"
-                    />
-                  ) : null}
+                  {!menuBeforeBubble ? messageMenu : null}
                 </li>,
               ]
             })}
@@ -1644,7 +1790,7 @@ export function ChatThread({
           </p>
         ) : null}
 
-        {latestPageEnd === null && viewStatus === 'ready' ? (
+        {!readOnlyPreview && latestPageEnd === null && viewStatus === 'ready' ? (
           <div className="flex justify-center pt-3">
             <Button type="button" variant="outline" size="sm" onClick={jumpToLatest}>
               К последним сообщениям
@@ -1654,98 +1800,115 @@ export function ChatThread({
       </div>
 
       <ChatReminderAnchor />
-      <form
-        onSubmit={send}
-        // Figma: 44 px controls on compact layouts, 40 px on desktop.
-        className={cn(
-          // Figma Composer mobile 477:53301 / tablet 477:53791: высота 64, поле и кнопка 44
-          'flex shrink-0 items-center gap-3 bg-background px-4 py-2.5 max-md:peer-data-[slot=chat-search-navigation]/search-navigation:hidden md:px-6 lg:relative lg:z-10 lg:h-(--chat-composer-height) lg:py-4',
-          feedOverlapsComposer &&
-            composerOverFeed &&
-            'lg:bg-background/70 lg:backdrop-blur-md lg:backdrop-saturate-50',
-        )}
-      >
-        <label htmlFor={composerId} className="sr-only">
-          Сообщение
-        </label>
-        {/* Keep the composer at 44 px on compact layouts and 40 px on desktop. */}
-        <div className="flex h-11 min-w-0 flex-1 items-center rounded-lg border border-border bg-card focus-within:border-[#94A3B8] lg:h-10">
-          <AttachmentPicker
-            key={searchIdentity}
-            disabled={!canAttach}
-            kind={picker?.kind ?? null}
-            files={attachmentDraft.files}
-            loadingLimits={attachmentDraft.loadingLimits}
-            limitsError={attachmentDraft.limitsError}
-            validationError={
-              picker?.sendError ??
-              attachmentDraft.validationError ??
-              attachmentDraft.selectionError ??
-              (attachmentLimits && !attachmentLimits.uploads_enabled
-                ? 'Загрузка новых файлов временно отключена'
-                : null)
-            }
-            totalBytes={attachmentDraft.totalBytes}
-            accept={acceptedAttachmentTypes}
-            mediaLabel="Фото"
-            limitDescription={attachmentLimitDescription}
-            fileLimit={attachmentLimits?.max_files_per_message}
-            canSend={
-              canAttach &&
-              attachmentLimits?.uploads_enabled === true &&
-              attachmentDraft.files.length > 0 &&
-              !attachmentDraft.validationError &&
-              !attachmentDraft.files.some((entry) => entry.status === 'uploading')
-            }
-            sending={picker?.sending}
-            caption={picker?.caption ?? ''}
-            maxCaptionLength={MAX_BODY_LENGTH}
-            onOpen={openAttachments}
-            onPick={attachmentDraft.addFiles}
-            onRemove={attachmentDraft.removeFile}
-            onRetry={(key) => void attachmentDraft.retryFile(key)}
-            onRetryLimits={() => void attachmentDraft.loadLimits()}
-            onCaptionChange={(caption) => {
-              setPickerState((current) =>
-                current ? { ...current, caption, sendError: null } : null,
-              )
-            }}
-            onSend={() => void sendAttachments()}
-            onClose={closeAttachments}
-          />
-          <Input
-            id={composerId}
-            value={draft}
-            onChange={(event) => {
-              const value = event.target.value
-              setDraft(value)
-              setSendError(null)
-              if (!accessBlocked) client?.setTyping(chatId, Boolean(value.trim()))
-            }}
-            onBlur={() => client?.setTyping(chatId, false)}
-            placeholder="Сообщение"
-            maxLength={MAX_BODY_LENGTH}
-            autoComplete="off"
-            className="h-full min-h-0 min-w-0 flex-1 border-0 bg-transparent py-0 pr-3 pl-1 shadow-none focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent"
-            aria-invalid={Boolean(sendError)}
-          />
-        </div>
-        <Button
-          type="submit"
-          size="icon"
-          // Active: brand cyan + glow; idle: pale circle + muted arrow
+      {readOnlyPreview && compactLaterPreview ? (
+        !accessBlocked && viewStatus === 'ready' ? (
+          <footer
+            data-slot="compact-later-preview-footer"
+            className="flex shrink-0 justify-center bg-background px-4 pt-2 pb-[max(34px,env(safe-area-inset-bottom))] max-md:peer-data-[slot=chat-search-navigation]/search-navigation:hidden md:pb-[max(44px,env(safe-area-inset-bottom))] [@media(max-height:500px)]:pb-3"
+          >
+            <Link
+              to={compactLaterPreview.to}
+              state={compactLaterPreview.state}
+              className="inline-flex h-11 w-[132px] shrink-0 items-center justify-center rounded-lg bg-gradient-to-b from-[#68E2DD] to-[#4DD4DE] text-sm font-medium text-slate-950 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              Открыть чат
+            </Link>
+          </footer>
+        ) : null
+      ) : (
+        <form
+          onSubmit={send}
+          // Figma: 44 px controls on compact layouts, 40 px on desktop.
           className={cn(
-            'size-11 shrink-0 rounded-full border-0 bg-none from-transparent to-transparent shadow-none disabled:opacity-100 lg:size-10',
-            canSend
-              ? 'bg-[var(--brand-button-to)] text-white shadow-[0_4px_16px_color-mix(in_oklab,var(--brand-button-to)_55%,transparent)] hover:opacity-95'
-              : 'bg-border text-[#8fa0b0]',
+            // Figma Composer mobile 477:53301 / tablet 477:53791: высота 64, поле и кнопка 44
+            'flex shrink-0 items-center gap-3 bg-background px-4 py-2.5 max-md:peer-data-[slot=chat-search-navigation]/search-navigation:hidden md:px-6 lg:relative lg:z-10 lg:h-(--chat-composer-height) lg:py-4',
+            feedOverlapsComposer &&
+              composerOverFeed &&
+              'lg:bg-background/70 lg:backdrop-blur-md lg:backdrop-saturate-50',
           )}
-          disabled={!canSend}
-          aria-label="Отправить"
         >
-          <ArrowUp className="size-5" strokeWidth={canSend ? 2.5 : 2} />
-        </Button>
-      </form>
+          <label htmlFor={composerId} className="sr-only">
+            Сообщение
+          </label>
+          {/* Keep the composer at 44 px on compact layouts and 40 px on desktop. */}
+          <div className="flex h-11 min-w-0 flex-1 items-center rounded-lg border border-border bg-card focus-within:border-[#94A3B8] lg:h-10">
+            <AttachmentPicker
+              key={searchIdentity}
+              disabled={!canAttach}
+              kind={picker?.kind ?? null}
+              files={attachmentDraft.files}
+              loadingLimits={attachmentDraft.loadingLimits}
+              limitsError={attachmentDraft.limitsError}
+              validationError={
+                picker?.sendError ??
+                attachmentDraft.validationError ??
+                attachmentDraft.selectionError ??
+                (attachmentLimits && !attachmentLimits.uploads_enabled
+                  ? 'Загрузка новых файлов временно отключена'
+                  : null)
+              }
+              totalBytes={attachmentDraft.totalBytes}
+              accept={acceptedAttachmentTypes}
+              mediaLabel="Фото"
+              limitDescription={attachmentLimitDescription}
+              fileLimit={attachmentLimits?.max_files_per_message}
+              canSend={
+                canAttach &&
+                attachmentLimits?.uploads_enabled === true &&
+                attachmentDraft.files.length > 0 &&
+                !attachmentDraft.validationError &&
+                !attachmentDraft.files.some((entry) => entry.status === 'uploading')
+              }
+              sending={picker?.sending}
+              caption={picker?.caption ?? ''}
+              maxCaptionLength={MAX_BODY_LENGTH}
+              onOpen={openAttachments}
+              onPick={attachmentDraft.addFiles}
+              onRemove={attachmentDraft.removeFile}
+              onRetry={(key) => void attachmentDraft.retryFile(key)}
+              onRetryLimits={() => void attachmentDraft.loadLimits()}
+              onCaptionChange={(caption) => {
+                setPickerState((current) =>
+                  current ? { ...current, caption, sendError: null } : null,
+                )
+              }}
+              onSend={() => void sendAttachments()}
+              onClose={closeAttachments}
+            />
+            <Input
+              id={composerId}
+              value={draft}
+              onChange={(event) => {
+                const value = event.target.value
+                setDraft(value)
+                setSendError(null)
+                if (!accessBlocked) client?.setTyping(chatId, Boolean(value.trim()))
+              }}
+              onBlur={() => client?.setTyping(chatId, false)}
+              placeholder="Сообщение"
+              maxLength={MAX_BODY_LENGTH}
+              autoComplete="off"
+              className="h-full min-h-0 min-w-0 flex-1 border-0 bg-transparent py-0 pr-3 pl-1 shadow-none focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent"
+              aria-invalid={Boolean(sendError)}
+            />
+          </div>
+          <Button
+            type="submit"
+            size="icon"
+            // Active: brand cyan + glow; idle: pale circle + muted arrow
+            className={cn(
+              'size-11 shrink-0 rounded-full border-0 bg-none from-transparent to-transparent shadow-none disabled:opacity-100 lg:size-10',
+              canSend
+                ? 'bg-[var(--brand-button-to)] text-white shadow-[0_4px_16px_color-mix(in_oklab,var(--brand-button-to)_55%,transparent)] hover:opacity-95'
+                : 'bg-border text-[#8fa0b0]',
+            )}
+            disabled={!canSend}
+            aria-label="Отправить"
+          >
+            <ArrowUp className="size-5" strokeWidth={canSend ? 2.5 : 2} />
+          </Button>
+        </form>
+      )}
       {sendError ? (
         <p className="px-4 pb-2 text-xs text-destructive" role="alert">
           {sendError}

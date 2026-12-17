@@ -133,6 +133,31 @@ function deliverMessage(mockWs: MockWebSocketServer, message: ReturnType<typeof 
 }
 
 describe('ChatListPage', () => {
+  it('places browser-offline status under the Chats heading and removes it on recovery', async () => {
+    const auth = await authValue()
+    const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true)
+    try {
+      renderChats(auth)
+      const title = await screen.findByRole('heading', { name: 'Чаты' })
+      const header = title.closest('header')!
+      expect(within(header).queryByRole('status')).not.toBeInTheDocument()
+
+      act(() => {
+        online.mockReturnValue(false)
+        window.dispatchEvent(new Event('offline'))
+      })
+      expect(within(header).getByRole('status')).toHaveTextContent(/^Нет соединения$/)
+
+      act(() => {
+        online.mockReturnValue(true)
+        window.dispatchEvent(new Event('online'))
+      })
+      expect(within(header).queryByRole('status')).not.toBeInTheDocument()
+    } finally {
+      online.mockRestore()
+    }
+  })
+
   it('updates peer activity without scrolling a thread near the bottom', async () => {
     const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
     renderChats(await authValue(), `/chats/${INITIAL_CHAT_ID}`, mockWs)

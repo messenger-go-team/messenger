@@ -1,3 +1,4 @@
+import { isAndroidTwa } from '@/android/twa'
 import { useTwaBack } from '@/android/useTwaBack'
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
@@ -105,6 +106,7 @@ function LaterList({
   loadError: string | null
 }) {
   const { user, logout } = useAuth()
+  const androidPilot = isAndroidTwa()
   const location = useLocation()
   const navigate = useNavigate()
   const { chatList } = useWs()
@@ -194,10 +196,22 @@ function LaterList({
         viewportLeft + (viewport?.width ?? window.innerWidth) - width - RESCHEDULE_VIEWPORT_INSET
       const maxTop =
         viewportTop + (viewport?.height ?? window.innerHeight) - height - RESCHEDULE_VIEWPORT_INSET
+      // Tablet: the clock's lower/right edges meet the popup's upper/right edges.
+      // Keep the existing desktop and Android Pilot placement.
+      const placeBelow = !androidPilot && !isDesktop()
       const right = anchor.right + RESCHEDULE_GAP
       const left = anchor.left - width - RESCHEDULE_GAP
-      const preferredLeft = right <= maxLeft || left < minLeft ? right : left
-      const preferredTop = anchor.top + (anchor.height - height) / 2
+      const preferredLeft = placeBelow
+        ? anchor.right - width
+        : right <= maxLeft || left < minLeft
+          ? right
+          : left
+      const above = anchor.top - height
+      const preferredTop = placeBelow
+        ? anchor.bottom > maxTop && above >= minTop
+          ? above
+          : anchor.bottom
+        : anchor.top + (anchor.height - height) / 2
 
       reschedulePopup.style.setProperty(
         '--later-reschedule-left',
@@ -225,7 +239,7 @@ function LaterList({
       viewport?.removeEventListener('resize', updatePosition)
       viewport?.removeEventListener('scroll', updatePosition)
     }
-  }, [groups, reschedulePopup, reschedulingId, visibleError, visibleStatus])
+  }, [androidPilot, groups, reschedulePopup, reschedulingId, visibleError, visibleStatus])
 
   async function onComplete(entryId: string) {
     if (!accessToken) return
@@ -323,8 +337,14 @@ function LaterList({
       >
         <header
           data-slot="android-later-header"
-          // Figma Sidebar Header (mobile 496:85124 / tablet 537:110256): заголовок 18/24, сверху 12+4 (планшет 24+12+4)
-          className="h-[108px] shrink-0 border-b border-border px-4 pt-4 max-lg:h-auto max-lg:pb-3 md:px-6 md:pt-10 lg:h-[108px] lg:px-4 lg:pt-[17px]"
+          // Match the title row used by the other web tabs; the caption and rule retain
+          // their own space. Android Pilot has its own offsets in android-pilot.css.
+          className={cn(
+            'h-[133px] shrink-0 border-b-2 border-[#F0F3F7] px-4 pt-4 md:px-6 md:pt-10 lg:h-[108px] lg:border-b lg:border-border lg:px-4 lg:pt-[17px] dark:border-border',
+            // In short landscape leave enough vertical room to scroll categories under the header.
+            !androidPilot &&
+              'max-lg:[@media(max-height:360px)]:h-auto max-lg:[@media(max-height:360px)]:pt-3 max-lg:[@media(max-height:360px)]:pb-3',
+          )}
         >
           <h1
             ref={headingRef}
@@ -333,8 +353,7 @@ function LaterList({
           >
             Требует внимания
           </h1>
-          {/* Компактный web скрывает подпись (#276); Android Pilot использует отдельный макет. */}
-          <p className="mt-3 text-sm/5 text-slate-500 max-lg:hidden lg:mt-[14px] lg:font-auth lg:text-[13px]">
+          <p className="mt-[15px] font-auth text-[13px]/5 text-[#94A3B8] lg:mt-[14px] lg:text-slate-500">
             Видно только вам
           </p>
         </header>
@@ -365,13 +384,34 @@ function LaterList({
                 const open =
                   group.items.length > 0 && (expandedGroups[group.key] ?? initiallyExpanded)
                 const Chevron = open ? ChevronUp : ChevronDown
+                const headingId = `later-group-${group.key}`
+                const labelId = `${headingId}-label`
                 return (
-                  <section key={group.key} aria-labelledby={`later-group-${group.key}`}>
-                    <h2 id={`later-group-${group.key}`} className="text-sm font-medium">
+                  <section key={group.key} aria-labelledby={headingId}>
+                    <h2
+                      id={headingId}
+                      aria-labelledby={labelId}
+                      data-android-later-inset
+                      className={cn(
+                        'relative flex min-h-[46px] items-center px-4 text-sm font-medium text-muted-foreground after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-border md:px-6 lg:px-4',
+                        !androidPilot && 'max-lg:min-h-11',
+                      )}
+                    >
+                      <span
+                        id={labelId}
+                        className={cn('min-w-0 flex-1', group.key === 'due' && 'text-destructive')}
+                      >
+                        {group.title}
+                      </span>
                       <button
                         type="button"
-                        data-android-later-inset
-                        className="flex min-h-[46px] w-full items-center gap-4 border-b border-border px-4 text-left text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:px-6 lg:px-4"
+                        className={cn(
+                          'flex shrink-0 items-center justify-end focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+                          androidPilot
+                            ? 'absolute inset-0 w-full gap-4 px-4'
+                            : 'max-lg:h-11 max-lg:w-[52px] max-lg:justify-between lg:absolute lg:inset-0 lg:w-full lg:gap-4 lg:px-4',
+                        )}
+                        aria-labelledby={labelId}
                         aria-expanded={open}
                         aria-description={`Напоминаний: ${group.items.length}`}
                         disabled={group.items.length === 0}
@@ -379,19 +419,28 @@ function LaterList({
                           setExpandedGroups((current) => ({ ...current, [group.key]: !open }))
                         }
                       >
-                        <span className={cn('flex-1', group.key === 'due' && 'text-destructive')}>
-                          {group.title}
-                        </span>
                         <span
                           aria-hidden
                           className={cn(
                             'flex h-[22px] min-w-[22px] items-center justify-center rounded-full px-1 text-xs tabular-nums',
+                            !androidPilot && 'max-lg:w-[22px] max-lg:px-0',
+                            !androidPilot && group.items.length > 99 && 'max-lg:text-[10px]',
                             GROUP_COLOR[group.key],
                           )}
                         >
-                          {group.items.length}
+                          {!androidPilot && group.items.length > 99 ? (
+                            <>
+                              <span className="lg:hidden">99+</span>
+                              <span className="max-lg:hidden">{group.items.length}</span>
+                            </>
+                          ) : (
+                            group.items.length
+                          )}
                         </span>
-                        <Chevron className="size-4 shrink-0" aria-hidden />
+                        <Chevron
+                          className={cn('size-4 shrink-0', !androidPilot && 'max-lg:size-5')}
+                          aria-hidden
+                        />
                       </button>
                     </h2>
                     {open ? (
@@ -438,6 +487,13 @@ function LaterList({
             peerId={selectedPeer?.[0].toLowerCase()}
             peerAvatarVersion={selectedPeerAvatarVersion}
             focusMessageId={selectedChat.messageId}
+            compactLaterPreview={{
+              to: `/chats/${selectedChat.chatId}`,
+              state: {
+                focusMessageId: selectedChat.messageId,
+                peerUsername: selectedPeerUsername ?? undefined,
+              },
+            }}
             onReadCommitted={chatList.invalidate}
             onMessageUnavailable={showUnavailableMessage}
             backTo="later"

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/api/auth'
 import { login } from '@/api/auth'
@@ -12,6 +12,7 @@ import { resetChatAccessBlocks } from '@/features/chats/chatAccessBlock'
 import { ChatThread } from '@/features/chats/ChatThread'
 import { WsProvider } from '@/features/ws/WsProvider'
 import { useWs } from '@/features/ws/useWs'
+import { BREAKPOINTS } from '@/lib/breakpoints'
 import { MockWebSocketServer } from '@/ws/mock/server'
 import { server } from '../../../mocks/server'
 import { INITIAL_CHAT_ID } from '../../../mocks/data/history'
@@ -71,6 +72,17 @@ function renderThread(
   )
 }
 
+function mockCompactWeb() {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query === `(width < ${BREAKPOINTS.desktop}px)`,
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+  }))
+}
+
 describe('ChatThread', () => {
   beforeEach(() => {
     class MockIntersectionObserver {
@@ -119,6 +131,166 @@ describe('ChatThread', () => {
     vi.unstubAllGlobals()
     resetChatAccessBlocks()
     vi.restoreAllMocks()
+  })
+
+  it('shows compact Web message actions only after activating a row', async () => {
+    mockCompactWeb()
+    const user = userEvent.setup()
+    renderThread(await authValue(), new MockWebSocketServer({ senderId: ALICE.id }))
+
+    const incoming = await screen.findByText('Да, договорились.')
+    const row = incoming.closest('li') as HTMLElement
+    const actionName = 'Действия с сообщением'
+    expect(screen.queryByRole('button', { name: actionName })).not.toBeInTheDocument()
+
+    await user.click(incoming)
+    const trigger = within(row).getByRole('button', { name: actionName })
+    expect(row).toHaveAttribute('data-message-actions-active', 'true')
+    expect(trigger).toHaveClass('size-11')
+    expect(trigger.closest('[data-message-action-surface]')).toBe(
+      incoming.closest('[data-message-action-surface]')?.nextElementSibling,
+    )
+    expect(within(row).queryByRole('button', { name: 'Ответить' })).not.toBeInTheDocument()
+
+    const outgoing = screen.getByText('Увидимся вечером?')
+    await user.click(outgoing)
+    expect(row).not.toHaveAttribute('data-message-actions-active')
+    expect(screen.getAllByRole('button', { name: actionName })).toHaveLength(1)
+    expect(
+      within(outgoing.closest('li') as HTMLElement).getByRole('button', { name: actionName }),
+    ).toBeVisible()
+
+    await user.click(screen.getByRole('heading', { name: 'bob_2' }))
+    expect(screen.queryByRole('button', { name: actionName })).not.toBeInTheDocument()
+
+    act(() => row.focus())
+    await user.click(within(row).getByRole('button', { name: actionName }))
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getByRole('menuitem', { name: 'Просто сохранить' })).toBeVisible()
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: actionName })).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(row).toHaveFocus()
+    expect(screen.queryByRole('button', { name: actionName })).not.toBeInTheDocument()
+  })
+
+  it('only nudges the feed as far as needed if an activated action pill is clipped', async () => {
+    mockCompactWeb()
+    const user = userEvent.setup()
+    renderThread(await authValue(), new MockWebSocketServer({ senderId: ALICE.id }))
+    const message = await screen.findByText('Да, договорились.')
+    const feed = await scrollThreadAwayFromBottom()
+    feed.scrollTop = 100
+    const pillTop = feed.getBoundingClientRect().bottom - 20
+    const originalRect = HTMLElement.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.dataset.slot === 'compact-message-action-pill') {
+        return new DOMRect(319, pillTop - (feed.scrollTop - 100), 44, 44)
+      }
+      return originalRect.call(this)
+    })
+
+    await user.click(message)
+    const trigger = screen.getByRole('button', { name: 'Действия с сообщением' })
+    const pill = trigger.parentElement
+    expect(pill).toHaveClass('sticky', 'top-1', 'bottom-1')
+    expect(feed.scrollTop).toBe(126)
+    expect(pill?.getBoundingClientRect().bottom).toBeLessThan(feed.getBoundingClientRect().bottom)
+  })
+
+  it('keeps the active row and reminder open while using the portaled calendar', async () => {
+    mockCompactWeb()
+    const user = userEvent.setup()
+    renderThread(await authValue(), new MockWebSocketServer({ senderId: ALICE.id }))
+
+    const message = await screen.findByText('Да, договорились.')
+    await user.click(message)
+    await user.click(screen.getByRole('button', { name: 'Действия с сообщением' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Выбрать время' }))
+    const reminder = await screen.findByRole('dialog', { name: 'Напомнить' })
+    await user.click(within(reminder).getByRole('textbox', { name: 'Дата' }))
+    await user.click(await screen.findByRole('button', { name: 'Следующий месяц' }))
+    expect(screen.getByRole('group', { name: 'Календарь' })).toBeVisible()
+    expect(reminder).toBeVisible()
+    expect(message.closest('li')).toHaveAttribute('data-message-actions-active', 'true')
+  })
+
+  it('shows the bookmarked context in compact Later without write controls or read receipts', async () => {
+    mockCompactWeb()
+    const target = '20000000-0000-4000-8000-000000000006'
+    const reads = vi.fn(() => new HttpResponse(null, { status: 204 }))
+    server.use(http.post(`/chats/${INITIAL_CHAT_ID}/read`, reads))
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, 6)
+
+    function Harness() {
+      const location = useLocation()
+      const preview = location.pathname === '/later'
+      const focus = preview ? target : location.state?.focusMessageId
+      return (
+        <ChatThread
+          key={location.pathname}
+          chatId={INITIAL_CHAT_ID}
+          peerUsername="bob_2"
+          focusMessageId={focus}
+          compactLaterPreview={
+            preview
+              ? {
+                  to: `/chats/${INITIAL_CHAT_ID}`,
+                  state: { focusMessageId: target, peerUsername: 'bob_2' },
+                }
+              : undefined
+          }
+        />
+      )
+    }
+
+    render(
+      <AuthContext.Provider value={auth}>
+        <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
+          <MemoryRouter initialEntries={['/later']}>
+            <HistoryCursorProbe />
+            <Harness />
+          </MemoryRouter>
+        </WsProvider>
+      </AuthContext.Provider>,
+    )
+
+    const selected = await screen.findByText('Да, договорились.')
+    expect(selected.closest('li')).toHaveAttribute('data-highlighted', 'true')
+    expect(screen.queryByLabelText('Сообщение')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Отправить' })).not.toBeInTheDocument()
+    fireEvent.click(selected)
+    expect(screen.queryByRole('button', { name: 'Действия с сообщением' })).not.toBeInTheDocument()
+
+    await waitFor(() =>
+      expect(mockWs.receivedReceipts.some((event) => event.type === 'message.delivered')).toBe(
+        true,
+      ),
+    )
+    expect(reads).not.toHaveBeenCalled()
+    expect(mockWs.receivedReceipts.filter((event) => event.type === 'message.read')).toEqual([])
+
+    const openChat = screen.getByRole('link', { name: 'Открыть чат' })
+    expect(openChat).toHaveAttribute('href', `/chats/${INITIAL_CHAT_ID}`)
+    expect(openChat).toHaveClass('w-[132px]', 'h-11')
+    await userEvent.click(openChat)
+    expect(await screen.findByLabelText('Сообщение')).toBeInTheDocument()
+    expect((await screen.findByText('Да, договорились.')).closest('li')).toHaveAttribute(
+      'data-highlighted',
+      'true',
+    )
+    expect(screen.queryByRole('link', { name: 'Открыть чат' })).not.toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'К последним сообщениям' }))
+    await waitFor(() => {
+      expect(reads).toHaveBeenCalled()
+      expect(mockWs.receivedReceipts.some((event) => event.type === 'message.read')).toBe(true)
+    })
   })
 
   it('restores outgoing status from a History receipt snapshot', async () => {

@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { MessageCircle, Plus, Search } from 'lucide-react'
+import { isAndroidTwa } from '@/android/twa'
 import type { UserSummary } from '@/api/auth'
 import { searchUsers } from '@/api/auth'
 import { createPersonalChat, type ChatListItem } from '@/api/history'
@@ -33,6 +34,7 @@ import {
 import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 import type { createChatListReader } from '@/features/ws/chatListReader'
 import { useWs } from '@/features/ws/useWs'
+import { useBrowserOnline } from '@/lib/useBrowserOnline'
 import { cn } from '@/lib/utils'
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -67,6 +69,8 @@ export function ChatListPage() {
   const { client, snapshot, chatList } = useWs()
   const { liveMessageVersion, recoveryVersion } = snapshot
   const { chatId } = useParams()
+  const online = useBrowserOnline()
+  const showMobileOffline = !online && !chatId && !isAndroidTwa()
   const location = useLocation()
   const navigate = useNavigate()
   const searchId = useId()
@@ -371,7 +375,10 @@ export function ChatListPage() {
           data-slot="android-chatlist-header"
           // Figma Sidebar Header (mobile 496:84208 / tablet 537:109528): отступы 12/16 и 12/24,
           // строка заголовка 32, на планшете ещё 24 сверху у колонки.
-          className="flex items-center justify-between gap-3 px-4 pt-3 pb-3 md:px-6 md:pt-9 lg:px-4 lg:pt-3"
+          className={cn(
+            'flex items-center justify-between gap-3 px-4 pt-3 pb-3 md:px-6 md:pt-9 lg:px-4 lg:pt-3',
+            showMobileOffline && 'max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-y-1',
+          )}
         >
           <h1 className="self-center font-auth text-lg/6 font-semibold tracking-normal lg:mt-[5px] lg:self-start">
             Чаты
@@ -386,6 +393,15 @@ export function ChatListPage() {
           >
             <Plus className="size-5" strokeWidth={2.5} />
           </Button>
+          {showMobileOffline ? (
+            <p
+              className="col-start-1 row-start-2 text-sm/5 text-[#EF4444] md:hidden dark:text-red-400"
+              data-slot="mobile-chat-offline-status"
+              role="status"
+            >
+              Нет соединения
+            </p>
+          ) : null}
         </header>
 
         <div

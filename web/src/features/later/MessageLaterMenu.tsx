@@ -116,12 +116,14 @@ export function MessageLaterMenu({
   messageId,
   disabled,
   align,
+  compactPill = false,
 }: {
   accessToken: string
   chatId: string
   messageId: string
   disabled?: boolean
   align?: 'start' | 'end'
+  compactPill?: boolean
 }) {
   const reminders = useOptionalLaterReminders()
   const [panel, setPanel] = useState<Panel>('closed')
@@ -327,6 +329,7 @@ export function MessageLaterMenu({
             <div
               ref={menuRef}
               role="menu"
+              data-message-action-overlay
               aria-label="Вернуться позже"
               className="py-1 max-md:p-[3px]"
               onKeyDown={onMenuKeyDown}
@@ -394,13 +397,18 @@ export function MessageLaterMenu({
 
   return (
     <div
+      data-message-action-surface={compactPill || undefined}
+      data-slot={compactPill ? 'compact-message-action-pill' : undefined}
       className={cn(
-        'relative transition-opacity',
-        // Touch / coarse pointer: always visible. Fine+hover: show on bubble hover/focus.
-        'opacity-100',
-        '[@media(hover:hover)_and_(pointer:fine)]:opacity-0',
-        '[@media(hover:hover)_and_(pointer:fine)]:group-hover/bubble:opacity-100',
-        'focus-within:opacity-100',
+        compactPill
+          ? 'sticky top-1 bottom-1 z-10 shrink-0 rounded-[14px] bg-card shadow-sm'
+          : [
+              'relative transition-opacity opacity-100',
+              // Non-compact touch keeps the existing trigger; mouse shows on hover/focus.
+              '[@media(hover:hover)_and_(pointer:fine)]:opacity-0',
+              '[@media(hover:hover)_and_(pointer:fine)]:group-hover/bubble:opacity-100',
+              'focus-within:opacity-100',
+            ],
         panel !== 'closed' && 'opacity-100',
         disabled && 'pointer-events-none opacity-0',
       )}
@@ -408,7 +416,10 @@ export function MessageLaterMenu({
       <button
         ref={triggerRef}
         type="button"
-        className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent"
+        className={cn(
+          'inline-flex items-center justify-center text-muted-foreground hover:bg-accent',
+          compactPill ? 'size-11 rounded-[14px]' : 'size-7 rounded-md',
+        )}
         aria-label="Действия с сообщением"
         aria-haspopup="menu"
         aria-expanded={panel !== 'closed'}
@@ -426,7 +437,7 @@ export function MessageLaterMenu({
           else closePanel(true)
         }}
       >
-        <MoreVertical className="size-4" />
+        <MoreVertical aria-hidden="true" className={compactPill ? 'size-5' : 'size-4'} />
       </button>
 
       {menu}
@@ -440,6 +451,7 @@ export function MessageLaterMenu({
         <Dialog.Portal>
           <Dialog.Backdrop className="fixed inset-0 z-40 bg-slate-900/10" />
           <Dialog.Popup
+            data-message-action-overlay
             initialFocus={dateRef}
             finalFocus={triggerRef}
             ref={setFloating}
