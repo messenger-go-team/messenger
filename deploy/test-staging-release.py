@@ -714,7 +714,7 @@ os.execv(probe, [probe, *sys.argv[1:]])
                 "-e", "POSTGRES_DB=messenger_stage", "-e", "POSTGRES_HOST=postgres", "-e", "POSTGRES_PORT=5432",
                 "-e", "POSTGRES_USER=postgres", "-e", "POSTGRES_PASSWORD=lab-owner", "-e", "POSTGRES_SSLMODE=disable",
                 "-v", f"{a}:/release:ro", "-w", "/release", "--entrypoint", "/release/migrate",
-                "postgres:18-alpine", "-service=history", "-direction=down", "-steps=4")
+                "postgres:18-alpine", "-service=history", "-direction=down", "-steps=5")
             assert sql("SELECT version,dirty FROM public.history_schema_migrations") == "5|f"
             v5_output = deploy(A, a, 0)
             assert "applying migrations before switching services (3:false,5:false)" in v5_output
