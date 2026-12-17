@@ -72,6 +72,7 @@ function MessageAttachmentCards({
       {attachments.map((file) => {
         const { id, file_name, media_type, size_bytes } = file
         const photo = byID.get(id)
+        const isPhotoTile = allMedia && attachmentRasterType(media_type) !== null
         const busy = downloadingIds?.has(id)
         const error = errors?.get(id)
         const TypeIcon = /^image\//i.test(media_type)
@@ -104,33 +105,35 @@ function MessageAttachmentCards({
               <span className="attachment-file-glyph" aria-hidden="true">
                 <TypeIcon />
               </span>
-              <div className="attachment-file-description">
-                <p className="attachment-file-name" title={file_name}>
-                  {file_name}
-                </p>
-                <div className="attachment-message-meta">
-                  {!allMedia && onDownload ? (
-                    <button
-                      type="button"
-                      className="attachment-download-link"
-                      aria-label={`${error ? 'Повторить скачивание' : 'Скачать'}: ${file_name}`}
-                      disabled={busy}
-                      onClick={() => onDownload(file)}
-                    >
-                      {busy ? 'Скачивание…' : error ? 'Повторить' : 'Скачать'}
-                    </button>
-                  ) : null}
-                  <p className="attachment-file-meta">
-                    {formatAttachmentSize(size_bytes)}
-                    {allMedia && busy ? ' · Скачивание…' : null}
+              {!isPhotoTile ? (
+                <div className="attachment-file-description">
+                  <p className="attachment-file-name" title={file_name}>
+                    {file_name}
                   </p>
+                  <div className="attachment-message-meta">
+                    {!allMedia && onDownload ? (
+                      <button
+                        type="button"
+                        className="attachment-download-link"
+                        aria-label={`${error ? 'Повторить скачивание' : 'Скачать'}: ${file_name}`}
+                        disabled={busy}
+                        onClick={() => onDownload(file)}
+                      >
+                        {busy ? 'Скачивание…' : error ? 'Повторить' : 'Скачать'}
+                      </button>
+                    ) : null}
+                    <p className="attachment-file-meta">
+                      {formatAttachmentSize(size_bytes)}
+                      {allMedia && busy ? ' · Скачивание…' : null}
+                    </p>
+                  </div>
                 </div>
-              </div>
+              ) : null}
               {allMedia && onDownload ? (
                 <button
                   type="button"
                   className="attachment-action attachment-download"
-                  aria-label={`${error ? 'Повторить скачивание' : 'Скачать'}: ${file_name}`}
+                  aria-label={`${busy ? 'Скачивание…' : error ? 'Повторить скачивание' : 'Скачать'}: ${file_name}`}
                   title={error ? 'Повторить скачивание' : 'Скачать'}
                   disabled={busy}
                   onClick={() => onDownload(file)}

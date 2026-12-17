@@ -18,7 +18,7 @@ import (
 const (
 	maxThumbnailSourceBytes = 10 << 20
 	maxThumbnailBytes       = 48 << 10
-	maxThumbnailEdge        = 320
+	maxThumbnailEdge        = 512
 	maxSourceEdge           = 8192
 )
 
@@ -93,10 +93,10 @@ func encodeThumbnail(ctx context.Context, source io.ReaderAt, size int64, kind s
 		return "", nil
 	}
 	// The derivative must save bytes, not just fit the absolute ceiling.
-	// Try smaller unique sizes for less compressible photos, without cropping.
+	// Prefer a larger image at moderate JPEG quality before reducing its dimensions.
 	limit := min(maxThumbnailBytes, int(size)-1)
 	var previous image.Point
-	for _, edge := range []int{maxThumbnailEdge, 256, 192, 128, 96} {
+	for _, edge := range []int{maxThumbnailEdge, 416, 320, 256, 192, 128, 96} {
 		width, height := cfg.Width, cfg.Height
 		if longest := max(width, height); longest > edge {
 			width, height = max(1, width*edge/longest), max(1, height*edge/longest)
@@ -115,15 +115,19 @@ func encodeThumbnail(ctx context.Context, source io.ReaderAt, size int64, kind s
 		out := boundedThumbnailBuffer{limit: limit}
 		media := "image/jpeg"
 		if rotated.Opaque() {
-			err = jpeg.Encode(&out, rotated, &jpeg.Options{Quality: 78})
+			err = jpeg.Encode(&out, rotated, &jpeg.Options{Quality: 82})
+			if errors.Is(err, errThumbnailSize) && ctx.Err() == nil {
+				out.buf.Reset()
+				err = jpeg.Encode(&out, rotated, &jpeg.Options{Quality: 72})
+			}
 		} else {
 			media = "image/png"
-			err = (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&out, rotated)
+			err = png.Encode(&out, rotated)
 		}
 		if err == nil && ctx.Err() == nil {
 			return media, out.buf.Bytes()
 		}
-		if !errors.Is(err, errThumbnailSize) {
+		if ctx.Err() != nil || !errors.Is(err, errThumbnailSize) {
 			return "", nil
 		}
 	}
