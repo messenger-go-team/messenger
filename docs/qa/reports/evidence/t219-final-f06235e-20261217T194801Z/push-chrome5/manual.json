@@ -1,0 +1,13 @@
+{
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "platform": "Windows / Chrome on Compik",
+  "source": "Manual operator observation, reported after the second test",
+  "testIntervalUtc": ["2026-12-17T20:22:05.126Z","2026-12-17T20:27:04.844Z"],
+  "record":"push.json",
+  "cases": [
+    {"kind":"message","notificationClicked":true,"result":"PASS","observed":"The expected chat opened"},
+    {"kind":"later","notificationClicked":true,"result":"PASS","observed":"The source message opened"}
+  ],
+  "automaticNavigationCaptured":false,
+  "limitations":"The operator confirmed both destinations. No screenshot, exact click time or programmatic verification of the opened message ID is available. Raw automated results are unchanged."
+}
