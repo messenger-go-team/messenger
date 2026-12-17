@@ -9,6 +9,8 @@ option go_package = "github.com/messenger-go-team/messenger/api/gen/history/v1;h
 // HistoryService is internal to chat -> history. See README.md for the MVP RPCs.
 service HistoryService {
   // SaveMessage checks membership and commits before returning OK.
+  // For the group pilot, check active membership atomically with the save
+  // (also on repeats); past participation and link access do not authorize writes.
   // Same key, body and ordered attachment IDs return the original result
   // with duplicate=true. A changed body or list returns ALREADY_EXISTS.
   // For a new message, link all attachments in the same transaction.
@@ -20,8 +22,12 @@ service HistoryService {
   // method for all attachment writes: older servers reject it before saving.
   rpc SaveMessageWithAttachments(SaveMessageWithAttachmentsRequest) returns (SaveMessageWithAttachmentsResponse);
   // GetChatMembers authorizes requester_id and returns current routing targets.
+  // For groups, only active members are routing targets. This is a snapshot,
+  // not a delivery grant: recheck active membership and visible source seq
+  // for each recipient at delivery, including delayed or replayed events.
   rpc GetChatMembers(GetChatMembersRequest) returns (GetChatMembersResponse);
   // CheckMembership is a snapshot, not authorization for a subsequent write.
+  // For groups, reports active membership; it does not grant message visibility.
   rpc CheckMembership(CheckMembershipRequest) returns (CheckMembershipResponse);
   // AdvanceReceipt is available for personal chats in stage 2.
   // Validate actor membership, chat type and seq in the same transaction as the
