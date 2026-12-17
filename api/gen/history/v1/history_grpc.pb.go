@@ -40,7 +40,9 @@ type HistoryServiceClient interface {
 	// For the group pilot, check active membership atomically with the save
 	// (also on repeats); past participation and link access do not authorize writes.
 	// Same key, body and ordered attachment IDs return the original result
-	// with duplicate=true. A changed body or list returns ALREADY_EXISTS.
+	// with duplicate=true only when the stored message has no reply target.
+	// A changed body or attachment list returns ALREADY_EXISTS, as does a key
+	// already used by SaveReply even when the body and attachments match.
 	// For a new message, link all attachments in the same transaction.
 	// INVALID_ARGUMENT: malformed input, unsupported chat type, or a violated
 	// attachment count or total size limit. FAILED_PRECONDITION: an attachment
@@ -48,6 +50,7 @@ type HistoryServiceClient interface {
 	SaveMessage(ctx context.Context, in *SaveMessageRequest, opts ...grpc.CallOption) (*SaveMessageResponse, error)
 	// SaveMessageWithAttachments requires nonempty attachment IDs. Use this
 	// method for non-reply attachment writes: older servers reject it before saving.
+	// The same idempotency rule as SaveMessage applies, including no reply target.
 	SaveMessageWithAttachments(ctx context.Context, in *SaveMessageWithAttachmentsRequest, opts ...grpc.CallOption) (*SaveMessageWithAttachmentsResponse, error)
 	// SaveReply is planned for #302. Never fall back to another save RPC:
 	// an older History must reject the method before persisting a plain message.
@@ -195,7 +198,9 @@ type HistoryServiceServer interface {
 	// For the group pilot, check active membership atomically with the save
 	// (also on repeats); past participation and link access do not authorize writes.
 	// Same key, body and ordered attachment IDs return the original result
-	// with duplicate=true. A changed body or list returns ALREADY_EXISTS.
+	// with duplicate=true only when the stored message has no reply target.
+	// A changed body or attachment list returns ALREADY_EXISTS, as does a key
+	// already used by SaveReply even when the body and attachments match.
 	// For a new message, link all attachments in the same transaction.
 	// INVALID_ARGUMENT: malformed input, unsupported chat type, or a violated
 	// attachment count or total size limit. FAILED_PRECONDITION: an attachment
@@ -203,6 +208,7 @@ type HistoryServiceServer interface {
 	SaveMessage(context.Context, *SaveMessageRequest) (*SaveMessageResponse, error)
 	// SaveMessageWithAttachments requires nonempty attachment IDs. Use this
 	// method for non-reply attachment writes: older servers reject it before saving.
+	// The same idempotency rule as SaveMessage applies, including no reply target.
 	SaveMessageWithAttachments(context.Context, *SaveMessageWithAttachmentsRequest) (*SaveMessageWithAttachmentsResponse, error)
 	// SaveReply is planned for #302. Never fall back to another save RPC:
 	// an older History must reject the method before persisting a plain message.
