@@ -157,9 +157,9 @@ func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 
-	// Presence storage may be writable while this replica's Pub/Sub is down.
-	// Recheck after the Redis reservation, before Nginx can see a 101.
-	if !ws.redisReadyForUpgrade() {
+	// The reservation may outlast cached History readiness. Recheck History
+	// and then Redis Pub/Sub while Nginx can still retry a 503.
+	if !ws.historyReadiness.ready(r.Context()) || !ws.redisReadyForUpgrade() {
 		writeHandshakeError(w, http.StatusServiceUnavailable)
 		return
 	}
