@@ -5,7 +5,7 @@ const path = require("node:path");
 const Ajv = require("ajv/dist/2020");
 const addFormats = require("ajv-formats");
 const YAML = require("yaml");
-const { specs } = require("./collection/schema.cjs");
+const { responseSchema, specs } = require("./collection/schema.cjs");
 
 const contract = YAML.parse(fs.readFileSync(
   path.resolve(__dirname, "../../../api/openapi/history-events.yaml"), "utf8",
@@ -139,9 +139,12 @@ function recovery(message) {
 
 /** Decision vectors for #305; these do not execute REST, RPC or a socket writer. */
 function reviewVectors() {
-  const operation = specs.history.paths["/chats/{chat_id}/read"].post;
-  const error = operation.responses["422"].content["application/json"];
-  assert.equal(error.example.code, "validation_error");
+  const { response: error, validate } = responseSchema("history", "/chats/{chat_id}/read", "post", 422);
+  const example = error.content["application/json"].example;
+  assert.equal(example.code, "validation_error");
+  assert.ok(validate(example), JSON.stringify(validate.errors));
+  assert.equal(validate({ ...example, code: "invalid_seq" }), false);
+  assert.ok(validate.errors.some((entry) => entry.instancePath === "/code" && entry.keyword === "const"));
 
   // 41 and 44 are creations. 42 is a mutation; 43 is unused. 44 remains
   // a creation position after deletion, but a later operation is not one.
@@ -161,7 +164,7 @@ function reviewVectors() {
       publicRead: next, publicDelivered: next } };
   }
   for (const mode of ["rest-read", "ws-read", "ws-delivered"]) {
-    const rejection = { http: [422, error.example.code], ws: "invalid_seq", rpc: "OUT_OF_RANGE",
+    const rejection = { http: [422, example.code], ws: "invalid_seq", rpc: "OUT_OF_RANGE",
       receipts, broadcast: false };
     assert.deepEqual(acknowledge({ mode, seq: 42 }), rejection);
     assert.deepEqual(acknowledge({ mode, seq: 43 }), rejection);
@@ -211,7 +214,89 @@ function reviewVectors() {
   assert.equal(handoff({ ordered: false }), "drop");
 }
 
+
+// NEW(41) was handed off before DELETE(42), but arrives after a fresh
+// snapshot. The new cache has no tombstone, and its absence is intentional.
+function lateNewAfterSnapshot(message) {
+  function installSnapshot(value) {
+    assert.ok(snapshot(value), JSON.stringify(snapshot.errors));
+    return { floor: value.snapshot_seq, cursor: value.snapshot_seq,
+      items: new Map(value.items.map((item) => [item.message.id, item])) };
+  }
+  function applyNew(cache, frame) {
+    if (frame.seq <= cache.floor) return false;
+    cache.items.set(frame.id, { status: "visible", version_seq: frame.seq, message: frame });
+    return true;
+  }
+  const delayed = { ...message, seq: 41 };
+  const cache = installSnapshot({ snapshot_seq: 42, last_message_seq: 41,
+    items: [], next_before_seq: null });
+  assert.equal(cache.items.has(delayed.id), false);
+  assert.equal(applyNew(cache, delayed), false);
+  assert.equal(cache.items.has(delayed.id), false);
+  assert.equal(cache.cursor, 42);
+
+  const next = { ...message, id: "40000000-0000-4000-8000-000000000043", seq: 43 };
+  assert.equal(applyNew(cache, next), true);
+  assert.equal(cache.cursor, 42); // WS did not commit REST progress.
+  const visible = { status: "visible", version_seq: 43, message: next };
+  const nextCache = installSnapshot({ snapshot_seq: 43, last_message_seq: 43,
+    items: [visible], next_before_seq: null });
+  assert.equal(applyNew(nextCache, { ...next, body: "old frame" }), false);
+  assert.deepEqual(nextCache.items.get(next.id), visible);
+}
+
+function attachmentRetryAfterDeletion(message) {
+  const attachment = message.attachments[0];
+  const chat_id = message.chat_id;
+  const client_msg_id = "50000000-0000-4000-8000-000000000001";
+  const firstEnvelopeId = "50000000-0000-4000-8000-000000000002";
+  const repeatEnvelopeId = "50000000-0000-4000-8000-000000000003";
+  const original = { message_id: message.id, seq: message.seq, created_at: message.created_at };
+  const command = { chat_id, client_msg_id, attachment_ids: [attachment.id], body: message.body };
+  let journal;
+  let deleted = false;
+  let creations = 0;
+  let broadcasts = 0;
+  function save(request) {
+    if (!journal) {
+      journal = { command: structuredClone(request), result: original };
+      creations++;
+      return { ...original, duplicate: false, attachments: [attachment] };
+    }
+    assert.deepEqual(request, journal.command);
+    return { ...journal.result, duplicate: true, attachments: deleted ? [] : [attachment] };
+  }
+  function handleSaved(id, result, supportsRedactedDuplicate = true) {
+    const ids = result.attachments.map(({ id }) => id);
+    const complete = ids.length === command.attachment_ids.length &&
+      ids.every((id, i) => id === command.attachment_ids[i]);
+    if (!complete && !(supportsRedactedDuplicate && result.duplicate && ids.length === 0))
+      return { type: "error", id, code: "internal_error" };
+    if (!result.duplicate) broadcasts++;
+    const { message_id, seq, created_at } = result;
+    return { type: "message.ack", id, payload: { chat_id, client_msg_id,
+      message_id, seq, created_at } };
+  }
+  // The client never sees firstAck. It retries the unchanged send after delete.
+  const firstAck = handleSaved(firstEnvelopeId, save(command));
+  assert.equal(firstAck.type, "message.ack");
+  deleted = true;
+  const recovered = save({ ...command });
+  assert.deepEqual(recovered, { ...original, duplicate: true, attachments: [] });
+  assert.equal(handleSaved(repeatEnvelopeId, recovered, false).code, "internal_error");
+  assert.deepEqual(handleSaved(repeatEnvelopeId, recovered), { ...firstAck, id: repeatEnvelopeId });
+  assert.equal(handleSaved(repeatEnvelopeId, { ...recovered, duplicate: false }).code, "internal_error");
+  assert.equal(handleSaved(repeatEnvelopeId, { ...recovered,
+    attachments: [{ ...attachment, id: original.message_id }] }).code, "internal_error");
+  assert.equal(creations, 1);
+  assert.equal(broadcasts, 1);
+}
+
 module.exports = (envelope, attachment) => {
-  recovery(budget(envelope, attachment));
+  const message = budget(envelope, attachment);
+  recovery(message);
   reviewVectors();
+  lateNewAfterSnapshot(message);
+  attachmentRetryAfterDeletion(message);
 };

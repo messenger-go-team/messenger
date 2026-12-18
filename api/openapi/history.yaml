@@ -558,7 +558,12 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiError'
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
+                  - type: object
+                    properties:
+                      code:
+                        const: validation_error
               example:
                 code: validation_error
                 message: Некорректный запрос.
