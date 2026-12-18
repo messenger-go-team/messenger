@@ -1009,6 +1009,10 @@ fi
             run(go, "test", "-v", "-count=1", "-run", "^TestChatReplicasThroughStagingIngress$",
                 "./deploy/staging-rootless", env=env | {"STAGING_CHAT_E2E_ORIGIN": origin,
                                                        "STAGING_CHAT_E2E_PROJECT": project})
+            run(go, "test", "-v", "-count=1", "-run", "^TestProductionIngressRetriesChatWithoutHistory$",
+                "./deploy/staging-rootless", env=env | {"STAGING_CHAT_E2E_ORIGIN": origin,
+                                                       "STAGING_CHAT_E2E_PROJECT": project,
+                                                       "STAGING_CHAT_E2E_JWT_SECRET": jwt})
             print("PASS: changed backend bundle at the same SHA, idempotent retry, and rollback")
             print("PASS: v2→v8, authenticated HTTPS receipts, A → B → duplicate B → failed Nginx, JS MIME and WSS → B → manual rollback A")
         finally:

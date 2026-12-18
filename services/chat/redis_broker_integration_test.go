@@ -269,13 +269,13 @@ func startRedisTestReplicaWithTiming(t *testing.T, redisURL, prefix string, hist
 	var ready atomic.Bool
 	ready.Store(true)
 	logger := newLogger(io.Discard, "chat", cfg.LogLevel)
-	ws := newWSEndpoint(cfg, &ready, timing, history, logger)
+	ws := newWSEndpoint(cfg, &ready, timing, history, nil, logger)
 	broker, err := newRedisBroker(redisBrokerConfig{URL: redisURL, Prefix: prefix}, ws.hub, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ws.setRedisBroker(broker)
-	server := httptest.NewServer(newServiceHandler(&ready, logger, ws, nil))
+	server := httptest.NewServer(newServiceHandler(logger, ws))
 	t.Cleanup(func() {
 		ws.stopAccepting()
 		ws.hub.forceClose()

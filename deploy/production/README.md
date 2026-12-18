@@ -122,12 +122,13 @@ python3 deploy/production/migrate-empty.py "$RELEASE_DIR"
 запустите сервисы с проверенными образами:
 
 ```bash
-docker compose --project-name messenger-production --env-file ~/messenger-production/secrets.env \
-  --env-file "$RELEASE_DIR/images.env" -f deploy/production/compose.yaml \
-  up -d --no-deps --no-build --pull never --wait auth history chat
-docker compose --project-name messenger-production --env-file ~/messenger-production/secrets.env \
-  --env-file "$RELEASE_DIR/images.env" -f deploy/production/compose.yaml \
-  up -d --no-deps --no-build --pull never --wait ingress
+prod_compose() {
+  env -u AUTH_IMAGE -u HISTORY_IMAGE -u CHAT_IMAGE docker compose --project-name messenger-production \
+    --env-file "$HOME/messenger-production/secrets.env" \
+    --env-file "$RELEASE_DIR/images.env" -f deploy/production/compose.yaml "$@"
+}
+prod_compose up -d --no-deps --no-build --pull never --wait auth history chat
+prod_compose up -d --no-deps --no-build --pull never --wait ingress
 ```
 
 Для этих сервисов статус `running` сам по себе не подтверждает готовность.
@@ -136,33 +137,56 @@ docker compose --project-name messenger-production --env-file ~/messenger-produc
 Проверьте аутентификацию Redis. Для Chat выполните отдельную проверку обеих
 реплик ниже. После проверки создайте и проверьте копию уже мигрированной БД.
 
+Для веб-сборки администратор создаёт отдельные каталоги
+`/var/lib/messenger/acme/production-web` и `production-web/releases`,
+принадлежащие `messenger-production` и доступные Nginx на чтение. Внутри
+контейнера внешнего Nginx этот путь доступен как
+`/var/www/acme/production-web`. Под учёткой `messenger-production` из
+checkout установите проверенный `web.zip`:
+
+```bash
+python3 deploy/staging-web.py install /var/lib/messenger/acme/production-web \
+  "$SHA" "${WEB_ARTIFACT_DIGEST#sha256:}" "$RELEASE_DIR/web.zip"
+```
+
+Установщик проверяет digest и структуру архива, публикует неизменяемые
+assets и возвращает относительный путь `releases/...`. Создайте `current` как
+относительную ссылку на этот путь. При замене веб-версии подготовьте новую
+ссылку и переименуйте её атомарно. Пока используется режим обслуживания,
+этот каталог не выдаётся посетителям.
+
 ### Две реплики Chat: применение, приёмка и возврат к одной
 
 Запишите отдельно **SHA приложения** (принятый QA, из `$RELEASE_DIR/REVISION`)
 и **SHA конфигурации** (коммит checkout, из которого запускается Compose).
 Для двух реплик нужен комплект, в котором Chat возвращает 503 до
-WebSocket-upgrade при неготовом Pub/Sub. Старый комплект, в том числе
-`f06235e`, с двумя репликами не используйте: для него оставьте прежнюю
-инфраструктурную конфигурацию с одной копией. Для нового комплекта
-согласуйте объём повторной приёмки и берите `$RELEASE_DIR/images.env` и веб
-из одного и того же проверенного комплекта.
+WebSocket-upgrade при неготовом Pub/Sub или недоступном History. Старый
+комплект (в том числе `f06235e`) с двумя репликами не используйте: для него
+оставьте прежнюю инфраструктурную конфигурацию с одной копией.
 
 При первом запуске команды выше автоматически создают две реплики Chat.
-На уже подготовленном стенде снаружи оставьте режим обслуживания, сначала
-проверьте новую конфигурацию, затем обновите только Chat и внутренний ingress.
-В том же checkout и с тем же `$RELEASE_DIR`:
+На уже подготовленном стенде оставьте снаружи режим обслуживания. Следующий
+блок обновляет только Chat и внутренний ingress, поэтому он допустим, **только
+если работающие Auth и History и активный веб уже из принятого QA комплекта**.
+Если проверка не проходит, остановитесь: не продолжайте блок и не открывайте
+маршрут. Переход на новый SHA выполняйте отдельной согласованной процедурой
+#220 для всей сборки, включая Auth, History и веб, с резервной копией и
+проверкой схемы рабочей БД. Не используйте для этого `migrate-empty.py`.
+
+Определите `prod_compose` как в разделе выше. Выполните блок целиком в том
+же checkout; `SHA` и `WEB_ARTIFACT_DIGEST`
+берите из принятого QA комплекта, а не с уже запущенных контейнеров:
 
 ```bash
-prod_compose() {
-  docker compose --project-name messenger-production \
-    --env-file "$HOME/messenger-production/secrets.env" \
-    --env-file "$RELEASE_DIR/images.env" -f deploy/production/compose.yaml "$@"
-}
-prod_compose config --quiet
-prod_compose up -d --no-deps --no-build --pull never --wait redis
-prod_compose run --rm --no-deps ingress nginx -t
-prod_compose up -d --no-deps --no-build --pull never --wait chat
-prod_compose up -d --no-deps --no-build --pull never --force-recreate ingress
+(
+  set -euo pipefail
+  python3 deploy/production/verify-active-release.py "$SHA" "$WEB_ARTIFACT_DIGEST" "$RELEASE_DIR"
+  prod_compose config --quiet
+  prod_compose up -d --no-deps --no-build --pull never --wait redis
+  prod_compose run --rm --no-deps ingress nginx -t
+  prod_compose up -d --no-deps --no-build --pull never --wait chat
+  prod_compose up -d --no-deps --no-build --pull never --force-recreate ingress
+)
 ```
 
 Команда `nginx -t` предполагает, что Auth и History уже запущены. Новый
@@ -170,6 +194,19 @@ prod_compose up -d --no-deps --no-build --pull never --force-recreate ingress
 Не применяйте настройки staging Redis: production использует свой пароль
 и отдельную сеть. PostgreSQL, миграции, секреты и внешний Nginx эта правка
 не меняет. До проверки обеих копий не снимайте режим обслуживания ради теста.
+
+После установки веб-сборки и переключения ссылки `current` выполните
+финальную проверку для **всех** компонентов. Она обязательна
+и при первом запуске. Не открывайте маршрут при ненулевом коде выхода:
+
+```bash
+python3 deploy/production/verify-active-release.py \
+  "$SHA" "$WEB_ARTIFACT_DIGEST" "$RELEASE_DIR" --include-chat
+```
+
+Проверка сверяет активный `current` внутри `releases` (SHA и digest веба),
+а также ID запущенных образов с образом, закреплённым по digest в комплекте,
+и его OCI-меткой ревизии. Затем выполните функциональную приёмку:
 
 1. `prod_compose ps chat` должен показать две healthy-реплики. Сверьте
    digest и метку `org.opencontainers.image.revision` каждого образа с
@@ -205,24 +242,6 @@ checkout или явно передавайте `--scale chat=1` при кажд
 Chat: новая конфигурация по умолчанию поднимет две копии. Том, образы
 и схему БД при этом откате не меняйте.
 
-Для веб-сборки администратор создаёт отдельные каталоги
-`/var/lib/messenger/acme/production-web` и `production-web/releases`,
-принадлежащие `messenger-production` и доступные Nginx на чтение. Внутри
-контейнера внешнего Nginx этот путь доступен как
-`/var/www/acme/production-web`. Под учёткой `messenger-production` из
-checkout установите проверенный `web.zip`:
-
-```bash
-python3 deploy/staging-web.py install /var/lib/messenger/acme/production-web \
-  "$SHA" "${WEB_ARTIFACT_DIGEST#sha256:}" "$RELEASE_DIR/web.zip"
-```
-
-Установщик проверяет digest и структуру архива, публикует неизменяемые
-assets и возвращает относительный путь `releases/...`. Создайте `current` как
-относительную ссылку на этот путь. При замене веб-версии подготовьте новую
-ссылку и переименуйте её атомарно. Пока используется режим обслуживания,
-этот каталог не выдаётся посетителям.
-
 Первый публичный релиз требует проверки TLS, HTTPS и авторизованного WSS.
 Результаты и SHA фиксируются в #220.
 
@@ -247,9 +266,11 @@ webroot `/var/lib/messenger/acme` на хосте. Затем включаетс
 reload внешнего Nginx. Проверьте таймер Certbot и пробное продление с
 deploy-hook, затем убедитесь, что Nginx действительно перечитал сертификат.
 
-Перед включением маршрута в #220 проверенный веб-релиз размещается в
-`/var/www/acme/production-web`, затем `production-route.inc` заменяется
-содержимым `edge-route.conf`. При публичном релизе `production-http.inc`
+Перед включением маршрута в #220 проверьте, что `current` указывает на
+установленный QA-комплект и финальная команда `verify-active-release.py`
+с `--include-chat` успешна для выбранного SHA. При ошибке оставьте режим
+обслуживания. Затем `production-route.inc` заменяется содержимым
+`edge-route.conf`. При публичном релизе `production-http.inc`
 заменяется содержимым `edge-http-release.conf`, который сохраняет ACME и
 перенаправляет остальные HTTP-запросы на HTTPS с кодом 308. При сбое верните `edge-maintenance.conf`,
 проверьте `nginx -t`, выполните reload и убедитесь в ответе 503. Внутренние

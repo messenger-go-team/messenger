@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
-	"sync/atomic"
 	"time"
 
 	historyv1 "github.com/messenger-go-team/messenger/api/gen/history/v1"
@@ -55,7 +54,7 @@ func requestLogging(logger *slog.Logger, next http.Handler) http.Handler {
 }
 
 // WebSocket authentication runs inside the endpoint, before the HTTP upgrade.
-func newServiceHandler(ready *atomic.Bool, logger *slog.Logger, ws *wsEndpoint, historyHealth healthpb.HealthClient) http.Handler {
+func newServiceHandler(logger *slog.Logger, ws *wsEndpoint) http.Handler {
 	mux := http.NewServeMux()
 	connections := prometheus.NewGaugeFunc(prometheus.GaugeOpts{
 		Name: "chat_active_websocket_connections",
@@ -71,16 +70,8 @@ func newServiceHandler(ready *atomic.Bool, logger *slog.Logger, ws *wsEndpoint, 
 		writeHealth(w, r, http.StatusOK, "{\"status\":\"ok\"}\n")
 	})
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
-		available := ready.Load()
-		if available && historyHealth != nil {
-			ctx, cancel := context.WithTimeout(r.Context(), time.Second)
-			defer cancel()
-			result, err := historyHealth.Check(ctx, &healthpb.HealthCheckRequest{
-				Service: historyv1.HistoryService_ServiceDesc.ServiceName,
-			})
-			available = err == nil && result.GetStatus() == healthpb.HealthCheckResponse_SERVING
-		}
-		if !available || !ready.Load() || (ws.redis != nil && (!ws.redis.Ready() || !ws.state.presenceReady())) {
+		if !ws.ready.Load() || !ws.historyReady(r.Context()) || !ws.ready.Load() ||
+			(ws.redis != nil && (!ws.redis.Ready() || !ws.state.presenceReady())) {
 			writeHealth(w, r, http.StatusServiceUnavailable, "{\"status\":\"not_ready\"}\n")
 			return
 		}
@@ -88,6 +79,19 @@ func newServiceHandler(ready *atomic.Bool, logger *slog.Logger, ws *wsEndpoint, 
 	})
 	mux.Handle("/ws", ws)
 	return requestLogging(logger, recoverPanic(mux))
+}
+
+// Use the same bounded gRPC service check for HTTP readiness and socket admission.
+func (ws *wsEndpoint) historyReady(ctx context.Context) bool {
+	if ws.historyHealth == nil {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	result, err := ws.historyHealth.Check(ctx, &healthpb.HealthCheckRequest{
+		Service: historyv1.HistoryService_ServiceDesc.ServiceName,
+	})
+	return err == nil && result.GetStatus() == healthpb.HealthCheckResponse_SERVING
 }
 
 func writeHealth(w http.ResponseWriter, r *http.Request, status int, body string) {

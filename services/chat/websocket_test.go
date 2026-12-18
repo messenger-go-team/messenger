@@ -28,8 +28,8 @@ func TestWSHandshake(t *testing.T) {
 	var ready atomic.Bool
 	ready.Store(true)
 	logger := newLogger(io.Discard, "chat", cfg.LogLevel)
-	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), nil, logger)
-	server := httptest.NewServer(newServiceHandler(&ready, logger, ws, nil))
+	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), nil, nil, logger)
+	server := httptest.NewServer(newServiceHandler(logger, ws))
 	defer server.Close()
 
 	token := signTestToken(t, time.Now().Add(time.Minute))
@@ -95,7 +95,7 @@ func TestWSHandshakeRejectsUnreadyRedisBroker(t *testing.T) {
 	var ready atomic.Bool
 	ready.Store(true)
 	logger := newLogger(io.Discard, "chat", cfg.LogLevel)
-	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), nil, logger)
+	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), nil, nil, logger)
 	// Model an unready subscriber without relying on Redis or network timing.
 	broker := &redisBroker{ctx: t.Context()}
 	broker.publisherReady.Store(true)
@@ -203,8 +203,8 @@ func TestWSGracefulShutdown(t *testing.T) {
 	cfg := testConfig(t)
 	var ready atomic.Bool
 	logger := newLogger(io.Discard, "chat", cfg.LogLevel)
-	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), nil, logger)
-	handler := newServiceHandler(&ready, logger, ws, nil)
+	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), nil, nil, logger)
+	handler := newServiceHandler(logger, ws)
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -322,8 +322,8 @@ func startTestWSEndpointWithConfig(t *testing.T, cfg config, timing wsTiming, hi
 	var ready atomic.Bool
 	ready.Store(true)
 	logger := newLogger(io.Discard, "chat", cfg.LogLevel)
-	ws := newWSEndpoint(cfg, &ready, timing, history, logger)
-	server := httptest.NewServer(newServiceHandler(&ready, logger, ws, nil))
+	ws := newWSEndpoint(cfg, &ready, timing, history, nil, logger)
+	server := httptest.NewServer(newServiceHandler(logger, ws))
 	t.Cleanup(func() {
 		ws.stopAccepting()
 		ws.hub.forceClose()

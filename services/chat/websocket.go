@@ -15,6 +15,7 @@ import (
 	historyv1 "github.com/messenger-go-team/messenger/api/gen/history/v1"
 	"github.com/messenger-go-team/messenger/pkg/jwtauth"
 	"github.com/prometheus/client_golang/prometheus"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
 const wsProtocol = "messenger.v1"
@@ -37,6 +38,7 @@ type wsEndpoint struct {
 	state          *redisState
 	typing         typingTracker
 	history        historyv1.HistoryServiceClient
+	historyHealth  healthpb.HealthClient
 	historyTimeout time.Duration
 	sendLimiter    *sendLimiter
 	sendRejections prometheus.Counter
@@ -49,7 +51,7 @@ type wsEndpoint struct {
 }
 
 func newWSEndpoint(cfg config, ready *atomic.Bool, timing wsTiming,
-	history historyv1.HistoryServiceClient, logger *slog.Logger,
+	history historyv1.HistoryServiceClient, historyHealth healthpb.HealthClient, logger *slog.Logger,
 ) *wsEndpoint {
 	hub := newConnectionHub()
 	if timing.presenceRefresh <= 0 {
@@ -69,6 +71,7 @@ func newWSEndpoint(cfg config, ready *atomic.Bool, timing wsTiming,
 		broker:         memoryBroker{hub: hub},
 		typing:         typingTracker{byUser: make(map[string]map[string]*typingGroup)},
 		history:        history,
+		historyHealth:  historyHealth,
 		historyTimeout: cfg.HistoryRPCTimeout,
 		sendLimiter:    newSendLimiter(cfg.SendInterval, cfg.SendBurst, time.Now),
 		receiptLimiter: newSendLimiter(wsReceiptInterval, wsReceiptBurst, time.Now),
@@ -126,7 +129,9 @@ func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeHandshakeError(w, http.StatusUnauthorized)
 		return
 	}
-	if !ws.redisReadyForUpgrade() || !ws.admit() {
+	// Check History only after validating Origin and JWT, before reserving presence.
+	// Nginx can still retry a 503 here, but cannot move an upgraded socket.
+	if !ws.redisReadyForUpgrade() || !ws.historyReady(r.Context()) || !ws.admit() {
 		writeHandshakeError(w, http.StatusServiceUnavailable)
 		return
 	}
