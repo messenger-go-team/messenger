@@ -52,7 +52,7 @@ type HistoryServiceClient interface {
 	// method for non-reply attachment writes: older servers reject it before saving.
 	// The same idempotency rule as SaveMessage applies, including no reply target.
 	SaveMessageWithAttachments(ctx context.Context, in *SaveMessageWithAttachmentsRequest, opts ...grpc.CallOption) (*SaveMessageWithAttachmentsResponse, error)
-	// SaveReply is planned for #302. Never fall back to another save RPC:
+	// SaveReply persists a reply to a message in a personal chat (#302). Never fall back:
 	// an older History must reject the method before persisting a plain message.
 	// For a new reply, authorize the same-chat original in the save transaction.
 	// PERMISSION_DENIED: reply chat missing or sender not a member.
@@ -210,7 +210,7 @@ type HistoryServiceServer interface {
 	// method for non-reply attachment writes: older servers reject it before saving.
 	// The same idempotency rule as SaveMessage applies, including no reply target.
 	SaveMessageWithAttachments(context.Context, *SaveMessageWithAttachmentsRequest) (*SaveMessageWithAttachmentsResponse, error)
-	// SaveReply is planned for #302. Never fall back to another save RPC:
+	// SaveReply persists a reply to a message in a personal chat (#302). Never fall back:
 	// an older History must reject the method before persisting a plain message.
 	// For a new reply, authorize the same-chat original in the save transaction.
 	// PERMISSION_DENIED: reply chat missing or sender not a member.
