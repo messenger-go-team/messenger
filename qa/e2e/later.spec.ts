@@ -195,8 +195,19 @@ test('compact Later uses the counter and arrow hit target and opens a read-only 
     data: { chat_id: chatId, message_id: messageId, due_at: null },
   })
   expect(saved.status()).toBe(201)
+  const { entry } = await saved.json()
+  expect(entry).toMatchObject({ message: { id: messageId, chat_id: chatId } })
 
   await page.bringToFront()
+  // The direct API write bypasses the browser's reminder store. Reload the
+  // chat list and observe the fresh browser response rather than racing polling.
+  const refreshed = waitForResponse(page, 'GET', '/later')
+  await page.reload()
+  const snapshot = await refreshed
+  expect(snapshot.status()).toBe(200)
+  expect(await snapshot.json()).toMatchObject({
+    entries: [{ id: entry.id, message: { id: messageId, chat_id: chatId } }],
+  })
   expect(await page.evaluate(() => document.hidden)).toBe(false)
   const unreadCount = async () => {
     const response = await request.get('/chats', { headers: { Authorization: `Bearer ${token}` } })
@@ -207,8 +218,9 @@ test('compact Later uses the counter and arrow hit target and opens a read-only 
   await expect.poll(unreadCount).toBe(1)
 
   await openLater(page)
-  const heading = page.getByRole('heading', { name: 'Без срока', exact: true })
-  const button = heading.getByRole('button', { name: 'Без срока', exact: true })
+  const group = page.getByRole('region', { name: 'Без срока', exact: true })
+  const heading = group.getByRole('heading', { name: 'Без срока', exact: true })
+  const button = group.getByRole('button', { name: 'Без срока', exact: true })
   await expect(button).toHaveAttribute('aria-description', 'Напоминаний: 1')
   for (const [width, height] of [[375, 812], [768, 1024]]) {
     await page.setViewportSize({ width, height })
