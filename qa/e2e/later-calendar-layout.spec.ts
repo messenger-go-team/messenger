@@ -15,6 +15,15 @@ async function dimensions(locator: Locator) {
   return box ? [box.x, box.y, box.width, box.height].map(Math.round) : null
 }
 
+async function expectCompactDateTimeFields(dialog: Locator) {
+  for (const name of ['Дата', 'Часы', 'Минуты']) {
+    const field = dialog.getByLabel(name, { exact: true })
+    await expect(field).toHaveCSS('font-size', '16px')
+    await expect(field).toHaveCSS('line-height', '24px')
+    await expect.poll(() => field.evaluate((input) => input.scrollWidth <= input.clientWidth)).toBe(true)
+  }
+}
+
 test('reminder calendars fit a tablet and remain centered and scrollable on phones', async ({
   page,
   peer,
@@ -57,7 +66,10 @@ test('reminder calendars fit a tablet and remain centered and scrollable on phon
 
   await page.setViewportSize({ width: 768, height: 1024 })
   await message.getByText(body, { exact: true }).click()
-  await openChatCalendar()
+  await actions.click()
+  await page.getByRole('menuitem', { name: 'Выбрать время', exact: true }).click()
+  await expectCompactDateTimeFields(reminder)
+  await date.click()
   await expect(calendar).toHaveCSS('width', '343px')
   await page.setViewportSize({ width: 375, height: 812 })
   await expect.poll(() => dimensions(calendar)).toEqual([16, 196, 343, 420])
@@ -124,14 +136,21 @@ test('reminder calendars fit a tablet and remain centered and scrollable on phon
     name: 'Перенести напоминание',
     exact: true,
   })
+  await expectCompactDateTimeFields(reschedule)
   await reschedule.getByLabel('Дата', { exact: true }).click()
-  await expect(calendar).toHaveCSS('width', '343px')
+  const dateSurface = calendar.getByRole('group', { name: 'Календарь', exact: true })
+  const cancel = calendar.getByRole('button', { name: 'Отмена', exact: true })
+  await expect(dateSurface).toHaveCSS('width', '343px')
+  await expect(dateSurface).toHaveCSS('height', '420px')
   await page.setViewportSize({ width: 375, height: 812 })
-  await expect.poll(() => dimensions(calendar)).toEqual([16, 196, 343, 420])
+  // The rendered date surface stays centered; the real reschedule actions are
+  // a sibling after it, inside the same scrollable and focus-managed popover.
+  await expect.poll(() => dimensions(dateSurface)).toEqual([16, 196, 343, 420])
+  await expect(dateSurface.getByRole('button', { name: 'Отмена', exact: true })).toHaveCount(0)
+  await expect.poll(async () => (await cancel.boundingBox())?.y ?? 0).toBeGreaterThan(616)
   await page.setViewportSize({ width: 375, height: 240 })
   await expect.poll(() => dimensions(calendar)).toEqual([16, 8, 343, 224])
 
-  const cancel = calendar.getByRole('button', { name: 'Отмена', exact: true })
   await cancel.scrollIntoViewIfNeeded()
   await expect.poll(() => calendar.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
   await cancel.click()

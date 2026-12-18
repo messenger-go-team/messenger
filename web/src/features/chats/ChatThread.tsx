@@ -20,6 +20,7 @@ import {
   ArrowLeft,
   Check,
   CheckCheck,
+  ChevronLeft,
   CircleAlert,
   LoaderCircle,
   MessageCircle,
@@ -49,6 +50,7 @@ import { MessageAttachments } from '@/features/attachments/MessageAttachments'
 import {
   areMessageAttachmentsMedia,
   areMessageAttachmentsPhotos,
+  attachmentRasterType,
 } from '@/features/attachments/mediaKind'
 import { useAttachmentDownload } from '@/features/attachments/useAttachmentDownload'
 import { useAttachmentPreview } from '@/features/attachments/useAttachmentPreview'
@@ -63,7 +65,10 @@ import {
   subscribeChatAccess,
 } from '@/features/chats/chatAccessBlock'
 import { broadcastReadCommitted } from '@/features/chats/chatReadSync'
-import { connectionStatusLabel } from '@/features/chats/connectionStatus'
+import {
+  compactConnectionNoticeLabel,
+  connectionStatusLabel,
+} from '@/features/chats/connectionStatus'
 import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 import {
   formatChatDay,
@@ -75,6 +80,7 @@ import { resolvePublicReadSeq } from '@/features/chats/publicReceiptBoundary'
 import { mergeThreadMessages, type ThreadMessage } from '@/features/chats/mergeThreadMessages'
 import { BREAKPOINTS } from '@/lib/breakpoints'
 import { dismissVirtualKeyboardAfterSend } from '@/lib/dismissVirtualKeyboard'
+import { useBrowserOnline } from '@/lib/useBrowserOnline'
 import { MessageLaterMenu } from '@/features/later/MessageLaterMenu'
 import { useOptionalLaterReminders } from '@/features/later/useLaterReminders'
 import { useWs } from '@/features/ws/useWs'
@@ -903,6 +909,25 @@ export function ChatThread({
   }, [notice])
 
   const connectionLabel = connectionStatusLabel(snapshot.transport)
+  const browserOnline = useBrowserOnline()
+  // A Later preview keeps its previous offline-only treatment. A normal thread
+  // owns one mobile notice for both disruptions, including when search hides its header.
+  const mobileConnectionLabel =
+    !androidPilot && (!readOnlyPreview || (!browserOnline && !searchOpen))
+      ? compactConnectionNoticeLabel(snapshot.transport, browserOnline)
+      : null
+  const mobileConnectionNotice = mobileConnectionLabel ? (
+    <p
+      data-slot="mobile-chat-offline-status"
+      role="status"
+      className={cn(
+        'text-center text-sm/5 text-[#EF4444] md:hidden dark:text-red-400',
+        searchOpen ? 'shrink-0 bg-card py-1' : 'basis-full',
+      )}
+    >
+      {mobileConnectionLabel}
+    </p>
+  ) : null
   const syncedCursor = client?.getSyncedCursor(chatId) ?? 0
   const latestPageEnd = latestReadAnchor?.chatId === chatId ? latestReadAnchor.seq : null
 
@@ -1252,6 +1277,10 @@ export function ChatThread({
     snapshot.typing.some(
       (entry) => entry.chat_id === chatId.toLowerCase() && entry.user_id === peerId,
     )
+  const presenceStatus = peerPresence?.status ?? 'unknown'
+  const showPresenceLabel = !compactWeb || presenceStatus !== 'unknown'
+  const minimalEmptyThread = compactWeb || backTo === 'contacts'
+  const compactLoadingComposer = compactWeb && viewStatus === 'loading'
 
   return (
     <section
@@ -1264,8 +1293,10 @@ export function ChatThread({
           // Figma Chat Header mobile 477:52106 / tablet 477:53736: 72, отступы 16/24, «назад» 44, аватар 36
           'flex min-h-[72px] shrink-0 items-center gap-3 border-b border-border bg-card px-4 py-3 md:px-6 lg:pr-6 lg:pl-10',
           searchOpen && 'max-md:hidden',
+          mobileConnectionLabel && !searchOpen && 'max-md:flex-wrap max-md:gap-y-1',
         )}
       >
+        {!searchOpen ? mobileConnectionNotice : null}
         <Link
           to={backTo ? '/' + backTo : '/'}
           replace={Boolean(backTo)}
@@ -1281,7 +1312,11 @@ export function ChatThread({
                 : 'К списку чатов'
           }
         >
-          <ArrowLeft className="size-5" />
+          {compactWeb ? (
+            <ChevronLeft className="size-5 text-[#38BDF8]" aria-hidden="true" />
+          ) : (
+            <ArrowLeft className="size-5" aria-hidden="true" />
+          )}
         </Link>
         <span className="relative inline-flex shrink-0">
           <ChatPeerAvatar
@@ -1298,25 +1333,33 @@ export function ChatThread({
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base font-semibold max-lg:text-lg/6">{title}</h2>
-          <p className="text-sm text-muted-foreground" role="status">
-            {peerTyping ? (
-              'печатает…'
-            ) : (
-              <>
-                <span lang="en">{peerPresence?.status ?? 'unknown'}</span>
-                {peerPresence?.last_seen_at && (
-                  <>
-                    {' · '}
-                    <time dateTime={peerPresence.last_seen_at}>
-                      {lastSeenFormat.format(new Date(peerPresence.last_seen_at))}
-                    </time>
-                  </>
-                )}
-              </>
-            )}
-          </p>
+          {peerTyping || showPresenceLabel || peerPresence?.last_seen_at ? (
+            <p className="text-sm text-muted-foreground" role="status">
+              {peerTyping ? (
+                'печатает…'
+              ) : (
+                <>
+                  {showPresenceLabel ? <span lang="en">{presenceStatus}</span> : null}
+                  {peerPresence?.last_seen_at && (
+                    <>
+                      {showPresenceLabel ? ' · ' : null}
+                      <time dateTime={peerPresence.last_seen_at}>
+                        {lastSeenFormat.format(new Date(peerPresence.last_seen_at))}
+                      </time>
+                    </>
+                  )}
+                </>
+              )}
+            </p>
+          ) : null}
           {connectionLabel ? (
-            <p className="truncate text-xs text-amber-700 dark:text-amber-400" role="status">
+            <p
+              className={cn(
+                'truncate text-xs text-amber-700 dark:text-amber-400',
+                mobileConnectionLabel && 'max-md:hidden',
+              )}
+              role="status"
+            >
               {connectionLabel}
             </p>
           ) : null}
@@ -1338,6 +1381,8 @@ export function ChatThread({
           </button>
         ) : null}
       </header>
+
+      {searchOpen ? mobileConnectionNotice : null}
 
       {searchOpen && !accessBlocked ? (
         <ChatSearchPanel
@@ -1370,7 +1415,8 @@ export function ChatThread({
       <div
         ref={listRef}
         className={cn(
-          'relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-4 md:px-5 lg:px-6',
+          'relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain py-4 lg:px-6',
+          compactWeb ? 'px-4 md:px-6' : 'px-3 md:px-5',
           feedOverlapsComposer &&
             'lg:mb-[calc(-1*var(--chat-composer-height))] lg:scroll-pb-(--chat-composer-height) lg:pb-[calc(1rem+var(--chat-composer-height))]',
           (backTo === 'contacts' ||
@@ -1383,7 +1429,12 @@ export function ChatThread({
         {!showFeed && viewStatus === 'loading' ? <ThreadPlaceholder /> : null}
         {!showFeed && viewStatus === 'error' ? (
           // Keep the decorative skeleton from extending the scroll height behind the retry.
-          <div className="pointer-events-none absolute inset-0 overflow-hidden px-3 py-4 md:px-5 lg:px-6">
+          <div
+            className={cn(
+              'pointer-events-none absolute inset-0 overflow-hidden py-4 lg:px-6',
+              compactWeb ? 'px-4 md:px-6' : 'px-3 md:px-5',
+            )}
+          >
             <ThreadPlaceholder decorative />
           </div>
         ) : null}
@@ -1393,14 +1444,12 @@ export function ChatThread({
             message={viewError ?? 'Не удалось загрузить сообщения. Повторите попытку.'}
             onRetry={() => void loadInitial()}
             overlay={!showFeed}
+            compactStyle
             className={!showFeed ? 'items-center-safe overflow-y-auto py-2' : undefined}
           />
         ) : null}
 
-        {viewStatus === 'empty' &&
-        messages.length === 0 &&
-        !accessBlocked &&
-        backTo === 'contacts' ? (
+        {viewStatus === 'empty' && messages.length === 0 && !accessBlocked && minimalEmptyThread ? (
           <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-muted-foreground">
             Напишите первое сообщение
           </p>
@@ -1409,7 +1458,7 @@ export function ChatThread({
         {viewStatus === 'empty' &&
         messages.length === 0 &&
         !accessBlocked &&
-        backTo !== 'contacts' ? (
+        !minimalEmptyThread ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <span
               aria-hidden
@@ -1466,7 +1515,7 @@ export function ChatThread({
           </div>
         ) : null}
 
-        <ul className="flex flex-col gap-2">
+        <ul className={cn('flex flex-col', !compactWeb && 'gap-2')}>
           {/* После revoke (accessBlocked) ленту не рисуем; при временной ошибке уже открытый чат оставляем. */}
           {showFeed &&
             viewStatus !== 'loading' &&
@@ -1476,6 +1525,10 @@ export function ChatThread({
                 : ''
               const isMediaGallery = areMessageAttachmentsMedia(message.attachments)
               const isPhotoGallery = areMessageAttachmentsPhotos(message.attachments)
+              // Apply the compact text mockups without restyling existing photo tiles,
+              // including pending/manual tiles and photos mixed with other files.
+              const preservePhotoLayout = compactWeb && hasRasterAttachment(message)
+              const compactTextStyle = compactWeb && !preservePhotoLayout
               const hasCaption = Boolean(isPhotoGallery ? message.body.trim() : message.body)
               const hasPhotoTimeOverlay =
                 isPhotoGallery &&
@@ -1484,7 +1537,11 @@ export function ChatThread({
                 !message.attachments?.some(({ id }) => attachmentDownload.errors.has(id))
               const startsDay = day !== '' && day !== previousDay
               if (day) previousDay = day
-              const clock = message.createdAt ? formatChatMessageTime(message.createdAt) : ''
+              // The local queue timestamp is presentation only; ACK/history still owns
+              // canonical time and date grouping.
+              const displayTime =
+                message.createdAt ?? (compactTextStyle ? message.queuedAt : undefined)
+              const clock = displayTime ? formatChatMessageTime(displayTime) : ''
               const pilotListTime =
                 androidPilot && message.createdAt
                   ? formatChatListTime(message.createdAt, today)
@@ -1518,30 +1575,55 @@ export function ChatThread({
                 highlightedMessage && message.id === highlightedMessage.messageId
                   ? highlightedMessage.source
                   : null
+              const isNewBoundary =
+                newMessagesBoundary?.identity === searchIdentity &&
+                newMessagesBoundary.id === message.id
+              const previous = messages[index - 1]
+              const compactGap =
+                compactWeb && previous && !startsDay && !isNewBoundary
+                  ? preservePhotoLayout || hasRasterAttachment(previous)
+                    ? 'mt-2'
+                    : previous.senderId === message.senderId
+                      ? 'mt-1'
+                      : 'mt-4'
+                  : undefined
+              const compactFocus = compactTextStyle && (actionsActive || highlight === 'later')
               return [
                 startsDay && (
                   <li
                     key={`day:${message.key}`}
-                    className={cn('my-1 justify-center', androidPilot ? 'hidden lg:flex' : 'flex')}
+                    className={cn(
+                      'justify-center',
+                      androidPilot ? 'my-1 hidden lg:flex' : 'flex',
+                      compactWeb ? 'mb-2' : 'my-1',
+                      compactWeb && previous && 'mt-4',
+                    )}
                   >
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                    <span
+                      className={cn(
+                        'rounded-full bg-muted text-xs text-muted-foreground',
+                        compactWeb ? 'inline-flex h-6 items-center px-2' : 'px-2 py-0.5',
+                      )}
+                    >
                       {day}
                     </span>
                   </li>
                 ),
-                newMessagesBoundary?.identity === searchIdentity &&
-                  newMessagesBoundary.id === message.id && (
-                    <li key={`new:${message.key}`} className="mx-3 my-1 lg:hidden">
-                      <div
-                        ref={newMessagesDividerRef}
-                        role="separator"
-                        aria-label="Новые сообщения"
-                        className="flex items-center gap-2 whitespace-nowrap text-xs/4 text-[#38BDF8] before:h-px before:flex-1 before:bg-[#38BDF8]/50 after:h-px after:flex-1 after:bg-[#38BDF8]/50"
-                      >
-                        Новые сообщения
-                      </div>
-                    </li>
-                  ),
+                isNewBoundary && (
+                  <li
+                    key={`new:${message.key}`}
+                    className={cn('lg:hidden', compactWeb ? 'mx-2 my-3' : 'mx-3 my-1')}
+                  >
+                    <div
+                      ref={newMessagesDividerRef}
+                      role="separator"
+                      aria-label="Новые сообщения"
+                      className="flex items-center gap-2 whitespace-nowrap text-xs/4 text-[#38BDF8] before:h-px before:flex-1 before:bg-[#38BDF8]/50 after:h-px after:flex-1 after:bg-[#38BDF8]/50"
+                    >
+                      Новые сообщения
+                    </div>
+                  </li>
+                ),
                 <li
                   key={message.key}
                   ref={(node) => {
@@ -1573,6 +1655,8 @@ export function ChatThread({
                   }
                   className={cn(
                     'group/bubble flex items-end gap-1',
+                    compactGap,
+                    preservePhotoLayout && '-mx-1',
                     message.mine ? 'justify-end' : 'justify-start',
                     message.mine &&
                       message.status === 'sending' &&
@@ -1600,7 +1684,8 @@ export function ChatThread({
                         : undefined
                     }
                     className={cn(
-                      'flex min-w-0 max-w-[min(100%,480px)] flex-col text-sm',
+                      'flex min-w-0 max-w-[min(100%,480px)] flex-col',
+                      compactTextStyle ? 'text-base/6' : 'text-sm',
                       isPhotoGallery
                         ? 'relative w-[480px] overflow-hidden'
                         : 'gap-2 pt-3 pr-4 pb-1 pl-4',
@@ -1632,8 +1717,10 @@ export function ChatThread({
                       hasCompactRetry && 'max-lg:relative',
                       retryPanelOpen && 'max-lg:mb-6',
                       message.status === 'sending' && 'opacity-80',
-                      highlight === 'later' && 'ring-2 ring-primary',
-                      actionsActive && 'outline-1 outline-[#B2E8EC]',
+                      highlight === 'later' && !compactTextStyle && 'ring-2 ring-primary',
+                      actionsActive && preservePhotoLayout && 'outline-1 outline-[#B2E8EC]',
+                      compactFocus &&
+                        'outline-1 outline-[#B2E8EC] shadow-[0_2px_8px_rgba(56,189,248,0.12)]',
                     )}
                   >
                     {message.attachments?.length ? (
@@ -1673,14 +1760,16 @@ export function ChatThread({
                         hasPhotoTimeOverlay
                           ? 'pointer-events-none absolute right-2 bottom-2 z-10 rounded-full bg-black/70 px-2 py-0.5 text-white'
                           : [
-                              'text-muted-foreground',
+                              compactTextStyle ? 'text-[#94A3B8]' : 'text-muted-foreground',
                               isPhotoGallery ? 'px-3 pt-1 pb-1' : 'lg:-mr-1',
                               highlight === 'search' && 'dark:text-slate-600',
                             ],
                       )}
                     >
-                      {message.createdAt && message.status !== 'sending' ? (
-                        <time dateTime={message.createdAt}>
+                      {displayTime &&
+                      clock &&
+                      (compactTextStyle || message.status !== 'sending') ? (
+                        <time dateTime={displayTime}>
                           {pilotListTime === clock ? (
                             clock
                           ) : (
@@ -1716,7 +1805,7 @@ export function ChatThread({
                           </button>
                         </>
                       ) : message.mine ? (
-                        <StatusLabel status={message.status} />
+                        <StatusLabel status={message.status} compact={compactTextStyle} />
                       ) : null}
                       {!readOnlyPreview &&
                       message.status === 'failed' &&
@@ -1831,7 +1920,13 @@ export function ChatThread({
             Сообщение
           </label>
           {/* Keep the composer at 44 px on compact layouts and 40 px on desktop. */}
-          <div className="flex h-11 min-w-0 flex-1 items-center rounded-lg border border-border bg-card focus-within:border-[#94A3B8] lg:h-10">
+          <div
+            className={cn(
+              'flex h-11 min-w-0 flex-1 items-center rounded-lg border border-border bg-card focus-within:border-[#94A3B8] lg:h-10',
+              compactLoadingComposer &&
+                'bg-[#EDF1F6] px-3 [&_.attachment-clip]:hidden! dark:bg-muted',
+            )}
+          >
             <AttachmentPicker
               key={searchIdentity}
               disabled={!canAttach}
@@ -1888,7 +1983,10 @@ export function ChatThread({
               placeholder="Сообщение"
               maxLength={MAX_BODY_LENGTH}
               autoComplete="off"
-              className="h-full min-h-0 min-w-0 flex-1 border-0 bg-transparent py-0 pr-3 pl-1 shadow-none focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent"
+              className={cn(
+                'h-full min-h-0 min-w-0 flex-1 border-0 bg-transparent py-0 pr-3 pl-1 shadow-none focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent',
+                compactWeb && 'text-base md:text-base placeholder:text-[#94A3B8]',
+              )}
               aria-invalid={Boolean(sendError)}
             />
           </div>
@@ -1897,10 +1995,15 @@ export function ChatThread({
             size="icon"
             // Active: brand cyan + glow; idle: pale circle + muted arrow
             className={cn(
-              'size-11 shrink-0 rounded-full border-0 bg-none from-transparent to-transparent shadow-none disabled:opacity-100 lg:size-10',
+              'size-11 shrink-0 rounded-full border-0 shadow-none disabled:opacity-100 lg:size-10',
               canSend
-                ? 'bg-[var(--brand-button-to)] text-white shadow-[0_4px_16px_color-mix(in_oklab,var(--brand-button-to)_55%,transparent)] hover:opacity-95'
-                : 'bg-border text-[#8fa0b0]',
+                ? [
+                    'text-white shadow-[0_4px_16px_color-mix(in_oklab,var(--brand-button-to)_55%,transparent)] hover:opacity-95',
+                    compactWeb
+                      ? 'bg-linear-to-b from-[var(--brand-button-from)] to-[var(--brand-button-to)]'
+                      : 'bg-[var(--brand-button-to)] bg-none from-transparent to-transparent',
+                  ]
+                : 'bg-border bg-none from-transparent to-transparent text-[#8fa0b0]',
             )}
             disabled={!canSend}
             aria-label="Отправить"
@@ -1938,6 +2041,10 @@ function ChatReminderAnchor() {
   return registerAnchor ? <div ref={anchorRef} className="relative shrink-0" /> : null
 }
 
+function hasRasterAttachment(message: ThreadMessage): boolean {
+  return message.attachments?.some(({ media_type }) => attachmentRasterType(media_type)) ?? false
+}
+
 function getBubbleCornerClasses(messages: readonly ThreadMessage[], index: number): string {
   const message = messages[index]
   if (!message) return ''
@@ -1962,11 +2069,20 @@ function getBubbleCornerClasses(messages: readonly ThreadMessage[], index: numbe
       )
 }
 
-function StatusLabel({ status }: { status: ThreadMessage['status'] }) {
+function StatusLabel({
+  status,
+  compact = false,
+}: {
+  status: ThreadMessage['status']
+  compact?: boolean
+}) {
   if (status === 'sending') {
     return (
       <span className="inline-flex items-center gap-1" title="Отправляется">
-        <LoaderCircle className="size-3 animate-spin" aria-hidden />
+        <LoaderCircle
+          className={cn('size-3 animate-spin', compact && 'text-[#38BDF8]')}
+          aria-hidden
+        />
         <span className="sr-only">отправляется</span>
       </span>
     )

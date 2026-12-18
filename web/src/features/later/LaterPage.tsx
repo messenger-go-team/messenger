@@ -47,6 +47,12 @@ const GROUP_COLOR: Record<LaterStatus, string> = {
   unscheduled: 'bg-slate-200 text-slate-600',
 }
 
+const COMPACT_GROUP_COLOR: Record<LaterStatus, string> = {
+  due: 'max-lg:bg-[#F26969]',
+  scheduled: 'max-lg:bg-[#B2E8EC] max-lg:text-[#64748B]',
+  unscheduled: '',
+}
+
 const DESKTOP_QUERY = `(min-width: ${BREAKPOINTS.desktop}px)`
 
 function isDesktop() {
@@ -360,7 +366,14 @@ function LaterList({
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
           {visibleStatus !== 'ready' ? (
-            <ListSkeleton label="Загрузка напоминаний" decorative={visibleStatus === 'error'} />
+            <ListSkeleton
+              label="Загрузка напоминаний"
+              compactLayout="later"
+              decorative={visibleStatus === 'error'}
+              className={
+                !androidPilot && visibleStatus === 'error' ? 'md:max-lg:hidden' : undefined
+              }
+            />
           ) : null}
 
           {visibleStatus === 'ready' && visibleError && visibleError !== MESSAGE_UNAVAILABLE ? (
@@ -399,7 +412,11 @@ function LaterList({
                     >
                       <span
                         id={labelId}
-                        className={cn('min-w-0 flex-1', group.key === 'due' && 'text-destructive')}
+                        className={cn(
+                          'min-w-0 flex-1',
+                          group.key === 'due' && 'text-destructive',
+                          !androidPilot && group.key === 'unscheduled' && 'max-lg:text-[#94A3B8]',
+                        )}
                       >
                         {group.title}
                       </span>
@@ -426,6 +443,7 @@ function LaterList({
                             !androidPilot && 'max-lg:w-[22px] max-lg:px-0',
                             !androidPilot && group.items.length > 99 && 'max-lg:text-[10px]',
                             GROUP_COLOR[group.key],
+                            !androidPilot && COMPACT_GROUP_COLOR[group.key],
                           )}
                         >
                           {!androidPilot && group.items.length > 99 ? (
@@ -456,6 +474,7 @@ function LaterList({
                                     .get(entry.message.chat_id)
                                     ?.get(entry.message.sender_id)?.username
                             }
+                            rescheduling={reschedulingId === entry.id}
                             rescheduleBusy={rescheduleBusy || completingId === entry.id}
                             completing={completingId === entry.id}
                             onReschedule={(triggerId) => startReschedule(entry, triggerId)}
@@ -517,8 +536,15 @@ function LaterList({
       {visibleStatus === 'error' ? (
         <RetryPanel
           overlay
-          className={
-            selectedChat ? 'max-lg:hidden lg:left-12 lg:right-auto lg:w-[344px]' : undefined
+          className={cn(
+            selectedChat && 'max-lg:hidden lg:left-12 lg:right-auto lg:w-[344px]',
+            !androidPilot &&
+              'max-lg:items-center-safe max-lg:overflow-y-auto max-lg:px-3 max-lg:py-2 max-md:bottom-[clamp(0px,calc(420px-100%),72px)]',
+          )}
+          panelClassName={
+            !androidPilot
+              ? 'max-lg:min-h-[188px] max-lg:max-w-[346px] max-lg:justify-between max-lg:p-6'
+              : undefined
           }
           message={visibleError ?? 'Не удалось загрузить напоминания. Повторите попытку.'}
           onRetry={() => void refresh()}
@@ -578,10 +604,25 @@ function LaterList({
                 : headingRef.current
             }}
             aria-busy={rescheduleBusy}
-            className="fixed top-1/2 left-1/2 z-50 max-h-[calc(var(--app-height,100dvh)-1rem)] w-[min(calc(100%-1rem),216px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-lg md:data-[anchored]:top-(--later-reschedule-top) md:data-[anchored]:left-(--later-reschedule-left) md:data-[anchored]:translate-none"
+            className={cn(
+              'fixed top-1/2 left-1/2 z-50 max-h-[calc(var(--app-height,100dvh)-1rem)] w-[min(calc(100%-1rem),216px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-lg md:data-[anchored]:top-(--later-reschedule-top) md:data-[anchored]:left-(--later-reschedule-left) md:data-[anchored]:translate-none',
+              !androidPilot && 'max-lg:w-[min(282px,calc(100%-1rem))]',
+            )}
           >
-            <Dialog.Title className="border-b border-border pb-2 text-sm/5 font-medium">
-              Перенести напоминание
+            <Dialog.Title
+              className={cn(
+                'border-b border-border pb-2 text-sm/5 font-medium',
+                !androidPilot && 'max-lg:text-base/6',
+              )}
+            >
+              <span className={!androidPilot ? 'max-lg:sr-only' : undefined}>
+                Перенести напоминание
+              </span>
+              {!androidPilot ? (
+                <span aria-hidden className="lg:hidden">
+                  Напомнить
+                </span>
+              ) : null}
             </Dialog.Title>
             <div className="mt-3.5">
               <LaterDateTimeFields
@@ -611,7 +652,7 @@ function LaterList({
               <Button
                 type="button"
                 variant="outline"
-                className="h-9 w-20 lg:h-8"
+                className={cn('h-9 w-20 lg:h-8', !androidPilot && 'max-lg:h-11 max-lg:w-[100px]')}
                 disabled={rescheduleBusy}
                 onClick={submitPicker}
               >

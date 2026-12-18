@@ -14,6 +14,12 @@ test('only the phone web Chats list moves browser-offline status beneath its tit
   const inlineStatus = page.locator('header').getByRole('status', { includeHidden: true })
   const banner = page.getByTestId('network-status-banner')
   const visibleStatuses = page.getByRole('status').filter({ hasText: /Нет соединения/ })
+  const search = page.getByRole('searchbox', { name: 'Поиск по логину', exact: true })
+  const newChat = page.getByRole('button', { name: 'Новый чат', exact: true })
+  const findPerson = page.getByRole('button', { name: 'Найти человека', exact: true })
+  await expect(search).toBeVisible()
+  await expect(newChat).toBeVisible()
+  await expect(findPerson).toBeVisible()
 
   try {
     await context.setOffline(true)
@@ -21,6 +27,9 @@ test('only the phone web Chats list moves browser-offline status beneath its tit
     await expect(inlineStatus).toHaveCSS('color', 'rgb(239, 68, 68)')
     await expect(banner).toBeHidden()
     await expect(visibleStatuses).toHaveCount(1)
+    await expect(search).toBeHidden()
+    await expect(newChat).toBeHidden()
+    await expect(findPerson).toBeHidden()
     const headingBox = await title.boundingBox()
     const statusBox = await inlineStatus.boundingBox()
     expect(headingBox).not.toBeNull()
@@ -32,6 +41,8 @@ test('only the phone web Chats list moves browser-offline status beneath its tit
     await expect(inlineStatus).toBeHidden()
     await expect(banner).toHaveText('Нет соединения. Проверьте сеть.')
     await expect(visibleStatuses).toHaveCount(1)
+    await expect(search).toBeVisible()
+    await expect(newChat).toBeVisible()
 
     await page.setViewportSize({ width: 375, height: 812 })
     await page.getByRole('link', { name: 'Контакты', exact: true }).click()
@@ -45,4 +56,6 @@ test('only the phone web Chats list moves browser-offline status beneath its tit
     await context.setOffline(false)
   }
   await expect(inlineStatus).toHaveCount(0)
+  await expect(search).toBeVisible()
+  await expect(newChat).toBeVisible()
 })

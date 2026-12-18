@@ -31,16 +31,39 @@ describe('NetworkStatusBanner', () => {
   it('shows offline copy when navigator is offline', () => {
     vi.stubGlobal('navigator', { onLine: false })
     render(<NetworkStatusBanner />)
-    expect(screen.getByTestId('network-status-banner')).toHaveTextContent(
-      'Нет соединения. Проверьте сеть.',
+    const banner = screen.getByTestId('network-status-banner')
+    expect(banner).toHaveTextContent('Нет соединения. Проверьте сеть.')
+    expect(banner).toHaveClass(
+      'max-md:group-has-[[data-slot=mobile-chat-offline-status]]/app-shell:hidden',
     )
   })
 
-  it('shows reconnecting label from WS transport', () => {
-    mockTransport('reconnecting')
+  it.each([
+    ['reconnecting', 'Нет соединения. Переподключение…'],
+    ['disconnected', 'Соединение потеряно. Переподключение…'],
+  ] as const)(
+    'keeps global %s fallback unless a phone route owns the notice',
+    (transport, text) => {
+      mockTransport(transport)
+      render(<NetworkStatusBanner />)
+      const banner = screen.getByTestId('network-status-banner')
+      expect(banner).toHaveTextContent(text)
+      expect(banner).toHaveClass(
+        'max-md:group-has-[[data-slot=mobile-chat-offline-status]]/app-shell:hidden',
+      )
+    },
+  )
+
+  it.each([
+    ['auth_failed', 'Сессия истекла. Войдите снова.'],
+    ['stopped', 'Соединение остановлено'],
+  ] as const)('keeps online %s independent from compact connection notices', (transport, text) => {
+    mockTransport(transport)
     render(<NetworkStatusBanner />)
-    expect(screen.getByTestId('network-status-banner')).toHaveTextContent(
-      'Нет соединения. Переподключение…',
+    const banner = screen.getByTestId('network-status-banner')
+    expect(banner).toHaveTextContent(text)
+    expect(banner).not.toHaveClass(
+      'max-md:group-has-[[data-slot=mobile-chat-offline-status]]/app-shell:hidden',
     )
   })
 

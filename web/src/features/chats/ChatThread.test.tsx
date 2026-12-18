@@ -146,6 +146,7 @@ describe('ChatThread', () => {
     await user.click(incoming)
     const trigger = within(row).getByRole('button', { name: actionName })
     expect(row).toHaveAttribute('data-message-actions-active', 'true')
+    expect(incoming.parentElement).toHaveClass('outline-1', 'outline-[#B2E8EC]')
     expect(trigger).toHaveClass('size-11')
     expect(trigger.closest('[data-message-action-surface]')).toBe(
       incoming.closest('[data-message-action-surface]')?.nextElementSibling,
@@ -263,6 +264,8 @@ describe('ChatThread', () => {
 
     const selected = await screen.findByText('Да, договорились.')
     expect(selected.closest('li')).toHaveAttribute('data-highlighted', 'true')
+    expect(selected.parentElement).toHaveClass('outline-1', 'outline-[#B2E8EC]')
+    expect(selected.parentElement).not.toHaveClass('ring-primary')
     expect(screen.queryByLabelText('Сообщение')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Отправить' })).not.toBeInTheDocument()
     fireEvent.click(selected)
@@ -291,6 +294,236 @@ describe('ChatThread', () => {
       expect(reads).toHaveBeenCalled()
       expect(mockWs.receivedReceipts.some((event) => event.type === 'message.read')).toBe(true)
     })
+  })
+
+  it('renders compact typography, date, sender grouping and aligned bubbles', async () => {
+    mockCompactWeb()
+    const date = new Date(2026, 3, 4, 13, 27).toISOString()
+    const messages = ['Входящее один', 'Входящее два', 'Исходящее три'].map((body, index) => ({
+      id: `40000000-0000-4000-8000-00000000002${index}`,
+      chat_id: INITIAL_CHAT_ID,
+      seq: index + 1,
+      sender_id: index === 2 ? ALICE.id : '00000000-0000-4000-8000-000000000002',
+      body,
+      created_at: date,
+    }))
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, () =>
+        HttpResponse.json({
+          messages,
+          next_before_seq: null,
+          next_after_seq: 3,
+          has_more_before: false,
+          has_more_after: false,
+        }),
+      ),
+    )
+    renderThread(await authValue(), new MockWebSocketServer({ senderId: ALICE.id }))
+    const first = await screen.findByText('Входящее один')
+    expect(first.parentElement).toHaveClass('text-base/6')
+    expect(first.closest('li')?.previousElementSibling?.firstElementChild).toHaveClass('h-6')
+    expect(first.closest('li')?.previousElementSibling).toHaveTextContent('04.04.2026')
+    expect(screen.getByText('Входящее два').closest('li')).toHaveClass('mt-1')
+    expect(screen.getByText('Исходящее три').closest('li')).toHaveClass('mt-4')
+    expect(first.parentElement?.querySelector('time')?.parentElement).toHaveClass('text-[#94A3B8]')
+    expect(screen.getByTestId('chat-thread-scroll')).toHaveClass('px-4', 'md:px-6')
+    expect(screen.getByRole('link', { name: 'К списку чатов' }).querySelector('svg')).toHaveClass(
+      'lucide-chevron-left',
+      'text-[#38BDF8]',
+    )
+    expect(screen.queryByText('unknown')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Поиск по сообщениям' })).toBeVisible()
+
+    const composer = screen.getByLabelText('Сообщение')
+    expect(composer).toHaveClass('md:text-base', 'placeholder:text-[#94A3B8]')
+    const send = screen.getByRole('button', { name: 'Отправить' })
+    expect(send).toBeDisabled()
+    await userEvent.type(composer, 'Готово')
+    expect(send).toHaveClass('size-11', 'bg-linear-to-b', 'text-white')
+    expect(send).not.toHaveClass('bg-none')
+  })
+
+  it('keeps the compact queued clock stable across a retry and uses canonical time after ACK', async () => {
+    mockCompactWeb()
+    const canonical = '2029-08-09T14:37:00.000Z'
+    const mockWs = new MockWebSocketServer({
+      senderId: ALICE.id,
+      now: () => new Date(canonical),
+      ackDelayMs: 550,
+      newDelayMs: 600,
+    })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, 6)
+    mockWs.failNextCommand({
+      code: 'invalid_payload',
+      message: 'bad body',
+      retryable: false,
+      request_type: 'message.send',
+      client_msg_id: null,
+    })
+    renderThread(await authValue(), mockWs)
+    await screen.findByText('Да, договорились.')
+    await waitFor(() => expect(mockWs.connections.size).toBeGreaterThan(0))
+
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText('Сообщение'), 'Проверка часов')
+    await user.click(screen.getByRole('button', { name: 'Отправить' }))
+    const failed = await screen.findByRole('button', { name: 'Ошибка отправки' })
+    const row = () => screen.getByText('Проверка часов').closest('li')!
+    const clock = () => row().querySelector('time')
+    const queuedTime = clock()?.dateTime
+    expect(queuedTime).toMatch(/^20/)
+    expect(queuedTime).not.toBe(canonical)
+    expect(row().querySelector('[data-send-retry]')).toHaveClass('text-destructive')
+    expect(screen.getByText('Проверка часов').parentElement).toHaveClass('border-[#A5E8F0]')
+    expect(screen.getByText('Проверка часов').parentElement).not.toHaveClass('ring-2')
+    expect(clock()?.parentElement).toHaveClass('text-[#94A3B8]')
+
+    await user.click(failed)
+    await user.click(within(row()).getByRole('button', { name: 'Повторить отправку' }))
+    expect(clock()).toHaveAttribute('dateTime', queuedTime)
+    expect(row().querySelector('svg.lucide-loader-circle')).toHaveClass('text-[#38BDF8]')
+    await waitFor(() => expect(clock()).toHaveAttribute('dateTime', canonical))
+    expect(mockWs.received[0]?.payload.client_msg_id).toBe(
+      mockWs.received[1]?.payload.client_msg_id,
+    )
+    expect(mockWs.received[1]?.payload).not.toHaveProperty('queuedAt')
+  })
+
+  it('shows the muted compact loading composer then one centered empty prompt', async () => {
+    mockCompactWeb()
+    let finish!: () => void
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async () => {
+        await gate
+        return HttpResponse.json({
+          messages: [],
+          next_before_seq: null,
+          next_after_seq: null,
+          has_more_before: false,
+          has_more_after: false,
+        })
+      }),
+    )
+    renderThread(await authValue(), new MockWebSocketServer({ senderId: ALICE.id }))
+    const composer = screen.getByLabelText('Сообщение').parentElement
+    expect(composer).toHaveClass('bg-[#EDF1F6]', '[&_.attachment-clip]:hidden!')
+    expect(screen.getByRole('status', { name: 'Загрузка сообщений' })).toBeInTheDocument()
+    finish()
+    const prompt = await screen.findByText('Напишите первое сообщение')
+    expect(prompt).toHaveClass('absolute', 'place-items-center')
+    expect(screen.queryByText('Сообщения появятся в этом окне')).not.toBeInTheDocument()
+    expect(composer).not.toHaveClass('bg-[#EDF1F6]')
+    expect(screen.getByRole('button', { name: 'Прикрепить' })).toBeInTheDocument()
+  })
+
+  it('uses a single red phone notice for offline and online socket recovery, including search', async () => {
+    mockCompactWeb()
+    const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    renderThread(await authValue(), mockWs)
+    const offline = screen.getByText('Нет соединения')
+    expect(offline).toHaveAttribute('data-slot', 'mobile-chat-offline-status')
+    expect(offline.closest('header')).toContainElement(
+      screen.getByRole('heading', { name: 'bob_2' }),
+    )
+    expect(offline).toHaveClass('text-center', 'text-[#EF4444]')
+    const header = offline.closest('header')!
+    fireEvent.click(within(header).getByRole('button', { name: 'Поиск по сообщениям' }))
+    const searchNotice = screen.getByText('Нет соединения')
+    expect(searchNotice.closest('header')).toBeNull()
+    expect(searchNotice).toHaveAttribute('data-slot', 'mobile-chat-offline-status')
+    expect(screen.getAllByText('Нет соединения')).toHaveLength(1)
+    fireEvent.click(within(header).getByRole('button', { name: 'Закрыть поиск' }))
+
+    await screen.findByText('Да, договорились.')
+    await waitFor(() => expect(mockWs.connections.size).toBeGreaterThan(0))
+    online.mockReturnValue(true)
+    fireEvent(window, new Event('online'))
+    expect(screen.queryByText('Нет соединения')).not.toBeInTheDocument()
+    await act(async () => mockWs.disconnectAll(1006, 'test reconnect'))
+    const reconnect = await screen.findByText(/Переподключение…/)
+    expect(reconnect).toHaveClass('max-md:hidden')
+    const recovering = await screen.findByText('Нет соединения')
+    expect(recovering.closest('header')).toBe(header)
+    expect(recovering.className).toBe(offline.className)
+    expect(recovering).toHaveAttribute('data-slot', 'mobile-chat-offline-status')
+    await waitFor(() => expect(screen.queryByText('Нет соединения')).not.toBeInTheDocument(), {
+      timeout: 5000,
+    })
+  })
+
+  it('keeps the compact connection notice available while History loads or fails', async () => {
+    mockCompactWeb()
+    const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, async () => {
+        await gate
+        return HttpResponse.json({ code: 'history_unavailable', message: 'down' }, { status: 503 })
+      }),
+    )
+    const ws = new MockWebSocketServer({ senderId: ALICE.id })
+    renderThread(await authValue(), ws)
+    expect(screen.getByRole('status', { name: 'Загрузка сообщений' })).toBeInTheDocument()
+    expect(screen.getByText('Нет соединения', { exact: true })).toHaveAttribute(
+      'data-slot',
+      'mobile-chat-offline-status',
+    )
+    await waitFor(() => expect(ws.connections.size).toBeGreaterThan(0))
+
+    release()
+    expect(await screen.findByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+    await act(async () => {
+      online.mockReturnValue(true)
+      window.dispatchEvent(new Event('online'))
+      ws.disconnectAll(1006, 'test online socket recovery while History failed')
+    })
+    expect(await screen.findByText('Нет соединения', { exact: true })).toHaveAttribute(
+      'data-slot',
+      'mobile-chat-offline-status',
+    )
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
+  })
+
+  it('preserves the offline-only inline notice in a compact Later preview', async () => {
+    mockCompactWeb()
+    const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true)
+    const auth = await authValue()
+    const ws = new MockWebSocketServer({ senderId: ALICE.id })
+    render(
+      <AuthContext.Provider value={auth}>
+        <WsProvider webSocketFactory={ws.webSocketFactory} disableApiMockSocket>
+          <MemoryRouter>
+            <ChatThread
+              chatId={INITIAL_CHAT_ID}
+              peerUsername="bob_2"
+              compactLaterPreview={{ to: `/chats/${INITIAL_CHAT_ID}` }}
+            />
+          </MemoryRouter>
+        </WsProvider>
+      </AuthContext.Provider>,
+    )
+    await screen.findByText('Да, договорились.')
+    await waitFor(() => expect(ws.connections.size).toBeGreaterThan(0))
+    await act(async () => ws.disconnectAll(1006, 'test online socket recovery in Later'))
+    expect(await screen.findByText(/Переподключение…/)).not.toHaveClass('max-md:hidden')
+    expect(screen.queryByText('Нет соединения', { exact: true })).not.toBeInTheDocument()
+
+    act(() => {
+      online.mockReturnValue(false)
+      window.dispatchEvent(new Event('offline'))
+    })
+    expect(screen.getByText('Нет соединения', { exact: true })).toHaveAttribute(
+      'data-slot',
+      'mobile-chat-offline-status',
+    )
+    expect(screen.queryByLabelText('Сообщение')).not.toBeInTheDocument()
   })
 
   it('restores outgoing status from a History receipt snapshot', async () => {
@@ -513,6 +746,100 @@ describe('ChatThread', () => {
     await user.click(await screen.findByRole('button', { name: 'Показать фото: three.png' }))
     const anotherViewer = await screen.findByRole('dialog', { name: 'Просмотр фото' })
     expect(within(anotherViewer).queryByRole('region', { name: 'Подпись к фото' })).toBeNull()
+  })
+
+  it('keeps photo rows in the baseline layout without rolling back compact text rows', async () => {
+    mockCompactWeb()
+    const user = userEvent.setup()
+    const photo = (num: number, has_thumbnail = false) => ({
+      id: `60000000-0000-4000-8000-00000000000${num}`,
+      file_name: `photo-${num}.png`,
+      media_type: 'image/png',
+      size_bytes: 4096,
+      has_thumbnail,
+    })
+    const pdf = (num: number) => ({
+      id: `60000000-0000-4000-8000-00000000000${num}`,
+      file_name: `document-${num}.pdf`,
+      media_type: 'application/pdf',
+      size_bytes: 4096,
+    })
+    const message = (seq: number, body: string) => ({
+      id: `20000000-0000-4000-8000-00000000000${seq}`,
+      seq,
+      body,
+      chat_id: INITIAL_CHAT_ID,
+      sender_id: '00000000-0000-4000-8000-000000000002',
+      created_at: '2026-11-19T10:01:00Z',
+    })
+    server.use(
+      http.get(`/chats/${INITIAL_CHAT_ID}/messages`, () =>
+        HttpResponse.json({
+          messages: [
+            { ...message(1, 'Подпись к фото'), attachments: [photo(1, true)] },
+            { ...message(2, ''), attachments: [photo(2), photo(3)] },
+            { ...message(3, 'Фото и документ'), attachments: [photo(4), pdf(5)] },
+            message(4, 'Первый текст после фото'),
+            message(5, 'Второй текст после фото'),
+            { ...message(6, 'Только документ'), attachments: [pdf(6)] },
+          ],
+          next_before_seq: null,
+          next_after_seq: 6,
+          has_more_before: false,
+          has_more_after: false,
+        }),
+      ),
+      http.get(`/chats/${INITIAL_CHAT_ID}/attachments/:fileId/thumbnail`, () =>
+        HttpResponse.json({ code: 'not_found' }, { status: 404 }),
+      ),
+    )
+    renderThread(await authValue(), new MockWebSocketServer({ senderId: ALICE.id }))
+
+    const caption = await screen.findByText('Подпись к фото')
+    const singleRow = caption.closest<HTMLElement>('[data-message-id]')!
+    const singleBubble = caption.parentElement!
+    expect(singleRow).toHaveClass('-mx-1')
+    expect(singleBubble).toHaveClass('text-sm')
+    expect(singleRow.querySelector('time')?.parentElement).toHaveClass('text-muted-foreground')
+    expect(
+      within(singleRow).getByRole('button', { name: 'Показать фото: photo-1.png' }),
+    ).toBeVisible()
+    expect(within(singleRow).getByRole('button', { name: 'Скачать: photo-1.png' })).toBeVisible()
+    await user.click(caption)
+    expect(singleBubble).toHaveClass('outline-1', 'outline-[#B2E8EC]')
+    expect(singleBubble).not.toHaveClass('shadow-[0_2px_8px_rgba(56,189,248,0.12)]')
+    expect(within(singleRow).getByRole('button', { name: 'Действия с сообщением' })).toBeVisible()
+
+    const gallery = screen
+      .getByRole('button', { name: 'Показать фото: photo-2.png' })
+      .closest<HTMLElement>('[data-message-id]')!
+    expect(gallery).toHaveClass('-mx-1', 'mt-2')
+    expect(gallery.querySelector('[data-photo-bubble]')).toHaveClass('text-sm')
+    expect(gallery.querySelector('time')?.parentElement).toHaveClass('bg-black/70', 'text-white')
+    expect(
+      within(gallery).getByRole('button', { name: 'Показать фото: photo-3.png' }),
+    ).toBeVisible()
+
+    const mixed = screen.getByText('Фото и документ')
+    const mixedRow = mixed.closest<HTMLElement>('[data-message-id]')!
+    expect(mixed.parentElement).toHaveClass('text-sm')
+    expect(mixedRow).toHaveClass('-mx-1', 'mt-2')
+    expect(
+      within(mixedRow).getByRole('button', { name: 'Показать фото: photo-4.png' }),
+    ).toBeVisible()
+    expect(within(mixedRow).getByRole('button', { name: 'Скачать: document-5.pdf' })).toBeVisible()
+
+    const nextText = screen.getByText('Первый текст после фото')
+    expect(nextText.closest('[data-message-id]')).toHaveClass('mt-2')
+    expect(nextText.closest('[data-message-id]')).not.toHaveClass('-mx-1')
+    expect(nextText.parentElement).toHaveClass('text-base/6')
+    const pureText = screen.getByText('Второй текст после фото')
+    expect(pureText.closest('[data-message-id]')).toHaveClass('mt-1')
+    await user.click(pureText)
+    expect(pureText.parentElement).toHaveClass('shadow-[0_2px_8px_rgba(56,189,248,0.12)]')
+    const document = screen.getByText('Только документ')
+    expect(document.closest('[data-message-id]')).not.toHaveClass('-mx-1')
+    expect(document.parentElement).toHaveClass('text-base/6')
   })
 
   it('updates outgoing ticks from the peer public delivered and read events', async () => {

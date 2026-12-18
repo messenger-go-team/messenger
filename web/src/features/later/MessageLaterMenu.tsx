@@ -1,3 +1,4 @@
+import { isAndroidTwa } from '@/android/twa'
 import { useTwaBack } from '@/android/useTwaBack'
 import {
   useCallback,
@@ -7,6 +8,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type PointerEvent,
 } from 'react'
 import { createPortal } from 'react-dom'
 import { Dialog } from '@base-ui/react/dialog'
@@ -25,10 +27,13 @@ import { BREAKPOINTS } from '@/lib/breakpoints'
 import { cn } from '@/lib/utils'
 
 type Panel = 'closed' | 'menu' | 'picker'
+type Preset = 'save' | 'hour' | 'evening' | 'custom'
+type PressedPreset = { preset: Preset; pointerId: number }
 const PANEL_GAP = 8
 const PANEL_WIDTH = 216
 const DESKTOP_PICKER_WIDTH = 214
-const MOBILE_MENU_WIDTH = 244
+const COMPACT_MENU_WIDTH = 244
+const COMPACT_PICKER_WIDTH = 282
 
 /** Hover ряда: Figma 426:22967 — серо-голубой muted, не cyan accent. */
 const menuItemClass =
@@ -48,7 +53,7 @@ function releaseLaterMenu(id: symbol) {
 }
 
 function eveningHint(now = new Date()): string {
-  return now.getHours() >= 19 ? 'завтра в 19:00' : 'сегодня в 19:00'
+  return now.getHours() >= 19 ? 'Завтра в 19:00' : 'Сегодня в 19:00'
 }
 
 function defaultPickerValues(now = new Date()) {
@@ -66,6 +71,7 @@ function placePanel(
   preferredWidth: number,
   center = false,
   pane?: DOMRect,
+  mobilePickerAnchor?: { rect: DOMRect; side: 'left' | 'right' },
 ) {
   const viewport = window.visualViewport
   const viewportWidth = viewport?.width ?? window.innerWidth
@@ -94,6 +100,16 @@ function placePanel(
   if (center) {
     element.style.top = `${top + (maxHeight - height) / 2}px`
     element.style.left = `${left + (maxWidth - width) / 2}px`
+    return
+  }
+  if (mobilePickerAnchor) {
+    const { rect, side } = mobilePickerAnchor
+    const anchorX = side === 'left' ? rect.left : rect.right - width
+    const gutter = Math.min(16, Math.max(insetX, (viewportWidth - width) / 2))
+    const contentLeft = left + gutter - insetX
+    const contentRight = left + maxWidth - width - (gutter - insetX)
+    element.style.left = `${Math.min(Math.max(anchorX, contentLeft), contentRight)}px`
+    element.style.top = `${Math.min(Math.max(rect.top, top), bottom - height)}px`
     return
   }
   const below = trigger.bottom + PANEL_GAP
@@ -126,7 +142,10 @@ export function MessageLaterMenu({
   compactPill?: boolean
 }) {
   const reminders = useOptionalLaterReminders()
+  const compactWeb = !isAndroidTwa()
   const [panel, setPanel] = useState<Panel>('closed')
+  const [presetHighlighted, setPresetHighlighted] = useState(false)
+  const [pressedPreset, setPressedPreset] = useState<PressedPreset | null>(null)
   const [floating, setFloating] = useState<HTMLDivElement | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -146,6 +165,8 @@ export function MessageLaterMenu({
   const closePanel = useCallback((returnFocus: boolean) => {
     panelId.current = null
     setPanel('closed')
+    setPresetHighlighted(false)
+    setPressedPreset(null)
     releaseLaterMenu(instanceId.current)
     if (returnFocus) triggerRef.current?.focus()
   }, [])
@@ -158,6 +179,8 @@ export function MessageLaterMenu({
     claimLaterMenu(instanceId.current, closePanel)
     panelId.current = Symbol()
     setPanel(next)
+    setPresetHighlighted(false)
+    setPressedPreset(null)
   }
 
   useLayoutEffect(() => {
@@ -173,17 +196,34 @@ export function MessageLaterMenu({
         isDesktop && panel === 'menu' && align === 'start'
           ? trigger.closest('[data-slot="chat-thread"]')?.getBoundingClientRect()
           : undefined
-      const isMobile = window.matchMedia?.(`(width < ${BREAKPOINTS.tablet}px)`).matches
-      const menuWidth =
-        (isMobile ?? window.innerWidth < BREAKPOINTS.tablet) ? MOBILE_MENU_WIDTH : PANEL_WIDTH
-      const pickerWidth = isDesktop ? DESKTOP_PICKER_WIDTH : PANEL_WIDTH
+      const isMobile =
+        window.matchMedia?.(`(width < ${BREAKPOINTS.tablet}px)`).matches ??
+        (viewport?.width ?? window.innerWidth) < BREAKPOINTS.tablet
+      const compact = compactWeb && !isDesktop
+      const menuWidth = compact || isMobile ? COMPACT_MENU_WIDTH : PANEL_WIDTH
+      const pickerWidth = compact
+        ? COMPACT_PICKER_WIDTH
+        : isDesktop
+          ? DESKTOP_PICKER_WIDTH
+          : PANEL_WIDTH
+      const bubble =
+        panel === 'picker' && compact && isMobile
+          ? trigger
+              .closest('[data-message-id]')
+              ?.querySelector('[data-message-action-surface]:not([data-slot])')
+          : undefined
+      const bubbleRect = bubble?.getBoundingClientRect()
+      const mobilePickerAnchor =
+        bubbleRect && bubbleRect.width > 0 && bubbleRect.height > 0
+          ? { rect: bubbleRect, side: align === 'start' ? ('right' as const) : ('left' as const) }
+          : undefined
       placePanel(
         rect,
         floating,
         panel === 'menu' ? menuWidth : pickerWidth,
-        panel === 'picker' &&
-          (isMobile ?? (viewport?.width ?? window.innerWidth) < BREAKPOINTS.tablet),
+        panel === 'picker' && isMobile && !mobilePickerAnchor,
         pane,
+        mobilePickerAnchor,
       )
     }
     const viewport = window.visualViewport
@@ -201,7 +241,7 @@ export function MessageLaterMenu({
       viewport?.removeEventListener('resize', update)
       viewport?.removeEventListener('scroll', update)
     }
-  }, [align, panel, floating])
+  }, [align, compactWeb, panel, floating])
 
   useLayoutEffect(() => {
     if (panel === 'menu') {
@@ -216,6 +256,7 @@ export function MessageLaterMenu({
       const target = event.target
       if (!(target instanceof Node)) return
       if (floating?.contains(target) || triggerRef.current?.contains(target)) return
+      if (target instanceof Element && target.closest('[data-slot="later-menu-dimmer"]')) return
       closePanel(false)
     }
 
@@ -254,6 +295,7 @@ export function MessageLaterMenu({
         event.key === 'ArrowDown'
           ? items[(index + 1 + items.length) % items.length]
           : items[(index - 1 + items.length) % items.length]
+      setPresetHighlighted(true)
       next?.focus()
     }
   }
@@ -317,80 +359,153 @@ export function MessageLaterMenu({
     void persist(local.toISOString(), 'Напоминание сохранено')
   }
 
+  function presetTouchHandlers(preset: Preset) {
+    function release(event: PointerEvent<HTMLButtonElement>) {
+      const { pointerId } = event
+      setPressedPreset((current) =>
+        current?.preset === preset && current.pointerId === pointerId ? null : current,
+      )
+    }
+
+    return {
+      'data-pressed': pressedPreset?.preset === preset || undefined,
+      onPointerDown(event: PointerEvent<HTMLButtonElement>) {
+        if (!compactWeb || busy || !event.isPrimary || event.button !== 0) return
+        setPressedPreset({ preset, pointerId: event.pointerId })
+      },
+      onPointerUp: release,
+      onPointerCancel: release,
+      onPointerLeave: release,
+      onLostPointerCapture: release,
+      onPointerMove(event: PointerEvent<HTMLButtonElement>) {
+        if (pressedPreset?.preset !== preset || pressedPreset.pointerId !== event.pointerId) return
+        // Touch takes an implicit pointer capture. A move can leave the row
+        // before pointerleave arrives; release the visual state immediately.
+        const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect()
+        if (
+          event.clientX < left ||
+          event.clientX >= right ||
+          event.clientY < top ||
+          event.clientY >= bottom
+        ) {
+          release(event)
+        }
+      },
+    }
+  }
+
+  const presetClass = cn(
+    menuItemClass,
+    compactWeb &&
+      'max-lg:h-9 max-lg:rounded-[4px] max-lg:text-base/6 max-lg:hover:bg-[#E2E8F0] max-lg:focus-visible:bg-[#E2E8F0] max-lg:active:bg-[#E2E8F0] max-lg:data-[pressed]:bg-[#E2E8F0] dark:max-lg:hover:bg-muted dark:max-lg:focus-visible:bg-muted dark:max-lg:active:bg-muted dark:max-lg:data-[pressed]:bg-muted',
+  )
+
   const menu =
     panel === 'menu'
       ? createPortal(
-          <div
-            ref={setFloating}
-            style={{ width: PANEL_WIDTH }}
-            className="fixed z-50 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card shadow-md lg:rounded-[8px] lg:border-0"
-            aria-busy={busy}
-          >
+          <>
+            {compactWeb && (presetHighlighted || pressedPreset) ? (
+              <div
+                aria-hidden
+                data-slot="later-menu-dimmer"
+                data-message-action-overlay
+                className="fixed inset-0 z-40 bg-slate-900/10 md:hidden"
+                onClick={() => closePanel(true)}
+              />
+            ) : null}
             <div
-              ref={menuRef}
-              role="menu"
-              data-message-action-overlay
-              aria-label="Вернуться позже"
-              className="py-1 max-md:p-[3px]"
-              onKeyDown={onMenuKeyDown}
+              ref={setFloating}
+              style={{ width: PANEL_WIDTH }}
+              className="fixed z-50 overflow-y-auto overscroll-contain rounded-xl border border-border bg-card shadow-md lg:rounded-[8px] lg:border-0"
+              aria-busy={busy}
             >
-              <p className="mb-1 border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground max-md:flex max-md:h-9 max-md:items-center lg:mx-1 lg:flex lg:h-7 lg:items-center lg:px-2 lg:py-0 lg:text-sm/5 lg:text-foreground">
-                Вернуться позже
-              </p>
-              <button
-                type="button"
-                role="menuitem"
-                className={menuItemClass}
-                aria-disabled={busy}
-                onClick={() => void persist(null, 'Сохранено без срока')}
-              >
-                <Bookmark className="size-4 shrink-0" aria-hidden />
-                Просто сохранить
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className={menuItemClass}
-                aria-disabled={busy}
-                onClick={() => void persist(dueAtInOneHour(), 'Напомним через час')}
-              >
-                <Clock className="size-4 shrink-0" aria-hidden />
-                Через 1 час
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className={cn(menuItemClass, 'justify-between')}
-                aria-disabled={busy}
-                onClick={() => void persist(dueAtEvening(), 'Напомним вечером')}
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Moon className="size-4 shrink-0" aria-hidden />
-                  Вечером
-                </span>
-                <span className="text-xs text-muted-foreground">{eveningHint()}</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className={menuItemClass}
-                aria-disabled={busy}
-                onClick={() => {
-                  if (saving.current) return
-                  setPicker(defaultPickerValues())
-                  openPanel('picker')
+              <div
+                ref={menuRef}
+                role="menu"
+                data-message-action-overlay
+                aria-label="Вернуться позже"
+                className="py-1 max-md:p-[3px]"
+                onKeyDown={onMenuKeyDown}
+                onPointerOver={(event) => {
+                  if (event.pointerType === 'mouse') {
+                    setPresetHighlighted(
+                      event.target instanceof Element &&
+                        Boolean(event.target.closest('[role="menuitem"]')),
+                    )
+                  }
                 }}
               >
-                <Calendar className="size-4 shrink-0" aria-hidden />
-                Выбрать время
-              </button>
-              {error ? (
-                <p className="px-3 py-2 text-xs text-destructive" role="alert">
-                  {error}
+                <p
+                  className={cn(
+                    'mb-1 border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground max-md:flex max-md:h-9 max-md:items-center lg:mx-1 lg:flex lg:h-7 lg:items-center lg:px-2 lg:py-0 lg:text-sm/5 lg:text-foreground',
+                    compactWeb && 'max-lg:text-base/6 max-lg:text-foreground',
+                  )}
+                >
+                  Вернуться позже
                 </p>
-              ) : null}
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={presetClass}
+                  aria-disabled={busy}
+                  {...presetTouchHandlers('save')}
+                  onClick={() => void persist(null, 'Сохранено без срока')}
+                >
+                  <Bookmark className="size-4 shrink-0" aria-hidden />
+                  Просто сохранить
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={presetClass}
+                  aria-disabled={busy}
+                  {...presetTouchHandlers('hour')}
+                  onClick={() => void persist(dueAtInOneHour(), 'Напомним через час')}
+                >
+                  <Clock className="size-4 shrink-0" aria-hidden />
+                  Через 1 час
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={cn(presetClass, 'justify-between')}
+                  aria-disabled={busy}
+                  {...presetTouchHandlers('evening')}
+                  onClick={() => void persist(dueAtEvening(), 'Напомним вечером')}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Moon className="size-4 shrink-0" aria-hidden />
+                    Вечером
+                  </span>
+                  <span
+                    className={cn('text-xs text-muted-foreground', compactWeb && 'max-lg:text-sm')}
+                  >
+                    {eveningHint()}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={presetClass}
+                  aria-disabled={busy}
+                  {...presetTouchHandlers('custom')}
+                  onClick={() => {
+                    if (saving.current) return
+                    setPicker(defaultPickerValues())
+                    openPanel('picker')
+                  }}
+                >
+                  <Calendar className="size-4 shrink-0" aria-hidden />
+                  Выбрать время
+                </button>
+                {error ? (
+                  <p className="px-3 py-2 text-xs text-destructive" role="alert">
+                    {error}
+                  </p>
+                ) : null}
+              </div>
             </div>
-          </div>,
+          </>,
           document.body,
         )
       : null
@@ -459,7 +574,12 @@ export function MessageLaterMenu({
             style={{ width: PANEL_WIDTH }}
             className="fixed z-50 overflow-y-auto overscroll-contain rounded-lg border border-border bg-card px-3 pt-2.5 pb-3.5 shadow-md lg:rounded-[8px] lg:px-2 lg:pt-3 lg:pb-2"
           >
-            <Dialog.Title className="border-b border-border pb-2 text-sm/5 font-medium lg:-mx-1 lg:px-1">
+            <Dialog.Title
+              className={cn(
+                'border-b border-border pb-2 text-sm/5 font-medium lg:-mx-1 lg:px-1',
+                compactWeb && 'max-lg:text-base/6',
+              )}
+            >
               Напомнить
             </Dialog.Title>
             <div className="mt-3.5 lg:mt-[11px]">
@@ -480,11 +600,13 @@ export function MessageLaterMenu({
                 }}
               />
             </div>
-            <div className="mt-[13px] flex justify-center lg:mt-4">
+            <div
+              className={cn('mt-[13px] flex justify-center lg:mt-4', compactWeb && 'max-lg:mt-6')}
+            >
               <Button
                 type="button"
                 variant="outline"
-                className="h-9 w-20 lg:h-8"
+                className={cn('h-9 w-20 lg:h-8', compactWeb && 'max-lg:h-11 max-lg:w-[100px]')}
                 aria-disabled={busy}
                 onClick={submitPicker}
               >

@@ -234,10 +234,28 @@ test('compact Later uses the counter and arrow hit target and opens a read-only 
   await page.keyboard.press('Enter')
   await expect(button).toHaveAttribute('aria-expanded', 'true')
 
+  const card = group.getByRole('listitem').filter({ hasText: body })
+  const avatar = card.locator(':scope > span[aria-hidden]')
+  await expect(avatar).toHaveCSS('width', '32px')
+  await expect(avatar).toHaveCSS('height', '32px')
+  const preview = card.getByText(body, { exact: true })
+  const readLink = card.getByRole('link', { name: 'Открыть', exact: true })
+  await expect.poll(async () => (await preview.boundingBox())!.x - (await readLink.boundingBox())!.x)
+    .toBe(8)
+
   const clock = page.locator('button[aria-label="Перенести"]')
+  await expect(clock).toHaveAttribute('aria-expanded', 'false')
   await clock.click()
   const reschedule = page.getByRole('dialog', { name: 'Перенести напоминание' })
   await expect(reschedule).toBeVisible()
+  await expect(clock).toHaveAttribute('aria-expanded', 'true')
+  await expect(clock).toHaveCSS('background-color', 'rgb(226, 232, 240)')
+  await expect(clock).toHaveCSS('border-top-color', 'rgb(100, 116, 139)')
+  await expect(reschedule.getByText('Напомнить', { exact: true })).toBeVisible()
+  await expect(reschedule).toHaveCSS('width', '282px')
+  const selectDate = reschedule.getByRole('button', { name: 'Выбрать', exact: true })
+  await expect(selectDate).toHaveCSS('width', '100px')
+  await expect(selectDate).toHaveCSS('height', '44px')
   await expect.poll(async () => {
     const [anchor, popup] = await Promise.all([clock.boundingBox(), reschedule.boundingBox()])
     return anchor && popup

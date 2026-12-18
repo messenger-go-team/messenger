@@ -10,6 +10,22 @@ const SIZE_CLASS = {
   lg: 'size-14 text-2xl',
 } as const
 
+const CONTACT_FALLBACKS = [
+  'max-lg:bg-[#BDECB2]',
+  'max-lg:bg-[#ECCCB2]',
+  'max-lg:bg-[#ECB2E4]',
+  'max-lg:bg-[#ECE8B2]',
+  'max-lg:bg-[#B2E8EC]',
+] as const
+
+function contactFallback(identity: string) {
+  let hash = 0x811c9dc5
+  for (const character of identity.toLowerCase()) {
+    hash = Math.imul(hash ^ character.codePointAt(0)!, 0x01000193)
+  }
+  return CONTACT_FALLBACKS[(hash >>> 0) % CONTACT_FALLBACKS.length]
+}
+
 export type UserAvatarSize = keyof typeof SIZE_CLASS
 
 export interface LoadedAvatarPhoto {
@@ -23,6 +39,8 @@ export interface UserAvatarProps {
   avatarVersion?: string | null
   size?: UserAvatarSize
   className?: string
+  /** Stable initial-only compact tint, used by Contacts without changing real photos. */
+  compactContactFallback?: boolean
   /** Серый круг со спиннером (загрузка фото в профиле). */
   uploading?: boolean
   /** Показывать индикатор загрузки при fetch аватара. */
@@ -43,6 +61,7 @@ export function UserAvatar({
   avatarVersion,
   size = 'md',
   className,
+  compactContactFallback = false,
   uploading = false,
   showFetchLoading = false,
   onPhotoOpen,
@@ -89,6 +108,7 @@ export function UserAvatar({
         SIZE_CLASS[size],
         showLoading ? 'bg-slate-200' : showImage ? 'bg-muted' : 'bg-[#aee6e8]',
         !showImage && !showLoading && 'font-semibold text-slate-900',
+        compactContactFallback && !showImage && !showLoading && contactFallback(userId ?? username),
         className,
       )}
     >

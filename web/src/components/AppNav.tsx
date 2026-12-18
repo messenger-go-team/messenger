@@ -31,14 +31,16 @@ interface AppNavProps {
 export function AppNav({ active, onLogout, className }: AppNavProps) {
   const reminders = useOptionalLaterReminders()
   const laterDueCount = reminders?.entries.filter((entry) => entry.status === 'due').length ?? 0
+  const compactWeb = !isAndroidTwa()
   const needsIPhoneGap =
-    !isAndroidTwa() && typeof navigator !== 'undefined' && /\biPhone\b/.test(navigator.userAgent)
+    compactWeb && typeof navigator !== 'undefined' && /\biPhone\b/.test(navigator.userAgent)
 
   return (
     <nav
       aria-label="Основная навигация"
       className={cn(
         'flex shrink-0 border-border bg-card',
+        compactWeb && 'max-lg:border-[#F0F3F7] dark:max-lg:border-border',
         // Mobile bottom bar (Figma 496:84220): 375×60, плитки 44×44 с шагом 24 по центру, отступ сверху 16
         'h-[60px] w-full flex-row items-start justify-center gap-6 border-t px-1 pt-[15px]',
         // Default viewport-fit leaves the OS inset outside the app. Add only the 6px

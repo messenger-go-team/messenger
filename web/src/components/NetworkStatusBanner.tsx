@@ -1,4 +1,7 @@
-import { connectionStatusLabel } from '@/features/chats/connectionStatus'
+import {
+  compactConnectionNoticeLabel,
+  connectionStatusLabel,
+} from '@/features/chats/connectionStatus'
 import { useWs } from '@/features/ws/useWs'
 import { useBrowserOnline } from '@/lib/useBrowserOnline'
 import { cn } from '@/lib/utils'
@@ -33,7 +36,8 @@ export function NetworkStatusBanner() {
     <div
       className={cn(
         'shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100',
-        !online && 'max-md:group-has-[[data-slot=mobile-chat-offline-status]]/app-shell:hidden',
+        compactConnectionNoticeLabel(snapshot.transport, online) &&
+          'max-md:group-has-[[data-slot=mobile-chat-offline-status]]/app-shell:hidden',
       )}
       role="status"
       data-testid="network-status-banner"

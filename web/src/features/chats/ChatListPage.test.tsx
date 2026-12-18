@@ -158,6 +158,50 @@ describe('ChatListPage', () => {
     }
   })
 
+  it('keeps phone search available during socket loss and uses the same notice as browser offline', async () => {
+    const auth = await authValue()
+    const ws = new MockWebSocketServer({ senderId: ALICE.id })
+    const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true)
+    const findUsers = vi.fn(() => HttpResponse.json({ users: [] }))
+    server.use(http.get('/users/search', findUsers))
+    vi.stubGlobal('innerWidth', 375)
+    try {
+      renderChats(auth, '/', ws)
+      const header = (await screen.findByRole('heading', { name: 'Чаты' })).closest('header')!
+      await waitFor(() => expect(ws.connections.size).toBeGreaterThan(0))
+
+      act(() => {
+        online.mockReturnValue(false)
+        window.dispatchEvent(new Event('offline'))
+      })
+      const offline = within(header).getByRole('status')
+      expect(offline).toHaveTextContent(/^Нет соединения$/)
+      expect(offline).toHaveAttribute('data-slot', 'mobile-chat-offline-status')
+      expect(screen.queryByRole('searchbox', { name: 'Поиск по логину' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Новый чат' })).not.toBeInTheDocument()
+
+      await act(async () => {
+        online.mockReturnValue(true)
+        window.dispatchEvent(new Event('online'))
+        ws.disconnectAll(1006, 'test online socket recovery')
+      })
+      const recovering = await within(header).findByRole('status')
+      expect(recovering).toHaveTextContent(/^Нет соединения$/)
+      expect(recovering.className).toBe(offline.className)
+      const search = screen.getByRole('searchbox', { name: 'Поиск по логину' })
+      expect(screen.getByRole('button', { name: 'Новый чат' })).toBeEnabled()
+      fireEvent.change(search, { target: { value: 'sample_user' } })
+      await waitFor(() => expect(findUsers).toHaveBeenCalled())
+      await waitFor(() => expect(within(header).queryByRole('status')).not.toBeInTheDocument(), {
+        timeout: 5000,
+      })
+      expect(search).toHaveValue('sample_user')
+    } finally {
+      vi.unstubAllGlobals()
+      online.mockRestore()
+    }
+  })
+
   it('updates peer activity without scrolling a thread near the bottom', async () => {
     const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
     renderChats(await authValue(), `/chats/${INITIAL_CHAT_ID}`, mockWs)
@@ -916,7 +960,14 @@ describe('ChatListPage', () => {
     const user = userEvent.setup()
     renderChats(auth)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/не удалось загрузить/i)
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(/не удалось загрузить/i)
+    expect(within(alert).getByText('Проверьте соединение и попробуйте снова')).toHaveClass(
+      'lg:hidden',
+    )
+    expect(within(alert).getByText('Не удалось загрузить чаты. Повторите попытку.')).toHaveClass(
+      'max-lg:hidden',
+    )
     server.resetHandlers()
     await user.click(screen.getByRole('button', { name: 'Повторить' }))
     expect(await screen.findByText('bob_2')).toBeInTheDocument()

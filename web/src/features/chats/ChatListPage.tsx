@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type FormEvent,
 } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
@@ -18,11 +19,12 @@ import { ListSkeleton } from '@/components/ListSkeleton'
 import { WorkspacePlaceholder } from '@/components/ScreenPlaceholders'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { CompactSearchInput } from '@/components/CompactSearchInput'
 import { messagePreview } from '@/features/attachments/messagePreview'
 import { useAuth } from '@/features/auth/useAuth'
 import { subscribeToRemoteReads } from '@/features/chats/chatReadSync'
 import { ChatThread } from '@/features/chats/ChatThread'
+import { compactConnectionNoticeLabel } from '@/features/chats/connectionStatus'
 import { formatChatListTime } from '@/features/chats/formatChatListTime'
 import { peerMember } from '@/features/chats/peerUsername'
 import { UserAvatar } from '@/features/avatar/UserAvatar'
@@ -34,10 +36,23 @@ import {
 import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 import type { createChatListReader } from '@/features/ws/chatListReader'
 import { useWs } from '@/features/ws/useWs'
+import { BREAKPOINTS } from '@/lib/breakpoints'
 import { useBrowserOnline } from '@/lib/useBrowserOnline'
 import { cn } from '@/lib/utils'
 
 const SEARCH_DEBOUNCE_MS = 300
+const CHAT_LIST_LOAD_ERROR = 'Не удалось загрузить чаты. Повторите попытку.'
+const PHONE_QUERY = `(width < ${BREAKPOINTS.tablet}px)`
+
+function subscribeToPhoneViewport(listener: () => void) {
+  const media = window.matchMedia?.(PHONE_QUERY)
+  media?.addEventListener?.('change', listener)
+  return () => media?.removeEventListener?.('change', listener)
+}
+
+function isPhoneViewport() {
+  return window.matchMedia?.(PHONE_QUERY).matches ?? window.innerWidth < BREAKPOINTS.tablet
+}
 
 type ListStatus = 'loading' | 'ready' | 'error'
 type SearchStatus = 'idle' | 'loading' | 'ready' | 'error' | 'invalid'
@@ -70,7 +85,13 @@ export function ChatListPage() {
   const { liveMessageVersion, recoveryVersion } = snapshot
   const { chatId } = useParams()
   const online = useBrowserOnline()
-  const showMobileOffline = !online && !chatId && !isAndroidTwa()
+  const compactWeb = !isAndroidTwa()
+  const phone = useSyncExternalStore(subscribeToPhoneViewport, isPhoneViewport, () => false)
+  const mobileConnectionLabel =
+    !chatId && compactWeb ? compactConnectionNoticeLabel(snapshot.transport, online) : null
+  // HTTP search still works during socket recovery; hide it only when the device is offline.
+  // Keep the search draft so it is available again when the device reconnects.
+  const hidePhoneSearch = !online && !chatId && compactWeb && phone
   const location = useLocation()
   const navigate = useNavigate()
   const searchId = useId()
@@ -140,7 +161,7 @@ export function ChatListPage() {
         } catch (error) {
           if (listLoadRef.current !== load) return
           if (load.revision === revision) {
-            setListError(loadErrorMessage(error, 'Не удалось загрузить чаты. Повторите попытку.'))
+            setListError(loadErrorMessage(error, CHAT_LIST_LOAD_ERROR))
             setListStatus((status) => (status === 'ready' ? 'ready' : 'error'))
           }
         }
@@ -217,7 +238,7 @@ export function ChatListPage() {
   }, [reloadChats])
 
   const searchPrefix = normalizeUserSearchInput(query)
-  const searching = searchPrefix.length > 0
+  const searching = !hidePhoneSearch && searchPrefix.length > 0
   const searchInvalid = searching && !isValidUserSearchPrefix(searchPrefix)
 
   useEffect(() => {
@@ -377,62 +398,82 @@ export function ChatListPage() {
           // строка заголовка 32, на планшете ещё 24 сверху у колонки.
           className={cn(
             'flex items-center justify-between gap-3 px-4 pt-3 pb-3 md:px-6 md:pt-9 lg:px-4 lg:pt-3',
-            showMobileOffline && 'max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-y-1',
+            mobileConnectionLabel &&
+              'max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:grid-rows-[24px_auto] max-md:gap-y-1',
           )}
         >
           <h1 className="self-center font-auth text-lg/6 font-semibold tracking-normal lg:mt-[5px] lg:self-start">
             Чаты
           </h1>
-          <Button
-            type="button"
-            size="icon"
-            // Figma 415:8511 — solid primary circle, white +
-            className="size-8 rounded-full bg-primary bg-none from-transparent to-transparent text-white hover:opacity-90"
-            aria-label="Новый чат"
-            onClick={() => focusSearch()}
-          >
-            <Plus className="size-5" strokeWidth={2.5} />
-          </Button>
-          {showMobileOffline ? (
+          {!hidePhoneSearch ? (
+            <Button
+              type="button"
+              size="icon"
+              // Figma 415:8511 — solid primary circle, white +
+              className="size-8 rounded-full bg-primary bg-none from-transparent to-transparent text-white hover:opacity-90"
+              aria-label="Новый чат"
+              onClick={() => focusSearch()}
+            >
+              <Plus className="size-5" strokeWidth={2.5} />
+            </Button>
+          ) : null}
+          {mobileConnectionLabel ? (
             <p
               className="col-start-1 row-start-2 text-sm/5 text-[#EF4444] md:hidden dark:text-red-400"
               data-slot="mobile-chat-offline-status"
               role="status"
             >
-              Нет соединения
+              {mobileConnectionLabel}
             </p>
           ) : null}
         </header>
 
-        <div
-          data-slot="android-section-search"
-          className="flex w-full flex-col gap-1 self-stretch border-b border-border px-4 pb-4 md:px-6 lg:border-b-0 lg:px-4 lg:pb-3 lg:inset-shadow-[0_-1px_0_var(--border)]"
-        >
-          <label htmlFor={searchId} className="sr-only">
-            Поиск по логину
-          </label>
-          {/* Figma Input: 312×40 stretch; radius 12 */}
-          <div className="relative h-10 w-full self-stretch lg:w-[312px]">
-            <Search className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              id={searchId}
-              role="searchbox"
-              aria-label="Поиск по логину"
-              placeholder="найти"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value)
-                setOpenError(null)
-              }}
+        {!hidePhoneSearch ? (
+          <div
+            data-slot="android-section-search"
+            className="flex w-full flex-col gap-1 self-stretch border-b border-border px-4 pb-4 md:px-6 lg:border-b-0 lg:px-4 lg:pb-3 lg:inset-shadow-[0_-1px_0_var(--border)]"
+          >
+            <label htmlFor={searchId} className="sr-only">
+              Поиск по логину
+            </label>
+            {/* Figma Input: compact 44px; desktop keeps 312×40. */}
+            <div
               className={cn(
-                'h-10 min-h-9 w-full gap-2 rounded-[12px] border border-border bg-card py-2.5 pr-4 pl-10 transition-none',
-                'focus:border-[#94A3B8] focus:ring-0 focus-visible:border-[#94A3B8] focus-visible:ring-0 focus-visible:ring-offset-0',
-                'focus:not-placeholder-shown:border-[#38BDF8] focus:not-placeholder-shown:inset-shadow-[0_0_0_0.5px_#38BDF8]',
+                'relative h-10 w-full self-stretch lg:w-[312px]',
+                compactWeb && 'max-lg:h-11',
               )}
-              autoComplete="off"
-            />
+            >
+              <Search
+                aria-hidden="true"
+                className={cn(
+                  'pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground',
+                  compactWeb && 'max-lg:text-[#94A3B8]',
+                  compactWeb && query && 'max-lg:hidden',
+                )}
+              />
+              <CompactSearchInput
+                compactWeb={compactWeb}
+                id={searchId}
+                role="searchbox"
+                aria-label="Поиск по логину"
+                placeholder="найти"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value)
+                  setOpenError(null)
+                }}
+                className={cn(
+                  'h-10 min-h-9 w-full gap-2 rounded-[12px] border border-border bg-card py-2.5 pr-4 pl-10 transition-none',
+                  'focus:border-[#94A3B8] focus:ring-0 focus-visible:border-[#94A3B8] focus-visible:ring-0 focus-visible:ring-offset-0',
+                  compactWeb
+                    ? 'lg:focus:not-placeholder-shown:border-[#38BDF8] lg:focus:not-placeholder-shown:inset-shadow-[0_0_0_0.5px_#38BDF8]'
+                    : 'focus:not-placeholder-shown:border-[#38BDF8] focus:not-placeholder-shown:inset-shadow-[0_0_0_0.5px_#38BDF8]',
+                )}
+                autoComplete="off"
+              />
+            </div>
           </div>
-        </div>
+        ) : null}
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
           {searching ? (
@@ -458,7 +499,7 @@ export function ChatListPage() {
               currentUserId={user?.id ?? ''}
               selectedChatId={chatId}
               onRetry={reloadChats}
-              onFindPerson={() => focusSearch()}
+              onFindPerson={hidePhoneSearch ? undefined : () => focusSearch()}
             />
           )}
         </div>
@@ -494,7 +535,8 @@ export function ChatListPage() {
         <RetryPanel
           overlay
           className={chatId ? 'max-lg:hidden lg:left-12 lg:right-auto lg:w-[344px]' : undefined}
-          message={listError ?? 'Не удалось загрузить чаты. Повторите попытку.'}
+          message={listError ?? CHAT_LIST_LOAD_ERROR}
+          compactConnectionHint={listError === null || listError === CHAT_LIST_LOAD_ERROR}
           onRetry={reloadChats}
         />
       ) : null}
@@ -517,12 +559,15 @@ function ChatsPanel({
   currentUserId: string
   selectedChatId?: string
   onRetry: () => void
-  onFindPerson: () => void
+  onFindPerson?: () => void
 }) {
+  const compactWeb = !isAndroidTwa()
+  const [pressedChatId, setPressedChatId] = useState<string | null>(null)
   if (status === 'loading' || status === 'error') {
     return (
       <ListSkeleton
         label="Загрузка чатов"
+        compactLayout="section"
         desktopSecondRow={Boolean(selectedChatId)}
         decorative={status === 'error'}
       />
@@ -544,13 +589,15 @@ function ChatsPanel({
         {refreshErrorBanner}
         <div className="flex flex-col items-center gap-5 px-6 pt-4 text-center">
           <p className="text-base text-foreground">У вас нет чатов</p>
-          <Button
-            type="button"
-            className="h-11 rounded-xl px-4 text-base lg:h-8"
-            onClick={onFindPerson}
-          >
-            Найти человека
-          </Button>
+          {onFindPerson ? (
+            <Button
+              type="button"
+              className="h-11 rounded-xl px-4 text-base lg:h-8"
+              onClick={onFindPerson}
+            >
+              Найти человека
+            </Button>
+          ) : null}
         </div>
       </div>
     )
@@ -571,15 +618,30 @@ function ChatsPanel({
             <li
               key={chat.id}
               // Figma Separator h=0 между Chat Item — hairline на всю ширину
-              className="border-b border-border last:border-b-0"
+              className={cn(
+                'border-b border-border last:border-b-0',
+                compactWeb && 'max-lg:border-b-0',
+              )}
             >
               <Link
                 to={`/chats/${chat.id}`}
                 aria-current={selected ? 'page' : undefined}
+                onPointerDown={(event) => {
+                  if (compactWeb && event.isPrimary && event.button === 0) setPressedChatId(chat.id)
+                }}
+                onPointerUp={() => setPressedChatId(null)}
+                onPointerCancel={() => setPressedChatId(null)}
+                onPointerLeave={() => setPressedChatId(null)}
+                onClick={() => setPressedChatId(null)}
                 className={cn(
                   // Figma Chat Item: 12/16 pad (tablet 12/24), gap 12, h 76; idle #FFF, hover #E2E8F0 (= --border)
                   'flex h-[76px] items-center gap-3 bg-card px-4 py-3 transition-colors hover:bg-border md:px-6 lg:px-4',
                   selected && 'bg-border hover:bg-border',
+                  compactWeb &&
+                    'max-lg:touch-manipulation max-lg:transition-none max-lg:inset-shadow-[0_-1px_0_var(--border)]',
+                  compactWeb &&
+                    pressedChatId === chat.id &&
+                    'max-lg:bg-[#E2E8F0] max-lg:transition-none dark:max-lg:bg-border',
                 )}
               >
                 <UserAvatar
@@ -595,7 +657,12 @@ function ChatsPanel({
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate font-semibold max-lg:text-lg/6">{name}</span>
                     {time ? (
-                      <span className="shrink-0 text-[11px] text-muted-foreground max-lg:text-sm">
+                      <span
+                        className={cn(
+                          'shrink-0 text-[11px] text-muted-foreground max-lg:text-sm',
+                          compactWeb && 'max-lg:text-[#94A3B8]',
+                        )}
+                      >
                         {time}
                       </span>
                     ) : null}
@@ -605,8 +672,25 @@ function ChatsPanel({
                       {preview}
                     </span>
                     {chat.unread_count > 0 ? (
-                      <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-medium text-white">
-                        {chat.unread_count}
+                      <span
+                        className={cn(
+                          'inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-medium text-white',
+                          compactWeb && 'max-lg:h-[22px] max-lg:min-w-[22px] max-lg:text-[#0F172A]',
+                        )}
+                        aria-label={
+                          chat.unread_count > 99 && compactWeb
+                            ? `Непрочитанных: ${chat.unread_count}`
+                            : undefined
+                        }
+                      >
+                        {chat.unread_count > 99 && compactWeb ? (
+                          <>
+                            <span className="lg:hidden">99+</span>
+                            <span className="max-lg:hidden">{chat.unread_count}</span>
+                          </>
+                        ) : (
+                          chat.unread_count
+                        )}
                       </span>
                     ) : null}
                   </div>
@@ -673,6 +757,7 @@ function SearchPanel({
     )
   }
 
+  const compactWeb = !isAndroidTwa()
   const opening = creatingUserId !== null
 
   return (
@@ -688,27 +773,51 @@ function SearchPanel({
           </Button>
         </div>
       ) : null}
-      <p className="px-4 pt-2 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+      <p
+        className={cn(
+          'px-4 pt-2 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase',
+          compactWeb && 'max-lg:hidden',
+        )}
+      >
         Люди
       </p>
       <ul className="flex flex-col">
         {results.map((item) => (
           <li key={item.id} className="border-b border-border">
-            <div className="flex items-center gap-3 px-4 py-3">
+            <div
+              className={cn(
+                'flex items-center gap-3 px-4 py-3',
+                compactWeb && 'max-lg:h-[75px] md:max-lg:px-6',
+              )}
+            >
               <UserAvatar
                 userId={item.id}
                 username={item.username}
                 avatarVersion={item.avatar_version}
                 size="md"
+                className={compactWeb ? 'max-lg:size-9' : undefined}
               />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold">{item.username}</p>
-                <p className="truncate text-xs text-muted-foreground">@{item.username}</p>
+                <p className={cn('truncate font-semibold', compactWeb && 'max-lg:text-lg/6')}>
+                  {item.username}
+                </p>
+                <p
+                  className={cn(
+                    'truncate text-xs text-muted-foreground',
+                    compactWeb && 'max-lg:hidden',
+                  )}
+                >
+                  @{item.username}
+                </p>
               </div>
               <Button
                 type="button"
                 size="sm"
-                className="lg:min-w-[86px] lg:border-primary lg:bg-card lg:bg-none lg:px-2 lg:font-normal lg:text-primary lg:hover:bg-accent lg:hover:opacity-100"
+                className={cn(
+                  'lg:min-w-[86px] lg:border-primary lg:bg-card lg:bg-none lg:px-2 lg:font-normal lg:text-primary lg:hover:bg-accent lg:hover:opacity-100',
+                  compactWeb &&
+                    'max-lg:h-11 max-lg:w-[98px] max-lg:border-primary max-lg:bg-card max-lg:bg-none max-lg:px-2 max-lg:text-primary max-lg:hover:bg-accent max-lg:hover:opacity-100',
+                )}
                 disabled={opening}
                 aria-label={`Написать ${item.username}`}
                 onClick={() => void onWrite(item)}
