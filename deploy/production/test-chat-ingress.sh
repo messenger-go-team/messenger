@@ -71,6 +71,29 @@ if ! grep -Fq 'status=200 upstream_status="503, 200"' <<< "$logs"; then
   exit 1
 fi
 printf '%s\n' 'PASS: Nginx retries a running unready Chat peer and logs both upstream statuses'
+touch "$work/not-ready-b"
+docker exec "$run_id-ingress" sh -ec '
+  for attempt in 1 2 3; do
+    response=$(wget -S -O /dev/null -T 2 http://127.0.0.1:8080/ws 2>&1 || true)
+    if ! printf "%s\n" "$response" | grep -q "HTTP/1.1 503 "; then
+      printf "expected 503 from two unready Chat peers, got %s\n" "$response" >&2
+      exit 1
+    fi
+  done
+'
+logs=$(docker logs "$run_id-ingress" 2>&1)
+if ! grep -Fq 'status=503 upstream_status="503, 503"' <<< "$logs"; then
+  printf '%s\n' 'Nginx did not retry 503 on both Chat peers' >&2
+  exit 1
+fi
+rm "$work/not-ready-b"
+recovered=$(docker exec "$run_id-ingress" wget -qO- -T 2 http://127.0.0.1:8080/ws)
+if [[ $recovered != b ]]; then
+  printf 'expected the recovered Chat peer b immediately, observed %s\n' "$recovered" >&2
+  exit 1
+fi
+printf '%s\n' 'PASS: successive requests receive 503 and retry the recovered Chat peer immediately'
+
 docker rm -f "$run_id-a" >/dev/null
 expect_peers b
 backend c
