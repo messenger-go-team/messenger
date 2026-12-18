@@ -33,9 +33,20 @@ services:
     restart: unless-stopped
 
   history:
+    volumes:
+      - attachments_data:/var/lib/messenger/attachments
     image: ${HISTORY_IMAGE:?set verified History image digest}
     logging: *production-logging
     environment:
+      HISTORY_WEBPUSH_PRIVATE_KEY: ${HISTORY_WEBPUSH_PRIVATE_KEY:-}
+      HISTORY_WEBPUSH_SUBJECT: ${HISTORY_WEBPUSH_SUBJECT:-}
+      HISTORY_ATTACHMENTS_QUOTA_BYTES: ${HISTORY_ATTACHMENTS_QUOTA_BYTES:-1610612736}
+      HISTORY_ATTACHMENTS_MIN_FREE_BYTES: ${HISTORY_ATTACHMENTS_MIN_FREE_BYTES:-2147483648}
+      HISTORY_ATTACHMENTS_UPLOADS_ENABLED: "${HISTORY_ATTACHMENTS_UPLOADS_ENABLED:-false}"
+      HISTORY_ATTACHMENTS_MAX_FILES_PER_MESSAGE: "${HISTORY_ATTACHMENTS_MAX_FILES_PER_MESSAGE:-3}"
+      # Keep in sync with the attachment upload cap in both Nginx layers.
+      HISTORY_ATTACHMENTS_MAX_FILE_BYTES: "10485760"
+      HISTORY_ATTACHMENTS_MAX_MESSAGE_BYTES: "${HISTORY_ATTACHMENTS_MAX_MESSAGE_BYTES:-31457280}"
       HISTORY_DATABASE_URL: ${HISTORY_DATABASE_URL:?set production History DSN}
       AUTH_BASE_URL: http://auth:8080
       AUTH_INTERNAL_TOKEN: ${AUTH_INTERNAL_TOKEN:?set production internal token}
@@ -43,6 +54,7 @@ services:
     restart: unless-stopped
 
   chat:
+    scale: 2
     image: ${CHAT_IMAGE:?set verified Chat image digest}
     logging: *production-logging
     networks: [default, chat-redis]
@@ -52,6 +64,11 @@ services:
       HISTORY_GRPC_ADDR: history:9090
       CHAT_BROKER: redis
       REDIS_URL: redis://:${REDIS_PASSWORD:?set production Redis password}@redis:6379/0
+    healthcheck:
+      test: ["CMD", "/chat", "healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     stop_grace_period: 15s
     restart: unless-stopped
 
@@ -81,12 +98,13 @@ services:
     ports:
       - '127.0.0.1:18081:8080'
     volumes:
-      - ../nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
       - ../nginx/snippets:/etc/nginx/messenger/snippets:ro
     restart: unless-stopped
 
 volumes:
   postgres_data:
+  attachments_data:
 
 networks:
   chat-redis:

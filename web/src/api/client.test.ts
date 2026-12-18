@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { apiRequest } from './client'
+import { apiRequest, apiRequestBlob } from './client'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -120,4 +120,33 @@ it('returns a caller-owned 401 without notifying the global handler', async () =
   } finally {
     setApiUnauthorizedHandler(null)
   }
+})
+
+it('returns blob and headers for successful binary responses', async () => {
+  const body = new Uint8Array([1, 2, 3])
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    new Response(body, {
+      status: 200,
+      headers: {
+        'Content-Type': 'image/png',
+        'Avatar-Version': '8f4f2c3a-9ad8-4c6a-8f90-3d24b54a21a0',
+      },
+    }),
+  )
+
+  const result = await apiRequestBlob('/users/x/avatar', {
+    headers: { Authorization: 'Bearer token' },
+  })
+  expect(result.headers.get('Avatar-Version')).toBe('8f4f2c3a-9ad8-4c6a-8f90-3d24b54a21a0')
+  expect(await result.blob.arrayBuffer()).toEqual(body.buffer)
+})
+
+it('maps binary endpoint JSON errors to ApiError', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    Response.json({ code: 'avatar_not_found', message: 'missing' }, { status: 404 }),
+  )
+  await expect(apiRequestBlob('/users/x/avatar')).rejects.toMatchObject({
+    status: 404,
+    code: 'avatar_not_found',
+  })
 })

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
 	"net/url"
@@ -208,8 +209,11 @@ func migrateService(service, direction string, steps int, config databaseConfig)
 	}
 
 	migrationDriver := migratedb.Driver(driver)
+	if direction == directionUp && service == "history" {
+		migrationDriver = &historyUpDriver{Driver: driver}
+	}
 	if direction == directionDown || direction == "check-down" {
-		migrationDriver = &checkedDownDriver{Driver: driver, source: sourceDriver, steps: steps}
+		migrationDriver = &checkedDownDriver{Driver: driver, source: sourceDriver, steps: steps, database: database, service: service}
 	}
 	if direction == "check-down" {
 		defer func() { resultErr = errors.Join(resultErr, driver.Close()) }()
@@ -259,8 +263,10 @@ func migrateService(service, direction string, steps int, config databaseConfig)
 // migrator cannot change the version between counting steps and applying them.
 type checkedDownDriver struct {
 	migratedb.Driver
-	source source.Driver
-	steps  int
+	source   source.Driver
+	steps    int
+	database *sql.DB
+	service  string
 }
 
 func (d *checkedDownDriver) Lock() error {
@@ -288,6 +294,36 @@ func (d *checkedDownDriver) check() error {
 		if version < 0 {
 			return errors.New("not enough applied migrations for requested down steps")
 		}
+		if d.service == "history" && version == 6 {
+			var exists bool
+			if err := d.database.QueryRow("SELECT EXISTS (SELECT 1 FROM history.messages WHERE body = '')").Scan(&exists); err != nil {
+				return fmt.Errorf("check messages without text before rollback: %w", err)
+			}
+			if exists {
+				return errors.New("messages without text prevent rollback")
+			}
+		}
+		if d.service == "history" && version == 5 {
+			var exists bool
+			if err := d.database.QueryRow("SELECT EXISTS (SELECT 1 FROM history.attachments)").Scan(&exists); err != nil {
+				return fmt.Errorf("check attachment metadata before rollback: %w", err)
+			}
+			if exists {
+				return errors.New("attachment metadata is not empty")
+			}
+		}
+		if d.service == "history" && version == 9 {
+			var exists bool
+			if err := d.database.QueryRow(`SELECT EXISTS (SELECT FROM history.chats WHERE group_kind IS NOT NULL)
+				OR EXISTS (SELECT FROM history.messages m WHERE NOT EXISTS (
+					SELECT FROM history.chat_members c WHERE c.chat_id=m.chat_id AND c.user_id=m.sender_id
+				))`).Scan(&exists); err != nil {
+				return fmt.Errorf("check retained group authors before rollback: %w", err)
+			}
+			if exists {
+				return errors.New("group data or retained authors prevent History v9 downgrade")
+			}
+		}
 		body, _, err := d.source.ReadDown(uint(version))
 		if err != nil {
 			return fmt.Errorf("read rollback migration %d: %w", version, err)
@@ -305,4 +341,61 @@ func (d *checkedDownDriver) check() error {
 		}
 	}
 	return nil
+}
+
+// A v9 lock refusal occurs before any DDL. golang-migrate already marked
+// the target version dirty; restore v8 only for this known rollback.
+type historyUpDriver struct{ migratedb.Driver }
+
+func (d *historyUpDriver) Run(body io.Reader) error {
+	err := d.Driver.Run(body)
+	if migrationSQLState(err) == "P0252" {
+		return restoreVetoedVersion(d.Driver, err, 9, 8)
+	}
+	return err
+}
+
+// Run restores the previous clean version only for explicit, transactional
+// History rollback vetoes. A writer can commit after preflight but before the SQL
+// obtains its table lock. The migrate advisory lock is still held here.
+func (d *checkedDownDriver) Run(body io.Reader) error {
+	err := d.Driver.Run(body)
+	if d.service != "history" {
+		return err
+	}
+	var vetoedVersion int
+	switch migrationSQLState(err) {
+	case "P0248":
+		vetoedVersion = 5
+	case "P0250":
+		vetoedVersion = 6
+	case "P0251", "P0253":
+		vetoedVersion = 9
+	default:
+		return err
+	}
+	return restoreVetoedVersion(d.Driver, err, vetoedVersion-1, vetoedVersion)
+}
+
+func migrationSQLState(err error) pq.ErrorCode {
+	var migrationErr migratedb.Error
+	var pgErr *pq.Error
+	if errors.As(err, &migrationErr) && errors.As(migrationErr.OrigErr, &pgErr) {
+		return pgErr.Code
+	}
+	return ""
+}
+
+func restoreVetoedVersion(driver migratedb.Driver, err error, dirtyTarget, lastClean int) error {
+	if rollbackErr := driver.Run(strings.NewReader("ROLLBACK")); rollbackErr != nil {
+		return errors.Join(err, rollbackErr)
+	}
+	version, dirty, versionErr := driver.Version()
+	if versionErr != nil {
+		return errors.Join(err, versionErr)
+	}
+	if version == dirtyTarget && dirty {
+		return errors.Join(err, driver.SetVersion(lastClean, false))
+	}
+	return err
 }

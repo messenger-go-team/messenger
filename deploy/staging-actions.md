@@ -65,6 +65,27 @@ GitHub Deployments отражает подтверждённые выкаты ч
   остаются за пределами доступа `messenger-stage`. Rootless
   делит ядро и ресурсы VPS; отдельная VM создаёт более жёсткую границу.
 
+Перед включением вложений выполните [проверки тома, обоих прокси и резервного копирования](attachment-storage.md).
+
+## Digital Asset Links для Android staging (#265)
+
+Проверяйте после выката через корень домена, не через `/app/`:
+
+```bash
+curl -fsS -D - https://staging.tidingm.ru/.well-known/assetlinks.json
+apksigner verify --print-certs /path/to/tiding-staging.apk
+```
+
+Ответ без перенаправления: `200`, `Content-Type: application/json`,
+`delegate_permission/common.handle_all_urls` для `ru.tidingm.staging`.
+SHA-256 из фактической подписи APK должен совпасть с отпечатком в массиве
+`sha256_cert_fingerprints` (регистр и двоеточия несущественны).
+Обычный внешний staging Nginx уже передаёт этот путь и `Host`
+в rootless ingress через [`location /`](staging-rootless/outer-location.conf.example).
+Если на внешнем сервере особое правило для скрытых путей, администратор
+должен пропустить этот точный путь только для staging, не меняя production.
+Подпись APK проверяется на отдельном устройстве после публикации ассоциации.
+
 ## Подготовка новой копии staging
 
 1. Администратор создаёт `messenger-stage`, настраивает rootless Docker

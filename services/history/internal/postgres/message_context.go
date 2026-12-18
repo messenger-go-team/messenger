@@ -17,7 +17,7 @@ func (r *Repository) MessageContext(ctx context.Context, chat, user, target stri
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	row := tx.QueryRowContext(ctx, `SELECT m.id,m.chat_id,m.seq,m.sender_id,m.body,m.created_at
+	row := tx.QueryRowContext(ctx, `SELECT `+historyMessageColumns+`
  FROM history.messages m JOIN history.chat_members member ON member.chat_id=m.chat_id
  WHERE m.chat_id=$1 AND member.user_id=$2 AND m.id=$3`, chat, user, target)
 	message, err := scanHistoryMessage(row.Scan)

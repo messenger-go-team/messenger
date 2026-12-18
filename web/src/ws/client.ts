@@ -1,7 +1,9 @@
+import type { MessageAttachment } from '@/api/attachments'
 import {
   createReceiptCommand,
   createMessageSendEvent,
   createTypingCommand,
+  isAttachmentMetadata,
   isValidOutgoingMessage,
   isValidUuid,
   parseServerMessage,
@@ -19,6 +21,7 @@ import {
   type KnownServerEvent,
   type MessageAckEvent,
   type MessageNewEvent,
+  type MessageSendPayload,
   type PendingMessage,
   type PresenceEvent,
   type PresencePayload,
@@ -39,6 +42,10 @@ import {
 const OPEN = 1
 const ACK_TIMEOUT_CLOSE_CODE = 4000
 const HISTORY_SYNC_INTERVAL_MS = 30_000
+// History can see a commit before Chat fans it out via live Pub/Sub. Retain
+// only a short, bounded window of unseen WS candidates for this signed-in client.
+const HISTORY_SOUND_WINDOW_MS = 60_000
+const MAX_HISTORY_SOUND_CANDIDATES = 2048
 const RECEIPT_ACK_TIMEOUT_MS = 10_000
 const MAX_TIMEOUT_DELAY_MS = 2_147_483_647
 const TYPING_MIN_INTERVAL_MS = 2_000
@@ -105,6 +112,7 @@ export interface WebSocketClientOptions {
   /** @deprecated Retained for compatibility; temporary failures retry until success or stop. */
   maxRefreshAttempts?: number
   onServerEvent?: (event: KnownServerEvent) => void
+  onNewIncoming?: (chatId: string) => void
   onUnknownEvent?: (event: UnknownServerEvent) => void
   onProtocolIssue?: (issue: ProtocolIssue) => void
 }
@@ -151,13 +159,47 @@ function defaultWsOrigin(): string {
   return `${scheme}//${window.location.host}`
 }
 
+function copyAttachment({
+  id,
+  file_name,
+  media_type,
+  size_bytes,
+  has_thumbnail,
+}: MessageAttachment): MessageAttachment {
+  return {
+    id: id.toLowerCase(),
+    file_name,
+    media_type,
+    size_bytes,
+    ...(has_thumbnail === true ? { has_thumbnail } : {}),
+  }
+}
+
+function messagePayload(
+  chatId: string,
+  clientMsgId: string,
+  body: string,
+  attachments: readonly MessageAttachment[] = [],
+): MessageSendPayload {
+  return {
+    chat_id: chatId,
+    client_msg_id: clientMsgId,
+    body,
+    ...(attachments.length
+      ? { attachment_ids: attachments.map((attachment) => attachment.id) }
+      : {}),
+  }
+}
+
 function clonePending(message: MutablePending): PendingMessage {
   return {
     chatId: message.chatId,
     clientMsgId: message.clientMsgId,
     body: message.body,
+    ...(message.attachments ? { attachments: message.attachments.map(copyAttachment) } : {}),
     status: message.status,
     attempts: message.attempts,
+    queuedAt: message.queuedAt,
     messageId: message.messageId,
     seq: message.seq,
     createdAt: message.createdAt,
@@ -179,6 +221,7 @@ export class MessengerWebSocketClient {
   private readonly stableConnectionMs: number
   private readonly maxAutomaticAttempts: number
   private readonly onServerEvent?: (event: KnownServerEvent) => void
+  private readonly onNewIncoming?: (chatId: string) => void
   private readonly onUnknownEvent?: (event: UnknownServerEvent) => void
   private readonly onProtocolIssue?: (issue: ProtocolIssue) => void
   private readonly reconnectBackoff: ExponentialBackoff
@@ -205,6 +248,7 @@ export class MessengerWebSocketClient {
   private transport: TransportState = 'idle'
   private historyState: HistorySyncState = 'not_started'
   private recoveringHistory = false
+  private waitingInitialHistoryForSound = true
   private authFailure: AuthFailureReason | undefined
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private stableTimer: ReturnType<typeof setTimeout> | null = null
@@ -220,6 +264,11 @@ export class MessengerWebSocketClient {
   private visibilityDocument: Document | null = null
   private bufferingMessages = false
   private bufferedMessages: MessageNewEvent[] = []
+  private readonly receivedLiveDuringSync = new Set<string>()
+  private readonly historySoundCandidates = new Map<
+    string,
+    { chatId: string; seq: number; expiresAt: number }
+  >()
   private readonly handleVisibilityChange = (): void => {
     if (this.stopped || !this.history) return
     if (!this.isPageVisible()) {
@@ -245,6 +294,7 @@ export class MessengerWebSocketClient {
     this.stableConnectionMs = options.stableConnectionMs ?? 30_000
     this.maxAutomaticAttempts = options.maxAutomaticAttempts ?? 5
     this.onServerEvent = options.onServerEvent
+    this.onNewIncoming = options.onNewIncoming
     this.onUnknownEvent = options.onUnknownEvent
     this.onProtocolIssue = options.onProtocolIssue
     this.reconnectBackoff = new ExponentialBackoff({ random: this.random })
@@ -279,6 +329,8 @@ export class MessengerWebSocketClient {
     this.clearChatActivity()
     this.bufferingMessages = false
     this.bufferedMessages = []
+    this.receivedLiveDuringSync.clear()
+    this.historySoundCandidates.clear()
     this.detachVisibilityListener()
     const socket = this.socket
     this.socket = null
@@ -421,34 +473,101 @@ export class MessengerWebSocketClient {
     if (presenceRemoved || typing) this.emit()
   }
 
-  sendMessage(chatId: string, body: string, clientMsgId = this.createId()): PendingMessage {
+  sendMessage(
+    chatId: string,
+    body: string,
+    attachmentsOrClientId: readonly MessageAttachment[] | string = [],
+    clientMsgId?: string,
+  ): PendingMessage {
     if (this.stopped) throw new Error('WebSocket client is stopped')
     chatId = chatId.toLowerCase()
-    clientMsgId = clientMsgId.toLowerCase()
-    const existing = this.pending.get(clientMsgId)
+    const id = (
+      typeof attachmentsOrClientId === 'string'
+        ? attachmentsOrClientId
+        : (clientMsgId ?? this.createId())
+    ).toLowerCase()
+    const attachments = typeof attachmentsOrClientId === 'string' ? [] : attachmentsOrClientId
+    if (!attachments.every(isAttachmentMetadata)) throw new Error('Invalid attachment metadata')
+    const files = attachments.map(copyAttachment)
+    const payload = messagePayload(chatId, id, body, files)
+    if (!isValidOutgoingMessage(payload)) throw new Error('Invalid message.send payload')
+    const existing = this.pending.get(id)
     if (existing) {
-      if (existing.chatId !== chatId || existing.body !== body) {
+      if (
+        existing.chatId !== chatId ||
+        existing.body !== body ||
+        (existing.attachments?.length ?? 0) !== files.length ||
+        files.some((attachment, index) => attachment.id !== existing.attachments?.[index]?.id)
+      ) {
         throw new Error('client_msg_id is already associated with another message')
       }
-      if (existing.status === 'failed') this.retryMessage(clientMsgId)
+      if (existing.status === 'failed') this.retryMessage(id)
       return clonePending(existing)
     }
+    return this.enqueueMessage(chatId, id, body, files)
+  }
 
-    const payload = { chat_id: chatId, client_msg_id: clientMsgId, body }
-    if (!isValidOutgoingMessage(payload)) throw new Error('Invalid message.send payload')
+  /** A rejected upload ID cannot be resent under the old idempotency key. */
+  replaceUnavailableAttachmentMessage(
+    chatId: string,
+    clientMsgId: string,
+    body: string,
+    attachments: readonly MessageAttachment[],
+  ): PendingMessage | null {
+    if (this.stopped) return null
+    chatId = chatId.toLowerCase()
+    const previous = this.pending.get(clientMsgId.toLowerCase())
+    if (
+      !previous ||
+      previous.chatId !== chatId ||
+      previous.status !== 'failed' ||
+      previous.errorCode !== 'attachment_unavailable' ||
+      !previous.attachments?.length
+    ) {
+      return null
+    }
+    const id = this.createId().toLowerCase()
+    if (
+      this.pending.has(id) ||
+      !attachments.length ||
+      !attachments.every(isAttachmentMetadata) ||
+      attachments.some((file) =>
+        previous.attachments?.some((old) => old.id === file.id.toLowerCase()),
+      )
+    ) {
+      throw new Error('Replacement requires newly uploaded attachments')
+    }
+    const files = attachments.map(copyAttachment)
+    if (!isValidOutgoingMessage(messagePayload(chatId, id, body, files))) {
+      throw new Error('Invalid replacement message.send payload')
+    }
+    // Both outbox changes share one snapshot; readers never see two pending bubbles.
+    return this.enqueueMessage(chatId, id, body, files, previous.clientMsgId)
+  }
+
+  private enqueueMessage(
+    chatId: string,
+    id: string,
+    body: string,
+    files: MessageAttachment[],
+    replaceClientMsgId?: string,
+  ): PendingMessage {
     this.setTyping(chatId, false)
 
     const pending: MutablePending = {
       chatId,
-      clientMsgId,
+      clientMsgId: id,
       body,
+      ...(files.length ? { attachments: files } : {}),
       status: 'pending',
       attempts: 0,
+      queuedAt: this.now().toISOString(),
       retryBackoff: new ExponentialBackoff({ random: this.random }),
       automaticRetry: true,
       sentEnvelopeIds: new Set(),
     }
-    this.pending.set(clientMsgId, pending)
+    if (replaceClientMsgId) this.pending.delete(replaceClientMsgId)
+    this.pending.set(id, pending)
     this.emit()
     this.flushPending()
     return clonePending(pending)
@@ -457,7 +576,9 @@ export class MessengerWebSocketClient {
   retryMessage(clientMsgId: string): void {
     if (this.stopped) return
     const pending = this.pending.get(clientMsgId.toLowerCase())
-    if (!pending || pending.status !== 'failed') return
+    if (!pending || pending.status !== 'failed' || pending.errorCode === 'attachment_unavailable') {
+      return
+    }
     pending.status = 'pending'
     pending.errorCode = undefined
     pending.automaticRetry = true
@@ -506,6 +627,9 @@ export class MessengerWebSocketClient {
       }
       // A replacement socket must catch up with History before sending queued messages.
       this.recoveringHistory = reconnecting && this.history !== undefined
+      // Catch-up is HTTP only. A replacement socket receives live broadcasts
+      // even while its History page is still pending.
+      if (reconnecting) this.waitingInitialHistoryForSound = false
       this.authFailure = undefined
       this.setTransport('connected')
       if (!this.isCurrent(socket, generation)) return
@@ -538,6 +662,8 @@ export class MessengerWebSocketClient {
   private handleDisconnect(code: number, timedOut?: MutablePending): void {
     const socket = this.socket
     this.socket = null
+    // A fanout accepted around the disconnect can first reach the replacement
+    // socket. Keep unconsumed candidates until their bounded expiry or stop.
     this.clearChatActivity()
     if (timedOut) socket?.close(code, 'message acknowledgement timed out')
     this.clearStableTimer()
@@ -748,13 +874,34 @@ export class MessengerWebSocketClient {
     ) {
       this.markSent(pending, event.payload)
     }
-    if (this.bufferingMessages) this.bufferedMessages.push(event)
-    else {
+    // A routine GET may already have merged this same message and advanced
+    // its cursor. Keep the candidate until the first matching live frame.
+    const { message_id, chat_id, sender_id, seq } = event.payload
+    const id = message_id.toLowerCase()
+    const chat = chat_id.toLowerCase()
+    const bySequence = this.messageIdBySequence.get(chat + ':' + seq)
+    const candidate = this.historySoundCandidates.get(id)
+    const matchesCandidate = candidate?.chatId === chat && candidate.seq === seq
+    if (matchesCandidate) this.historySoundCandidates.delete(id)
+    const isNew =
+      (matchesCandidate && candidate.expiresAt > performance.now()) ||
+      (!this.messagesById.has(id) && seq > this.getSyncedCursor(chat))
+    const notify =
+      (!this.history || !this.waitingInitialHistoryForSound) &&
+      sender_id.toLowerCase() !== this.currentUserId &&
+      isNew &&
+      !this.receivedLiveDuringSync.has(id) &&
+      (!bySequence || bySequence === id)
+    if (this.bufferingMessages) {
+      this.receivedLiveDuringSync.add(id)
+      this.bufferedMessages.push(event)
+    } else {
       this.mergeNew(event)
       this.queueDeliveredForKnownRange(event.payload.chat_id)
       this.liveMessageVersion += 1
       this.emit()
     }
+    if (notify && !this.stopped) this.onNewIncoming?.(chat_id)
   }
 
   private handleError(event: ErrorEvent): void {
@@ -773,7 +920,11 @@ export class MessengerWebSocketClient {
     }
     this.clearMessageTimers(pending)
     pending.errorCode = event.payload.code
-    if (event.payload.retryable && pending.automaticRetry) {
+    if (
+      event.payload.retryable &&
+      event.payload.code !== 'attachment_unavailable' &&
+      pending.automaticRetry
+    ) {
       this.scheduleMessageRetry(
         pending,
         event.payload.code === 'rate_limited',
@@ -932,7 +1083,12 @@ export class MessengerWebSocketClient {
 
   private markSent(
     pending: MutablePending,
-    server: { message_id: string; seq: number; created_at: string },
+    server: {
+      message_id: string
+      seq: number
+      created_at: string
+      attachments?: readonly MessageAttachment[]
+    },
   ): void {
     this.clearMessageTimers(pending)
     pending.status = 'sent'
@@ -941,6 +1097,7 @@ export class MessengerWebSocketClient {
     pending.messageId = server.message_id.toLowerCase()
     pending.seq = server.seq
     pending.createdAt = server.created_at
+    if (server.attachments) pending.attachments = server.attachments.map(copyAttachment)
     this.emit()
     this.flushPending()
   }
@@ -982,7 +1139,7 @@ export class MessengerWebSocketClient {
 
   private dispatchPending(pending: MutablePending, socket: WebSocketLike): void {
     const event = createMessageSendEvent(
-      { chat_id: pending.chatId, client_msg_id: pending.clientMsgId, body: pending.body },
+      messagePayload(pending.chatId, pending.clientMsgId, pending.body, pending.attachments),
       this.createId(),
       this.now().toISOString(),
     )
@@ -1107,12 +1264,16 @@ export class MessengerWebSocketClient {
       for (const chatId of stagedCursors.keys()) this.queueDeliveredForKnownRange(chatId)
       if (this.recoveringHistory) this.recoveryVersion += 1
       this.recoveringHistory = false
+      this.waitingInitialHistoryForSound = false
       this.setHistoryState('ready')
       this.historyRetryBackoff.reset()
       this.flushPending()
       this.scheduleHistoryPeriodicSync()
     } catch {
       if (syncGeneration !== this.historyGeneration || this.stopped) return
+      // End the one-time initial hydration silence, even if HTTP fails.
+      // Subsequent live frames don't depend on History retrying successfully.
+      this.waitingInitialHistoryForSound = false
       this.commitBufferedMessages()
       this.setHistoryState('error')
       this.scheduleHistoryRetry()
@@ -1177,6 +1338,7 @@ export class MessengerWebSocketClient {
     const messages = this.bufferedMessages
     this.bufferedMessages = []
     this.bufferingMessages = false
+    this.receivedLiveDuringSync.clear()
     for (const event of messages) this.mergeNew(event)
     if (messages.length > 0) this.liveMessageVersion += 1
     this.emit()
@@ -1191,11 +1353,41 @@ export class MessengerWebSocketClient {
       sender_id: event.payload.sender_id,
       body: event.payload.body,
       created_at: event.payload.created_at,
+      ...(event.payload.attachments
+        ? { attachments: event.payload.attachments.map(copyAttachment) }
+        : {}),
     })
   }
 
   private mergeHistory(message: HistoryMessage): void {
+    const count = this.messagesById.size
     this.mergeMessage(message)
+    const id = message.id.toLowerCase()
+    const chatId = message.chat_id.toLowerCase()
+    // Reconnect History is also silent, but may win the same race with live
+    // fanout. Already known and initial bootstrap rows aren't candidates.
+    if (
+      this.waitingInitialHistoryForSound ||
+      this.messagesById.size === count ||
+      message.sender_id.toLowerCase() === this.currentUserId ||
+      this.receivedLiveDuringSync.has(id) ||
+      message.seq <= this.getSyncedCursor(chatId)
+    )
+      return
+    const now = performance.now()
+    for (const [oldest, candidate] of this.historySoundCandidates) {
+      if (
+        candidate.expiresAt > now &&
+        this.historySoundCandidates.size < MAX_HISTORY_SOUND_CANDIDATES
+      )
+        break
+      this.historySoundCandidates.delete(oldest)
+    }
+    this.historySoundCandidates.set(id, {
+      chatId,
+      seq: message.seq,
+      expiresAt: now + HISTORY_SOUND_WINDOW_MS,
+    })
   }
 
   private mergeMessage(message: StoredMessage): void {
@@ -1214,6 +1406,9 @@ export class MessengerWebSocketClient {
     if (existing) {
       this.messagesById.set(message.id, {
         ...message,
+        ...(message.attachments === undefined && existing.attachments
+          ? { attachments: existing.attachments }
+          : {}),
         client_msg_id: message.client_msg_id ?? existing.client_msg_id,
       })
       return

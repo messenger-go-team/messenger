@@ -13,6 +13,7 @@ import { LaterPage } from '@/features/later/LaterPage'
 import { LaterRemindersProvider } from '@/features/later/LaterRemindersProvider'
 import { expectScrollChainWithinViewport } from '@/test/scrollChain'
 import { expectMainTabs } from '@/test/mainTabs'
+import { imageAttachment, reportAttachment } from '@/test/attachmentFixtures'
 import { createChatListReader } from '@/features/ws/chatListReader'
 import { idleSnapshot, WsContext } from '@/features/ws/ws-context'
 import { server } from '../../../mocks/server'
@@ -47,6 +48,7 @@ async function authValue(): Promise<AuthContextValue> {
     login: async () => undefined,
     register: async () => undefined,
     logout: async () => undefined,
+    updateUser: () => undefined,
   }
 }
 
@@ -88,6 +90,25 @@ function renderLater(auth: AuthContextValue) {
 }
 
 describe('LaterPage', () => {
+  it('shows an attachment-only message as files in both the list and the reminder', async () => {
+    const message = { ...MESSAGE, body: '', attachments: [reportAttachment, imageAttachment] }
+    seedLaterMocks([
+      {
+        id: '98fcaed4-d453-4cba-b561-4100fe7aa314',
+        message,
+        due_at: '2026-11-14T16:00:00Z',
+        created_at: '2026-11-14T15:00:00Z',
+        updated_at: '2026-11-14T15:00:00Z',
+      },
+    ])
+    renderLater(await authValue())
+
+    const toast = await screen.findByRole('region', { name: 'Напоминание' })
+    expect(within(toast).getByText('Файлы (2)')).toBeInTheDocument()
+    await userEvent.click(within(toast).getByRole('button', { name: 'Позже' }))
+    expect(await screen.findByText('Файлы (2)')).toBeInTheDocument()
+  })
+
   it('keeps Later open beside the chat and shows a section alert if the message is unavailable', async () => {
     seedLaterMocks([
       {
@@ -213,6 +234,33 @@ describe('LaterPage', () => {
     }
     await waitFor(() => expect(dialog).not.toBeInTheDocument())
     await waitFor(() => expect(trigger).toHaveFocus())
+  })
+
+  it('only toggles a category through its named counter and arrow button', async () => {
+    seedLaterMocks([
+      {
+        id: '98fcaed4-d453-4cba-b561-4100fe7aa314',
+        message: MESSAGE,
+        due_at: null,
+        created_at: '2026-11-14T15:00:00Z',
+        updated_at: '2026-11-14T15:00:00Z',
+      },
+    ])
+    const user = userEvent.setup()
+    renderLater(await authValue())
+    const heading = await screen.findByRole('heading', { name: /^Без срока$/ })
+    const toggle = within(heading).getByRole('button', { name: /^Без срока$/ })
+    expect(toggle).toHaveAccessibleDescription('Напоминаний: 1')
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await user.click(within(heading).getByText('Без срока', { exact: true }))
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    toggle.focus()
+    await user.keyboard('{Enter}')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('link', { name: 'Открыть' })).not.toBeInTheDocument()
+    await user.keyboard(' ')
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: 'Открыть' })).toBeInTheDocument()
   })
 
   it('shows empty Important state', async () => {

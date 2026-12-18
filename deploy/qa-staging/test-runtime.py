@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 from urllib.error import HTTPError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 
 HERE = Path(__file__).resolve().parent
@@ -31,6 +31,22 @@ CGROUP_PROBES = ("postgres", "faults", "gateway")
 
 def run(*args, **kwargs):
     return subprocess.run(args, cwd=ROOT, text=True, check=True, **kwargs)
+
+
+def verify_push_isolation(compose, env):
+    # Check that ambient staging secrets cannot enable egress-dependent
+    # delivery inside the isolated QA bundle. Do not start a provider/client.
+    keys = {
+        "HISTORY_WEBPUSH_PRIVATE_KEY": "not-a-real-key",
+        "HISTORY_WEBPUSH_SUBJECT": "https://example.invalid/qa-regression",
+    }
+    config = json.loads(compose("config", "--format", "json", env=env | keys,
+                                capture_output=True, timeout=15).stdout)
+    history = config["services"]["history"]
+    assert set(history["networks"]) == {"backend"}, "QA History must only use the backend network"
+    assert config["networks"]["backend"].get("internal") is True, "QA backend network must be internal"
+    assert keys.keys().isdisjoint(history.get("environment", {})), "QA History received VAPID settings"
+    print("PASS: isolated QA History has no Web Push config or egress network", flush=True)
 
 
 def verify_limits(compose, with_tls):
@@ -93,6 +109,58 @@ def verify_burst(compose, origin, revision, tls_context):
     print(f"PASS: 800 messages acknowledged, gateway answered {probes} concurrent probes", flush=True)
 
 
+def verify_attachments(origin, tls_context):
+    def request(method, uri, expected, *, token=None, body=None, media_type=None):
+        headers = {}
+        if token is not None:
+            headers["Authorization"] = "Bearer " + token
+        if media_type is not None:
+            headers["Content-Type"] = media_type
+        target = Request(origin + uri, data=body, headers=headers, method=method)
+        try:
+            response = urlopen(target, timeout=30, context=tls_context)
+        except HTTPError as error:
+            response = error
+        with response:
+            assert response.status == expected, (method, uri, response.status, expected)
+            assert response.headers.get_content_type() == "application/json", (method, uri)
+            return json.load(response)
+
+    def json_post(uri, data, expected, *, token=None):
+        return request("POST", uri, expected, token=token,
+                       body=json.dumps(data).encode(), media_type="application/json")
+
+    def account():
+        return {"username": "ciattach_" + secrets.token_hex(6),
+                "password": secrets.token_hex(24)}
+
+    first, second = account(), account()
+    json_post("/auth/register", first, 201)
+    peer = json_post("/auth/register", second, 201)
+    token = json_post("/auth/login", first, 200)["access_token"]
+    chat = json_post("/chats/personal", {"user_id": peer["id"]}, 201, token=token)
+    limits = request("GET", "/attachments/limits", 200, token=token)
+    assert limits["uploads_enabled"] and limits["max_file_bytes"] == 10 * 1024**2
+    path = f"/chats/{chat['id']}/attachments"
+    boundary = "messenger-qa-" + secrets.token_hex(12)
+    header = (f'--{boundary}\r\n'
+              'Content-Disposition: form-data; name="file"; filename="boundary.txt"\r\n'
+              'Content-Type: text/plain\r\n\r\n').encode()
+    trailer = f"\r\n--{boundary}--\r\n".encode()
+
+    def upload(size, expected):
+        return request("POST", path, expected, token=token, body=header + b"a" * size + trailer,
+                       media_type="multipart/form-data; boundary=" + boundary)
+
+    maximum = limits["max_file_bytes"]
+    attachment = upload(maximum, 201)["attachment"]
+    assert attachment["size_bytes"] == maximum and attachment["media_type"] == "text/plain"
+    assert upload(maximum + 1, 413)["code"] == "attachment_too_large"
+    assert request("GET", path + "/" + attachment["id"], 404, token=token)["code"] == "attachment_not_found"
+    print("PASS: attachments through QA HTTPS: 10 MiB accepted; +1 byte rejected by History; "
+          "unattached file is not downloadable", flush=True)
+
+
 def main(revision):
     with socket.socket() as listener, socket.socket() as tls_listener:
         listener.bind(("127.0.0.1", 0))
@@ -123,9 +191,10 @@ def main(revision):
         base = ("docker", "compose", "--env-file", str(env_file), "--project-name", project,
                 "--file", str(HERE / "compose.yaml"))
 
-        def compose(*args, **kwargs):
+        def compose(*args, env=env, **kwargs):
             return run(*base, *args, env=env, **kwargs)
 
+        verify_push_isolation(compose, env)
         try:
             if os.name == "posix":
                 run("bash", str(HERE / "qa.sh"), "start", env=env, timeout=150)
@@ -158,6 +227,7 @@ def main(revision):
                 else:
                     raise AssertionError("local TLS exposed the internal route")
                 print("PASS: trusted local HTTPS and blocked internal route", flush=True)
+                verify_attachments(origin, tls_context)
             verify_limits(compose, with_tls)
             verify_burst(compose, origin, revision, tls_context)
             verify_limits(compose, with_tls)

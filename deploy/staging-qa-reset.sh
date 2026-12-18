@@ -51,8 +51,10 @@ BEGIN;
 SET LOCAL statement_timeout = '10s';
 SET LOCAL lock_timeout = '3s';
 
-CREATE TEMP TABLE qa_target (run_code text, alice uuid, bob uuid, chat_id uuid) ON COMMIT DROP;
-INSERT INTO qa_target VALUES (:'run', :'alice', :'bob', :'chat');
+CREATE TEMP TABLE qa_target (
+    run_code text, alice uuid, bob uuid, chat_id uuid, attachments bigint NOT NULL DEFAULT 0
+) ON COMMIT DROP;
+INSERT INTO qa_target (run_code, alice, bob, chat_id) VALUES (:'run', :'alice', :'bob', :'chat');
 
 DO $check$
 DECLARE
@@ -81,12 +83,22 @@ BEGIN
                     AND user_high_id = GREATEST(target.alice, target.bob)) THEN
         RAISE EXCEPTION 'refusing reset: fixture users or chat do not match';
     END IF;
-    -- Hold off new Later references until the transaction finishes.
+    -- The chat and message locks also block new attachment FK references until commit.
     PERFORM 1 FROM history.messages WHERE chat_id = target.chat_id FOR UPDATE;
     IF EXISTS (SELECT 1 FROM history.later_entries l
                JOIN history.messages m ON m.id = l.message_id
                WHERE m.chat_id = target.chat_id AND l.user_id NOT IN (target.alice, target.bob)) THEN
         RAISE EXCEPTION 'refusing reset: found a Later entry owned by another user';
+    END IF;
+    -- The reset also runs on staging revisions before the attachments migration.
+    IF to_regclass('history.attachments') IS NOT NULL THEN
+        UPDATE qa_target
+        SET attachments = (
+            SELECT count(*) FROM history.attachments a
+            WHERE a.chat_id = target.chat_id OR a.message_id IN (
+                SELECT m.id FROM history.messages m WHERE m.chat_id = target.chat_id
+            )
+        );
     END IF;
 END;
 $check$;
@@ -94,10 +106,19 @@ $check$;
 SELECT t.chat_id,
     (SELECT count(*) FROM history.messages m WHERE m.chat_id = t.chat_id) AS messages,
     (SELECT count(*) FROM history.later_entries l JOIN history.messages m ON m.id = l.message_id
-      WHERE m.chat_id = t.chat_id) AS later_entries
+      WHERE m.chat_id = t.chat_id) AS later_entries,
+    t.attachments,
+    (t.attachments > 0) AS reset_blocked_by_attachments
 FROM qa_target t;
 
 \if :apply
+DO $attachments$
+BEGIN
+    IF EXISTS (SELECT 1 FROM qa_target WHERE attachments > 0) THEN
+        RAISE EXCEPTION 'refusing reset: chat still has attachments; use a new QA pair or wait for normal cleanup';
+    END IF;
+END;
+$attachments$;
 DELETE FROM history.messages m USING qa_target t WHERE m.chat_id = t.chat_id;
 -- History v4 can wait 12 seconds for an abandoned presence reservation.
 SET LOCAL statement_timeout = '20s';

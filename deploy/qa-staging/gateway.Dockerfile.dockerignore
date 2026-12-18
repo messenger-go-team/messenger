@@ -6,3 +6,4 @@ web/.env*
 !web/.env.staging
 !deploy/qa-staging/nginx.conf
 !deploy/nginx/snippets/auth-locations.conf
+!deploy/nginx/snippets/attachment-upload.conf

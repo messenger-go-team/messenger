@@ -10,6 +10,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/messenger-go-team/messenger/pkg/messageattachments"
 )
 
 const (
@@ -29,13 +31,14 @@ var wsUTCTimestampPattern = regexp.MustCompile(
 var wsIntegerPattern = regexp.MustCompile(`^-?[0-9]+$`)
 
 type wsCommand struct {
-	kind        string
-	id          string
-	chatID      string
-	clientMsgID string
-	body        string
-	isTyping    bool
-	seq         int64
+	kind          string
+	id            string
+	chatID        string
+	clientMsgID   string
+	body          string
+	attachmentIDs []string
+	isTyping      bool
+	seq           int64
 }
 
 func isWSReceiptType(kind string) bool {
@@ -144,12 +147,39 @@ func parseWSCommand(raw []byte) (wsCommand, string) {
 	}
 
 	cmd.chatID = strings.ToLower(wsString(payload["chat_id"]))
-	cmd.body = wsString(payload["body"])
-	if len(payload) != 3 || !validWSUUID(cmd.chatID) || cmd.clientMsgID == "" ||
-		!validWSBody(cmd.body) || !validWSBodyEscapes(payload["body"]) {
+	if !validWSUUID(cmd.chatID) || cmd.clientMsgID == "" || !parseWSSendFields(&cmd, payload) {
 		return cmd, "invalid_payload"
 	}
 	return cmd, ""
+}
+
+func parseWSSendFields(cmd *wsCommand, payload map[string]json.RawMessage) bool {
+	fields := 2 // chat_id and client_msg_id are required and already validated.
+	if raw, present := payload["attachment_ids"]; present {
+		fields++
+		if err := json.Unmarshal(raw, &cmd.attachmentIDs); err != nil ||
+			cmd.attachmentIDs == nil || len(cmd.attachmentIDs) > messageattachments.MaxCount {
+			return false
+		}
+		seen := make(map[string]struct{}, len(cmd.attachmentIDs))
+		for i, value := range cmd.attachmentIDs {
+			id := strings.ToLower(value)
+			if _, duplicate := seen[id]; duplicate || !validWSUUID(id) {
+				return false
+			}
+			seen[id] = struct{}{}
+			cmd.attachmentIDs[i] = id
+		}
+	}
+	if raw, present := payload["body"]; present {
+		fields++
+		raw = bytes.TrimSpace(raw)
+		if len(raw) == 0 || raw[0] != '"' || !validWSBodyEscapes(raw) {
+			return false
+		}
+		cmd.body = wsString(raw)
+	}
+	return len(payload) == fields && (validWSBody(cmd.body) || (cmd.body == "" && len(cmd.attachmentIDs) > 0))
 }
 
 func validWSTime(value string) bool {

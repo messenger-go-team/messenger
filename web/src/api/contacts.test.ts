@@ -87,5 +87,7 @@ it('isolates deletion by authenticated owner', async () => {
   await addContact(aliceId, bob)
   await removeContact(bobId, alice)
   expect(await getContacts(alice)).toEqual({ contacts: [] })
-  expect((await getContacts(bob)).contacts).toEqual([{ id: aliceId, username: 'alice_1' }])
+  expect((await getContacts(bob)).contacts).toEqual([
+    { id: aliceId, username: 'alice_1', avatar_version: null },
+  ])
 })

@@ -46,8 +46,19 @@ services:
     restart: unless-stopped
 
   history:
+    volumes:
+      - attachments_data:/var/lib/messenger/attachments
     image: messenger36-stage-history:${STAGING_BASE_SHA:?set reviewed baseline SHA}
     environment:
+      HISTORY_WEBPUSH_PRIVATE_KEY: ${HISTORY_WEBPUSH_PRIVATE_KEY:-}
+      HISTORY_WEBPUSH_SUBJECT: ${HISTORY_WEBPUSH_SUBJECT:-}
+      HISTORY_ATTACHMENTS_QUOTA_BYTES: ${HISTORY_ATTACHMENTS_QUOTA_BYTES:-1073741824}
+      HISTORY_ATTACHMENTS_MIN_FREE_BYTES: ${HISTORY_ATTACHMENTS_MIN_FREE_BYTES:-104857600}
+      HISTORY_ATTACHMENTS_UPLOADS_ENABLED: "${HISTORY_ATTACHMENTS_UPLOADS_ENABLED:-true}"
+      HISTORY_ATTACHMENTS_MAX_FILES_PER_MESSAGE: "${HISTORY_ATTACHMENTS_MAX_FILES_PER_MESSAGE:-3}"
+      # Keep in sync with the attachment upload cap in both Nginx layers.
+      HISTORY_ATTACHMENTS_MAX_FILE_BYTES: "10485760"
+      HISTORY_ATTACHMENTS_MAX_MESSAGE_BYTES: "${HISTORY_ATTACHMENTS_MAX_MESSAGE_BYTES:-31457280}"
       HISTORY_DATABASE_URL: ${HISTORY_DATABASE_URL:?set History runtime DSN}
       AUTH_BASE_URL: http://auth:8080
       AUTH_INTERNAL_TOKEN: ${AUTH_INTERNAL_TOKEN:?set staging internal credential}
@@ -74,3 +85,4 @@ networks:
 
 volumes:
   postgres_data:
+  attachments_data:

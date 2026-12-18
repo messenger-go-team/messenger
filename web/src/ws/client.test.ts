@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MessageAttachment } from '@/api/attachments'
 import { MessengerWebSocketClient } from './client'
 import { MockWebSocket, MockWebSocketServer } from './mock/server'
 import type {
@@ -978,6 +979,66 @@ describe('MessengerWebSocketClient connection and events', () => {
     expect(server.received[0]?.id).not.toBe(server.received[1]?.id)
     expect(server.storedMessages).toHaveLength(1)
     expect(client.getSnapshot().pending[0]?.status).toBe('sent')
+  })
+
+  it('replays a file-only send with the same ordered IDs and never sends the attachment metadata', async () => {
+    const makeId = ids()
+    const files: MessageAttachment[] = [
+      {
+        id: '70000000-0000-4000-8000-000000000002',
+        file_name: 'note.txt',
+        media_type: 'text/plain',
+        size_bytes: 42,
+      },
+      {
+        id: '70000000-0000-4000-8000-000000000001',
+        file_name: 'photo.png',
+        media_type: 'image/png',
+        size_bytes: 4096,
+        has_thumbnail: true,
+      },
+    ]
+    const selected = files.map((file) => ({ ...file }))
+    const resolveAttachments = vi.fn((_chatId, _senderId, ids: readonly string[]) =>
+      ids.map((id) => files.find((file) => file.id === id)!),
+    )
+    const server = new MockWebSocketServer({
+      senderId: OTHER_USER_ID,
+      createId: makeId,
+      dropAcks: 1,
+      resolveAttachments,
+    })
+    const client = new MessengerWebSocketClient({
+      wsOrigin: 'ws://localhost',
+      accessToken: 'access',
+      currentUserId: USER_ID,
+      webSocketFactory: server.webSocketFactory,
+      createId: makeId,
+      random: () => 0.5,
+      ackTimeoutMs: 1_000,
+    })
+    client.start()
+    await flushMicrotasks()
+    expect(client.sendMessage(CHAT_ID, '', selected, CLIENT_ID).attachments).toEqual(files)
+    expect(() => client.sendMessage(CHAT_ID, '', selected.reverse(), CLIENT_ID)).toThrow(
+      'client_msg_id is already associated with another message',
+    )
+    await vi.advanceTimersByTimeAsync(2_001)
+    const [first, retry] = server.received
+    expect(server.received).toHaveLength(2)
+    expect(first?.payload).toEqual({
+      chat_id: CHAT_ID,
+      body: '',
+      client_msg_id: CLIENT_ID,
+      attachment_ids: files.map((file) => file.id),
+    })
+    expect(retry?.payload).toEqual(first?.payload)
+    expect(retry?.id).not.toEqual(first?.id)
+    expect(resolveAttachments).toHaveBeenCalledOnce()
+    expect(server.storedMessages).toHaveLength(1)
+    expect(client.getSnapshot().pending[0]).toMatchObject({ status: 'sent', attachments: files })
+    expect(client.getSnapshot().messages[0]).toMatchObject({ body: '', attachments: files })
+    client.stop()
   })
 
   it('keeps the message failed when its timed-out socket receives a late ack', async () => {

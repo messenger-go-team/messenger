@@ -11,12 +11,32 @@ function isSameCalendarDay(a: Date, b: Date): boolean {
   )
 }
 
+const clockFormat = new Intl.DateTimeFormat('ru-RU', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
+const dayFormat = new Intl.DateTimeFormat('ru-RU', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+})
+
 function formatClock(date: Date): string {
-  return new Intl.DateTimeFormat('ru-RU', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date)
+  return clockFormat.format(date)
+}
+
+export function formatChatMessageTime(iso: string): string {
+  const date = parseValidDate(iso)
+  return date ? formatClock(date) : ''
+}
+
+export function formatChatDay(iso: string, today: Date, yesterday: Date): string {
+  const date = parseValidDate(iso)
+  if (!date) return ''
+  if (isSameCalendarDay(date, today)) return 'сегодня'
+  if (isSameCalendarDay(date, yesterday)) return 'вчера'
+  return dayFormat.format(date)
 }
 
 /** Время последнего сообщения для строки списка: сегодня HH:mm, иначе краткая дата. */
@@ -34,22 +54,15 @@ export function formatChatListTime(iso: string, now = new Date()): string {
   }).format(date)
 }
 
-/**
- * Подпись срока в toast «Напоминание» (Figma 426:22631): «Сегодня в 14:00»,
- * иначе «dd.mm в HH:mm».
- */
-export function formatReminderDueLabel(iso: string, now = new Date()): string {
+/** Подпись срока напоминания в локальном времени: «dd.mm.yy в HH:mm». */
+export function formatReminderDueLabel(iso: string): string {
   const date = parseValidDate(iso)
   if (!date) return ''
-
-  const time = formatClock(date)
-  if (isSameCalendarDay(date, now)) {
-    return `Сегодня в ${time}`
-  }
 
   const day = new Intl.DateTimeFormat('ru-RU', {
     day: '2-digit',
     month: '2-digit',
+    year: '2-digit',
   }).format(date)
-  return `${day} в ${time}`
+  return `${day} в ${formatClock(date)}`
 }

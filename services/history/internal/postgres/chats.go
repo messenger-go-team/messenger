@@ -8,7 +8,12 @@ import (
 	"github.com/messenger-go-team/messenger/services/history/internal/chats"
 )
 
-type Repository struct{ DB *sql.DB }
+type Repository struct {
+	WebPush                   bool
+	DB                        *sql.DB
+	MaxFilesPerMessage        int
+	MaxMessageAttachmentBytes int64
+}
 
 func (r *Repository) Personal(ctx context.Context, a, b string) (chats.Chat, bool, error) {
 	if a > b {
@@ -102,6 +107,7 @@ func (r *Repository) Ready(ctx context.Context) error {
 		`SELECT chat_id,user_id,role,last_read_seq,last_delivered_seq FROM history.chat_members LIMIT 0`,
 		`SELECT user_low_id,user_high_id,chat_id FROM history.personal_chat_pairs LIMIT 0`,
 		`SELECT id,chat_id,seq,sender_id,client_msg_id,body,created_at FROM history.messages LIMIT 0`,
+		`SELECT id,chat_id,uploader_id,state,expires_at,message_id,position,filename,content_type,size_bytes,thumbnail_data FROM history.attachments LIMIT 0`,
 	} {
 		rows, err := r.DB.QueryContext(ctx, q)
 		if err != nil {
@@ -119,8 +125,24 @@ func (r *Repository) Ready(ctx context.Context) error {
 	if !allowed {
 		return chats.ErrUnavailable
 	}
-	err = r.DB.QueryRowContext(ctx, `SELECT has_column_privilege('history.chats','last_seq','UPDATE') AND has_column_privilege('history.chat_members','last_read_seq','UPDATE') AND has_column_privilege('history.chat_members','last_delivered_seq','UPDATE')`).Scan(&allowed)
+	err = r.DB.QueryRowContext(ctx, `SELECT has_column_privilege('history.chats','last_seq','UPDATE') AND has_column_privilege('history.chat_members','last_read_seq','UPDATE') AND has_column_privilege('history.chat_members','last_delivered_seq','UPDATE')
+ AND has_column_privilege('history.attachments','message_id','UPDATE')
+ AND has_column_privilege('history.attachments','position','UPDATE')`).Scan(&allowed)
 	if err != nil {
+		return err
+	}
+	if !allowed {
+		return chats.ErrUnavailable
+	}
+	// v5 has every attachment column but still rejects empty message bodies.
+	// Inspect the validated v6 constraint without needing migration-owner grants.
+	const bodyConstraint = `SELECT EXISTS (
+		SELECT 1 FROM pg_catalog.pg_constraint
+		WHERE conrelid = 'history.messages'::regclass
+			AND conname = 'messages_body_length_chk' AND contype = 'c' AND convalidated
+			AND pg_catalog.pg_get_expr(conbin, conrelid) = '(char_length(body) <= 4096)'
+	)`
+	if err := r.DB.QueryRowContext(ctx, bodyConstraint).Scan(&allowed); err != nil {
 		return err
 	}
 	if !allowed {

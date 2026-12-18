@@ -1,0 +1,25 @@
+meta {
+  name: AVATAR-DELETE
+  type: http
+  seq: 346
+}
+
+delete {
+  url: {{baseUrl}}/me/avatar
+  body: none
+  auth: none
+}
+
+settings {
+  followRedirects: false
+}
+
+script:pre-request {
+  const { prepare } = require("./support.cjs");
+  await prepare("AVATAR-DELETE", bru, req);
+}
+
+tests {
+  const { verify } = require("./support.cjs");
+  verify("AVATAR-DELETE", bru, req, res, test, expect);
+}

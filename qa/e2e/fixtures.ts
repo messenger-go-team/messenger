@@ -49,8 +49,8 @@ export const test = base.extend<{ peer: Page }>({
   },
 })
 
-export async function register(request: APIRequestContext): Promise<Account> {
-  const username = 'qa138_' + randomBytes(8).toString('hex')
+export async function register(request: APIRequestContext, usernamePrefix = 'qa138_'): Promise<Account> {
+  const username = usernamePrefix + randomBytes(8).toString('hex')
   const password = randomBytes(24).toString('base64url')
   const response = await request.post('/auth/register', {
     data: { username, password },

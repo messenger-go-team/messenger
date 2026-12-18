@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { buildOfflineShellSw } from './offlineShellSwSource.ts'
 import { isPrivateHttpPath } from './privatePaths.ts'
 
@@ -8,7 +8,7 @@ describe('buildOfflineShellSw (#152)', () => {
     shellUrl,
     '/app/assets/index-abc.js',
     '/app/manifest.webmanifest',
-    '/app/icons/icon-192.png',
+    '/app/icons/icon-192-v2.png',
   ]
 
   it('embeds shell-only precache and private prefixes', () => {
@@ -44,7 +44,7 @@ describe('buildOfflineShellSw (#152)', () => {
     ).toThrow(/shellUrl/)
   })
 
-  describe('rollback self-removal on navigate (#152)', () => {
+  describe('generated fetch behavior', () => {
     interface FakeFetchEvent {
       request: { url: string; mode: string; method: string }
       respondWith: (promise: Promise<unknown>) => void
@@ -60,11 +60,14 @@ describe('buildOfflineShellSw (#152)', () => {
       const listeners = new Map<string, (event: unknown) => void>()
       const deletedCaches: string[] = []
       const unregisterCalls: number[] = []
+      const addAll = vi.fn<(urls: Array<string | Request>) => Promise<void>>()
+      addAll.mockResolvedValue(undefined)
+      const skipWaiting = vi.fn().mockResolvedValue(undefined)
       const fakeCaches = {
         open: async () => ({
           match: async (req: unknown) =>
             req === shellUrl ? { status: 200, body: 'cached-shell' } : undefined,
-          addAll: async () => undefined,
+          addAll,
         }),
         keys: async () => ['tiding-shell-deadbeef', 'other-cache'],
         delete: async (key: string) => {
@@ -80,7 +83,7 @@ describe('buildOfflineShellSw (#152)', () => {
         addEventListener: (type: string, fn: (event: unknown) => void) => {
           listeners.set(type, fn)
         },
-        skipWaiting: async () => undefined,
+        skipWaiting,
         clients: { claim: async () => undefined },
         registration: {
           unregister: async () => {
@@ -97,30 +100,67 @@ describe('buildOfflineShellSw (#152)', () => {
       ) => void
       runner(fakeSelf, fakeCaches, fetchMock)
 
+      async function dispatchFetch(url: string, mode = 'navigate', method = 'GET') {
+        const handler = listeners.get('fetch')
+        if (!handler) throw new Error('no fetch listener')
+        let responsePromise: Promise<unknown> | undefined
+        const waitPromises: Promise<unknown>[] = []
+        const event: FakeFetchEvent = {
+          request: { url, mode, method },
+          respondWith: (p) => {
+            responsePromise = p
+          },
+          waitUntil: (p) => {
+            waitPromises.push(p)
+          },
+        }
+        handler(event)
+        const response = await responsePromise
+        await Promise.all(waitPromises)
+        return response
+      }
+
       return {
         deletedCaches,
         unregisterCalls,
-        async dispatchNavigate(url = 'https://staging.tidingm.ru/app/') {
-          const handler = listeners.get('fetch')
-          if (!handler) throw new Error('no fetch listener')
-          let responsePromise: Promise<unknown> | undefined
+        addAll,
+        skipWaiting,
+        async dispatchInstall() {
+          const handler = listeners.get('install')
+          if (!handler) throw new Error('no install listener')
           const waitPromises: Promise<unknown>[] = []
-          const event: FakeFetchEvent = {
-            request: { url, mode: 'navigate', method: 'GET' },
-            respondWith: (p) => {
-              responsePromise = p
-            },
-            waitUntil: (p) => {
-              waitPromises.push(p)
-            },
-          }
-          handler(event)
-          const response = await responsePromise
+          handler({ waitUntil: (p: Promise<unknown>) => waitPromises.push(p) })
           await Promise.all(waitPromises)
-          return response
+        },
+        dispatchFetch,
+        dispatchNavigate(url = 'https://staging.tidingm.ru/app/') {
+          return dispatchFetch(url)
         },
       }
     }
+
+    it('reloads only the manifest from the network during precache', async () => {
+      const sw = runSw(vi.fn())
+      await sw.dispatchInstall()
+
+      expect(sw.addAll).toHaveBeenCalledTimes(1)
+      const [requests] = sw.addAll.mock.calls[0]!
+      expect(requests.filter((request) => typeof request === 'string')).toEqual(
+        precache.filter((url) => url !== '/app/manifest.webmanifest'),
+      )
+      const manifest = requests.find((request) => typeof request !== 'string')
+      expect(manifest?.url).toBe('https://staging.tidingm.ru/app/manifest.webmanifest')
+      expect(manifest?.cache).toBe('reload')
+      expect(sw.skipWaiting).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not replace the active worker if precache fails', async () => {
+      const sw = runSw(vi.fn())
+      sw.addAll.mockRejectedValueOnce(new Error('manifest unavailable'))
+
+      await expect(sw.dispatchInstall()).rejects.toThrow('manifest unavailable')
+      expect(sw.skipWaiting).not.toHaveBeenCalled()
+    })
 
     it('unregisters and clears tiding-shell caches when /app/sw.js returns 404 after rollback', async () => {
       const sw = runSw(async (input) => {
@@ -180,5 +220,25 @@ describe('buildOfflineShellSw (#152)', () => {
       expect(sw.deletedCaches).toEqual([])
       expect(sw.unregisterCalls).toHaveLength(0)
     })
+
+    it.each([
+      ['/attachments/limits', 'cors', 'GET'],
+      ['/chats/abc/attachments', 'cors', 'POST'],
+      ['/chats/abc/attachments/file-id?download=1', 'cors', 'GET'],
+      ['/chats/abc/attachments/file-id', 'navigate', 'GET'],
+    ])(
+      'leaves %s (%s %s) to the browser without caching or shell fallback',
+      async (path, mode, method) => {
+        const fetchMock = vi.fn(async () => {
+          throw new TypeError('Failed to fetch')
+        })
+        const sw = runSw(fetchMock)
+
+        expect(
+          await sw.dispatchFetch(`https://staging.tidingm.ru${path}`, mode, method),
+        ).toBeUndefined()
+        expect(fetchMock).not.toHaveBeenCalled()
+      },
+    )
   })
 })

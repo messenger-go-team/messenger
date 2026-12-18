@@ -17,6 +17,7 @@ const guestAuth: AuthContextValue = {
   login: async () => undefined,
   register: async () => undefined,
   logout: async () => undefined,
+  updateUser: () => undefined,
 }
 
 afterEach(() => {

@@ -2,9 +2,14 @@ import { useContext, useEffect, useState } from 'react'
 import type { LaterEntry } from '@/api/later'
 import { WsContext } from '@/features/ws/ws-context'
 
-const emptyNames = new Map<string, Map<string, string>>()
+export type LaterMemberInfo = {
+  username: string
+  avatar_version?: string | null
+}
 
-/** Later отдаёт sender_id, имя берём из участников исходного чата. */
+const emptyNames = new Map<string, Map<string, LaterMemberInfo>>()
+
+/** Later отдаёт sender_id, имя и avatar_version берём из участников исходного чата. */
 export function useLaterAuthorNames(
   entries: LaterEntry[],
   ownerId: string | undefined,
@@ -37,7 +42,15 @@ export function useLaterAuthorNames(
           names: new Map(
             chats.map(({ id, members }) => [
               id,
-              new Map(members.map(({ id: memberId, username }) => [memberId, username])),
+              new Map(
+                members.map((member) => [
+                  member.id,
+                  {
+                    username: member.username,
+                    avatar_version: member.avatar_version,
+                  },
+                ]),
+              ),
             ]),
           ),
         })

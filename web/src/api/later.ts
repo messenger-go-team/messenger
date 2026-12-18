@@ -1,14 +1,8 @@
 import { apiRequest } from './client'
+import type { Message } from './history'
 
 /** Сообщение внутри Later entry (контракт Message). */
-export interface LaterMessageRef {
-  id: string
-  chat_id: string
-  seq: number
-  sender_id: string
-  body: string
-  created_at: string
-}
+export type LaterMessageRef = Message
 
 export type LaterStatus = 'due' | 'scheduled' | 'unscheduled'
 

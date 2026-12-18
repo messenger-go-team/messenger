@@ -16,11 +16,23 @@ type messageSaver interface {
 	Save(context.Context, messages.Input) (messages.Saved, error)
 }
 
+func (s *historyGRPC) SaveMessageWithAttachments(ctx context.Context, r *historyv1.SaveMessageWithAttachmentsRequest) (*historyv1.SaveMessageWithAttachmentsResponse, error) {
+	message := r.GetMessage()
+	if len(message.GetAttachmentIds()) == 0 {
+		return nil, status.Error(codes.InvalidArgument, "attachments required")
+	}
+	saved, err := s.SaveMessage(ctx, message)
+	if err != nil {
+		return nil, err
+	}
+	return &historyv1.SaveMessageWithAttachmentsResponse{Saved: saved}, nil
+}
+
 func (s *historyGRPC) SaveMessage(ctx context.Context, r *historyv1.SaveMessageRequest) (*historyv1.SaveMessageResponse, error) {
 	if r == nil {
 		return nil, status.Error(codes.InvalidArgument, "invalid message")
 	}
-	in := messages.Input{ChatID: r.ChatId, SenderID: r.SenderId, ClientID: r.ClientMsgId, Body: r.Body}
+	in := messages.Input{ChatID: r.ChatId, SenderID: r.SenderId, ClientID: r.ClientMsgId, Body: r.Body, AttachmentIDs: r.AttachmentIds}
 	if err := messages.Validate(in); err != nil {
 		return nil, status.Error(codes.InvalidArgument, "invalid message")
 	}
@@ -36,6 +48,8 @@ func (s *historyGRPC) SaveMessage(ctx context.Context, r *historyv1.SaveMessageR
 		switch {
 		case errors.Is(err, messages.ErrInvalid):
 			return nil, status.Error(codes.InvalidArgument, "invalid message")
+		case errors.Is(err, messages.ErrAttachmentUnavailable):
+			return nil, status.Error(codes.FailedPrecondition, "attachment unavailable")
 		case errors.Is(err, messages.ErrChatNotFound):
 			return nil, status.Error(codes.NotFound, "chat not found")
 		case errors.Is(err, messages.ErrNotMember):
@@ -52,5 +66,11 @@ func (s *historyGRPC) SaveMessage(ctx context.Context, r *historyv1.SaveMessageR
 	if !chats.ValidRPCID(saved.ID) || saved.Seq < 1 || saved.Seq > messages.MaxSeq || timestamp.CheckValid() != nil {
 		return nil, status.Error(codes.DataLoss, "invalid stored message metadata")
 	}
-	return &historyv1.SaveMessageResponse{MessageId: saved.ID, Seq: saved.Seq, CreatedAt: timestamp, Duplicate: saved.Duplicate}, nil
+	out := &historyv1.SaveMessageResponse{MessageId: saved.ID, Seq: saved.Seq, CreatedAt: timestamp, Duplicate: saved.Duplicate}
+	for _, attachment := range saved.Attachments {
+		out.Attachments = append(out.Attachments, &historyv1.Attachment{
+			Id: attachment.ID, FileName: attachment.FileName, MediaType: attachment.MediaType, SizeBytes: attachment.SizeBytes, HasThumbnail: attachment.HasThumbnail,
+		})
+	}
+	return out, nil
 }

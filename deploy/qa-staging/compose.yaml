@@ -57,6 +57,8 @@ services:
     networks: [backend]
 
   history:
+    volumes:
+      - attachments_data:/var/lib/messenger/attachments
     <<: *runtime
     image: messenger-qa-history:${QA_REVISION}
     cpus: 0.20
@@ -65,6 +67,12 @@ services:
     depends_on:
       init: {condition: service_completed_successfully}
     environment:
+      HISTORY_ATTACHMENTS_QUOTA_BYTES: ${HISTORY_ATTACHMENTS_QUOTA_BYTES:-1073741824}
+      HISTORY_ATTACHMENTS_MIN_FREE_BYTES: ${HISTORY_ATTACHMENTS_MIN_FREE_BYTES:-104857600}
+      HISTORY_ATTACHMENTS_UPLOADS_ENABLED: "${HISTORY_ATTACHMENTS_UPLOADS_ENABLED:-true}"
+      HISTORY_ATTACHMENTS_MAX_FILES_PER_MESSAGE: "${HISTORY_ATTACHMENTS_MAX_FILES_PER_MESSAGE:-3}"
+      HISTORY_ATTACHMENTS_MAX_FILE_BYTES: "${HISTORY_ATTACHMENTS_MAX_FILE_BYTES:-10485760}"
+      HISTORY_ATTACHMENTS_MAX_MESSAGE_BYTES: "${HISTORY_ATTACHMENTS_MAX_MESSAGE_BYTES:-31457280}"
       HISTORY_DATABASE_URL: postgres://qa_history:${QA_HISTORY_DB_PASSWORD}@postgres:5432/messenger_qa?sslmode=disable
       AUTH_BASE_URL: http://auth:8080
       AUTH_INTERNAL_TOKEN: ${QA_INTERNAL_TOKEN}
@@ -128,6 +136,7 @@ services:
       gateway: {condition: service_started}
     volumes:
       - ./tls-nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../nginx/snippets/attachment-upload.conf:/etc/nginx/messenger/snippets/attachment-upload.conf:ro
       - ${QA_TLS_DIR:-./.env.tls}:/etc/qa-tls:ro
     ports:
       - "127.0.0.1:${QA_TLS_PORT:-19444}:8443"
@@ -140,3 +149,4 @@ networks:
 
 volumes:
   qa_data:
+  attachments_data:

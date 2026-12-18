@@ -27,6 +27,9 @@ import {
   RefreshTimeoutError,
 } from '@/features/auth/refreshCoordinator'
 import { markSessionExpired } from '@/features/auth/sessionEnded'
+import { releasePushSession } from '@/features/notifications/push'
+import { clearAvatarCache } from '@/features/avatar/avatarCache'
+import { bumpAvatarSessionEpoch } from '@/features/auth/avatarSessionEpoch'
 import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
 
 /** Обновляем access-токен за минуту до истечения `expires_in`. */
@@ -51,6 +54,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [accessToken, setAccessToken] = useState<string | null>(null)
   const [coordinatorEpoch, setCoordinatorEpoch] = useState<number | null>(null)
   const [user, setUser] = useState<User | null>(null)
+  /** Локальное изменение фото, которое поздний /me не должен перезаписать. */
+  const avatarVersionUpdateGenerationRef = useRef(0)
   const [isReady, setIsReady] = useState(false)
   const [logoutError, setLogoutError] = useState<string | null>(null)
   const [sessionLoadError, setSessionLoadError] = useState<string | null>(null)
@@ -64,6 +69,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const publishedEpochRef = useRef<number | null>(null)
   /** Актуальный access для сверки запоздалых 401 (без ожидания React state). */
   const accessTokenRef = useRef<string | null>(null)
+  /** Пользователь, для которого ещё действительны in-flight PUT/DELETE аватара. */
+  const avatarSessionUserIdRef = useRef<string | null>(null)
   /** Эпоха refresh-координатора на момент публикации сессии — для stale 401 между вкладками. */
   const publishedCoordinatorEpochRef = useRef<number | null>(null)
   /**
@@ -108,14 +115,38 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const clearSession = useCallback(() => {
     clearRefreshTimer()
+    releasePushSession(
+      avatarSessionUserIdRef.current,
+      publishedCoordinatorEpochRef.current,
+      accessTokenRef.current,
+    )
     accessTokenRef.current = null
     publishedCoordinatorEpochRef.current = null
     bootstrapRetryRef.current = null
     setSessionLoadError(null)
     setCoordinatorEpoch(null)
+    if (avatarSessionUserIdRef.current !== null) {
+      avatarSessionUserIdRef.current = null
+      bumpAvatarSessionEpoch()
+    }
     setAccessToken(null)
     setUser(null)
+    clearAvatarCache()
   }, [clearRefreshTimer])
+
+  const updateUser = useCallback((partial: Partial<User>, options?: { expectUserId?: string }) => {
+    if (
+      Object.prototype.hasOwnProperty.call(partial, 'avatar_version') &&
+      (!options?.expectUserId || avatarSessionUserIdRef.current === options.expectUserId)
+    ) {
+      avatarVersionUpdateGenerationRef.current += 1
+    }
+    setUser((current) => {
+      if (!current) return current
+      if (options?.expectUserId && current.id !== options.expectUserId) return current
+      return { ...current, ...partial }
+    })
+  }, [])
 
   /** Инвалидация с другой вкладки / final failure: гасим bootstrap и in-flight acceptSession. */
   const invalidateLocalAuth = useCallback(
@@ -218,6 +249,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         throw new RefreshCancelledError('stale_session_epoch')
       }
 
+      const avatarVersionUpdateGeneration = avatarVersionUpdateGenerationRef.current
       let profile: User
       try {
         profile = await getMe(token)
@@ -246,8 +278,21 @@ export function AuthProvider({ children }: AuthProviderProps) {
       updateLogoutPending(null)
       setLogoutError(null)
       accessTokenRef.current = token
+      // Ротация токена того же пользователя не сбрасывает удачную загрузку фото.
+      if (avatarSessionUserIdRef.current !== profile.id) {
+        avatarSessionUserIdRef.current = profile.id
+        bumpAvatarSessionEpoch()
+      }
       setAccessToken(token)
-      setUser(profile)
+      setUser((current) => {
+        if (
+          current?.id !== profile.id ||
+          avatarVersionUpdateGenerationRef.current === avatarVersionUpdateGeneration
+        ) {
+          return profile
+        }
+        return { ...profile, avatar_version: current.avatar_version }
+      })
       clearRefreshTimer()
       const delayMs = Math.max(expiresInSeconds * 1000 - REFRESH_SKEW_MS, 5_000)
       refreshTimerRef.current = setTimeout(() => {
@@ -673,6 +718,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       login,
       register,
       logout,
+      updateUser,
     }),
     [
       user,
@@ -685,6 +731,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       login,
       register,
       logout,
+      updateUser,
     ],
   )
 

@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/messenger-go-team/messenger/pkg/messageattachments"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/redis/go-redis/v9"
 )
@@ -349,9 +350,14 @@ func inspectRedisEvent(data []byte, now time.Time) (valid, expired bool) {
 
 	switch wsString(event["type"]) {
 	case "message.new":
+		var body *string
+		if json.Unmarshal(payload["body"], &body) != nil || body == nil {
+			return false, false
+		}
 		return validRedisSequence(payload["seq"], 1) && validWSUUID(wsString(payload["sender_id"])) &&
 			validWSUUID(wsString(payload["message_id"])) && validWSClientID(wsString(payload["client_msg_id"])) &&
-			validWSTime(wsString(payload["created_at"])) && validWSBody(wsString(payload["body"])), false
+			validWSTime(wsString(payload["created_at"])) &&
+			(validWSBody(*body) || (*body == "" && validRedisAttachments(payload["attachments"]))), false
 	case wsReadType, wsDeliveredType:
 		return validRedisSequence(payload["seq"], 0) && validWSUUID(wsString(payload["user_id"])), false
 	case wsTypingType:
@@ -366,6 +372,26 @@ func inspectRedisEvent(data []byte, now time.Time) (valid, expired bool) {
 	default:
 		return false, false
 	}
+}
+
+func validRedisAttachments(raw json.RawMessage) bool {
+	var files []json.RawMessage
+	if json.Unmarshal(raw, &files) != nil || len(files) == 0 || len(files) > messageattachments.MaxCount {
+		return false
+	}
+	seen := make(map[string]bool, len(files))
+	for _, rawFile := range files {
+		file, duplicate := decodeWSObject(rawFile)
+		id := strings.ToLower(wsString(file["id"]))
+		name := wsString(file["file_name"])
+		if duplicate || seen[id] || !validWSUUID(id) || len(name) == 0 || len(name) > 255 ||
+			!messageattachments.IsAllowedMediaType(wsString(file["media_type"])) ||
+			!validRedisSequence(file["size_bytes"], 1) {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
 }
 
 func validRedisSequence(raw json.RawMessage, minSeq int64) bool {

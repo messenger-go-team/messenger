@@ -3,10 +3,12 @@ info:
   title: Messenger History API
   version: 0.2.0
   description: >-
-    Контракт history-сервиса для личных чатов, истории сообщений и личного
-    списка «Требует внимания».
+    Контракт history-сервиса для личных чатов, истории сообщений с вложениями
+    и личного списка «Требует внимания».
     Пользователь определяется по access JWT; права на чат проверяются
     по участию пользователя в chat_members.
+    Проект группового API вынесен отдельно в history-groups.yaml;
+    действующие маршруты и форматы здесь не расширяются.
 servers:
   - url: /
     description: Относительно внешнего домена; маршрутизацию выполняет Nginx.
@@ -15,6 +17,11 @@ tags:
     description: Создание личного чата и список чатов текущего пользователя.
   - name: Messages
     description: История сообщений с курсорной пагинацией.
+  - name: Attachments
+    description: >-
+      Обмен файлами в личных чатах по HTTPS (этап 4). Загрузка возвращает ID
+      для message.send. Скачать файл можно после сохранения сообщения.
+      History отправляет ответы операций Attachments с Cache-Control: no-store.
   - name: Later
     description: >-
       Личные активные записи «Вернуться позже» по SPEC FR-LATER-1..5.
@@ -78,8 +85,9 @@ paths:
       operationId: listChats
       summary: Получить список чатов текущего пользователя
       description: >-
-        Возвращает только чаты, в которых текущий пользователь состоит
-        участником. unread_count — число сообщений других участников после
+        Всегда возвращает только личные чаты, в которых текущий пользователь
+        состоит участником. Группы не добавляются в этот ответ даже после
+        их включения для новой PWA. unread_count — число сообщений других участников после
         последнего прочитанного seq текущего пользователя. Чаты сортируются
         по времени последнего сообщения по убыванию; чаты без сообщений идут
         после чатов с сообщениями. При одинаковом времени порядок фиксируется
@@ -426,6 +434,17 @@ paths:
         сообщения, потери доступа или несовпадения chat_id/message_id ответ
         одинаковый: 404 без данных сообщения. Здесь не применяется 403
         обычной выдачи истории.
+        По контракту ответов #301 (реализация #302) только явный
+        include_reply_quote=true запрашивает проекцию оригинала целевого
+        ответа, в том числе при limit=1. ID в запросе — ID самого ответа,
+        не скрытый ID оригинала. Без этого параметра сервер не запрашивает
+        оригинал и не возвращает reply_quote, даже если у цели has_reply.
+        При включённой проекции и доступном ответе недоступный оригинал даёт
+        200 с нейтральной цитатой. Временная невозможность проверить доступ
+        или прочитать актуальную цитату даёт 503, не 404 и не 200 с
+        устаревшими данными. Для запросов с проекцией Cache-Control: private,
+        no-store. Старый History может отклонить новый параметр с 422;
+        обычное чтение контекста без проекции продолжает работать.
         Ответ всегда включает цель ровно один раз; все сообщения принадлежат
         указанному чату и упорядочены по seq по возрастанию. Из limit - 1
         соседних мест floor((limit - 1) / 2) отводится ближайшим более старым
@@ -436,9 +455,10 @@ paths:
         Курсоры равны seq первого и последнего сообщения окна. Для продолжения
         клиент вызывает обычный GET /chats/{chat_id}/messages с before_seq
         либо after_seq соответственно. Флаги has_more описывают наличие
-        сообщений за границами окна на момент ответа. Единственный допустимый
-        query-параметр — limit, не более одного значения. before_seq, after_seq
-        и другие параметры в запросе контекста дают 422.
+        сообщений за границами окна на момент ответа. Допустимы limit и
+        include_reply_quote, каждый не более одного раза. Для второго
+        допустимо только точное значение true. before_seq, after_seq,
+        другие параметры или повтор значения дают 422.
         Операция не меняет last_read_seq. Окно навигации не подтверждает
         синхронизацию всей истории: клиент сохраняет отдельный курсор
         восстановления, объединяет REST и WS по серверному ID или (chat_id, seq)
@@ -458,6 +478,16 @@ paths:
             maximum: 100
             default: 50
           example: 3
+        - name: include_reply_quote
+          in: query
+          required: false
+          description: >-
+            Только true. Запрашивает цитату целевого ответа после
+            отдельной проверки текущего доступа к оригиналу. При отсутствии
+            параметра оригинал не запрашивается.
+          schema:
+            type: boolean
+            const: true
       responses:
         '200':
           description: Непустое окно, содержащее целевое сообщение.
@@ -543,6 +573,286 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /attachments/limits:
+    get:
+      tags: [Attachments]
+      operationId: getAttachmentLimits
+      summary: Получить действующие лимиты вложений
+      security:
+        - accessToken: []
+      responses:
+        '200':
+          description: Текущие настройки History, общие для личных чатов.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/AttachmentNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttachmentLimits'
+              example:
+                uploads_enabled: true
+                max_files_per_message: 3
+                max_file_bytes: 10485760
+                max_message_bytes: 31457280
+                allowed_media_types: [image/jpeg, image/png, image/webp, application/pdf, text/plain]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /chats/{chat_id}/attachments:
+    parameters:
+      - $ref: '#/components/parameters/AttachmentChatId'
+    post:
+      tags: [Attachments]
+      operationId: uploadAttachment
+      summary: Загрузить один файл в личный чат
+      description: >-
+        Требуется текущее членство в личном чате. Запрос содержит ровно одну
+        multipart-часть file с именем файла. History проверяет размер по
+        фактически прочитанным байтам файла и определяет тип по содержимому,
+        сверяя его с расширением без учёта регистра. Content-Type части
+        служит подсказкой. Список форматов приведён в AttachmentMediaType.
+        Успешная загрузка готова к прикреплению сразу. ID связан с чатом и
+        автором загрузки. Неприкреплённая загрузка истекает через 24 часа.
+        Повтор POST может создать новый ID. Для повтора отправки сообщения
+        клиент переиспользует ID успешно загруженных файлов.
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: >-
+                    Байты одного непустого файла. Имя в filename подчиняется
+                    AttachmentFileName, включая лимит в байтах UTF-8.
+      responses:
+        '201':
+          description: Файл принят, метаданные и срок прикрепления сохранены.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/AttachmentNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttachmentUpload'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          description: >-
+            Превышен лимит файла. History возвращает JSON с кодом
+            attachment_too_large. Входной прокси также может вернуть 413
+            без JSON при превышении лимита всего запроса.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: attachment_too_large
+                message: Файл превышает максимальный размер.
+        '415':
+          description: >-
+            Контент файла не входит в список форматов или не соответствует расширению.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: unsupported_attachment_type
+                message: Формат файла не поддерживается.
+        '422':
+          description: >-
+            Неверный UUID чата, тип чата, multipart-запрос, имя или пустой файл.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: invalid_attachment_upload
+                message: Требуется один непустой файл с допустимым именем.
+        '503':
+          description: >-
+            Новые загрузки отключены (attachment_uploads_disabled), все слоты
+            загрузки заняты (attachment_upload_busy) или History временно
+            недоступен (service_unavailable).
+          headers:
+            Retry-After:
+              description: >-
+                Число секунд до повторной попытки. Присутствует при
+                attachment_upload_busy.
+              schema:
+                type: integer
+                minimum: 1
+              example: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: attachment_uploads_disabled
+                message: Загрузка новых файлов временно отключена.
+        '507':
+          description: Исчерпана квота вложений или достигнут порог свободного места.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: attachment_storage_exhausted
+                message: Недостаточно места для загрузки файла.
+
+  /chats/{chat_id}/attachments/{attachment_id}:
+    parameters:
+      - $ref: '#/components/parameters/AttachmentChatId'
+      - $ref: '#/components/parameters/AttachmentId'
+    get:
+      tags: [Attachments]
+      operationId: downloadAttachment
+      summary: Скачать отправленное вложение
+      description: >-
+        History проверяет действующий access JWT и текущее членство в чате
+        при каждом скачивании. ID должен относиться к сообщению указанного
+        чата. Неприкреплённые загрузки недоступны для скачивания. Запрос
+        передаёт JWT только в Authorization. Клиент и service worker
+        не кешируют приватные файлы и метаданные.
+      security:
+        - accessToken: []
+      responses:
+        '200':
+          description: Байты файла для скачивания.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/AttachmentNoStore'
+            Content-Disposition:
+              required: true
+              description: >-
+                attachment с безопасным ASCII-именем в filename и исходным
+                допустимым именем в filename* (UTF-8 по RFC 8187).
+              schema:
+                type: string
+              example: "attachment; filename=report.pdf; filename*=UTF-8''%D0%BE%D1%82%D1%87%D1%91%D1%82.pdf"
+            Content-Length:
+              required: true
+              description: Число байтов файла.
+              schema:
+                type: string
+                pattern: '^[1-9][0-9]*$'
+            X-Content-Type-Options:
+              required: true
+              schema:
+                type: string
+                const: nosniff
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: >-
+            Файл отсутствует, ещё не отправлен, относится к другому чату или
+            недоступен пользователю. Во всех случаях ответ одинаковый.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: attachment_not_found
+                message: Вложение не найдено.
+        '422':
+          description: Некорректный UUID чата или вложения.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: invalid_attachment_path
+                message: Некорректный идентификатор чата или вложения.
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /chats/{chat_id}/attachments/{attachment_id}/thumbnail:
+    parameters:
+      - $ref: '#/components/parameters/AttachmentChatId'
+      - $ref: '#/components/parameters/AttachmentId'
+    get:
+      tags: [Attachments]
+      operationId: getAttachmentThumbnail
+      summary: Получить миниатюру отправленного изображения
+      description: >-
+        Требует access JWT и текущее членство в личном чате, как скачивание
+        оригинала. Возвращает уменьшенную копию JPEG, PNG или WebP, подготовленную
+        при загрузке, в JPEG или PNG. Не загружает оригинал и не генерирует
+        миниатюру при чтении. До 512 пикселей по длинной стороне и до 48 КиБ,
+        строго меньше оригинала по байтам.
+        Запрашивайте только при has_thumbnail=true; при 404 показывайте действие
+        для открытия оригинала. Не кешируйте ответ в браузере или service worker.
+      security:
+        - accessToken: []
+      responses:
+        '200':
+          description: Байты миниатюры для отображения в чате.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/AttachmentNoStore'
+            Content-Disposition:
+              required: true
+              schema:
+                type: string
+                const: inline
+            Content-Length:
+              required: true
+              schema:
+                type: string
+                pattern: '^[1-9][0-9]*$'
+            X-Content-Type-Options:
+              required: true
+              schema:
+                type: string
+                const: nosniff
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Миниатюра отсутствует или вложение недоступно.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+              example:
+                code: attachment_not_found
+                message: Вложение не найдено.
+        '422':
+          description: Некорректный UUID чата или вложения.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
 
@@ -794,7 +1104,30 @@ components:
         Access JWT с подписью HS256; claims sub (UUID пользователя), iat и exp;
         срок действия около 15 минут. Проверка выполняется общим Go-пакетом.
 
+  headers:
+    AttachmentNoStore:
+      required: true
+      schema:
+        type: string
+        const: no-store
+
   parameters:
+    AttachmentChatId:
+      name: chat_id
+      in: path
+      required: true
+      description: UUID личного чата, к которому относится вложение.
+      schema:
+        type: string
+        format: uuid
+    AttachmentId:
+      name: attachment_id
+      in: path
+      required: true
+      description: Стабильный UUID вложения, выданный History.
+      schema:
+        type: string
+        format: uuid
     ContextChatId:
       name: chat_id
       in: path
@@ -846,10 +1179,114 @@ components:
           type: [string, 'null']
           format: uuid
           description: Текущая версия фото. Null означает отсутствие фото.
+    AttachmentMediaType:
+      type: string
+      enum: [image/jpeg, image/png, image/webp, application/pdf, text/plain]
+      description: >-
+        Форматы первого выпуска: JPEG (.jpg, .jpeg), PNG (.png), WebP (.webp),
+        PDF (.pdf) и текст UTF-8 без U+0000 (.txt).
+    AttachmentFileName:
+      type: string
+      minLength: 1
+      maxLength: 255
+      x-maxUtf8Bytes: 255
+      not:
+        pattern: '[\u0000-\u001F\u007F-\u009F/\\]'
+      description: >-
+        Правило для multipart filename и file_name в метаданных. Имя занимает
+        от 1 до 255 байт в UTF-8. Управляющие символы и разделители пути
+        запрещены. x-maxUtf8Bytes задаёт предел после кодирования в UTF-8.
+    Attachment:
+      type: object
+      additionalProperties: false
+      required: [id, file_name, media_type, size_bytes]
+      properties:
+        id:
+          type: string
+          format: uuid
+        file_name:
+          $ref: '#/components/schemas/AttachmentFileName'
+        media_type:
+          $ref: '#/components/schemas/AttachmentMediaType'
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          description: Фактический размер файла в байтах.
+        has_thumbnail:
+          type: boolean
+          description: >-
+            Когда true, History подготовил уменьшенную копию изображения.
+            Отсутствующее поле эквивалентно false. Доступ проверяется при GET.
+    AttachmentLimits:
+      type: object
+      additionalProperties: false
+      required: [uploads_enabled, max_files_per_message, max_file_bytes, max_message_bytes, allowed_media_types]
+      properties:
+        uploads_enabled:
+          type: boolean
+          description: Разрешены новые загрузки. Скачивание отправленных файлов доступно и при false.
+        max_files_per_message:
+          type: integer
+          minimum: 1
+          maximum: 9
+          description: >-
+            Настраиваемое максимальное количество файлов в новом сообщении.
+            Верхняя граница учитывает размер события message.new.
+          default: 3
+        max_file_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          description: Настраиваемый максимум байтов одного файла при загрузке.
+          default: 10485760
+        max_message_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          description: Независимый настраиваемый максимум суммы размеров вложений нового сообщения.
+          default: 31457280
+        allowed_media_types:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/AttachmentMediaType'
+    AttachmentUpload:
+      type: object
+      additionalProperties: false
+      required: [attachment, expires_at]
+      properties:
+        attachment:
+          $ref: '#/components/schemas/Attachment'
+        expires_at:
+          type: string
+          format: date-time
+          description: >-
+            Момент UTC, начиная с которого загрузку уже нельзя прикрепить.
+            После сохранения сообщения этот срок на вложение не действует.
+      example:
+        attachment:
+          id: 70000000-0000-4000-8000-000000000001
+          file_name: отчёт.pdf
+          media_type: application/pdf
+          size_bytes: 4096
+        expires_at: '2026-12-14T12:00:00Z'
     Message:
       type: object
       additionalProperties: false
       required: [id, chat_id, seq, sender_id, body, created_at]
+      if:
+        properties:
+          body:
+            const: ''
+      then:
+        properties:
+          attachments: true
+        required: [attachments]
       properties:
         id:
           type: string
@@ -870,8 +1307,27 @@ components:
           format: uuid
         body:
           type: string
-          minLength: 1
           maxLength: 4096
+          description: >-
+            Точный текст или подпись. Пустая строка допустима при наличии
+            вложений. Непустой текст содержит хотя бы один символ вне
+            Unicode White_Space и не содержит U+0000.
+        attachments:
+          type: array
+          minItems: 1
+          maxItems: 9
+          description: >-
+            Метаданные сохранённых вложений в порядке attachment_ids из
+            message.send. Сообщения без вложений не содержат этого поля.
+          items:
+            $ref: '#/components/schemas/Attachment'
+        has_reply:
+          type: boolean
+          const: true
+          description: >-
+            Опциональный признак сохранённой связи с оригиналом (#301,
+            реализация #302). Для прежних и обычных сообщений отсутствует.
+            Не обещает доступ к оригиналу и не содержит его ID.
         created_at:
           type: string
           format: date-time
@@ -1046,6 +1502,13 @@ components:
           description: Ближайшие соседи и цель, без дублей, по seq по возрастанию.
           items:
             $ref: '#/components/schemas/Message'
+        reply_quote:
+          description: >-
+            Цитата только целевого ответа, не его соседей. Обязательна только
+            при include_reply_quote=true и цели с has_reply: true; иначе
+            отсутствует (не null).
+            Это актуальная проекция для данного пользователя, а не сохранённая копия.
+          $ref: '#/components/schemas/ReplyQuote'
         next_before_seq:
           type: integer
           format: int64
@@ -1062,6 +1525,56 @@ components:
           type: boolean
         has_more_after:
           type: boolean
+    ReplyQuote:
+      description: >-
+        Только один уровень цитаты. Свежие права проверяются для ответа
+        и независимо для оригинала в том же чате. Для unavailable/deleted
+        возвращается только state: никакого ID оригинала, автора, seq,
+        фрагмента, имени файла, вложений, миниатюр или URL.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [state, message_id, sender_id, excerpt, has_attachments]
+          if:
+            properties:
+              excerpt:
+                const: ''
+          then:
+            properties:
+              has_attachments:
+                const: true
+          properties:
+            state:
+              const: available
+            message_id:
+              type: string
+              format: uuid
+            sender_id:
+              type: string
+              format: uuid
+            excerpt:
+              type: string
+              maxLength: 160
+              description: >-
+                Первые до 160 Unicode code points текущего текста или подписи.
+                Без нормализации, HTML и добавленного многоточия. Пустая
+                строка допустима для оригинала только с файлами.
+            has_attachments:
+              type: boolean
+              description: Есть сохранённые доступные вложения; метаданные не выдаются.
+        - type: object
+          additionalProperties: false
+          required: [state]
+          properties:
+            state:
+              type: string
+              enum: [unavailable, deleted]
+              description: >-
+                unavailable объединяет отсутствие, скрытие и запрет доступа
+                без раскрытия причины. deleted допустим только после #311,
+                если независимо от удаления доказано текущее право увидеть
+                оригинал (с учётом личного скрытия и интервалов доступа);
+                иначе используется unavailable.
     LaterTimestamp:
       type: string
       format: date-time

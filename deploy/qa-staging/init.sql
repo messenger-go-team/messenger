@@ -11,17 +11,23 @@ GRANT USAGE ON SCHEMA auth TO qa_auth;
 GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA auth TO qa_auth;
 GRANT UPDATE ON auth.refresh_tokens TO qa_auth;
 GRANT UPDATE (version, content_type, content) ON auth.user_avatars TO qa_auth;
+GRANT DELETE ON auth.user_avatars TO qa_auth;
 GRANT DELETE ON auth.contacts TO qa_auth;
 
 GRANT USAGE ON SCHEMA history TO qa_history;
 GRANT SELECT, INSERT ON history.chats, history.chat_members, history.personal_chat_pairs,
     history.messages, history.later_entries, history.presence_deliveries TO qa_history;
 GRANT DELETE ON history.presence_deliveries TO qa_history;
+GRANT SELECT, INSERT, UPDATE, DELETE ON history.push_subscriptions, history.push_outbox TO qa_history;
+GRANT SELECT, INSERT, UPDATE, DELETE ON history.attachments TO qa_history;
 GRANT UPDATE (last_seq) ON history.chats TO qa_history;
 GRANT UPDATE (last_read_seq, last_delivered_seq, public_last_read_seq, public_last_delivered_seq)
     ON history.chat_members TO qa_history;
 GRANT UPDATE (id) ON history.messages TO qa_history;
 GRANT UPDATE (due_at, state, updated_at) ON history.later_entries TO qa_history;
+GRANT SELECT ON history.group_member_state, history.group_membership_periods TO qa_history;
+GRANT EXECUTE ON FUNCTION history.start_group_membership(uuid, uuid, text),
+    history.end_group_membership(uuid, uuid, uuid) TO qa_history;
 
 CREATE SCHEMA IF NOT EXISTS qa_control;
 CREATE TABLE IF NOT EXISTS qa_control.gates (

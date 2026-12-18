@@ -1,0 +1,25 @@
+meta {
+  name: AVATAR-DELETE-MISSING
+  type: http
+  seq: 348
+}
+
+delete {
+  url: {{baseUrl}}/me/avatar
+  body: none
+  auth: none
+}
+
+settings {
+  followRedirects: false
+}
+
+script:pre-request {
+  const { prepare } = require("./support.cjs");
+  await prepare("AVATAR-DELETE-MISSING", bru, req);
+}
+
+tests {
+  const { verify } = require("./support.cjs");
+  verify("AVATAR-DELETE-MISSING", bru, req, res, test, expect);
+}

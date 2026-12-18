@@ -1,0 +1,177 @@
+/*
+ * Android phone references at 360×800 (android.zip).
+ * Android renders system bars and the keyboard: these rules apply to the content only.
+ * The four section headings share a position at every Android width.
+ * Other phone overrides below leave tablet/desktop layout intact.
+ */
+@media (width < 580px) {
+  [data-android-pilot] [data-slot='auth-screen'] {
+    padding-top: 38px;
+    padding-bottom: 24px;
+  }
+  [data-android-pilot] [data-slot='auth-column'] {
+    gap: 38px;
+  }
+  [data-android-pilot] [data-slot='auth-brand'] {
+    gap: 12px;
+  }
+  [data-android-pilot] [data-slot='auth-title'] {
+    gap: 24px;
+  }
+  [data-android-pilot] [data-slot='auth-content'] {
+    gap: 12px;
+  }
+  [data-android-pilot] [data-slot='auth-card'] {
+    padding: 32px 20px 30px;
+  }
+  [data-android-pilot] [data-slot='auth-card'] [data-slot='input'] {
+    height: 44px;
+  }
+  [data-android-pilot] [data-slot='auth-card'] button[type='submit'],
+  [data-android-pilot] [data-slot='android-login-actions'] > a {
+    height: 44px;
+    border-radius: 8px;
+    font-weight: 400;
+  }
+  [data-android-pilot] [data-slot='auth-card'] button[type='submit'] {
+    background-clip: border-box;
+  }
+  [data-android-pilot] [data-slot='auth-card'] button[aria-label*='пароль'] {
+    color: #94a3b8;
+  }
+  [data-android-pilot] [data-slot='auth-card']:has([data-slot='android-register-form']) {
+    padding-bottom: 26px;
+  }
+  [data-android-pilot] [data-slot='auth-card'] [data-slot='button'],
+  [data-android-pilot] [data-slot='auth-card'] a.inline-flex {
+    font-size: 16px;
+  }
+  [data-android-pilot] [data-slot='android-login-fields'],
+  [data-android-pilot] [data-slot='android-register-fields'] {
+    gap: 36px;
+  }
+  [data-android-pilot] [data-slot='android-login-password'] {
+    gap: 34px;
+  }
+  [data-android-pilot] [data-slot='android-login-actions'] {
+    gap: 6px;
+  }
+  [data-android-pilot] [data-slot='android-register-form'] {
+    gap: 34px;
+  }
+  [data-android-pilot] [data-slot='android-register-form'] > div:last-child {
+    gap: 32px;
+  }
+  [data-android-pilot] nav[aria-label='Основная навигация'] {
+    height: 65px;
+    background: white;
+    padding-inline: 34px;
+  }
+  [data-android-pilot] [data-slot='chat-thread'] > header {
+    min-height: 76px;
+  }
+}
+
+/* The mock text starts at y=66 including the 24px Android status bar.
+ * The browser viewport excludes system bars; Inter ink starts 5px into a 24px line.
+ */
+[data-android-pilot] {
+  --android-section-inset: 16px;
+  --android-section-title-top: 37px;
+  --android-section-title-line: 24px;
+  --android-section-support-top: 76px;
+  --android-section-search-height: 44px;
+  --android-section-rule-top: 127px;
+  --android-section-rule-color: #f0f3f7;
+}
+[data-android-pilot]
+  :is(
+    [data-slot='android-chatlist-header'] > h1,
+    [data-slot='android-contacts-header'] > h1,
+    [data-slot='android-later-header'] > h1,
+    [data-slot='android-profile-title']
+  ) {
+  font-family: var(--font-auth);
+  font-size: 18px;
+  font-weight: 550;
+  line-height: var(--android-section-title-line);
+  letter-spacing: normal;
+}
+[data-android-pilot]
+  :is(
+    [data-slot='android-chatlist-header'],
+    [data-slot='android-contacts-header'],
+    [data-slot='android-later-header'],
+    [data-slot='android-profile-title'],
+    [data-slot='android-section-search'],
+    [data-android-later-inset]
+  ) {
+  padding-inline: var(--android-section-inset);
+}
+[data-android-pilot]
+  :is(
+    [data-slot='android-contacts-header'],
+    [data-slot='android-later-header'],
+    [data-slot='android-profile-title']
+  ) {
+  padding-block-start: var(--android-section-title-top);
+}
+[data-android-pilot]
+  :is([data-slot='android-chatlist-header'], [data-slot='android-contacts-header']) {
+  flex-shrink: 0;
+  height: var(--android-section-support-top);
+}
+[data-android-pilot] [data-slot='android-chatlist-header'] {
+  position: relative;
+  padding-block: 0;
+}
+[data-android-pilot] [data-slot='android-chatlist-header'] > h1 {
+  /* Align the title independently of the adjacent new-chat button. */
+  position: absolute;
+  inset-block-start: var(--android-section-title-top);
+  inset-inline-start: var(--android-section-inset);
+  margin: 0;
+}
+[data-android-pilot] [data-slot='android-chatlist-header'] > button {
+  align-self: flex-start;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  margin-block-start: 32px;
+  margin-inline-start: auto;
+}
+[data-android-pilot] [data-slot='android-section-search'] {
+  flex-shrink: 0;
+  padding-block-end: 11px;
+  border-bottom: 1px solid var(--android-section-rule-color);
+  box-shadow: none;
+}
+[data-android-pilot] [data-slot='android-contacts-header'] + [data-slot='android-section-search'] {
+  border-bottom-width: 2px;
+}
+[data-android-pilot] [data-slot='android-section-search'] > div,
+[data-android-pilot] [data-slot='android-section-search'] [data-slot='input'] {
+  height: var(--android-section-search-height);
+}
+[data-android-pilot] [data-slot='android-profile-title'] {
+  /* Do not vertically center the title at the web tablet breakpoint. */
+  align-items: flex-start;
+  height: calc(var(--android-section-rule-top) + 1px);
+  border-bottom: 1px solid var(--android-section-rule-color);
+}
+[data-android-pilot] [data-slot='android-later-header'] {
+  height: calc(var(--android-section-rule-top) + 2px);
+  border-bottom: 2px solid var(--android-section-rule-color);
+}
+[data-android-pilot] [data-slot='android-later-header'] > p {
+  /* Web hides this caption at compact widths; the Android reference keeps it. */
+  display: block;
+  margin-block-start: calc(
+    var(--android-section-support-top) - var(--android-section-title-top) -
+      var(--android-section-title-line)
+  );
+  color: #94a3b8;
+  font-family: var(--font-auth);
+  font-size: 13px;
+  line-height: 20px;
+}

@@ -23,6 +23,8 @@ export interface AuthContextValue {
   login: (credentials: LoginRequest) => Promise<void>
   register: (data: RegisterRequest) => Promise<void>
   logout: () => Promise<void>
+  /** Частичное обновление профиля; `expectUserId` игнорирует чужую/устаревшую сессию. */
+  updateUser: (partial: Partial<User>, options?: { expectUserId?: string }) => void
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

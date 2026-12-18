@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"sync/atomic"
 	"time"
 
@@ -14,11 +15,13 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	historyv1 "github.com/messenger-go-team/messenger/api/gen/history/v1"
 	"github.com/messenger-go-team/messenger/internal/metrics"
+	"github.com/messenger-go-team/messenger/services/history/internal/attachments"
 	"github.com/messenger-go-team/messenger/services/history/internal/authclient"
 	"github.com/messenger-go-team/messenger/services/history/internal/chats"
 	"github.com/messenger-go-team/messenger/services/history/internal/later"
 	"github.com/messenger-go-team/messenger/services/history/internal/messages"
 	"github.com/messenger-go-team/messenger/services/history/internal/postgres"
+	"github.com/messenger-go-team/messenger/services/history/internal/push"
 	"github.com/messenger-go-team/messenger/services/history/internal/reading"
 	"google.golang.org/grpc"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
@@ -47,9 +50,31 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	if err != nil {
 		return errors.New("connect to history database failed")
 	}
-	repo := &postgres.Repository{DB: db}
+	var attachmentStorage *attachments.Store
+	if c.AttachmentDir != "" {
+		// Prepare once so a fresh local directory can become ready without
+		// requiring an upload to hit an endpoint behind the readiness gate.
+		if err := os.MkdirAll(c.AttachmentDir, 0700); err != nil {
+			logger.Warn("attachment directory could not be prepared", "error", err)
+		}
+		store, closeStore := newAttachmentStore(c, dbcfg)
+		attachmentStorage = store
+		defer closeStore()
+		cleanupCtx, stopCleanup := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); reapAttachments(cleanupCtx, store, logger) }()
+		defer func() { stopCleanup(); <-done }()
+	}
+	repo := &postgres.Repository{
+		WebPush:                   c.WebPush.PublicKey != "",
+		DB:                        db,
+		MaxFilesPerMessage:        c.AttachmentLimits.MaxFilesPerMessage,
+		MaxMessageAttachmentBytes: c.AttachmentLimits.MaxMessageBytes,
+	}
 	savedRepo := &postgres.LaterRepository{DB: db}
-	service := &chats.Service{Repo: repo, Users: authclient.New(c.AuthURL, c.InternalToken)}
+	authClient := authclient.New(c.AuthURL, c.InternalToken)
+	service := &chats.Service{Repo: repo, Users: authClient}
+	pushes := &push.Service{DB: db, Sessions: authClient, Sender: push.NewProvider(c.WebPush)}
 	httpListener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", c.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listen HTTP: %w", err)
@@ -61,22 +86,39 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	}
 	defer func() { _ = grpcListener.Close() }()
 	var ready atomic.Bool
-	checkReady := historyReadiness(repo, savedRepo)
+	// Saving a message needs attachment metadata in PostgreSQL. Readiness
+	// of the upload and download storage is checked separately by HTTP.
+	checkRPCReady := historyReadiness(repo, savedRepo, nil)
+	checkHTTPReady := historyReadiness(repo, savedRepo, attachmentStorage)
 	rpcMetrics := metrics.NewRequests("history", "grpc")
 	collectors := append(rpcMetrics.Collectors(),
 		metrics.NewDBPoolCollector("history", db),
 		metrics.NewDBPoolCollector("history_presence", presenceDB),
 	)
-	routes := chatRoutes(service, c.JWTVerifier, &reading.Service{Repo: repo, Users: service.Users}, &later.Service{Repo: savedRepo})
-	web := &http.Server{
-		Handler:           newServiceHandlerWithReadiness(&ready, logger, routes, checkReady, collectors...),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      15 * time.Second,
-		IdleTimeout:       60 * time.Second,
-		MaxHeaderBytes:    1 << 20,
-		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
+	if attachmentStorage != nil {
+		collectors = append(collectors,
+			metrics.NewDBPoolCollector("history_attachment_metadata", attachmentStorage.DB),
+			metrics.NewDBPoolCollector("history_attachment_upload", attachmentStorage.UploadDB),
+		)
 	}
+	routes := chatRoutes(service, c.JWTVerifier, &reading.Service{Repo: repo, Users: service.Users}, &later.Service{Repo: savedRepo})
+	pushRoutes(routes.handle, pushes, c.JWTVerifier, c.WebPush.PublicKey)
+	if repo.WebPush {
+		check, stop := context.WithTimeout(ctx, 3*time.Second)
+		err = push.CheckReady(check, db)
+		stop()
+		if err != nil {
+			return err
+		}
+		worker, stopWorker := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); pushes.Run(worker, logger) }()
+		defer func() { stopWorker(); <-done }()
+	}
+	if attachmentStorage != nil {
+		attachmentRoutes(routes.handle, attachmentStorage, c.AttachmentLimits, c.JWTVerifier)
+	}
+	web := newHistoryHTTPServer(newServiceHandlerWithReadiness(&ready, logger, routes, checkHTTPReady, collectors...), logger)
 	rpc := grpc.NewServer(
 		grpc.ChainUnaryInterceptor(rpcMetrics.UnaryServerInterceptor(historyv1.HistoryService_ServiceDesc), rpcLogging(logger)),
 		grpc.MaxRecvMsgSize(1<<20),
@@ -93,9 +135,42 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		stopReaper()
 		<-reaperDone
 	}()
-	healthpb.RegisterHealthServer(rpc, &historyHealth{ready: &ready, check: checkReady})
+	healthpb.RegisterHealthServer(rpc, &historyHealth{ready: &ready, check: checkRPCReady})
 	return serveHistory(ctx, web, rpc, httpListener, grpcListener, &ready, c.ShutdownTimeout, logger)
 }
+
+// Uploads pin a PostgreSQL session for their advisory lock. Keep those slots
+// separate from short attachment queries and cleanup, as well as History RPCs.
+func newAttachmentStore(c config, dbcfg *pgx.ConnConfig) (*attachments.Store, func()) {
+	metadataDB := stdlib.OpenDB(*dbcfg)
+	metadataDB.SetMaxOpenConns(2)
+	metadataDB.SetMaxIdleConns(2)
+	uploadDB := stdlib.OpenDB(*dbcfg)
+	uploadDB.SetMaxOpenConns(4)
+	uploadDB.SetMaxIdleConns(2)
+	store := &attachments.Store{
+		DB: metadataDB, UploadDB: uploadDB, Dir: c.AttachmentDir,
+		Quota: c.AttachmentQuota, MinFree: c.AttachmentMinFree,
+	}
+	return store, func() {
+		_ = store.Close()
+		_ = uploadDB.Close()
+		_ = metadataDB.Close()
+	}
+}
+
+func newHistoryHTTPServer(handler http.Handler, logger *slog.Logger) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
+	}
+}
+
 func serveHistory(ctx context.Context, web *http.Server, rpc *grpc.Server, httpListener, grpcListener net.Listener, ready *atomic.Bool, timeout time.Duration, logger *slog.Logger) error {
 	results := make(chan error, 2)
 	go func() {
@@ -157,7 +232,7 @@ func serveHistory(ctx context.Context, web *http.Server, rpc *grpc.Server, httpL
 
 // Readiness checks the schema and grants used by History's active endpoints.
 // Keep the checks on the same runtime role rather than a migration-owner DSN.
-func historyReadiness(repo *postgres.Repository, saved *postgres.LaterRepository) func(context.Context) error {
+func historyReadiness(repo *postgres.Repository, saved *postgres.LaterRepository, storage *attachments.Store) func(context.Context) error {
 	return func(ctx context.Context) error {
 		if err := repo.Ready(ctx); err != nil {
 			return err
@@ -165,6 +240,61 @@ func historyReadiness(repo *postgres.Repository, saved *postgres.LaterRepository
 		if err := repo.ReceiptsReady(ctx); err != nil {
 			return err
 		}
-		return saved.Ready(ctx)
+		if err := saved.Ready(ctx); err != nil {
+			return err
+		}
+		// With Push enabled, regular message creation also depends on the
+		// outbox. Both HTTP and gRPC must notice lost schema or role access.
+		if repo.WebPush {
+			if err := push.CheckReady(ctx, repo.DB); err != nil {
+				return err
+			}
+		}
+		if storage != nil {
+			return storage.Ready(ctx)
+		}
+		return nil
+	}
+}
+
+// reapAttachments bounds work per pass and does not occupy History's RPC pool.
+func reapAttachments(ctx context.Context, store *attachments.Store, logger *slog.Logger) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		cleanupCtx, stopCleanup := context.WithTimeout(ctx, 5*time.Second)
+		for page := 0; page < 100; page++ {
+			_, more, err := store.CleanupBatch(cleanupCtx)
+			if err != nil && ctx.Err() == nil {
+				logger.Warn("attachment cleanup failed")
+			}
+			if cleanupCtx.Err() != nil || !more {
+				break
+			}
+		}
+		stopCleanup()
+
+		// Directory traversal has one budget for the entire pass, independently of
+		// a damaged database candidate. The cursor continues on the next pass.
+		scanCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+		for page := 0; page < 50; page++ {
+			_, more, err := store.SweepOrphans(scanCtx)
+			if err != nil {
+				if ctx.Err() == nil {
+					logger.Warn("attachment orphan scan failed")
+				}
+				break
+			}
+			if !more {
+				break
+			}
+		}
+		stop()
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
 }

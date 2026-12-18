@@ -6,17 +6,19 @@ import (
 	"errors"
 	"time"
 
+	"github.com/messenger-go-team/messenger/pkg/messageattachments"
 	"github.com/messenger-go-team/messenger/services/history/internal/chats"
 	"github.com/messenger-go-team/messenger/services/history/internal/messages"
 )
 
 type Message struct {
-	ID        string    `json:"id"`
-	ChatID    string    `json:"chat_id"`
-	Seq       int64     `json:"seq"`
-	SenderID  string    `json:"sender_id"`
-	Body      string    `json:"body"`
-	CreatedAt time.Time `json:"created_at"`
+	ID          string                        `json:"id"`
+	ChatID      string                        `json:"chat_id"`
+	Seq         int64                         `json:"seq"`
+	SenderID    string                        `json:"sender_id"`
+	Body        string                        `json:"body"`
+	Attachments []messageattachments.Metadata `json:"attachments,omitempty"`
+	CreatedAt   time.Time                     `json:"created_at"`
 }
 type Page struct {
 	Messages   []Message `json:"messages"`

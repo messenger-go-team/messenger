@@ -7,7 +7,13 @@ const distDir = path.join(webRoot, 'dist')
 const base = '/app/'
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-const icons = [
+const manifestIcons = [
+  ['icons/icon-192-v2.png', 192, 'any'],
+  ['icons/icon-512-v2.png', 512, 'any'],
+  ['icons/icon-512-maskable-v2.png', 512, 'maskable'],
+]
+const appleTouchIcon = ['icons/apple-touch-icon-v3.png', 180]
+const legacyIcons = [
   ['icons/icon-192.png', 192],
   ['icons/icon-512.png', 512],
   ['icons/icon-512-maskable.png', 512],
@@ -31,13 +37,28 @@ function readNonEmpty(rel) {
 const manifest = readNonEmpty('manifest.webmanifest')
 if (manifest) {
   try {
-    JSON.parse(manifest.toString('utf8'))
+    const data = JSON.parse(manifest.toString('utf8'))
+    if (
+      !Array.isArray(data.icons) ||
+      data.icons.length !== manifestIcons.length ||
+      !manifestIcons.every(([src, size, purpose]) =>
+        data.icons.some(
+          (icon) =>
+            icon?.src === src &&
+            icon.sizes === `${size}x${size}` &&
+            icon.type === 'image/png' &&
+            icon.purpose === purpose,
+        ),
+      )
+    ) {
+      errors.push('dist/manifest.webmanifest: неверные версии, размеры или назначения иконок')
+    }
   } catch {
     errors.push('dist/manifest.webmanifest не является JSON')
   }
 }
 
-for (const [rel, size] of icons) {
+for (const [rel, size] of [...manifestIcons, appleTouchIcon, ...legacyIcons]) {
   const png = readNonEmpty(rel)
   if (!png) continue
   if (png.length < 24 || !png.subarray(0, 8).equals(PNG_SIGNATURE)) {
@@ -64,6 +85,16 @@ if (sw) {
   if (!text.includes(`${base}index.html`)) {
     errors.push(`dist/sw.js: нет precache ${base}index.html`)
   }
+  for (const [rel] of manifestIcons) {
+    if (!text.includes(JSON.stringify(base + rel))) {
+      errors.push(`dist/sw.js: нет precache ${base}${rel}`)
+    }
+  }
+  for (const [rel] of legacyIcons) {
+    if (text.includes(JSON.stringify(base + rel))) {
+      errors.push(`dist/sw.js: прежние иконки не нужны в precache (${rel})`)
+    }
+  }
   if (text.includes('mockServiceWorker')) {
     errors.push('dist/sw.js не должен упоминать mockServiceWorker')
   }
@@ -83,7 +114,7 @@ if (html) {
   }
   for (const [rel, href] of [
     ['manifest', `${base}manifest.webmanifest`],
-    ['apple-touch-icon', `${base}icons/icon-192.png`],
+    ['apple-touch-icon', `${base}${appleTouchIcon[0]}`],
   ]) {
     const count = html.split(`<link rel="${rel}" href="${href}">`).length - 1
     if (count !== 1) {

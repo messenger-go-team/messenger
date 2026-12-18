@@ -78,6 +78,7 @@ async function authValue(): Promise<AuthContextValue> {
     login: async () => undefined,
     register: async () => undefined,
     logout: async () => undefined,
+    updateUser: () => undefined,
   }
 }
 
@@ -297,6 +298,70 @@ describe('ContactsPage', () => {
     expect(await screen.findByText('charlie_3')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Написать charlie_3/i }))
     expect(await screen.findByRole('heading', { name: 'Чат' })).toBeInTheDocument()
+  })
+
+  it('marks only the contact being opened until navigation or a failed request', async () => {
+    let finishWrite!: () => void
+    const writeGate = new Promise<void>((resolve) => {
+      finishWrite = resolve
+    })
+    let openAttempts = 0
+    server.use(
+      http.get('/contacts', () =>
+        HttpResponse.json({ contacts: [CHARLIE, { id: BOB_ID, username: 'bob_2' }] }),
+      ),
+      http.post('/chats/personal', async () => {
+        openAttempts += 1
+        await writeGate
+        return HttpResponse.json({ code: 'unavailable', message: 'down' }, { status: 503 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderContacts(await authValue())
+
+    const write = await screen.findByRole('button', { name: 'Написать charlie_3' })
+    const otherWrite = screen.getByRole('button', { name: 'Написать bob_2' })
+    const row = write.closest('li')
+    await user.click(write)
+    await waitFor(() => expect(openAttempts).toBe(1))
+    expect(write).toHaveAttribute('aria-busy', 'true')
+    expect(write).toBeDisabled()
+    expect(write).toHaveClass('max-lg:bg-[#B2E8EC]', 'max-lg:text-[#38BDF8]')
+    expect(row).toHaveClass('max-lg:bg-[#E2E8F0]')
+    expect(otherWrite).not.toHaveAttribute('aria-busy')
+    expect(otherWrite.closest('li')).not.toHaveClass('max-lg:bg-[#E2E8F0]')
+    expect(screen.getByRole('heading', { name: 'Контакты' })).toBeInTheDocument()
+
+    finishWrite()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось начать чат')
+    expect(write).not.toHaveAttribute('aria-busy')
+    expect(write).not.toBeDisabled()
+    expect(row).not.toHaveClass('max-lg:bg-[#E2E8F0]')
+  })
+
+  it('centers a failed full contacts load and keeps the original retry', async () => {
+    let attempts = 0
+    server.use(
+      http.get('/contacts', () => {
+        attempts += 1
+        return attempts === 1
+          ? HttpResponse.json({ code: 'unavailable', message: 'down' }, { status: 503 })
+          : HttpResponse.json({ contacts: [CHARLIE] })
+      }),
+    )
+    const user = userEvent.setup()
+    renderContacts(await authValue())
+
+    const panel = await screen.findByRole('alert')
+    expect(panel.parentElement).toHaveClass(
+      'place-items-center',
+      'max-lg:items-center-safe',
+      'max-lg:overflow-y-auto',
+    )
+    expect(panel.parentElement).not.toHaveClass('max-md:items-end-safe')
+    await user.click(within(panel).getByRole('button', { name: 'Повторить' }))
+    expect(await screen.findByRole('button', { name: 'Написать charlie_3' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('shows an action error when create chat fails and allows retry', async () => {
@@ -945,7 +1010,7 @@ describe('ContactsPage', () => {
     expect(await screen.findByRole('button', { name: /Добавить charlie_3/i })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Добавить charlie_3/i }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/не удалось загрузить контакты/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/сервис временно недоступен/i)
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Добавить charlie_3/i })).toBeInTheDocument()
 
@@ -982,7 +1047,7 @@ describe('ContactsPage', () => {
     expect(await screen.findByText('charlie_3')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Удалить charlie_3/i }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/не удалось загрузить контакты/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/сервис временно недоступен/i)
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
     expect(screen.getByText('charlie_3')).toBeInTheDocument()
   })

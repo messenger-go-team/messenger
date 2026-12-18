@@ -1,7 +1,9 @@
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
+import { isAndroidTwa } from '@/android/twa'
 import toastIcon from '@/assets/toast.svg'
 import { Button } from '@/components/ui/button'
+import { messagePreview } from '@/features/attachments/messagePreview'
 import { formatReminderDueLabel } from '@/features/chats/formatChatListTime'
 import { useLaterReminders } from '@/features/later/useLaterReminders'
 import { cn } from '@/lib/utils'
@@ -19,10 +21,11 @@ export function LaterReminderToast({ chatAnchor }: { chatAnchor: HTMLDivElement 
 
   const { message, due_at: dueAt, id } = activeReminder
   const dueLabel = dueAt ? formatReminderDueLabel(dueAt) : ''
+  const compactChatToast = Boolean(chatAnchor) && !isAndroidTwa()
   const author =
     message.sender_id === user?.id
       ? user?.username
-      : names.get(message.chat_id)?.get(message.sender_id)
+      : names.get(message.chat_id)?.get(message.sender_id)?.username
 
   function open() {
     dismissReminder(id)
@@ -47,7 +50,10 @@ export function LaterReminderToast({ chatAnchor }: { chatAnchor: HTMLDivElement 
       <section
         aria-label="Напоминание"
         aria-live="polite"
-        className="pointer-events-auto max-h-[max(96px,calc(var(--app-height,100dvh)-10rem))] overflow-auto rounded-lg border border-border bg-card p-5 text-card-foreground shadow-lg lg:p-6"
+        className={cn(
+          'pointer-events-auto max-h-[max(96px,calc(var(--app-height,100dvh)-10rem))] overflow-auto rounded-lg border border-border bg-card p-5 text-card-foreground shadow-lg lg:p-6',
+          compactChatToast && 'max-md:px-[calc(1.5rem-1px)]',
+        )}
       >
         <div className="flex items-center gap-2">
           <img
@@ -73,11 +79,17 @@ export function LaterReminderToast({ chatAnchor }: { chatAnchor: HTMLDivElement 
           className={cn(
             'line-clamp-4 text-sm leading-5 wrap-anywhere text-muted-foreground lg:line-clamp-3',
             author ? 'mt-1' : 'mt-3',
+            compactChatToast && 'max-md:leading-6',
           )}
         >
-          {message.body}
+          {messagePreview(message)}
         </p>
-        <div className="mt-4 flex flex-wrap justify-end gap-2 lg:gap-3">
+        <div
+          className={cn(
+            'mt-4 flex flex-wrap justify-end gap-2 lg:gap-3',
+            compactChatToast && 'max-md:gap-5',
+          )}
+        >
           <Button
             type="button"
             variant="outline"
@@ -86,7 +98,12 @@ export function LaterReminderToast({ chatAnchor }: { chatAnchor: HTMLDivElement 
           >
             Позже
           </Button>
-          <Button type="button" className="h-11 w-[100px] lg:h-8 lg:w-20" onClick={open}>
+          {/* Paint the fill to the outer edge, as the outlined action does with its border. */}
+          <Button
+            type="button"
+            className="h-11 w-[100px] bg-clip-border bg-origin-border lg:h-8 lg:w-20"
+            onClick={open}
+          >
             Открыть
           </Button>
         </div>

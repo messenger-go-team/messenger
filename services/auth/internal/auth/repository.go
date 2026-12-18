@@ -20,7 +20,8 @@ type Repository interface {
 	// Refresh methods receive hashes only, never the opaque client credentials.
 	// ttl is applied using database time; expiry checks must also use database
 	// time after acquiring the relevant row lock.
-	CreateRefresh(ctx context.Context, userID, tokenHash string, ttl time.Duration) error
+	// Return the non-credential session UUID carried by push bindings.
+	CreateRefresh(ctx context.Context, userID, tokenHash string, ttl time.Duration) (string, error)
 
 	// RotateRefresh consumes one unexpired, unrevoked token and inserts its
 	// successor in one transaction. Exactly one concurrent caller may succeed.
@@ -28,7 +29,7 @@ type Repository interface {
 	// If commit acknowledgement is lost, its outcome is unknown: do not claim
 	// that the previous token remains valid or automatically retry its use.
 	// Return ErrInvalidRefreshToken for missing, expired or revoked credentials.
-	RotateRefresh(ctx context.Context, previousHash, nextHash string, ttl time.Duration) (User, error)
+	RotateRefresh(ctx context.Context, previousHash, nextHash string, ttl time.Duration) (User, string, error)
 
 	// RevokeRefresh revokes only this live token. Missing, expired and already
 	// revoked tokens return ErrInvalidRefreshToken (HTTP 401, including logout).

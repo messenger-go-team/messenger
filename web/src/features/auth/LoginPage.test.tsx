@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { AuthContext } from '@/features/auth/auth-context'
 import { LOGOUT_FAILED_MESSAGE } from '@/features/auth/authErrors'
+import tidingWordmark from '@/assets/tiding-wordmark.svg'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { LoginPage } from '@/features/auth/LoginPage'
 
@@ -27,6 +28,7 @@ describe('LoginPage', () => {
     renderLogin()
 
     await screen.findByLabelText('Логин')
+    expect(screen.getByRole('img', { name: 'Tiding' })).toHaveAttribute('src', tidingWordmark)
 
     await user.type(screen.getByLabelText('Логин'), 'ab')
     await user.type(screen.getByLabelText('Пароль'), 'correct-horse-battery')
@@ -61,6 +63,18 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: 'Войти' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/логин или пароль/i)
+    expect(screen.getByRole('img', { name: 'Tiding' })).toHaveAttribute('src', tidingWordmark)
+  })
+
+  it('preserves the full consent while keeping its final phrase together', async () => {
+    renderLogin()
+
+    const phrase = await screen.findByText('и правило персональных рекомендаций', { exact: true })
+    const footer = phrase.closest('p')
+    expect(footer).toHaveTextContent(
+      'Нажимая «Вход» вы принимаете политику конфиденциальности, пользовательское соглашение и правило персональных рекомендаций',
+    )
+    expect(footer?.querySelector('br')).toHaveClass('md:hidden')
   })
 
   it('exposes remember-me and forgot-password controls from the mockup', async () => {
@@ -92,6 +106,7 @@ describe('LoginPage', () => {
           login: vi.fn(),
           register: vi.fn(),
           logout,
+          updateUser: () => undefined,
         }}
       >
         <MemoryRouter>

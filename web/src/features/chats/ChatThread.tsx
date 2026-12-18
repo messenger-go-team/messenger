@@ -1,4 +1,7 @@
+import { isAndroidTwa } from '@/android/twa'
+import { useTwaBack } from '@/android/useTwaBack'
 import {
+  useContext,
   useCallback,
   useEffect,
   useId,
@@ -10,11 +13,14 @@ import {
   type FormEvent,
   type UIEvent,
 } from 'react'
+import { SoundContext } from '@/features/notifications/sound-context'
 import { Link } from 'react-router'
 import {
+  ArrowDown,
   ArrowLeft,
   Check,
   CheckCheck,
+  ChevronLeft,
   CircleAlert,
   LoaderCircle,
   MessageCircle,
@@ -23,6 +29,11 @@ import {
   ArrowUp,
 } from 'lucide-react'
 import { ApiError } from '@/api/client'
+import {
+  attachmentAcceptValue,
+  formatAttachmentSize,
+  type MessageAttachment,
+} from '@/api/attachments'
 import {
   getChatReceipts,
   getMessageContext,
@@ -34,7 +45,18 @@ import { ThreadPlaceholder } from '@/components/ScreenPlaceholders'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { AttachmentPicker } from '@/features/attachments/AttachmentPicker'
+import { MessageAttachments } from '@/features/attachments/MessageAttachments'
+import {
+  areMessageAttachmentsMedia,
+  areMessageAttachmentsPhotos,
+  attachmentRasterType,
+} from '@/features/attachments/mediaKind'
+import { useAttachmentDownload } from '@/features/attachments/useAttachmentDownload'
+import { useAttachmentPreview } from '@/features/attachments/useAttachmentPreview'
+import { useAttachmentDraft } from '@/features/attachments/useAttachmentDraft'
 import { useAuth } from '@/features/auth/useAuth'
+import { ChatPeerAvatar } from './ChatPeerAvatar'
 import {
   clearChatAccessDenial,
   getChatAccessSnapshot,
@@ -43,19 +65,43 @@ import {
   subscribeChatAccess,
 } from '@/features/chats/chatAccessBlock'
 import { broadcastReadCommitted } from '@/features/chats/chatReadSync'
-import { connectionStatusLabel } from '@/features/chats/connectionStatus'
+import {
+  compactConnectionNoticeLabel,
+  connectionStatusLabel,
+} from '@/features/chats/connectionStatus'
 import { loadErrorMessage } from '@/features/ui/loadErrorMessage'
-import { formatChatListTime } from '@/features/chats/formatChatListTime'
+import {
+  formatChatDay,
+  formatChatListTime,
+  formatChatMessageTime,
+} from '@/features/chats/formatChatListTime'
 import { resolveMarkReadSeq } from '@/features/chats/markReadSeq'
 import { resolvePublicReadSeq } from '@/features/chats/publicReceiptBoundary'
 import { mergeThreadMessages, type ThreadMessage } from '@/features/chats/mergeThreadMessages'
+import { BREAKPOINTS } from '@/lib/breakpoints'
 import { dismissVirtualKeyboardAfterSend } from '@/lib/dismissVirtualKeyboard'
+import { useBrowserOnline } from '@/lib/useBrowserOnline'
 import { MessageLaterMenu } from '@/features/later/MessageLaterMenu'
 import { useOptionalLaterReminders } from '@/features/later/useLaterReminders'
 import { useWs } from '@/features/ws/useWs'
 import { cn } from '@/lib/utils'
 import { ChatSearchPanel } from '@/features/chats/ChatSearchPanel'
 
+const DESKTOP_QUERY = `(min-width: ${BREAKPOINTS.desktop}px)`
+const COMPACT_QUERY = `(width < ${BREAKPOINTS.desktop}px)`
+const ACTION_SURFACE = '[data-message-action-surface]'
+// The feature's date popover is portaled independently of the reminder dialog.
+const ACTION_OVERLAY = '[data-message-action-overlay],[data-slot="later-calendar-popup"]'
+
+function subscribeToCompactLayout(onChange: () => void) {
+  const media = window.matchMedia?.(COMPACT_QUERY)
+  media?.addEventListener?.('change', onChange)
+  return () => media?.removeEventListener?.('change', onChange)
+}
+
+function isCompactLayout() {
+  return window.matchMedia?.(COMPACT_QUERY).matches ?? false
+}
 const HISTORY_PAGE_SIZE = 50
 const MAX_BODY_LENGTH = 4096
 /** Сколько держать подсветку после scrollIntoView. */
@@ -72,11 +118,20 @@ type HistoryStatus = 'loading' | 'ready' | 'error' | 'empty'
 /** apply — страницу можно применить; stale — окно сменилось; superseded — после старта был новый отказ. */
 type AccessConfirmation = 'apply' | 'stale' | 'superseded'
 type MessageJump = { messageId: string; source: 'later' | 'search' }
+type AttachmentPickerState = {
+  identity: string
+  kind: 'media' | 'file'
+  caption: string
+  source: { initialDraft: string } | { failedClientMsgId: string }
+  sending: boolean
+  sendError: string | null
+}
 
 interface ChatThreadProps {
   chatId: string
   peerUsername: string | null
   peerId?: string
+  peerAvatarVersion?: string | null
   onReadCommitted?: () => void
   /** Серверный id сообщения, к которому нужно перейти (Later: «Открыть» / ссылка в списке). */
   focusMessageId?: string | null
@@ -91,6 +146,7 @@ export function ChatThread({
   chatId,
   peerUsername,
   peerId,
+  peerAvatarVersion,
   onReadCommitted,
   focusMessageId,
   onFocusConsumed,
@@ -102,6 +158,14 @@ export function ChatThread({
   const laterReminders = useOptionalLaterReminders()
   const composerId = useId()
   const listRef = useRef<HTMLDivElement>(null)
+  const newMessagesDividerRef = useRef<HTMLDivElement>(null)
+  const failedRetryTriggerRef = useRef<HTMLButtonElement>(null)
+  const failedRetryPanelRef = useRef<HTMLButtonElement>(null)
+  const failedRetryLabel = useId()
+  const androidPilot = isAndroidTwa()
+  const compactWeb =
+    useSyncExternalStore(subscribeToCompactLayout, isCompactLayout, () => false) && !androidPilot
+  const activeActionRowRef = useRef<HTMLLIElement>(null)
   const stickToBottomRef = useRef(true)
   const markedSeqRef = useRef(0)
   const markInFlightRef = useRef(false)
@@ -139,7 +203,59 @@ export function ChatThread({
     () => getChatAccessSnapshot(userId, sessionEpoch, chatId).blocked,
     () => false,
   )
+  const sounds = useContext(SoundContext)
+  useEffect(
+    () => (accessBlocked ? undefined : sounds?.openChat(chatId)),
+    [accessBlocked, chatId, sounds],
+  )
   const searchIdentity = `${userId}:${sessionEpoch}:${chatId}:${accessBlocked ? 'blocked' : 'active'}`
+  const [actionSelection, setActionSelection] = useState<{ identity: string; id: string } | null>(
+    null,
+  )
+  const activeActionId =
+    compactWeb && actionSelection?.identity === searchIdentity ? actionSelection.id : null
+  if (actionSelection && activeActionId === null) setActionSelection(null)
+  useLayoutEffect(() => {
+    const list = listRef.current
+    const pill = activeActionRowRef.current?.querySelector(
+      '[data-slot="compact-message-action-pill"]',
+    )
+    if (!activeActionId || !list || !pill) return
+
+    // Sticky keeps the action beside the visible portion of a tall message. If the
+    // person taps a row with less than one pill visible, reveal only the extra pixels.
+    const viewport = list.getBoundingClientRect()
+    const { top, bottom, height } = pill.getBoundingClientRect()
+    if (bottom > viewport.bottom) {
+      list.scrollTop += Math.min(height + 2, Math.ceil(bottom - viewport.bottom + 2))
+    } else if (top < viewport.top) {
+      list.scrollTop -= Math.min(height + 2, Math.ceil(viewport.top - top + 2))
+    }
+  }, [activeActionId])
+  useEffect(() => {
+    if (!activeActionId) return
+    const dismissOutside = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (target.closest(ACTION_OVERLAY)) return
+      if (target.closest(ACTION_SURFACE) && activeActionRowRef.current?.contains(target)) return
+      setActionSelection(null)
+    }
+    const dismissWithEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (activeActionRowRef.current?.contains(document.activeElement)) {
+        event.preventDefault()
+        activeActionRowRef.current?.focus({ preventScroll: true })
+      }
+      setActionSelection(null)
+    }
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('keydown', dismissWithEscape)
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside)
+      document.removeEventListener('keydown', dismissWithEscape)
+    }
+  }, [activeActionId])
   useLayoutEffect(() => {
     if (accessBlocked) return
     return () => client?.setTyping(chatId, false)
@@ -169,11 +285,96 @@ export function ChatThread({
     setSearchState({ identity: searchIdentity, open: false })
   }
   const searchOpen = searchState.identity === searchIdentity && searchState.open
+  const [failedRetryState, setFailedRetryState] = useState<{
+    identity: string
+    key: string
+  } | null>(null)
+  const openFailedRetryKey =
+    failedRetryState?.identity === searchIdentity ? failedRetryState.key : null
+  if (failedRetryState && openFailedRetryKey === null) setFailedRetryState(null)
+  useLayoutEffect(() => {
+    const list = listRef.current
+    const panel = failedRetryPanelRef.current
+    if (!openFailedRetryKey || !list || !panel) return
+    // A card attached to the newest message can extend past the old scrollport.
+    // Nudge only the feed; do not scroll the page or move the composer.
+    const bottomOverflow =
+      panel.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom
+    if (bottomOverflow > 0) list.scrollTop += Math.ceil(bottomOverflow + 2)
+  }, [openFailedRetryKey])
+  useEffect(() => {
+    if (!openFailedRetryKey) return
+    const dismissOutside = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest('[data-send-retry]')) {
+        setFailedRetryState(null)
+      }
+    }
+    const dismissWithEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.preventDefault()
+      failedRetryTriggerRef.current?.focus()
+      setFailedRetryState(null)
+    }
+    const desktop = window.matchMedia?.(DESKTOP_QUERY)
+    const closeOnDesktop = (event: MediaQueryListEvent) => {
+      if (event.matches) setFailedRetryState(null)
+    }
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('keydown', dismissWithEscape)
+    desktop?.addEventListener?.('change', closeOnDesktop)
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside)
+      document.removeEventListener('keydown', dismissWithEscape)
+      desktop?.removeEventListener?.('change', closeOnDesktop)
+    }
+  }, [openFailedRetryKey])
   const [draft, setDraft] = useState('')
+  const draftIdentity = `${userId}:${sessionEpoch}:${chatId}`
+  const [draftOwner, setDraftOwner] = useState(draftIdentity)
+  if (draftOwner !== draftIdentity) {
+    setDraftOwner(draftIdentity)
+    setDraft('')
+  }
+  const [pickerState, setPickerState] = useState<AttachmentPickerState | null>(null)
+  if (pickerState && pickerState.identity !== searchIdentity) setPickerState(null)
+  const picker = pickerState?.identity === searchIdentity ? pickerState : null
+  // Keep the transaction identity separate from React state: a second tap,
+  // a session change or closing the dialog can happen while HTTP is pending.
+  const attachmentSendRef = useRef<symbol | null>(null)
+  const [pickerClient, setPickerClient] = useState(client)
+  if (pickerClient !== client) {
+    setPickerClient(client)
+    if (picker?.sending) {
+      setPickerState({
+        ...picker,
+        sending: false,
+        sendError: 'Соединение изменилось. Повторите.',
+      })
+    }
+  }
+  useLayoutEffect(() => {
+    return () => {
+      attachmentSendRef.current = null
+    }
+  }, [searchIdentity, client])
+  const [composerOverFeed, setComposerOverFeed] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [visibilityTick, setVisibilityTick] = useState(0)
   const [visibleSeqs, setVisibleSeqs] = useState<readonly number[]>([])
   const [showNewMessagesChip, setShowNewMessagesChip] = useState(false)
+  const [newMessagesBoundary, setNewMessagesBoundary] = useState<{
+    id: string
+    seq: number
+    identity: string
+    awaiting: boolean
+  } | null>(null)
+  const settleNewMessagesBoundary = useCallback(() => {
+    // At the bottom the jump button is no longer needed, but the person has only
+    // just reached the divider. Keep the line until a new burst or a new window.
+    setNewMessagesBoundary((boundary) =>
+      boundary?.awaiting ? { ...boundary, awaiting: false } : boundary,
+    )
+  }, [])
   /** Тик после restore scroll (before_seq) — пересчитать chip по геометрии. */
   const [layoutTick, setLayoutTick] = useState(0)
   /**
@@ -206,6 +407,7 @@ export function ChatThread({
     resetVisibleSeqs()
     knownMessageIdsRef.current = new Set()
     setShowNewMessagesChip(false)
+    setNewMessagesBoundary(null)
     setHistoryError(ACCESS_DENIED_MESSAGE)
     setHistoryStatus('error')
   }, [resetVisibleSeqs])
@@ -214,6 +416,17 @@ export function ChatThread({
     recordChatAccessDenial(userId, sessionEpoch, chatId)
     showAccessDenied()
   }, [chatId, sessionEpoch, showAccessDenied, userId])
+
+  const attachmentContext = {
+    chatId,
+    userId,
+    accessToken,
+    coordinatorEpoch,
+    disabled: accessBlocked || !userId,
+  }
+  const attachmentDraft = useAttachmentDraft(attachmentContext, denyHistoryAccess)
+  const attachmentDownload = useAttachmentDownload(attachmentContext, denyHistoryAccess)
+  const attachmentPreview = useAttachmentPreview(attachmentContext, denyHistoryAccess)
 
   const denySearchAccess = useCallback(() => {
     setSearchState({ identity: searchIdentity, open: false })
@@ -247,6 +460,7 @@ export function ChatThread({
       setHistoryStatus('loading')
       knownMessageIdsRef.current = new Set()
       setShowNewMessagesChip(false)
+      setNewMessagesBoundary(null)
     }
     setHistoryError(null)
     // Границы окна (hasMoreBefore/After) не сбрасываем до applyPage / denyHistoryAccess:
@@ -276,6 +490,8 @@ export function ChatThread({
       ) => {
         if (!settleConfirmation(confirmAccessIfCurrent(denialGenAtStart, requestId))) return
         const isLatest = windowMode === 'latest'
+        setShowNewMessagesChip(false)
+        setNewMessagesBoundary(null)
         setHistory(messages)
         setLatestReadAnchor(isLatest ? { chatId, seq: messages.at(-1)?.seq ?? 0 } : null)
         setHasMoreBefore(hasBefore)
@@ -572,14 +788,32 @@ export function ChatThread({
     }
   }, [accessToken, chatId, client, snapshot.recoveryVersion, snapshot.transport, user])
 
+  if (
+    openFailedRetryKey &&
+    !messages.some((message) => message.key === openFailedRetryKey && message.status === 'failed')
+  ) {
+    setFailedRetryState(null)
+  }
+
+  if (activeActionId && !messages.some((message) => message.id === activeActionId)) {
+    setActionSelection(null)
+  }
+
+  const showFeed = !accessBlocked && messages.length > 0
+  const feedOverlapsComposer = showFeed && viewStatus !== 'loading'
+  const today = new Date()
+  const yesterday = new Date(today)
+  yesterday.setDate(today.getDate() - 1)
+  let previousDay = ''
+
   // WS snapshots can rebuild the same rows when only the header or receipts change.
   const messageRowOrder = useMemo(() => messages.map(({ key }) => key).join('\n'), [messages])
   useEffect(() => {
-    if (!stickToBottomRef.current) return
+    if (!showFeed || !stickToBottomRef.current) return
     const list = listRef.current
     if (!list) return
     list.scrollTop = list.scrollHeight
-  }, [history, messageRowOrder])
+  }, [history, messageRowOrder, showFeed])
 
   useEffect(() => {
     if (stickToBottomRef.current) {
@@ -587,6 +821,7 @@ export function ChatThread({
         if (item.id) knownMessageIdsRef.current.add(item.id)
       }
       setShowNewMessagesChip(false)
+      settleNewMessagesBoundary()
       return
     }
 
@@ -595,8 +830,9 @@ export function ChatThread({
       if (cancelled || stickToBottomRef.current) return
       const list = listRef.current
       if (!list) return
-      const listBottom = list.getBoundingClientRect().bottom
+      const listBottom = list.getBoundingClientRect().bottom + getComposerOverlap(list)
       let showChip = false
+      let firstNew: { id: string; seq: number } | null = null
       for (const item of messages) {
         if (!item.id) continue
         if (item.mine) {
@@ -612,9 +848,20 @@ export function ChatThread({
         knownMessageIdsRef.current.add(item.id)
         // Верх строки на нижней границе окна или ниже → chip. Частично видимое / выше — нет.
         // Уже показанный chip не гасим видимым входящим.
-        if (rowRect.top >= listBottom) showChip = true
+        if (rowRect.top >= listBottom) {
+          showChip = true
+          if (!firstNew && item.seq != null) firstNew = { id: item.id, seq: item.seq }
+        }
       }
       if (showChip) setShowNewMessagesChip(true)
+      if (firstNew && !androidPilot) {
+        const earliest = { ...firstNew, identity: searchIdentity, awaiting: true }
+        setNewMessagesBoundary((current) =>
+          current?.awaiting && current.identity === searchIdentity && current.seq <= earliest.seq
+            ? current
+            : earliest,
+        )
+      }
     }
 
     // Два кадра: после отрисовки строки и после возможного restore scroll.
@@ -625,7 +872,7 @@ export function ChatThread({
       cancelled = true
       window.cancelAnimationFrame(frame)
     }
-  }, [layoutTick, messages])
+  }, [androidPilot, layoutTick, messages, searchIdentity, settleNewMessagesBoundary])
 
   useEffect(() => {
     if (!highlightedMessage) return
@@ -640,6 +887,23 @@ export function ChatThread({
   }, [notice])
 
   const connectionLabel = connectionStatusLabel(snapshot.transport)
+  const browserOnline = useBrowserOnline()
+  // Keep the mobile notice visible even if thread search hides the normal header.
+  const mobileConnectionLabel = androidPilot
+    ? null
+    : compactConnectionNoticeLabel(snapshot.transport, browserOnline)
+  const mobileConnectionNotice = mobileConnectionLabel ? (
+    <p
+      data-slot="mobile-chat-offline-status"
+      role="status"
+      className={cn(
+        'text-center text-sm/5 text-[#EF4444] md:hidden dark:text-red-400',
+        searchOpen ? 'shrink-0 bg-card py-1' : 'basis-full',
+      )}
+    >
+      {mobileConnectionLabel}
+    </p>
+  ) : null
   const syncedCursor = client?.getSyncedCursor(chatId) ?? 0
   const latestPageEnd = latestReadAnchor?.chatId === chatId ? latestReadAnchor.seq : null
 
@@ -651,37 +915,47 @@ export function ChatThread({
     const visibleInWindow = visibleSeqsRef.current
 
     // Только фактическое пересечение с viewport — порог 80 px для stick-to-bottom сюда не переносим.
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (document.hidden || visibleSeqsRef.current !== visibleInWindow) return
-        let changed = false
-        for (const entry of entries) {
-          if (
-            !entry.isIntersecting ||
-            entry.intersectionRect.width <= 0 ||
-            entry.intersectionRect.height <= 0
-          )
-            continue
-          const seqAttr = (entry.target as HTMLElement).dataset.seq
-          const seq = seqAttr ? Number(seqAttr) : NaN
-          if (!Number.isFinite(seq) || seq <= 0 || visibleInWindow.has(seq)) continue
-          visibleInWindow.add(seq)
-          changed = true
-        }
-        if (changed) {
-          setVisibleSeqs(Array.from(visibleInWindow).sort((a, b) => a - b))
-        }
-      },
-      // A tiny positive threshold distinguishes edge contact (ratio 0) from
-      // any visible area, including bubbles taller than the viewport.
-      { root, threshold: Number.EPSILON },
-    )
+    const observeMessages = () =>
+      new IntersectionObserver(
+        (entries) => {
+          if (document.hidden || visibleSeqsRef.current !== visibleInWindow) return
+          let changed = false
+          for (const entry of entries) {
+            if (
+              !entry.isIntersecting ||
+              entry.intersectionRect.width <= 0 ||
+              entry.intersectionRect.height <= 0
+            )
+              continue
+            const seqAttr = (entry.target as HTMLElement).dataset.seq
+            const seq = seqAttr ? Number(seqAttr) : NaN
+            if (!Number.isFinite(seq) || seq <= 0 || visibleInWindow.has(seq)) continue
+            visibleInWindow.add(seq)
+            changed = true
+          }
+          if (changed) {
+            setVisibleSeqs(Array.from(visibleInWindow).sort((a, b) => a - b))
+          }
+        },
+        // A tiny positive threshold distinguishes edge contact (ratio 0) from
+        // any visible area, including bubbles taller than the viewport.
+        { root, rootMargin: `0px 0px ${getComposerOverlap(root)}px`, threshold: Number.EPSILON },
+      )
 
-    for (const node of messageNodeRefs.current.values()) {
-      observer.observe(node)
+    let observer: IntersectionObserver
+    const observe = () => {
+      observer?.disconnect()
+      observer = observeMessages()
+      for (const node of messageNodeRefs.current.values()) observer.observe(node)
     }
+    const desktop = window.matchMedia?.(DESKTOP_QUERY)
+    desktop?.addEventListener?.('change', observe)
+    observe()
 
-    return () => observer.disconnect()
+    return () => {
+      desktop?.removeEventListener?.('change', observe)
+      observer.disconnect()
+    }
   }, [messages, viewStatus, visibilityTick])
 
   useEffect(() => {
@@ -771,15 +1045,48 @@ export function ChatThread({
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [])
 
+  useEffect(() => {
+    const list = listRef.current
+    if (!list || !feedOverlapsComposer || typeof ResizeObserver === 'undefined') return
+
+    const observer = new ResizeObserver(() => {
+      setComposerOverFeed(getScrollDistanceFromBottom(list) > 1)
+    })
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [feedOverlapsComposer])
+
   const onScroll = (event: UIEvent<HTMLDivElement>) => {
     const target = event.currentTarget
-    const distanceFromBottom = target.scrollHeight - target.scrollTop - target.clientHeight
+    const distanceFromBottom = getScrollDistanceFromBottom(target)
+    setComposerOverFeed(distanceFromBottom > 1)
     const atBottom = distanceFromBottom < 80
     // В окне контекста низ ленты — не конец чата: к нему не «прилипаем».
     stickToBottomRef.current = atBottom && !hasMoreAfter
-    if (atBottom) setShowNewMessagesChip(false)
+    if (atBottom) {
+      setShowNewMessagesChip(false)
+      settleNewMessagesBoundary()
+    }
     if (target.scrollTop < 48) void loadOlder()
     if (hasMoreAfter && distanceFromBottom < 48) void loadNewer()
+  }
+
+  const jumpToNewMessages = () => {
+    setShowNewMessagesChip(false)
+    settleNewMessagesBoundary()
+    const list = listRef.current
+    if (!list) return
+    const divider = newMessagesDividerRef.current
+    if (divider?.offsetHeight) {
+      // Only compact web displays the divider. Jump to the boundary, not past it.
+      list.scrollTop +=
+        divider.getBoundingClientRect().top -
+        list.getBoundingClientRect().top -
+        (list.clientHeight - divider.offsetHeight) / 2
+      return
+    }
+    stickToBottomRef.current = true
+    list.scrollTop = list.scrollHeight
   }
 
   const bindMessageNode = (message: ThreadMessage, node: HTMLElement | null) => {
@@ -800,31 +1107,116 @@ export function ChatThread({
     }
   }
 
-  const send = (event: FormEvent) => {
-    event.preventDefault()
-    const body = draft.trim()
-    // Пока доступ к чату заблокирован, не отправляем и не очищаем черновик.
-    if (accessBlocked || !body || !client || !user) return
-    if (body.length > MAX_BODY_LENGTH) {
-      setSendError(`Сообщение не длиннее ${MAX_BODY_LENGTH} символов`)
-      return
+  const queueMessage = (
+    body: string,
+    attachments?: readonly MessageAttachment[],
+    failedClientMsgId?: string,
+  ) => {
+    if (
+      accessBlocked ||
+      !client ||
+      !user ||
+      getChatAccessSnapshot(userId, sessionEpoch, chatId).blocked
+    ) {
+      return 'Нет доступа к отправке сообщения'
     }
-    if (snapshot.transport === 'auth_failed' || snapshot.transport === 'stopped') {
-      setSendError('Нет соединения для отправки')
-      return
-    }
+    if (body.length > MAX_BODY_LENGTH) return `Сообщение не длиннее ${MAX_BODY_LENGTH} символов`
+    const transport = client.getSnapshot().transport
+    if (transport === 'auth_failed' || transport === 'stopped') return 'Нет соединения для отправки'
     try {
-      client.sendMessage(chatId, body)
-      setDraft('')
-      setSendError(null)
+      if (failedClientMsgId) {
+        const replacement = client.replaceUnavailableAttachmentMessage(
+          chatId,
+          failedClientMsgId,
+          body,
+          attachments ?? [],
+        )
+        if (!replacement) return 'Сообщение уже не ожидает повторной отправки.'
+      } else if (attachments?.length) client.sendMessage(chatId, body, attachments)
+      else client.sendMessage(chatId, body)
       stickToBottomRef.current = true
       // Отправка из окна контекста возвращает ленту к последним сообщениям.
       if (hasMoreAfter) jumpToLatest()
       if (historyStatus === 'empty') setHistoryStatus('ready')
       // Close the on-screen keyboard while keeping focus for repeated keyboard sends.
       dismissVirtualKeyboardAfterSend()
+      return null
     } catch {
-      setSendError('Не удалось отправить сообщение')
+      return 'Не удалось отправить сообщение'
+    }
+  }
+
+  const send = (event: FormEvent) => {
+    event.preventDefault()
+    const body = draft.trim()
+    if (accessBlocked || picker || !body || !client || !user) return
+    const error = queueMessage(body)
+    if (!error) setDraft('')
+    setSendError(error)
+  }
+
+  const closeAttachments = () => {
+    attachmentSendRef.current = null
+    attachmentDraft.clear()
+    setPickerState(null)
+  }
+
+  useTwaBack(searchOpen, 20, () => setSearchState({ identity: searchIdentity, open: false }))
+  useTwaBack(picker !== null, 50, () => {
+    if (!picker?.sending) closeAttachments()
+  })
+
+  const openAttachments = (kind: 'media' | 'file', failed?: ThreadMessage) => {
+    if (accessBlocked || !client || !accessToken) return
+    if (failed && (!failed.clientMsgId || failed.chatId !== chatId.toLowerCase())) return
+    setSendError(null)
+    client.setTyping(chatId, false)
+    setPickerState({
+      identity: searchIdentity,
+      kind,
+      caption: failed?.body ?? draft,
+      source: failed?.clientMsgId
+        ? { failedClientMsgId: failed.clientMsgId }
+        : { initialDraft: draft },
+      sending: false,
+      sendError: null,
+    })
+    void attachmentDraft.loadLimits()
+  }
+
+  const sendAttachments = async () => {
+    if (!picker || attachmentSendRef.current || accessBlocked || !client) return
+    const request = Symbol()
+    attachmentSendRef.current = request
+    setPickerState({ ...picker, sending: true, sendError: null })
+    let sendFailure: string | null = null
+    try {
+      const attachments = await attachmentDraft.prepare()
+      if (attachmentSendRef.current !== request || !attachments?.length) return
+      const { source } = picker
+      sendFailure = queueMessage(
+        picker.caption.trim(),
+        attachments,
+        'failedClientMsgId' in source ? source.failedClientMsgId : undefined,
+      )
+      if (!sendFailure) {
+        // An independent composer draft may have been typed after the failed send.
+        if ('initialDraft' in source) {
+          setDraft((current) => (current === source.initialDraft ? '' : current))
+        }
+        closeAttachments()
+      }
+    } catch {
+      sendFailure = 'Не удалось подготовить вложения. Повторите попытку.'
+    } finally {
+      if (attachmentSendRef.current === request) {
+        attachmentSendRef.current = null
+        setPickerState((current) =>
+          current?.identity === picker.identity
+            ? { ...current, sending: false, sendError: sendFailure }
+            : current,
+        )
+      }
     }
   }
 
@@ -834,9 +1226,21 @@ export function ChatThread({
   }
 
   const title = peerUsername?.trim() || 'Чат'
-  const letter = title.charAt(0).toUpperCase() || '?'
-  const showFeed = !accessBlocked && messages.length > 0
   const canSend = Boolean(draft.trim() && client && !accessBlocked)
+  const canAttach = Boolean(
+    accessToken &&
+    client &&
+    !accessBlocked &&
+    snapshot.transport !== 'auth_failed' &&
+    snapshot.transport !== 'stopped',
+  )
+  const attachmentLimits = attachmentDraft.limits
+  const acceptedAttachmentTypes = attachmentLimits?.uploads_enabled
+    ? attachmentAcceptValue(attachmentLimits, picker?.kind ?? 'file')
+    : ''
+  const attachmentLimitDescription = attachmentLimits?.uploads_enabled
+    ? `До ${Math.min(3, attachmentLimits.max_files_per_message)} файлов · ${formatAttachmentSize(attachmentLimits.max_file_bytes)} на файл · ${formatAttachmentSize(attachmentLimits.max_message_bytes)} всего`
+    : undefined
   const peerPresence = accessBlocked
     ? undefined
     : snapshot.presence.find((entry) => entry.user_id === peerId)
@@ -845,23 +1249,31 @@ export function ChatThread({
     snapshot.typing.some(
       (entry) => entry.chat_id === chatId.toLowerCase() && entry.user_id === peerId,
     )
+  const presenceStatus = peerPresence?.status ?? 'unknown'
+  const showPresenceLabel = !compactWeb || presenceStatus !== 'unknown'
+  const minimalEmptyThread = compactWeb || backTo === 'contacts'
+  const compactLoadingComposer = compactWeb && viewStatus === 'loading'
 
   return (
     <section
-      className="relative flex h-full min-h-0 w-full flex-col bg-background"
+      className="relative flex h-full min-h-0 w-full flex-col bg-background lg:[--chat-composer-height:4.5rem]"
       aria-label={`Чат с ${title}`}
+      data-slot="chat-thread"
     >
       <header
         className={cn(
-          'flex min-h-[72px] shrink-0 items-center gap-3 border-b border-border bg-card px-3 py-3 md:px-5 lg:pr-6 lg:pl-10',
+          // Figma Chat Header mobile 477:52106 / tablet 477:53736: 72, отступы 16/24, «назад» 44, аватар 36
+          'flex min-h-[72px] shrink-0 items-center gap-3 border-b border-border bg-card px-4 py-3 md:px-6 lg:pr-6 lg:pl-10',
           searchOpen && 'max-md:hidden',
+          mobileConnectionLabel && !searchOpen && 'max-md:flex-wrap max-md:gap-y-1',
         )}
       >
+        {!searchOpen ? mobileConnectionNotice : null}
         <Link
           to={backTo ? '/' + backTo : '/'}
           replace={Boolean(backTo)}
           className={cn(
-            'inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent',
+            'inline-flex size-11 shrink-0 items-center justify-center rounded-[8px] text-muted-foreground hover:bg-accent lg:size-9 lg:rounded-lg',
             backTo !== 'later' && 'lg:hidden',
           )}
           aria-label={
@@ -872,38 +1284,54 @@ export function ChatThread({
                 : 'К списку чатов'
           }
         >
-          <ArrowLeft className="size-5" />
+          {compactWeb ? (
+            <ChevronLeft className="size-5 text-[#38BDF8]" aria-hidden="true" />
+          ) : (
+            <ArrowLeft className="size-5" aria-hidden="true" />
+          )}
         </Link>
-        <span
-          aria-hidden
-          className="relative inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--brand-button-to)_35%,white)] text-sm font-semibold"
-        >
-          {letter}
+        <span className="relative inline-flex shrink-0">
+          <ChatPeerAvatar
+            key={JSON.stringify([searchIdentity, peerId, peerAvatarVersion, Boolean(accessToken)])}
+            userId={peerId}
+            username={title}
+            avatarVersion={peerAvatarVersion}
+            allowOpen={!accessBlocked && Boolean(accessToken)}
+            className="max-lg:size-9"
+          />
           {peerPresence?.status === 'online' && (
-            <span className="absolute right-0 bottom-0 size-3 rounded-full border-2 border-card bg-green-500" />
+            <span className="pointer-events-none absolute right-0 bottom-0 size-3 rounded-full border-2 border-card bg-green-500" />
           )}
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base font-semibold">{title}</h2>
-          <p className="text-sm text-muted-foreground" role="status">
-            {peerTyping ? (
-              'печатает…'
-            ) : (
-              <>
-                <span lang="en">{peerPresence?.status ?? 'unknown'}</span>
-                {peerPresence?.last_seen_at && (
-                  <>
-                    {' · '}
-                    <time dateTime={peerPresence.last_seen_at}>
-                      {lastSeenFormat.format(new Date(peerPresence.last_seen_at))}
-                    </time>
-                  </>
-                )}
-              </>
-            )}
-          </p>
+          <h2 className="truncate text-base font-semibold max-lg:text-lg/6">{title}</h2>
+          {peerTyping || showPresenceLabel || peerPresence?.last_seen_at ? (
+            <p className="text-sm text-muted-foreground" role="status">
+              {peerTyping ? (
+                'печатает…'
+              ) : (
+                <>
+                  {showPresenceLabel ? <span lang="en">{presenceStatus}</span> : null}
+                  {peerPresence?.last_seen_at && (
+                    <>
+                      {showPresenceLabel ? ' · ' : null}
+                      <time dateTime={peerPresence.last_seen_at}>
+                        {lastSeenFormat.format(new Date(peerPresence.last_seen_at))}
+                      </time>
+                    </>
+                  )}
+                </>
+              )}
+            </p>
+          ) : null}
           {connectionLabel ? (
-            <p className="truncate text-xs text-amber-700 dark:text-amber-400" role="status">
+            <p
+              className={cn(
+                'truncate text-xs text-amber-700 dark:text-amber-400',
+                mobileConnectionLabel && 'max-md:hidden',
+              )}
+              role="status"
+            >
               {connectionLabel}
             </p>
           ) : null}
@@ -925,6 +1353,8 @@ export function ChatThread({
           </button>
         ) : null}
       </header>
+
+      {searchOpen ? mobileConnectionNotice : null}
 
       {searchOpen && !accessBlocked ? (
         <ChatSearchPanel
@@ -957,16 +1387,28 @@ export function ChatThread({
       <div
         ref={listRef}
         className={cn(
-          'relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-3 py-4 md:px-5 lg:px-6',
+          'relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain py-4 lg:px-6',
+          compactWeb ? 'px-4 md:px-6' : 'px-3 md:px-5',
+          feedOverlapsComposer &&
+            'lg:mb-[calc(-1*var(--chat-composer-height))] lg:scroll-pb-(--chat-composer-height) lg:pb-[calc(1rem+var(--chat-composer-height))]',
           (backTo === 'contacts' ||
             (!showFeed && (viewStatus === 'loading' || viewStatus === 'error'))) &&
-            'bg-muted/40',
+            'max-lg:bg-muted/40',
         )}
         onScroll={onScroll}
         data-testid="chat-thread-scroll"
       >
-        {!showFeed && (viewStatus === 'loading' || viewStatus === 'error') ? (
-          <ThreadPlaceholder decorative={viewStatus === 'error'} />
+        {!showFeed && viewStatus === 'loading' ? <ThreadPlaceholder /> : null}
+        {!showFeed && viewStatus === 'error' ? (
+          // Keep the decorative skeleton from extending the scroll height behind the retry.
+          <div
+            className={cn(
+              'pointer-events-none absolute inset-0 overflow-hidden py-4 lg:px-6',
+              compactWeb ? 'px-4 md:px-6' : 'px-3 md:px-5',
+            )}
+          >
+            <ThreadPlaceholder decorative />
+          </div>
         ) : null}
 
         {viewStatus === 'error' ? (
@@ -974,13 +1416,12 @@ export function ChatThread({
             message={viewError ?? 'Не удалось загрузить сообщения. Повторите попытку.'}
             onRetry={() => void loadInitial()}
             overlay={!showFeed}
+            compactStyle
+            className={!showFeed ? 'items-center-safe overflow-y-auto py-2' : undefined}
           />
         ) : null}
 
-        {viewStatus === 'empty' &&
-        messages.length === 0 &&
-        !accessBlocked &&
-        backTo === 'contacts' ? (
+        {viewStatus === 'empty' && messages.length === 0 && !accessBlocked && minimalEmptyThread ? (
           <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-muted-foreground">
             Напишите первое сообщение
           </p>
@@ -989,7 +1430,7 @@ export function ChatThread({
         {viewStatus === 'empty' &&
         messages.length === 0 &&
         !accessBlocked &&
-        backTo !== 'contacts' ? (
+        !minimalEmptyThread ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <span
               aria-hidden
@@ -1017,107 +1458,405 @@ export function ChatThread({
         ) : null}
 
         {showNewMessagesChip && !accessBlocked ? (
-          <div className="sticky top-0 z-10 mb-3 flex justify-center">
+          <div
+            className={cn(
+              'sticky top-0 z-10 mb-3 flex justify-center',
+              !androidPilot &&
+                'max-lg:pointer-events-none max-lg:top-[calc(100%-3.25rem)] max-lg:mb-0 max-lg:h-0 max-lg:justify-end',
+            )}
+          >
             <button
               type="button"
-              className="rounded-full border border-border bg-card px-3 py-1 text-xs font-medium shadow-sm"
-              onClick={() => {
-                stickToBottomRef.current = true
-                setShowNewMessagesChip(false)
-                const list = listRef.current
-                if (list) list.scrollTop = list.scrollHeight
-              }}
+              className={cn(
+                'rounded-full border border-border bg-card px-3 py-1 text-xs font-medium shadow-sm',
+                !androidPilot &&
+                  'max-lg:pointer-events-auto max-lg:inline-flex max-lg:size-11 max-lg:shrink-0 max-lg:items-center max-lg:justify-center max-lg:p-0 max-lg:text-[#38BDF8]',
+              )}
+              aria-label="Новые сообщения"
+              onClick={jumpToNewMessages}
             >
-              Новые сообщения
+              {androidPilot ? (
+                'Новые сообщения'
+              ) : (
+                <>
+                  <span className="max-lg:hidden">Новые сообщения</span>
+                  <ArrowDown className="size-5 lg:hidden" aria-hidden="true" />
+                </>
+              )}
             </button>
           </div>
         ) : null}
 
-        <ul className="flex flex-col gap-2">
+        <ul className={cn('flex flex-col', !compactWeb && 'gap-2')}>
           {/* После revoke (accessBlocked) ленту не рисуем; при временной ошибке уже открытый чат оставляем. */}
           {showFeed &&
             viewStatus !== 'loading' &&
-            messages.map((message, index) => {
+            messages.flatMap((message, index) => {
+              const day = message.createdAt
+                ? formatChatDay(message.createdAt, today, yesterday)
+                : ''
+              const isMediaGallery = areMessageAttachmentsMedia(message.attachments)
+              const isPhotoGallery = areMessageAttachmentsPhotos(message.attachments)
+              // Apply the compact text mockups without restyling existing photo tiles,
+              // including pending/manual tiles and photos mixed with other files.
+              const preservePhotoLayout = compactWeb && hasRasterAttachment(message)
+              const compactTextStyle = compactWeb && !preservePhotoLayout
+              const hasCaption = Boolean(isPhotoGallery ? message.body.trim() : message.body)
+              const hasPhotoTimeOverlay =
+                isPhotoGallery &&
+                !hasCaption &&
+                message.status !== 'failed' &&
+                !message.attachments?.some(({ id }) => attachmentDownload.errors.has(id))
+              const startsDay = day !== '' && day !== previousDay
+              if (day) previousDay = day
+              // The local queue timestamp is presentation only; ACK/history still owns
+              // canonical time and date grouping.
+              const displayTime =
+                message.createdAt ?? (compactTextStyle ? message.queuedAt : undefined)
+              const clock = displayTime ? formatChatMessageTime(displayTime) : ''
+              const pilotListTime =
+                androidPilot && message.createdAt
+                  ? formatChatListTime(message.createdAt, today)
+                  : clock
+              const hasCompactRetry =
+                !androidPilot &&
+                message.status === 'failed' &&
+                message.errorCode !== 'attachment_unavailable' &&
+                !message.attachments?.length
+              const retryPanelOpen = hasCompactRetry && openFailedRetryKey === message.key
+              // A captionless gallery can be all buttons (photo viewer and download).
+              // Give it an independent action without changing what tapping a photo does.
+              const hasPersistentPhotoAction =
+                compactWeb && isPhotoGallery && !hasCaption && Boolean(message.id && accessToken)
+              const selectable = Boolean(
+                compactWeb && !hasPersistentPhotoAction && message.id && accessToken,
+              )
+              const actionsActive = selectable && activeActionId === message.id
+              const activateActions = () => {
+                if (selectable && message.id) {
+                  setActionSelection({ identity: searchIdentity, id: message.id })
+                }
+              }
+              const menuBeforeBubble = message.mine === compactWeb
+              const messageMenu =
+                message.id &&
+                accessToken &&
+                (!compactWeb || actionsActive || hasPersistentPhotoAction) ? (
+                  <MessageLaterMenu
+                    accessToken={accessToken}
+                    chatId={chatId}
+                    messageId={message.id}
+                    align={menuBeforeBubble ? 'start' : 'end'}
+                    compactPill={compactWeb}
+                  />
+                ) : null
               const highlight =
                 highlightedMessage && message.id === highlightedMessage.messageId
                   ? highlightedMessage.source
                   : null
-              return (
+              const isNewBoundary =
+                newMessagesBoundary?.identity === searchIdentity &&
+                newMessagesBoundary.id === message.id
+              const previous = messages[index - 1]
+              const compactGap =
+                compactWeb && previous && !startsDay && !isNewBoundary
+                  ? preservePhotoLayout || hasRasterAttachment(previous)
+                    ? 'mt-2'
+                    : previous.senderId === message.senderId
+                      ? 'mt-1'
+                      : 'mt-4'
+                  : undefined
+              const compactFocus = compactTextStyle && (actionsActive || highlight === 'later')
+              return [
+                startsDay && (
+                  <li
+                    key={`day:${message.key}`}
+                    className={cn(
+                      'justify-center',
+                      androidPilot ? 'my-1 hidden lg:flex' : 'flex',
+                      compactWeb ? 'mb-2' : 'my-1',
+                      compactWeb && previous && 'mt-4',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'rounded-full bg-muted text-xs text-muted-foreground',
+                        compactWeb ? 'inline-flex h-6 items-center px-2' : 'px-2 py-0.5',
+                      )}
+                    >
+                      {day}
+                    </span>
+                  </li>
+                ),
+                isNewBoundary && (
+                  <li
+                    key={`new:${message.key}`}
+                    className={cn('lg:hidden', compactWeb ? 'mx-2 my-3' : 'mx-3 my-1')}
+                  >
+                    <div
+                      ref={newMessagesDividerRef}
+                      role="separator"
+                      aria-label="Новые сообщения"
+                      className="flex items-center gap-2 whitespace-nowrap text-xs/4 text-[#38BDF8] before:h-px before:flex-1 before:bg-[#38BDF8]/50 after:h-px after:flex-1 after:bg-[#38BDF8]/50"
+                    >
+                      Новые сообщения
+                    </div>
+                  </li>
+                ),
                 <li
                   key={message.key}
-                  ref={(node) => bindMessageNode(message, node)}
+                  ref={(node) => {
+                    bindMessageNode(message, node)
+                    if (actionsActive) activeActionRowRef.current = node
+                  }}
                   data-seq={message.seq}
                   data-message-id={message.id}
                   data-highlighted={highlight ? 'true' : undefined}
+                  data-message-actions-active={actionsActive || undefined}
+                  tabIndex={selectable ? 0 : undefined}
+                  onFocus={
+                    selectable
+                      ? (event) => {
+                          if (event.target === event.currentTarget) activateActions()
+                        }
+                      : undefined
+                  }
+                  onKeyDown={
+                    selectable
+                      ? (event) => {
+                          if (event.target !== event.currentTarget) return
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault()
+                            activateActions()
+                          }
+                        }
+                      : undefined
+                  }
                   className={cn(
                     'group/bubble flex items-end gap-1',
+                    compactGap,
+                    preservePhotoLayout && '-mx-1',
+                    // Borrow the unused phone gutter so a 44px action doesn't narrow the gallery.
+                    hasPersistentPhotoAction &&
+                      (message.mine
+                        ? 'max-md:[&>[data-slot=compact-message-action-pill]]:-ml-3'
+                        : 'max-md:[&>[data-slot=compact-message-action-pill]]:-mr-3'),
                     message.mine ? 'justify-end' : 'justify-start',
                     message.mine &&
                       message.status === 'sending' &&
                       'animate-in fade-in slide-in-from-bottom-1 duration-200',
                   )}
                 >
-                  {!message.mine && message.id && accessToken ? (
-                    <MessageLaterMenu
-                      accessToken={accessToken}
-                      chatId={chatId}
-                      messageId={message.id}
-                      align="start"
-                    />
-                  ) : null}
+                  {menuBeforeBubble ? messageMenu : null}
                   <div
+                    data-photo-bubble={isPhotoGallery || undefined}
+                    data-message-action-surface={
+                      selectable || hasPersistentPhotoAction || undefined
+                    }
+                    onClick={
+                      selectable
+                        ? (event) => {
+                            const target = event.target
+                            if (
+                              !(target instanceof Element) ||
+                              target.closest(
+                                'a,button,input,textarea,select,[role="button"],[contenteditable]',
+                              ) ||
+                              window.getSelection()?.toString()
+                            )
+                              return
+                            activateActions()
+                          }
+                        : undefined
+                    }
                     className={cn(
-                      // Figma Message / Bubble: top 12, sides 16, bottom 4, gap 8, max 480
-                      'flex max-w-[min(100%,480px)] flex-col gap-2 pt-3 pr-4 pb-1 pl-4 text-sm',
+                      'flex min-w-0 max-w-[min(100%,480px)] flex-col',
+                      compactTextStyle ? 'text-base/6' : 'text-sm',
+                      isPhotoGallery
+                        ? 'relative w-[480px] overflow-hidden'
+                        : 'gap-2 pt-3 pr-4 pb-1 pl-4',
+                      message.attachments?.length && 'max-w-[min(88%,480px)]',
                       getBubbleCornerClasses(messages, index),
-                      'transition-[box-shadow] duration-1000 ease-out motion-reduce:transition-none',
-                      message.mine
+                      startsDay && (message.mine ? 'lg:rounded-tr-[16px]' : 'lg:rounded-tl-[16px]'),
+                      message.mine ? 'lg:rounded-br-[2px]' : 'lg:rounded-bl-[2px]',
+                      'text-foreground',
+                      !isPhotoGallery && 'border',
+                      highlight === 'search'
                         ? [
-                            'border border-[#A5E8F0] text-foreground shadow-[0_4px_12px_rgba(56,189,248,0.15)]',
-                            highlight === 'search'
-                              ? 'bg-[#B2E8EC] dark:text-slate-900'
-                              : 'bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4]',
+                            // A search hit is a solid fill, without the normal border or glow.
+                            'border-transparent shadow-none transition-none dark:text-slate-900',
+                            message.mine ? 'bg-[#B2E8EC]' : 'bg-[#E2E8F0]',
                           ]
                         : [
-                            'border border-border text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
-                            highlight === 'search' ? 'bg-border' : 'bg-card',
+                            'transition-[box-shadow] duration-1000 ease-out motion-reduce:transition-none',
+                            !compactWeb &&
+                              'group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-2 group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-primary',
+                            message.mine
+                              ? 'border-[#A5E8F0] bg-gradient-to-b from-[#E0F7F9] to-[#D1F2F4] shadow-[0_4px_12px_rgba(56,189,248,0.15)]'
+                              : 'border-border bg-card shadow-[0_1px_3px_rgba(0,0,0,0.04)]',
                           ],
-                      message.status === 'failed' && 'ring-2 ring-destructive/60',
+                      message.status === 'failed' &&
+                        !isMediaGallery &&
+                        (hasCompactRetry
+                          ? 'lg:ring-2 lg:ring-destructive/60'
+                          : 'ring-2 ring-destructive/60'),
+                      hasCompactRetry && 'max-lg:relative',
+                      retryPanelOpen && 'max-lg:mb-6',
                       message.status === 'sending' && 'opacity-80',
-                      highlight === 'later' && 'ring-2 ring-primary',
+                      highlight === 'later' && !compactTextStyle && 'ring-2 ring-primary',
+                      actionsActive && preservePhotoLayout && 'outline-1 outline-[#B2E8EC]',
+                      hasPersistentPhotoAction &&
+                        'group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-1 group-has-[button[aria-haspopup=menu][aria-expanded=true]]/bubble:outline-[#B2E8EC]',
+                      compactFocus &&
+                        'outline-1 outline-[#B2E8EC] shadow-[0_2px_8px_rgba(56,189,248,0.12)]',
                     )}
                   >
-                    <p className="whitespace-pre-wrap break-words">{message.body}</p>
-                    <div className="flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
-                      {message.createdAt && message.status !== 'sending' ? (
-                        <time dateTime={message.createdAt}>
-                          {formatChatListTime(message.createdAt)}
+                    {message.attachments?.length ? (
+                      <MessageAttachments
+                        attachments={message.attachments}
+                        scrollRoot={listRef}
+                        caption={message.body}
+                        mine={message.mine}
+                        sendFailed={message.status === 'failed'}
+                        preview={
+                          message.id && message.status !== 'failed' && message.status !== 'sending'
+                            ? attachmentPreview
+                            : undefined
+                        }
+                        onDownload={
+                          message.id && message.status !== 'failed' && accessToken
+                            ? (file) => void attachmentDownload.download(file)
+                            : undefined
+                        }
+                        downloadingIds={attachmentDownload.downloadingIds}
+                        errors={attachmentDownload.errors}
+                      />
+                    ) : null}
+                    {hasCaption ? (
+                      <p
+                        className={cn(
+                          'whitespace-pre-wrap break-words',
+                          isPhotoGallery && 'px-4 pt-3',
+                        )}
+                      >
+                        {message.body}
+                      </p>
+                    ) : null}
+                    <div
+                      className={cn(
+                        'flex items-center justify-end gap-1.5 text-[11px]',
+                        hasPhotoTimeOverlay
+                          ? 'pointer-events-none absolute right-2 bottom-2 z-10 rounded-full bg-black/70 px-2 py-0.5 text-white'
+                          : [
+                              compactTextStyle ? 'text-[#94A3B8]' : 'text-muted-foreground',
+                              isPhotoGallery ? 'px-3 pt-1 pb-1' : 'lg:-mr-1',
+                              highlight === 'search' && 'dark:text-slate-600',
+                            ],
+                      )}
+                    >
+                      {displayTime &&
+                      clock &&
+                      (compactTextStyle || message.status !== 'sending') ? (
+                        <time dateTime={displayTime}>
+                          {pilotListTime === clock ? (
+                            clock
+                          ) : (
+                            <>
+                              <span className="lg:hidden">{pilotListTime}</span>
+                              <span className="hidden lg:inline">{clock}</span>
+                            </>
+                          )}
                         </time>
                       ) : null}
-                      {message.mine ? <StatusLabel status={message.status} /> : null}
-                      {message.status === 'failed' ? (
+                      {hasCompactRetry ? (
+                        <>
+                          <span className="hidden lg:contents">
+                            <StatusLabel status="failed" />
+                          </span>
+                          <button
+                            ref={retryPanelOpen ? failedRetryTriggerRef : undefined}
+                            type="button"
+                            data-send-retry
+                            aria-label="Ошибка отправки"
+                            aria-expanded={retryPanelOpen}
+                            aria-controls={retryPanelOpen ? failedRetryLabel : undefined}
+                            className="relative inline-flex size-3 shrink-0 items-center justify-center rounded-full text-destructive before:absolute before:-inset-2 focus-visible:outline-2 focus-visible:outline-offset-2 lg:hidden"
+                            onClick={() =>
+                              setFailedRetryState(
+                                retryPanelOpen
+                                  ? null
+                                  : { identity: searchIdentity, key: message.key },
+                              )
+                            }
+                          >
+                            <CircleAlert className="size-3" aria-hidden="true" />
+                          </button>
+                        </>
+                      ) : message.mine ? (
+                        <StatusLabel status={message.status} compact={compactTextStyle} />
+                      ) : null}
+                      {message.status === 'failed' &&
+                      message.errorCode === 'attachment_unavailable' ? (
                         <button
                           type="button"
-                          className="inline-flex items-center gap-1 underline-offset-2 hover:underline"
-                          onClick={() => retry(message)}
+                          className="inline-flex items-center gap-1 text-destructive underline-offset-2 hover:underline"
+                          onClick={() =>
+                            openAttachments(
+                              message.attachments?.length &&
+                                message.attachments.every((file) =>
+                                  file.media_type.startsWith('image/'),
+                                )
+                                ? 'media'
+                                : 'file',
+                              message,
+                            )
+                          }
+                          disabled={!canAttach}
+                        >
+                          <RotateCcw className="size-3" aria-hidden="true" />
+                          Выбрать вложения заново
+                        </button>
+                      ) : message.status === 'failed' ? (
+                        <button
+                          type="button"
+                          id={retryPanelOpen ? failedRetryLabel : undefined}
+                          ref={retryPanelOpen ? failedRetryPanelRef : undefined}
+                          data-send-retry={hasCompactRetry || undefined}
+                          className={cn(
+                            'inline-flex items-center gap-1 underline-offset-2 hover:underline',
+                            hasCompactRetry && [
+                              retryPanelOpen ? 'max-lg:flex' : 'max-lg:hidden',
+                              'max-lg:absolute max-lg:top-[calc(100%-5px)] max-lg:right-2 max-lg:z-10 max-lg:h-7 max-lg:w-[min(180px,calc(100vw-32px))] max-lg:justify-start max-lg:gap-2 max-lg:rounded-md max-lg:border max-lg:bg-card max-lg:px-2 max-lg:text-sm/5 max-lg:text-foreground max-lg:shadow-sm max-lg:focus-visible:outline-2',
+                            ],
+                          )}
+                          onClick={() => {
+                            if (retryPanelOpen) setFailedRetryState(null)
+                            retry(message)
+                          }}
                           aria-label="Повторить отправку"
                         >
-                          <RotateCcw className="size-3" />
-                          Повторить
+                          <RotateCcw
+                            className={cn(
+                              'size-3',
+                              hasCompactRetry && 'max-lg:size-4 max-lg:text-muted-foreground',
+                            )}
+                            aria-hidden="true"
+                          />
+                          {hasCompactRetry ? (
+                            <>
+                              <span className="lg:hidden">Повторить отправку</span>
+                              <span className="hidden lg:inline">Повторить</span>
+                            </>
+                          ) : (
+                            'Повторить'
+                          )}
                         </button>
                       ) : null}
                     </div>
                   </div>
-                  {message.mine && message.id && accessToken ? (
-                    <MessageLaterMenu
-                      accessToken={accessToken}
-                      chatId={chatId}
-                      messageId={message.id}
-                      align="end"
-                    />
-                  ) : null}
-                </li>
-              )
+                  {!menuBeforeBubble ? messageMenu : null}
+                </li>,
+              ]
             })}
         </ul>
 
@@ -1139,38 +1878,103 @@ export function ChatThread({
       <ChatReminderAnchor />
       <form
         onSubmit={send}
-        // Figma Composer ~72 hug: input 40 + вертикальные отступы
-        className="flex shrink-0 items-center gap-2 border-t border-border bg-card px-3 py-4 max-md:peer-data-[slot=chat-search-navigation]/search-navigation:hidden md:px-5 lg:px-6"
+        // Figma: 44 px controls on compact layouts, 40 px on desktop.
+        className={cn(
+          // Figma Composer mobile 477:53301 / tablet 477:53791: высота 64, поле и кнопка 44
+          'flex shrink-0 items-center gap-3 bg-background px-4 py-2.5 max-md:peer-data-[slot=chat-search-navigation]/search-navigation:hidden md:px-6 lg:relative lg:z-10 lg:h-(--chat-composer-height) lg:py-4',
+          feedOverlapsComposer &&
+            composerOverFeed &&
+            'lg:bg-background/70 lg:backdrop-blur-md lg:backdrop-saturate-50',
+        )}
       >
         <label htmlFor={composerId} className="sr-only">
           Сообщение
         </label>
-        <Input
-          id={composerId}
-          value={draft}
-          onChange={(event) => {
-            const value = event.target.value
-            setDraft(value)
-            setSendError(null)
-            if (!accessBlocked) client?.setTyping(chatId, Boolean(value.trim()))
-          }}
-          onBlur={() => client?.setTyping(chatId, false)}
-          placeholder="Сообщение"
-          maxLength={MAX_BODY_LENGTH}
-          autoComplete="off"
-          // Figma Input: h 40; focus — border #94A3B8, без ring/glow
-          className="h-10 min-h-10 flex-1 rounded-lg border border-border bg-card px-4 py-0 focus:border-[#94A3B8] focus:ring-0 focus-visible:border-[#94A3B8] focus-visible:ring-0 focus-visible:ring-offset-0"
-          aria-invalid={Boolean(sendError)}
-        />
+        {/* Keep the composer at 44 px on compact layouts and 40 px on desktop. */}
+        <div
+          className={cn(
+            'flex h-11 min-w-0 flex-1 items-center rounded-lg border border-border bg-card focus-within:border-[#94A3B8] lg:h-10',
+            compactLoadingComposer &&
+              'bg-[#EDF1F6] px-3 [&_.attachment-clip]:hidden! dark:bg-muted',
+          )}
+        >
+          <AttachmentPicker
+            key={searchIdentity}
+            disabled={!canAttach}
+            kind={picker?.kind ?? null}
+            files={attachmentDraft.files}
+            loadingLimits={attachmentDraft.loadingLimits}
+            limitsError={attachmentDraft.limitsError}
+            validationError={
+              picker?.sendError ??
+              attachmentDraft.validationError ??
+              attachmentDraft.selectionError ??
+              (attachmentLimits && !attachmentLimits.uploads_enabled
+                ? 'Загрузка новых файлов временно отключена'
+                : null)
+            }
+            totalBytes={attachmentDraft.totalBytes}
+            accept={acceptedAttachmentTypes}
+            mediaLabel="Фото"
+            limitDescription={attachmentLimitDescription}
+            fileLimit={attachmentLimits?.max_files_per_message}
+            canSend={
+              canAttach &&
+              attachmentLimits?.uploads_enabled === true &&
+              attachmentDraft.files.length > 0 &&
+              !attachmentDraft.validationError &&
+              !attachmentDraft.files.some((entry) => entry.status === 'uploading')
+            }
+            sending={picker?.sending}
+            caption={picker?.caption ?? ''}
+            maxCaptionLength={MAX_BODY_LENGTH}
+            onOpen={openAttachments}
+            onPick={attachmentDraft.addFiles}
+            onRemove={attachmentDraft.removeFile}
+            onRetry={(key) => void attachmentDraft.retryFile(key)}
+            onRetryLimits={() => void attachmentDraft.loadLimits()}
+            onCaptionChange={(caption) => {
+              setPickerState((current) =>
+                current ? { ...current, caption, sendError: null } : null,
+              )
+            }}
+            onSend={() => void sendAttachments()}
+            onClose={closeAttachments}
+          />
+          <Input
+            id={composerId}
+            value={draft}
+            onChange={(event) => {
+              const value = event.target.value
+              setDraft(value)
+              setSendError(null)
+              if (!accessBlocked) client?.setTyping(chatId, Boolean(value.trim()))
+            }}
+            onBlur={() => client?.setTyping(chatId, false)}
+            placeholder="Сообщение"
+            maxLength={MAX_BODY_LENGTH}
+            autoComplete="off"
+            className={cn(
+              'h-full min-h-0 min-w-0 flex-1 border-0 bg-transparent py-0 pr-3 pl-1 shadow-none focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent',
+              compactWeb && 'text-base md:text-base placeholder:text-[#94A3B8]',
+            )}
+            aria-invalid={Boolean(sendError)}
+          />
+        </div>
         <Button
           type="submit"
           size="icon"
           // Active: brand cyan + glow; idle: pale circle + muted arrow
           className={cn(
-            'size-10 shrink-0 rounded-full border-0 bg-none from-transparent to-transparent shadow-none disabled:opacity-100',
+            'size-11 shrink-0 rounded-full border-0 shadow-none disabled:opacity-100 lg:size-10',
             canSend
-              ? 'bg-[var(--brand-button-to)] text-white shadow-[0_4px_16px_color-mix(in_oklab,var(--brand-button-to)_55%,transparent)] hover:opacity-95'
-              : 'bg-[#e8eef2] text-[#8fa0b0]',
+              ? [
+                  'text-white shadow-[0_4px_16px_color-mix(in_oklab,var(--brand-button-to)_55%,transparent)] hover:opacity-95',
+                  compactWeb
+                    ? 'bg-linear-to-b from-[var(--brand-button-from)] to-[var(--brand-button-to)]'
+                    : 'bg-[var(--brand-button-to)] bg-none from-transparent to-transparent',
+                ]
+              : 'bg-border bg-none from-transparent to-transparent text-[#8fa0b0]',
           )}
           disabled={!canSend}
           aria-label="Отправить"
@@ -1187,6 +1991,15 @@ export function ChatThread({
   )
 }
 
+function getScrollDistanceFromBottom(list: HTMLDivElement): number {
+  return list.scrollHeight - list.scrollTop - list.clientHeight
+}
+
+function getComposerOverlap(list: HTMLDivElement): number {
+  // The composer covers the negative bottom margin on desktop.
+  return Math.min(0, Number.parseFloat(getComputedStyle(list).marginBottom) || 0)
+}
+
 function ChatReminderAnchor() {
   const registerAnchor = useOptionalLaterReminders()?.setChatReminderAnchor
   const anchorRef = useCallback(
@@ -1196,6 +2009,10 @@ function ChatReminderAnchor() {
     [registerAnchor],
   )
   return registerAnchor ? <div ref={anchorRef} className="relative shrink-0" /> : null
+}
+
+function hasRasterAttachment(message: ThreadMessage): boolean {
+  return message.attachments?.some(({ media_type }) => attachmentRasterType(media_type)) ?? false
 }
 
 function getBubbleCornerClasses(messages: readonly ThreadMessage[], index: number): string {
@@ -1222,11 +2039,20 @@ function getBubbleCornerClasses(messages: readonly ThreadMessage[], index: numbe
       )
 }
 
-function StatusLabel({ status }: { status: ThreadMessage['status'] }) {
+function StatusLabel({
+  status,
+  compact = false,
+}: {
+  status: ThreadMessage['status']
+  compact?: boolean
+}) {
   if (status === 'sending') {
     return (
       <span className="inline-flex items-center gap-1" title="Отправляется">
-        <LoaderCircle className="size-3 animate-spin" aria-hidden />
+        <LoaderCircle
+          className={cn('size-3 animate-spin', compact && 'text-[#38BDF8]')}
+          aria-hidden
+        />
         <span className="sr-only">отправляется</span>
       </span>
     )

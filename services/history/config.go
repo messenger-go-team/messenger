@@ -10,12 +10,17 @@ import (
 	"time"
 
 	"github.com/messenger-go-team/messenger/pkg/jwtauth"
+	"github.com/messenger-go-team/messenger/services/history/internal/push"
 )
 
 type config struct {
+	WebPush                                                              push.Config
 	ServiceName, HTTPAddr, GRPCAddr, DatabaseURL, AuthURL, InternalToken string
 	LogLevel                                                             slog.Level
 	ShutdownTimeout                                                      time.Duration
+	AttachmentDir                                                        string
+	AttachmentQuota, AttachmentMinFree                                   int64
+	AttachmentLimits                                                     attachmentLimits
 	JWTVerifier                                                          *jwtauth.Verifier
 }
 
@@ -27,6 +32,27 @@ func loadConfig(lookup func(string) (string, bool)) (config, error) {
 		return d
 	}
 	c := config{ServiceName: value("SERVICE_NAME", "history"), HTTPAddr: value("HTTP_ADDR", ":8080"), GRPCAddr: value("GRPC_ADDR", ":9090"), DatabaseURL: value("HISTORY_DATABASE_URL", ""), AuthURL: value("AUTH_BASE_URL", "http://auth:8080"), InternalToken: value("AUTH_INTERNAL_TOKEN", "")}
+	c.AttachmentDir = value("HISTORY_ATTACHMENTS_DIR", "/var/lib/messenger/attachments")
+	if strings.TrimSpace(c.AttachmentDir) == "" {
+		return config{}, fmt.Errorf("HISTORY_ATTACHMENTS_DIR must not be empty")
+	}
+	var err error
+	c.WebPush, err = push.Configure(value("HISTORY_WEBPUSH_PRIVATE_KEY", ""), value("HISTORY_WEBPUSH_SUBJECT", ""))
+	if err != nil {
+		return config{}, err
+	}
+	c.AttachmentQuota, err = strconv.ParseInt(value("HISTORY_ATTACHMENTS_QUOTA_BYTES", "1073741824"), 10, 64)
+	if err != nil || c.AttachmentQuota <= 0 {
+		return config{}, fmt.Errorf("invalid HISTORY_ATTACHMENTS_QUOTA_BYTES")
+	}
+	c.AttachmentMinFree, err = strconv.ParseInt(value("HISTORY_ATTACHMENTS_MIN_FREE_BYTES", "104857600"), 10, 64)
+	if err != nil || c.AttachmentMinFree < 0 {
+		return config{}, fmt.Errorf("invalid HISTORY_ATTACHMENTS_MIN_FREE_BYTES")
+	}
+	c.AttachmentLimits, err = loadAttachmentLimits(value)
+	if err != nil {
+		return config{}, err
+	}
 	if strings.TrimSpace(c.ServiceName) == "" {
 		return config{}, fmt.Errorf("SERVICE_NAME must not be empty")
 	}
@@ -43,7 +69,6 @@ func loadConfig(lookup func(string) (string, bool)) (config, error) {
 	if err := c.LogLevel.UnmarshalText([]byte(value("LOG_LEVEL", "INFO"))); err != nil {
 		return config{}, fmt.Errorf("invalid LOG_LEVEL")
 	}
-	var err error
 	c.ShutdownTimeout, err = time.ParseDuration(value("SHUTDOWN_TIMEOUT", "10s"))
 	if err != nil || c.ShutdownTimeout <= 0 {
 		return config{}, fmt.Errorf("SHUTDOWN_TIMEOUT must be positive")

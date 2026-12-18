@@ -1,3 +1,5 @@
+import type { MessageAttachment } from '@/api/attachments'
+
 export const MESSENGER_PROTOCOL = 'messenger.v1'
 
 export type TransportState =
@@ -22,7 +24,8 @@ export interface Envelope<TType extends string, TPayload extends object> {
 export interface MessageSendPayload {
   chat_id: string
   client_msg_id: string
-  body: string
+  body?: string
+  attachment_ids?: readonly string[]
 }
 
 export type MessageSendEvent = Envelope<'message.send', MessageSendPayload>
@@ -40,6 +43,7 @@ export type MessageAckEvent = Envelope<'message.ack', MessageAckPayload>
 export interface MessageNewPayload extends MessageAckPayload {
   sender_id: string
   body: string
+  attachments?: readonly MessageAttachment[]
 }
 
 export type MessageNewEvent = Envelope<'message.new', MessageNewPayload>
@@ -110,6 +114,7 @@ export interface HistoryMessage {
   sender_id: string
   body: string
   created_at: string
+  attachments?: readonly MessageAttachment[]
 }
 
 export interface HistoryPage {
@@ -142,8 +147,11 @@ export interface PendingMessage {
   chatId: string
   clientMsgId: string
   body: string
+  attachments?: readonly MessageAttachment[]
   status: PendingStatus
   attempts: number
+  /** Local display time for unacknowledged sends; never sent over the wire. */
+  queuedAt?: string
   messageId?: string
   seq?: number
   createdAt?: string

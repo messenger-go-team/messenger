@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AccessTokenResponse, User } from '@/api/auth'
@@ -128,6 +128,38 @@ describe('AuthProvider session races', () => {
 
     expect(await screen.findByText('in')).toBeInTheDocument()
     expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the successful PUT version when refresh returns an older /me', async () => {
+    vi.useFakeTimers()
+    const lateProfile = deferred<User>()
+    refresh
+      .mockResolvedValueOnce(session)
+      .mockResolvedValueOnce({ ...session, access_token: 'access-2' })
+    getMe.mockResolvedValueOnce({ ...profile, avatar_version: null })
+    getMe.mockReturnValueOnce(lateProfile.promise)
+
+    const { result } = renderHook(useAuth, { wrapper: AuthProvider })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(result.current.accessToken).toBe('access-1')
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(840_000)
+    })
+    expect(getMe).toHaveBeenLastCalledWith('access-2')
+
+    act(() => {
+      result.current.updateUser({ avatar_version: 'uploaded' }, { expectUserId: profile.id })
+    })
+    await act(async () => {
+      lateProfile.resolve({ ...profile, avatar_version: null })
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(result.current.accessToken).toBe('access-2')
+    expect(result.current.user?.avatar_version).toBe('uploaded')
   })
 
   it('ignores a refresh that resolves after logout', async () => {
