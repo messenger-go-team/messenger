@@ -82,7 +82,7 @@ func TestWSTimedOutWriteCountsOverloadOnlyWithFullOutbox(t *testing.T) {
 			timing.writeTimeout = 300 * time.Millisecond
 			ws, conn, transport := startTestBlockedWriteSocket(t, timing)
 			// Keep metric scrapes off the transport whose writes are blocked.
-			metrics := httptest.NewServer(newServiceHandler(ws.ready, ws.logger, ws, nil))
+			metrics := httptest.NewServer(newServiceHandler(ws.logger, ws))
 			defer metrics.Close()
 			url := metrics.URL
 			beginTestBlockedWrite(t, ws, transport)
@@ -210,8 +210,8 @@ func startTestBlockedWriteSocketWithHistory(t *testing.T, timing wsTiming, clien
 	var ready atomic.Bool
 	ready.Store(true)
 	logger := newLogger(io.Discard, "chat", cfg.LogLevel)
-	ws := newWSEndpoint(cfg, &ready, timing, client, logger)
-	server := httptest.NewUnstartedServer(newServiceHandler(&ready, logger, ws, nil))
+	ws := newWSEndpoint(cfg, &ready, timing, client, nil, logger)
+	server := httptest.NewUnstartedServer(newServiceHandler(logger, ws))
 	transport := blockedWriteListener{
 		Listener:      server.Listener,
 		blockWrites:   make(chan struct{}),
