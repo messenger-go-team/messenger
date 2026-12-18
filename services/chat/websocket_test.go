@@ -90,6 +90,38 @@ func TestWSHandshake(t *testing.T) {
 	}
 }
 
+func TestWSHandshakeRejectsUnreadyRedisBroker(t *testing.T) {
+	cfg := testConfig(t)
+	var ready atomic.Bool
+	ready.Store(true)
+	logger := newLogger(io.Discard, "chat", cfg.LogLevel)
+	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), nil, logger)
+	// Model an unready subscriber without relying on Redis or network timing.
+	broker := &redisBroker{ctx: t.Context()}
+	broker.publisherReady.Store(true)
+	ws.redis = broker
+	server := httptest.NewServer(ws)
+	defer server.Close()
+	token := signTestToken(t, time.Now().Add(time.Minute))
+	headers := testWSHeaders(token)
+	dialer := websocket.Dialer{HandshakeTimeout: time.Second}
+	conn, response, err := dialer.DialContext(t.Context(), "ws"+strings.TrimPrefix(server.URL, "http"), headers)
+	if conn != nil {
+		_ = conn.Close()
+	}
+	if response == nil {
+		t.Fatalf("no handshake response: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	assertHandshakeError(t, response, http.StatusServiceUnavailable, "service_unavailable", token)
+
+	broker.desiredMu.Lock()
+	broker.subscriptionsReady = true
+	broker.desiredMu.Unlock()
+	conn, _ = dialTestSocket(t, server.URL, headers)
+	_ = conn.Close()
+}
+
 func TestWSMessageLimits(t *testing.T) {
 	tests := []struct {
 		name string

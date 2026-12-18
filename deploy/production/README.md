@@ -88,13 +88,13 @@ rootless Docker и приватный каталог `~/messenger-production`. �
 
 Следующие команды выполняются на VPS под учёткой `messenger-production` из
 каталога checkout, после подготовки `$RELEASE_DIR` и отдельных секретов.
-Они проверяют Compose, поднимают новую PostgreSQL и ждут её healthcheck:
+Они проверяют Compose, поднимают PostgreSQL и Redis и ждут их healthcheck:
 
 ```bash
 docker compose --project-name messenger-production --env-file ~/messenger-production/secrets.env \
   --env-file "$RELEASE_DIR/images.env" -f deploy/production/compose.yaml config --quiet
 docker compose --project-name messenger-production --env-file ~/messenger-production/secrets.env \
-  --env-file "$RELEASE_DIR/images.env" -f deploy/production/compose.yaml up -d --wait postgres
+  --env-file "$RELEASE_DIR/images.env" -f deploy/production/compose.yaml up -d --wait postgres redis
 ```
 
 До первой миграции проверьте, что база новая и пуста, и сохраните её копию.
@@ -140,10 +140,12 @@ docker compose --project-name messenger-production --env-file ~/messenger-produc
 
 Запишите отдельно **SHA приложения** (принятый QA, из `$RELEASE_DIR/REVISION`)
 и **SHA конфигурации** (коммит checkout, из которого запускается Compose).
-Слияние инфраструктурного PR не меняет образы уже принятого комплекта:
-для Compose по-прежнему берите `$RELEASE_DIR/images.env`, а для веба —
-артефакт этого же комплекта. Если выбран другой SHA приложения, сначала
-согласуйте объём повторной приёмки.
+Для двух реплик нужен комплект, в котором Chat возвращает 503 до
+WebSocket-upgrade при неготовом Pub/Sub. Старый комплект, в том числе
+`f06235e`, с двумя репликами не используйте: для него оставьте прежнюю
+инфраструктурную конфигурацию с одной копией. Для нового комплекта
+согласуйте объём повторной приёмки и берите `$RELEASE_DIR/images.env` и веб
+из одного и того же проверенного комплекта.
 
 При первом запуске команды выше автоматически создают две реплики Chat.
 На уже подготовленном стенде снаружи оставьте режим обслуживания, сначала
@@ -157,6 +159,7 @@ prod_compose() {
     --env-file "$RELEASE_DIR/images.env" -f deploy/production/compose.yaml "$@"
 }
 prod_compose config --quiet
+prod_compose up -d --no-deps --no-build --pull never --wait redis
 prod_compose run --rm --no-deps ingress nginx -t
 prod_compose up -d --no-deps --no-build --pull never --wait chat
 prod_compose up -d --no-deps --no-build --pull never --force-recreate ingress
@@ -180,7 +183,11 @@ prod_compose up -d --no-deps --no-build --pull never --force-recreate ingress
    отправьте сообщение и проверьте получение второй сессией. После
    закрытия сопоставьте request ID и адреса реплик в
    `prod_compose logs ingress`: нужны две строки `chat_ws` со статусом
-   101 и **разными** upstream. Не сохраняйте токены в отчёте.
+   101 и **разными адресами успешного upstream**. `upstream` и
+   `upstream_status` содержат списки попыток в одинаковом порядке:
+   засчитывайте только последний адрес, если последний upstream-статус
+   равен 101. Например, `A, B` с `503, 101` и `B` с `101` подтверждают
+   одну реплику (B), а не две. Не сохраняйте токены в отчёте.
 3. Только до публичного открытия, на тестовых сессиях, остановите одну
    копию (`docker stop --time 15 messenger-production-chat-2`), проверьте
    переподключение к оставшейся и догрузку истории. Верните вторую:

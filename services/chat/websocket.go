@@ -126,7 +126,7 @@ func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeHandshakeError(w, http.StatusUnauthorized)
 		return
 	}
-	if !ws.admit() {
+	if !ws.redisReadyForUpgrade() || !ws.admit() {
 		writeHandshakeError(w, http.StatusServiceUnavailable)
 		return
 	}
@@ -150,6 +150,13 @@ func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				ws.state.removePresence(socket)
 			}
 		}()
+	}
+
+	// Presence storage may be writable while this replica's Pub/Sub is down.
+	// Recheck after the Redis reservation, before Nginx can see a 101.
+	if !ws.redisReadyForUpgrade() {
+		writeHandshakeError(w, http.StatusServiceUnavailable)
+		return
 	}
 
 	// Pass only the selected subprotocol and our response request ID to 101.
@@ -216,6 +223,11 @@ func writeHandshakeError(w http.ResponseWriter, status int) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"code": code, "message": message})
+}
+
+// Only gate new upgrades. Existing connections retain their reconnect semantics.
+func (ws *wsEndpoint) redisReadyForUpgrade() bool {
+	return ws.redis == nil || ws.redis.Ready()
 }
 
 // admit counts an in-progress upgrade before net/http gives up the socket.

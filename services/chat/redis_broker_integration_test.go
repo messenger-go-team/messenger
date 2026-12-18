@@ -293,6 +293,55 @@ func startRedisTestReplicaWithTiming(t *testing.T, redisURL, prefix string, hist
 	return ws, broker, server.URL
 }
 
+func TestRedisUnreadyReplicaRejectsNewWebSocket(t *testing.T) {
+	redisURL, _ := redisIntegrationClient(t)
+	prefix := "upgrade-ready-" + newWSEventID()
+	upstream, err := url.Parse(redisURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := startRedisTestProxy(t, upstream.Host)
+	ws, broker, degradedURL := startRedisTestReplica(t, proxy.redisURL(t, redisURL), prefix, nil)
+	_, _, healthyURL := startRedisTestReplica(t, redisURL, prefix, nil)
+	token := signTestToken(t, time.Now().Add(time.Minute))
+
+	proxy.setOnline(false)
+	waitRedisTest(t, "replica unready", func() bool {
+		return redisTestHTTP(t, degradedURL+"/readyz") == http.StatusServiceUnavailable
+	})
+	gate := proxy.holdCommand(t, "SUBSCRIBE", broker.healthChannel())
+	proxy.setOnline(true)
+	select {
+	case <-gate.started:
+	case <-time.After(8 * time.Second):
+		t.Fatal("replica did not attempt to restore Pub/Sub")
+	}
+	waitRedisTest(t, "presence writes available while subscriber is blocked", ws.state.presenceReady)
+	if broker.Ready() {
+		t.Fatal("degraded replica unexpectedly regained Pub/Sub readiness")
+	}
+
+	dialer := websocket.Dialer{HandshakeTimeout: 3 * time.Second}
+	conn, response, err := dialer.DialContext(t.Context(), "ws"+strings.TrimPrefix(degradedURL, "http")+"/ws", testWSHeaders(token))
+	if conn != nil {
+		_ = conn.Close()
+	}
+	if response == nil {
+		t.Fatalf("no handshake response from degraded replica: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	assertHandshakeError(t, response, http.StatusServiceUnavailable, "service_unavailable", token)
+
+	conn, _ = dialTestSocket(t, healthyURL, testWSHeaders(token))
+	_ = conn.Close()
+	gate.unblock()
+	waitRedisTest(t, "degraded replica recovered", func() bool {
+		return redisTestHTTP(t, degradedURL+"/readyz") == http.StatusOK
+	})
+	conn, _ = dialTestSocket(t, degradedURL, testWSHeaders(token))
+	_ = conn.Close()
+}
+
 func redisTestHTTP(t *testing.T, endpoint string) int {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)

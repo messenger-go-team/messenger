@@ -7,6 +7,7 @@ snippets=$(cd "$root/../nginx/snippets" && pwd)
 image=${1:?pass the pinned production nginx image}
 run_id=prod-chat-test-$(openssl rand -hex 6)
 work=$(mktemp -d)
+chmod a+rx "$work"
 cleanup() {
   docker rm -f "$run_id-ingress" "$run_id-a" "$run_id-b" "$run_id-c" >/dev/null 2>&1 || true
   docker network rm "$run_id" >/dev/null 2>&1 || true
@@ -18,7 +19,10 @@ events {}
 http {
     server {
         listen 8080;
-        location = /ws { return 200 $hostname; }
+        location = /ws {
+            if (-f /check/not-ready-$hostname) { return 503; }
+            return 200 $hostname;
+        }
     }
 }
 EOF
@@ -30,6 +34,7 @@ backend() {
   docker run -d --name "$run_id-$name" --hostname "$name" --network "$run_id" \
     --network-alias chat "$@" \
     --mount "type=bind,src=$work/backend.conf,dst=/etc/nginx/nginx.conf,readonly" \
+    --mount "type=bind,src=$work,dst=/check,readonly" \
     "$image" >/dev/null
 }
 backend a
@@ -58,6 +63,14 @@ expect_peers() {
 
 expect_peers a,b
 docker exec "$run_id-ingress" nginx -t
+touch "$work/not-ready-a"
+expect_peers b
+logs=$(docker logs "$run_id-ingress" 2>&1)
+if ! grep -Fq 'status=200 upstream_status="503, 200"' <<< "$logs"; then
+  printf '%s\n' 'No retry from the running unready Chat peer was observed' >&2
+  exit 1
+fi
+printf '%s\n' 'PASS: Nginx retries a running unready Chat peer and logs both upstream statuses'
 docker rm -f "$run_id-a" >/dev/null
 expect_peers b
 backend c
