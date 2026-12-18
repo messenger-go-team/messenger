@@ -28,8 +28,8 @@ func TestWSHandshake(t *testing.T) {
 	var ready atomic.Bool
 	ready.Store(true)
 	logger := newLogger(io.Discard, "chat", cfg.LogLevel)
-	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), nil, logger)
-	server := httptest.NewServer(newServiceHandler(&ready, logger, ws, nil))
+	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), nil, nil, logger)
+	server := httptest.NewServer(newServiceHandler(logger, ws))
 	defer server.Close()
 
 	token := signTestToken(t, time.Now().Add(time.Minute))
@@ -88,6 +88,38 @@ func TestWSHandshake(t *testing.T) {
 			assertHandshakeError(t, resp, tt.status, tt.code, token)
 		})
 	}
+}
+
+func TestWSHandshakeRejectsUnreadyRedisBroker(t *testing.T) {
+	cfg := testConfig(t)
+	var ready atomic.Bool
+	ready.Store(true)
+	logger := newLogger(io.Discard, "chat", cfg.LogLevel)
+	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), nil, nil, logger)
+	// Model an unready subscriber without relying on Redis or network timing.
+	broker := &redisBroker{ctx: t.Context()}
+	broker.publisherReady.Store(true)
+	ws.redis = broker
+	server := httptest.NewServer(ws)
+	defer server.Close()
+	token := signTestToken(t, time.Now().Add(time.Minute))
+	headers := testWSHeaders(token)
+	dialer := websocket.Dialer{HandshakeTimeout: time.Second}
+	conn, response, err := dialer.DialContext(t.Context(), "ws"+strings.TrimPrefix(server.URL, "http"), headers)
+	if conn != nil {
+		_ = conn.Close()
+	}
+	if response == nil {
+		t.Fatalf("no handshake response: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	assertHandshakeError(t, response, http.StatusServiceUnavailable, "service_unavailable", token)
+
+	broker.desiredMu.Lock()
+	broker.subscriptionsReady = true
+	broker.desiredMu.Unlock()
+	conn, _ = dialTestSocket(t, server.URL, headers)
+	_ = conn.Close()
 }
 
 func TestWSMessageLimits(t *testing.T) {
@@ -171,8 +203,8 @@ func TestWSGracefulShutdown(t *testing.T) {
 	cfg := testConfig(t)
 	var ready atomic.Bool
 	logger := newLogger(io.Discard, "chat", cfg.LogLevel)
-	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), nil, logger)
-	handler := newServiceHandler(&ready, logger, ws, nil)
+	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), nil, nil, logger)
+	handler := newServiceHandler(logger, ws)
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -290,8 +322,8 @@ func startTestWSEndpointWithConfig(t *testing.T, cfg config, timing wsTiming, hi
 	var ready atomic.Bool
 	ready.Store(true)
 	logger := newLogger(io.Discard, "chat", cfg.LogLevel)
-	ws := newWSEndpoint(cfg, &ready, timing, history, logger)
-	server := httptest.NewServer(newServiceHandler(&ready, logger, ws, nil))
+	ws := newWSEndpoint(cfg, &ready, timing, history, nil, logger)
+	server := httptest.NewServer(newServiceHandler(logger, ws))
 	t.Cleanup(func() {
 		ws.stopAccepting()
 		ws.hub.forceClose()

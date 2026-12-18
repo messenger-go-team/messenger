@@ -18,6 +18,7 @@ type Message struct {
 	SenderID    string                        `json:"sender_id"`
 	Body        string                        `json:"body"`
 	Attachments []messageattachments.Metadata `json:"attachments,omitempty"`
+	HasReply    bool                          `json:"has_reply,omitempty"`
 	CreatedAt   time.Time                     `json:"created_at"`
 }
 type Page struct {
@@ -30,13 +31,28 @@ type Page struct {
 
 var ErrMessageNotFound = errors.New("message not found or inaccessible")
 
+// ReplyOriginal is populated only for an available original. Keep it
+// separate from the neutral state, so unavailable cannot serialize any data.
+type ReplyOriginal struct {
+	MessageID      string `json:"message_id"`
+	SenderID       string `json:"sender_id"`
+	Excerpt        string `json:"excerpt"`
+	HasAttachments bool   `json:"has_attachments"`
+}
+
+type ReplyQuote struct {
+	State string `json:"state"`
+	*ReplyOriginal
+}
+
 type MessageContext struct {
-	TargetMessageID string    `json:"target_message_id"`
-	Messages        []Message `json:"messages"`
-	Before          int64     `json:"next_before_seq"`
-	After           int64     `json:"next_after_seq"`
-	MoreBefore      bool      `json:"has_more_before"`
-	MoreAfter       bool      `json:"has_more_after"`
+	TargetMessageID string      `json:"target_message_id"`
+	Messages        []Message   `json:"messages"`
+	ReplyQuote      *ReplyQuote `json:"reply_quote,omitempty"`
+	Before          int64       `json:"next_before_seq"`
+	After           int64       `json:"next_after_seq"`
+	MoreBefore      bool        `json:"has_more_before"`
+	MoreAfter       bool        `json:"has_more_after"`
 }
 
 type Query struct {
@@ -68,7 +84,7 @@ type ChatItem struct {
 type Repository interface {
 	List(context.Context, string) ([]ChatItem, error)
 	History(context.Context, string, string, Query) (Page, error)
-	MessageContext(ctx context.Context, chat, user, target string, limit int) (MessageContext, error)
+	MessageContext(ctx context.Context, chat, user, target string, limit int, includeReplyQuote bool) (MessageContext, error)
 	Search(ctx context.Context, chat, user string, q SearchQuery) (SearchPage, error)
 	Receipts(ctx context.Context, chat, user string) ([]MemberReceipt, error)
 	MarkRead(context.Context, string, string, int64) error
@@ -141,7 +157,7 @@ func (s *Service) Search(ctx context.Context, chat, user string, q SearchQuery) 
 	return s.Repo.Search(ctx, chat, user, q)
 }
 
-func (s *Service) MessageContext(ctx context.Context, chat, user, target string, limit int) (MessageContext, error) {
+func (s *Service) MessageContext(ctx context.Context, chat, user, target string, limit int, includeReplyQuote bool) (MessageContext, error) {
 	user, err := identity(user)
 	if err != nil {
 		return MessageContext{}, err
@@ -154,7 +170,7 @@ func (s *Service) MessageContext(ctx context.Context, chat, user, target string,
 	if err != nil || limit < 1 || limit > 100 {
 		return MessageContext{}, chats.ErrInvalid
 	}
-	return s.Repo.MessageContext(ctx, chat, user, target, limit)
+	return s.Repo.MessageContext(ctx, chat, user, target, limit, includeReplyQuote)
 }
 
 func (s *Service) MarkRead(ctx context.Context, chat, user string, seq int64) error {

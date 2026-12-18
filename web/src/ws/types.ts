@@ -150,6 +150,8 @@ export interface PendingMessage {
   attachments?: readonly MessageAttachment[]
   status: PendingStatus
   attempts: number
+  /** Local display time for unacknowledged sends; never sent over the wire. */
+  queuedAt?: string
   messageId?: string
   seq?: number
   createdAt?: string

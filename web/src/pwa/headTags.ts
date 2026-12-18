@@ -1,5 +1,5 @@
 import type { HtmlTagDescriptor, Plugin } from 'vite'
-import { PWA_PRIMARY_ICON } from './assets.ts'
+import { PWA_APPLE_TOUCH_ICON } from './assets.ts'
 
 /** Manifest and apple-touch-icon links resolved against Vite `base` (`/` or `/app/`). */
 export function pwaHeadTags(base: string): HtmlTagDescriptor[] {
@@ -11,7 +11,7 @@ export function pwaHeadTags(base: string): HtmlTagDescriptor[] {
     },
     {
       tag: 'link',
-      attrs: { rel: 'apple-touch-icon', href: `${base}${PWA_PRIMARY_ICON}` },
+      attrs: { rel: 'apple-touch-icon', href: `${base}${PWA_APPLE_TOUCH_ICON}` },
       injectTo: 'head',
     },
   ]

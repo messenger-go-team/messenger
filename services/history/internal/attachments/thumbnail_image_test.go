@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"image/png"
 	"testing"
 )
 
@@ -36,11 +37,11 @@ func TestThumbnailImageOrientation(t *testing.T) {
 		t.Fatalf("incorrect normalized thumbnail: %s (%d B)", mime, len(thumbnail))
 	}
 	out, err := jpeg.Decode(bytes.NewReader(thumbnail))
-	if err != nil || out.Bounds().Dx() != 160 || out.Bounds().Dy() != 320 {
+	if err != nil || out.Bounds().Dx() != 256 || out.Bounds().Dy() != 512 {
 		t.Fatalf("EXIF orientation did not rotate dimensions: %v / %v", out, err)
 	}
-	topRed, _, topBlue, _ := out.At(80, 80).RGBA()
-	bottomRed, _, bottomBlue, _ := out.At(80, 240).RGBA()
+	topRed, _, topBlue, _ := out.At(128, 128).RGBA()
+	bottomRed, _, bottomBlue, _ := out.At(128, 384).RGBA()
 	if topRed <= topBlue || bottomRed >= bottomBlue {
 		t.Fatal("EXIF orientation did not rotate image pixels")
 	}
@@ -65,5 +66,63 @@ func TestJPEGThumbnailPixelBudgets(t *testing.T) {
 		if got := jpegThumbnailMaxPixels(tc.baseline, tc.compact); got != tc.want {
 			t.Errorf("%s input allows %d pixels; want %d", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestThumbnailJPEGBudgetFallback(t *testing.T) {
+	const edge = maxThumbnailEdge
+	img := image.NewRGBA(image.Rect(0, 0, edge, edge))
+	encode := func(quality int) []byte {
+		t.Helper()
+		var out bytes.Buffer
+		if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: quality}); err != nil {
+			t.Fatal(err)
+		}
+		return out.Bytes()
+	}
+
+	var checkedQuality, checkedResize bool
+	// Find deterministic fixtures on each side of the actual encoder's byte budget.
+	for contrast := 8; contrast <= 124 && !checkedResize; contrast += 4 {
+		state := uint32(314159265)
+		for y := range edge {
+			for x := range edge {
+				state = 1664525*state + 1013904223
+				value := uint8(128 + (int(state>>24)-128)*contrast/128)
+				img.SetRGBA(x, y, color.RGBA{R: value, G: value, B: value, A: 255})
+			}
+		}
+		high, low := encode(82), encode(72)
+		resize := len(low) > maxThumbnailBytes
+		if len(high) <= maxThumbnailBytes || (!resize && checkedQuality) {
+			continue
+		}
+
+		var input bytes.Buffer
+		if err := png.Encode(&input, img); err != nil {
+			t.Fatal(err)
+		}
+		if input.Len() <= maxThumbnailBytes {
+			t.Fatalf("fixture source is only %d bytes", input.Len())
+		}
+		mime, got := encodeThumbnail(t.Context(), bytes.NewReader(input.Bytes()), int64(input.Len()), "image/png")
+		if mime != "image/jpeg" || len(got) == 0 || len(got) > maxThumbnailBytes {
+			t.Fatalf("contrast %d: unexpected thumbnail %s (%d bytes)", contrast, mime, len(got))
+		}
+		if !resize {
+			if !bytes.Equal(got, low) {
+				t.Fatalf("contrast %d: expected JPEG quality 72 at %d px", contrast, edge)
+			}
+			checkedQuality = true
+			continue
+		}
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(got))
+		if err != nil || cfg.Width >= edge || cfg.Height >= edge {
+			t.Fatalf("expected a smaller thumbnail, got %+v: %v", cfg, err)
+		}
+		checkedResize = true
+	}
+	if !checkedQuality || !checkedResize {
+		t.Fatalf("fixtures did not cover both fallback paths (quality=%t, resize=%t)", checkedQuality, checkedResize)
 	}
 }

@@ -278,6 +278,52 @@ describe('ChatThread jump to message', () => {
   })
 
   it.each([
+    { senderId: BOB_ID, selectedBackground: 'bg-[#E2E8F0]' },
+    { senderId: ALICE.id, selectedBackground: 'bg-[#B2E8EC]' },
+  ])(
+    'highlights a matching photo caption without a ring ($senderId)',
+    async ({ senderId, selectedBackground }) => {
+      const targetSeq = TOTAL + 1
+      const caption = {
+        id: messageId(targetSeq),
+        chat_id: INITIAL_CHAT_ID,
+        seq: targetSeq,
+        sender_id: senderId,
+        body: 'Фото с подписью',
+        created_at: '2026-11-02T10:00:00Z',
+        attachments: [
+          {
+            id: '30000000-0000-4000-8000-000000000001',
+            file_name: 'photo.jpg',
+            media_type: 'image/jpeg' as const,
+            size_bytes: 4096,
+          },
+        ],
+      }
+      addMockHistoryMessage(caption)
+      server.use(
+        http.get(`/chats/${INITIAL_CHAT_ID}/messages/search`, () =>
+          HttpResponse.json({ messages: [caption], next_after_seq: targetSeq, has_more: false }),
+        ),
+      )
+      renderThread(await authValue(), {})
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Поиск по сообщениям' }))
+      fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по сообщениям' }), {
+        target: { value: caption.body },
+      })
+      await screen.findByTestId('chat-search-results')
+      fireEvent.click(screen.getByRole('option', { name: new RegExp(caption.body) }))
+      await waitFor(() => expect(bubble(targetSeq)).toHaveAttribute('data-highlighted', 'true'))
+
+      const highlightedPhoto = bubble(targetSeq)?.querySelector('[data-photo-bubble]')
+      expect(highlightedPhoto).toHaveClass(selectedBackground, 'shadow-none')
+      expect(highlightedPhoto).not.toHaveClass('ring-2')
+      expect(highlightedPhoto).not.toHaveClass('ring-primary')
+    },
+  )
+
+  it.each([
     { targetSeq: 20, senderId: BOB_ID, selectedBackground: 'bg-[#E2E8F0]' },
     { targetSeq: 21, senderId: ALICE.id, selectedBackground: 'bg-[#B2E8EC]' },
   ])(

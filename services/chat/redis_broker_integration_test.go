@@ -23,6 +23,7 @@ import (
 	historyv1 "github.com/messenger-go-team/messenger/api/gen/history/v1"
 	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc/codes"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -265,17 +266,22 @@ func startRedisTestReplica(t *testing.T, redisURL, prefix string, history histor
 
 func startRedisTestReplicaWithTiming(t *testing.T, redisURL, prefix string, history historyv1.HistoryServiceClient, timing wsTiming) (*wsEndpoint, *redisBroker, string) {
 	t.Helper()
+	return startRedisTestReplicaWithHistoryHealth(t, redisURL, prefix, history, nil, timing)
+}
+
+func startRedisTestReplicaWithHistoryHealth(t *testing.T, redisURL, prefix string, history historyv1.HistoryServiceClient, health healthpb.HealthClient, timing wsTiming) (*wsEndpoint, *redisBroker, string) {
+	t.Helper()
 	cfg := testConfig(t)
 	var ready atomic.Bool
 	ready.Store(true)
 	logger := newLogger(io.Discard, "chat", cfg.LogLevel)
-	ws := newWSEndpoint(cfg, &ready, timing, history, logger)
+	ws := newWSEndpoint(cfg, &ready, timing, history, health, logger)
 	broker, err := newRedisBroker(redisBrokerConfig{URL: redisURL, Prefix: prefix}, ws.hub, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ws.setRedisBroker(broker)
-	server := httptest.NewServer(newServiceHandler(&ready, logger, ws, nil))
+	server := httptest.NewServer(newServiceHandler(logger, ws))
 	t.Cleanup(func() {
 		ws.stopAccepting()
 		ws.hub.forceClose()
@@ -291,6 +297,125 @@ func startRedisTestReplicaWithTiming(t *testing.T, redisURL, prefix string, hist
 	})
 	waitRedisTest(t, "replica ready", func() bool { return redisTestHTTP(t, server.URL+"/readyz") == http.StatusOK })
 	return ws, broker, server.URL
+}
+
+func TestRedisUnreadyReplicaRejectsNewWebSocket(t *testing.T) {
+	redisURL, _ := redisIntegrationClient(t)
+	prefix := "upgrade-ready-" + newWSEventID()
+	upstream, err := url.Parse(redisURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := startRedisTestProxy(t, upstream.Host)
+	ws, broker, degradedURL := startRedisTestReplica(t, proxy.redisURL(t, redisURL), prefix, nil)
+	_, _, healthyURL := startRedisTestReplica(t, redisURL, prefix, nil)
+	token := signTestToken(t, time.Now().Add(time.Minute))
+
+	proxy.setOnline(false)
+	waitRedisTest(t, "replica unready", func() bool {
+		return redisTestHTTP(t, degradedURL+"/readyz") == http.StatusServiceUnavailable
+	})
+	gate := proxy.holdCommand(t, "SUBSCRIBE", broker.healthChannel())
+	proxy.setOnline(true)
+	select {
+	case <-gate.started:
+	case <-time.After(8 * time.Second):
+		t.Fatal("replica did not attempt to restore Pub/Sub")
+	}
+	waitRedisTest(t, "presence writes available while subscriber is blocked", ws.state.presenceReady)
+	if broker.Ready() {
+		t.Fatal("degraded replica unexpectedly regained Pub/Sub readiness")
+	}
+
+	dialer := websocket.Dialer{HandshakeTimeout: 3 * time.Second}
+	conn, response, err := dialer.DialContext(t.Context(), "ws"+strings.TrimPrefix(degradedURL, "http")+"/ws", testWSHeaders(token))
+	if conn != nil {
+		_ = conn.Close()
+	}
+	if response == nil {
+		t.Fatalf("no handshake response from degraded replica: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	assertHandshakeError(t, response, http.StatusServiceUnavailable, "service_unavailable", token)
+
+	conn, _ = dialTestSocket(t, healthyURL, testWSHeaders(token))
+	_ = conn.Close()
+	gate.unblock()
+	waitRedisTest(t, "degraded replica recovered", func() bool {
+		return redisTestHTTP(t, degradedURL+"/readyz") == http.StatusOK
+	})
+	conn, _ = dialTestSocket(t, degradedURL, testWSHeaders(token))
+	_ = conn.Close()
+}
+
+func TestRedisWebSocketRechecksHistoryAfterReservation(t *testing.T) {
+	redisURL, client := redisIntegrationClient(t)
+	proxy := startRedisTestProxy(t, client.Options().Addr)
+	prefix := "upgrade-history-" + newWSEventID()
+
+	var unavailable atomic.Bool
+	degradingHistory := historyHealthStub{check: func(context.Context) (*healthpb.HealthCheckResponse, error) {
+		if unavailable.Load() {
+			return &healthpb.HealthCheckResponse{Status: healthpb.HealthCheckResponse_NOT_SERVING}, nil
+		}
+		return historyServing(), nil
+	}}
+	healthyHistory := historyHealthStub{check: func(context.Context) (*healthpb.HealthCheckResponse, error) {
+		return historyServing(), nil
+	}}
+	replica, broker, degradedURL := startRedisTestReplicaWithHistoryHealth(t, proxy.redisURL(t, redisURL), prefix, nil, degradingHistory, defaultWSTiming())
+	_, _, healthyURL := startRedisTestReplicaWithHistoryHealth(t, redisURL, prefix, nil, healthyHistory, defaultWSTiming())
+	if err := reservePresenceUpgrade.Load(t.Context(), client).Err(); err != nil {
+		t.Fatal(err)
+	}
+	gate := proxy.holdFirstCommand(t, "EVALSHA", reservePresenceUpgrade.Hash())
+	token := signTestUserToken(t, fanoutBob, time.Now().Add(time.Minute))
+	dialer := websocket.Dialer{HandshakeTimeout: 3 * time.Second}
+
+	type dialResult struct {
+		response *http.Response
+		err      error
+	}
+	result := make(chan dialResult, 1)
+	go func() {
+		conn, response, err := dialer.DialContext(t.Context(), "ws"+strings.TrimPrefix(degradedURL, "http")+"/ws", testWSHeaders(token))
+		if conn != nil {
+			_ = conn.Close()
+		}
+		result <- dialResult{response, err}
+	}()
+
+	waitPresenceSignal(t, gate.started)
+	// History was serving when the upgrade started. Let that result expire
+	// while the Redis reservation is still waiting, then refresh via /readyz.
+	unavailable.Store(true)
+	time.Sleep(historyReadyTTL)
+	if code := redisTestHTTP(t, degradedURL+"/readyz"); code != http.StatusServiceUnavailable {
+		t.Fatalf("degraded replica readiness = %d, want 503", code)
+	}
+	if !broker.Ready() {
+		t.Fatal("Redis Pub/Sub must remain ready while History is unavailable")
+	}
+	gate.unblock()
+
+	got := <-result
+	if got.response == nil {
+		t.Fatalf("no handshake response from degraded replica: %v", got.err)
+	}
+	defer func() { _ = got.response.Body.Close() }()
+	if got.response.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("degraded replica upgrade = %d, want 503", got.response.StatusCode)
+	}
+	assertHandshakeError(t, got.response, http.StatusServiceUnavailable, "service_unavailable", token)
+	waitRedisTest(t, "rejected upgrade released its Redis reservation", func() bool {
+		n, err := client.ZCard(t.Context(), replica.state.pendingPresenceKey(fanoutBob)).Result()
+		return err == nil && n == 0
+	})
+	conn, response := dialTestSocket(t, healthyURL, testWSHeaders(token))
+	_ = conn.Close()
+	if response.StatusCode != http.StatusSwitchingProtocols {
+		t.Fatalf("healthy replica upgrade = %d, want 101", response.StatusCode)
+	}
 }
 
 func redisTestHTTP(t *testing.T, endpoint string) int {

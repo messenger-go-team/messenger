@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isAndroidTwa } from '@/android/twa'
 import { useTwaBack } from '@/android/useTwaBack'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { Check, ClockPlus } from 'lucide-react'
@@ -6,7 +7,11 @@ import { Link } from 'react-router'
 import type { LaterEntry } from '@/api/later'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { messagePreview } from '@/features/attachments/messagePreview'
-import { formatReminderDueLabel } from '@/features/chats/formatChatListTime'
+import {
+  formatChatListTime,
+  formatChatMessageTime,
+  formatReminderDueLabel,
+} from '@/features/chats/formatChatListTime'
 import { cn } from '@/lib/utils'
 
 const CARD_ACTION =
@@ -14,9 +19,17 @@ const CARD_ACTION =
 const COMPLETE_DIALOG_ACTION = 'h-8 w-20 rounded-[8px] bg-clip-border px-2'
 const AVATAR_COLORS = ['bg-[#aee6e8]', 'bg-[#c6eab7]', 'bg-[#eee9b5]']
 
+function formatCompactDueLabel(iso: string, now = new Date()): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const day = date.toDateString() === now.toDateString() ? 'Сегодня' : formatChatListTime(iso, now)
+  return `${day} в ${formatChatMessageTime(iso)}`
+}
+
 export function LaterCard({
   entry,
   authorName,
+  rescheduling,
   rescheduleBusy,
   completing,
   onReschedule,
@@ -25,6 +38,7 @@ export function LaterCard({
 }: {
   entry: LaterEntry
   authorName: string | undefined
+  rescheduling: boolean
   rescheduleBusy: boolean
   completing: boolean
   onReschedule: (triggerId: string) => void
@@ -34,15 +48,22 @@ export function LaterCard({
   const [confirming, setConfirming] = useState(false)
   useTwaBack(confirming, 70, () => setConfirming(false))
   const { message, due_at: dueAt } = entry
+  const compactWeb = !isAndroidTwa()
   const avatarColor =
     AVATAR_COLORS[message.sender_id.charCodeAt(message.sender_id.length - 1) % AVATAR_COLORS.length]
   return (
-    <li className="grid grid-cols-[24px_minmax(0,1fr)] items-start gap-x-3 border-b border-border px-4 py-3">
+    <li
+      className={cn(
+        'grid grid-cols-[24px_minmax(0,1fr)] items-start gap-x-3 border-b border-border px-4 py-3',
+        compactWeb && 'max-lg:grid-cols-[32px_minmax(0,1fr)]',
+      )}
+    >
       <span
         aria-hidden
         className={cn(
           'flex size-6 items-center justify-center rounded-full text-sm text-slate-900',
           avatarColor,
+          compactWeb && 'max-lg:size-8',
         )}
       >
         {authorName ? authorName.charAt(0).toUpperCase() : '?'}
@@ -58,14 +79,26 @@ export function LaterCard({
               )}
               dateTime={dueAt}
             >
-              {formatReminderDueLabel(dueAt)}
+              {compactWeb ? (
+                <>
+                  <span className="lg:hidden">{formatCompactDueLabel(dueAt)}</span>
+                  <span className="hidden lg:inline">{formatReminderDueLabel(dueAt)}</span>
+                </>
+              ) : (
+                formatReminderDueLabel(dueAt)
+              )}
             </time>
           ) : null}
         </div>
         <p className="mt-2 line-clamp-3 text-base/6 wrap-anywhere text-muted-foreground lg:mt-1">
           {messagePreview(message)}
         </p>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 min-[350px]:pr-8 md:pr-0 lg:mt-3">
+        <div
+          className={cn(
+            'mt-4 flex flex-wrap items-center justify-between gap-2 min-[350px]:pr-8 md:pr-0 lg:mt-3',
+            compactWeb && 'max-lg:-ml-2',
+          )}
+        >
           <Link
             to={`/chats/${message.chat_id}`}
             state={{ focusMessageId: message.id }}
@@ -93,10 +126,17 @@ export function LaterCard({
               type="button"
               variant="outline"
               size="icon"
-              className={CARD_ACTION}
+              className={cn(
+                CARD_ACTION,
+                'aria-expanded:bg-card aria-expanded:text-muted-foreground',
+                compactWeb &&
+                  rescheduling &&
+                  'max-lg:border-[#64748B] max-lg:bg-[#E2E8F0] max-lg:transition-none max-lg:aria-expanded:bg-[#E2E8F0] dark:max-lg:aria-expanded:bg-slate-700',
+              )}
               id={`later-reschedule-${entry.id}`}
               aria-label="Перенести"
               aria-haspopup="dialog"
+              aria-expanded={rescheduling}
               title="Перенести"
               disabled={rescheduleBusy}
               onClick={(event) => onReschedule(event.currentTarget.id)}

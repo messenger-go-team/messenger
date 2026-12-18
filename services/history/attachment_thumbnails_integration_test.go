@@ -180,9 +180,9 @@ func TestAttachmentThumbnailsIntegration(t *testing.T) {
 		original    []byte
 		bounds      image.Rectangle
 	}{
-		{"photo.jpg", "image/jpeg", exactCap, image.Rect(0, 0, 320, 160)},
-		{"transparent.png", "image/png", pngImage.Bytes(), image.Rect(0, 0, 320, 160)},
-		{"photo.webp", "image/jpeg", webp, image.Rect(0, 0, 320, 160)},
+		{"photo.jpg", "image/jpeg", exactCap, image.Rect(0, 0, 512, 256)},
+		{"transparent.png", "image/png", pngImage.Bytes(), image.Rect(0, 0, 512, 256)},
+		{"photo.webp", "image/jpeg", webp, image.Rect(0, 0, 512, 256)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			id := upload(server, tc.name, tc.original, true)
@@ -206,7 +206,7 @@ func TestAttachmentThumbnailsIntegration(t *testing.T) {
 				}
 				if tc.media == "image/png" {
 					_, _, _, top := decoded.At(10, 10).RGBA()
-					_, _, _, bottom := decoded.At(10, 145).RGBA()
+					_, _, _, bottom := decoded.At(10, 240).RGBA()
 					if top == 0 || bottom != 0 {
 						t.Fatal("transparent PNG lost its alpha")
 					}

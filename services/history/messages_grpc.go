@@ -28,11 +28,26 @@ func (s *historyGRPC) SaveMessageWithAttachments(ctx context.Context, r *history
 	return &historyv1.SaveMessageWithAttachmentsResponse{Saved: saved}, nil
 }
 
+func (s *historyGRPC) SaveReply(ctx context.Context, r *historyv1.SaveReplyRequest) (*historyv1.SaveReplyResponse, error) {
+	if !chats.ValidRPCID(r.GetReplyToMessageId()) {
+		return nil, status.Error(codes.InvalidArgument, "invalid reply target")
+	}
+	saved, err := s.saveMessage(ctx, r.GetMessage(), r.GetReplyToMessageId())
+	if err != nil {
+		return nil, err
+	}
+	return &historyv1.SaveReplyResponse{Saved: saved}, nil
+}
+
 func (s *historyGRPC) SaveMessage(ctx context.Context, r *historyv1.SaveMessageRequest) (*historyv1.SaveMessageResponse, error) {
+	return s.saveMessage(ctx, r, "")
+}
+
+func (s *historyGRPC) saveMessage(ctx context.Context, r *historyv1.SaveMessageRequest, replyTarget string) (*historyv1.SaveMessageResponse, error) {
 	if r == nil {
 		return nil, status.Error(codes.InvalidArgument, "invalid message")
 	}
-	in := messages.Input{ChatID: r.ChatId, SenderID: r.SenderId, ClientID: r.ClientMsgId, Body: r.Body, AttachmentIDs: r.AttachmentIds}
+	in := messages.Input{ChatID: r.ChatId, SenderID: r.SenderId, ClientID: r.ClientMsgId, Body: r.Body, AttachmentIDs: r.AttachmentIds, ReplyToMessageID: replyTarget}
 	if err := messages.Validate(in); err != nil {
 		return nil, status.Error(codes.InvalidArgument, "invalid message")
 	}
@@ -50,7 +65,12 @@ func (s *historyGRPC) SaveMessage(ctx context.Context, r *historyv1.SaveMessageR
 			return nil, status.Error(codes.InvalidArgument, "invalid message")
 		case errors.Is(err, messages.ErrAttachmentUnavailable):
 			return nil, status.Error(codes.FailedPrecondition, "attachment unavailable")
+		case errors.Is(err, messages.ErrReplyUnavailable) && replyTarget != "":
+			return nil, status.Error(codes.NotFound, "reply original unavailable")
 		case errors.Is(err, messages.ErrChatNotFound):
+			if replyTarget != "" {
+				return nil, status.Error(codes.PermissionDenied, "chat membership required")
+			}
 			return nil, status.Error(codes.NotFound, "chat not found")
 		case errors.Is(err, messages.ErrNotMember):
 			return nil, status.Error(codes.PermissionDenied, "chat membership required")

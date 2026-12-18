@@ -84,7 +84,10 @@ func readChatField(w http.ResponseWriter, r *http.Request, name string, value an
 }
 func writeChatJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
+	// Preserve the stricter explicit directive on viewer-specific quotes.
+	if w.Header().Get("Cache-Control") != "private, no-store" {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
 }

@@ -18,7 +18,7 @@ func (r *fakeRepo) History(context.Context, string, string, Query) (Page, error)
 	r.calls++
 	return Page{Messages: []Message{}}, nil
 }
-func (r *fakeRepo) MessageContext(context.Context, string, string, string, int) (MessageContext, error) {
+func (r *fakeRepo) MessageContext(context.Context, string, string, string, int, bool) (MessageContext, error) {
 	r.calls++
 	return MessageContext{}, nil
 }

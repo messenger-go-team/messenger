@@ -226,6 +226,9 @@ const eventBytes = Buffer.byteLength(JSON.stringify(emptyEvent)) + captionBytes
   + maxFiles - 1; // Commas between attachments.
 assert.ok(eventBytes <= 64 * 1024, `message.new can take ${eventBytes} bytes`);
 console.log(`Attachment names checked at 255/256 UTF-8 bytes; message.new budget: ${eventBytes} bytes`);
+const replyEventBytes = eventBytes + Buffer.byteLength(',"has_reply":true');
+assert.ok(replyEventBytes <= 64 * 1024, `message.new reply can take ${replyEventBytes} bytes`);
+console.log(`message.new reply budget: ${replyEventBytes} bytes`);
 
 validateResponse("auth", "/me", "get", 200, user, headers);
 for (const mutation of [
@@ -287,3 +290,5 @@ assert.ok(steps.indexOf(upload) > steps.indexOf(verifier));
 assert.match(upload.if, /steps\.verify_reports\.outcome == 'success'/);
 assert.ok(!upload.if.includes("always()"));
 console.log("Artifact upload requires successful content verification");
+
+require("./reply-controls.cjs");

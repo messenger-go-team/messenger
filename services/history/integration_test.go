@@ -41,6 +41,14 @@ const serviceSecret = "history-test-internal-credential-32-bytes"
 
 func historyDatabase(t *testing.T) *sql.DB {
 	t.Helper()
+	db := historyDatabaseV8(t)
+	applyHistoryMigration(t, db, "000009_group_membership")
+	applyHistoryMigration(t, db, "000010_message_replies")
+	return db
+}
+
+func historyDatabaseV8(t *testing.T) *sql.DB {
+	t.Helper()
 	db := historyDatabaseBeforeAttachments(t)
 	applyHistoryMigration(t, db, "000005_attachments")
 	applyHistoryMigration(t, db, "000006_attachment_messages")

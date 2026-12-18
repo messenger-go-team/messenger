@@ -21,6 +21,7 @@ const (
 var (
 	ErrInvalid               = errors.New("invalid message")
 	ErrAttachmentUnavailable = errors.New("attachment unavailable")
+	ErrReplyUnavailable      = errors.New("reply original unavailable")
 	ErrChatNotFound          = errors.New("chat not found")
 	ErrNotMember             = errors.New("sender is not a member")
 	ErrConflict              = errors.New("idempotency conflict")
@@ -30,6 +31,7 @@ var (
 type Input struct {
 	ChatID, SenderID, ClientID, Body string
 	AttachmentIDs                    []string
+	ReplyToMessageID                 string
 }
 type Saved struct {
 	ID          string
@@ -49,6 +51,9 @@ func Validate(in Input) error {
 		return ErrInvalid
 	}
 	if in.ClientID[14] != '4' || !strings.ContainsRune("89ab", rune(in.ClientID[19])) {
+		return ErrInvalid
+	}
+	if in.ReplyToMessageID != "" && !chats.ValidRPCID(in.ReplyToMessageID) {
 		return ErrInvalid
 	}
 	if len(in.AttachmentIDs) > messageattachments.MaxCount {

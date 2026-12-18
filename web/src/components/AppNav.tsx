@@ -8,6 +8,7 @@ import {
   UsersRound,
   type LucideIcon,
 } from 'lucide-react'
+import { isAndroidTwa } from '@/android/twa'
 import { Button } from '@/components/ui/button'
 import { useOptionalLaterReminders } from '@/features/later/useLaterReminders'
 import { cn } from '@/lib/utils'
@@ -16,7 +17,7 @@ export type AppNavActive = 'later' | 'chats' | 'contacts' | 'profile'
 
 interface AppNavProps {
   active: AppNavActive
-  /** «Выйти» только в side rail (md+). На mobile logout в профиле. */
+  /** «Выйти» только в desktop rail (lg+). В компактной раскладке выход в профиле. */
   onLogout?: () => void
   className?: string
 }
@@ -30,22 +31,33 @@ interface AppNavProps {
 export function AppNav({ active, onLogout, className }: AppNavProps) {
   const reminders = useOptionalLaterReminders()
   const laterDueCount = reminders?.entries.filter((entry) => entry.status === 'due').length ?? 0
+  const compactWeb = !isAndroidTwa()
+  const needsIPhoneGap =
+    compactWeb && typeof navigator !== 'undefined' && /\biPhone\b/.test(navigator.userAgent)
 
   return (
     <nav
       aria-label="Основная навигация"
       className={cn(
-        'flex shrink-0 border-border bg-muted/40',
-        // Mobile bottom bar
-        'h-[60px] w-full flex-row items-center justify-around border-t px-10',
-        // Tablet side rail 68px
-        'md:h-auto md:w-[68px] md:flex-col md:justify-between md:border-t-0 md:border-r md:px-0 md:py-6',
+        'flex shrink-0 border-border bg-card',
+        compactWeb && 'max-lg:border-[#F0F3F7] dark:max-lg:border-border',
+        // Mobile bottom bar (Figma 496:84220): 375×60, плитки 44×44 с шагом 24 по центру, отступ сверху 16
+        'h-[60px] w-full flex-row items-start justify-center gap-6 border-t px-1 pt-[15px]',
+        // Default viewport-fit leaves the OS inset outside the app. Add only the 6px
+        // design adjustment within the bar; the tiles still start at 16px and are 44px tall.
+        needsIPhoneGap && 'max-md:h-[66px]',
+        // Tablet side rail 68px (Figma 537:109520): отступы 24/12, шаг плиток 28
+        'md:h-auto md:w-[68px] md:flex-col md:items-stretch md:justify-between md:gap-0 md:border-t-0 md:border-r md:px-0 md:py-6',
+        // Short landscape may lose more height to the network banner. Keep a native scroll area
+        // even below the height that fits four full hit targets.
+        'md:max-lg:min-h-0 md:max-lg:overflow-y-auto md:max-lg:overscroll-y-contain',
+        'md:max-lg:[@media(max-height:340px)]:pt-3 md:max-lg:[@media(max-height:340px)]:pb-1',
         // Desktop side rail 48px
-        'lg:w-12 lg:bg-card lg:py-4',
+        'lg:w-12 lg:py-4',
         className,
       )}
     >
-      <div className="contents md:flex md:flex-col md:items-center md:gap-3">
+      <div className="contents md:flex md:flex-col md:items-center md:gap-7 md:max-lg:shrink-0 md:max-lg:[@media(max-height:340px)]:gap-1 lg:gap-3">
         <NavItem
           label="Важно"
           to="/later"
@@ -57,7 +69,7 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
             {laterDueCount > 0 ? (
               <span
                 aria-hidden
-                className="absolute -top-2 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-xs font-medium text-white"
+                className="absolute -top-3 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-xs font-medium text-white lg:-top-2"
               >
                 {laterDueCount > 99 ? '99+' : laterDueCount}
               </span>
@@ -71,8 +83,8 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
           <NavIcon icon={UsersRound} active={active === 'contacts'} />
         </NavItem>
       </div>
-      {/* Reserve the logout slot so the profile tab stays in place across sections. */}
-      <div className="contents md:flex md:min-h-20 md:flex-col md:items-center md:gap-2 lg:min-h-[76px]">
+      {/* Tablet profile sits 24px above the bottom edge (Figma 537:109520). */}
+      <div className="contents md:flex md:min-h-11 md:flex-col md:items-center md:gap-2 md:max-lg:shrink-0 lg:min-h-[76px]">
         <NavItem label="Профиль" to="/profile" active={active === 'profile'}>
           <NavIcon icon={UserRound} active={active === 'profile'} />
         </NavItem>
@@ -83,7 +95,7 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
             size="icon-sm"
             aria-label="Выйти"
             title="Выйти"
-            className="hidden md:inline-flex"
+            className="hidden lg:inline-flex"
             onClick={onLogout}
           >
             <LogOut className="size-4" />
@@ -109,7 +121,8 @@ function NavIcon({
     <span
       aria-hidden
       className={cn(
-        'inline-flex size-10 items-center justify-center rounded-[8px]',
+        // Mobile/tablet плитка 44×44 r8 (Figma 455:48289/48291/48293), desktop 40×40.
+        'inline-flex size-11 items-center justify-center rounded-[8px] lg:size-10',
         active ? (attention ? 'bg-[#e0f7f9]' : 'bg-[#e2e8f0]') : 'bg-[#f8fafc]',
         attention ? 'text-[#38bdf8]' : 'text-[#64748b]',
       )}

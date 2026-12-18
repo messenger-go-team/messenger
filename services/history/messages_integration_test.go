@@ -503,12 +503,8 @@ func TestSaveMessageIntegration(t *testing.T) {
 		chat := messageChat(t, db, 0, userA, userB)
 		key := messageKey(t)
 		call(t, request(chat, userA, key, "original private body"), codes.OK)
-		// The MVP FK prevents normal removal of a sender with stored messages.
-		// Relax it only in this disposable DB to test the contract's revoked
-		// membership state while retaining the original idempotency record.
-		if _, err := db.Exec(`ALTER TABLE history.messages DROP CONSTRAINT messages_sender_membership_fk`); err != nil {
-			t.Fatal(err)
-		}
+		// v9 keeps the sender identity and original idempotency record even
+		// when current membership is revoked. Do not disable DB constraints.
 		if _, err := db.Exec(`DELETE FROM history.chat_members WHERE chat_id=$1 AND user_id=$2`, chat, userA); err != nil {
 			t.Fatal(err)
 		}
