@@ -31,20 +31,20 @@ type wsEndpoint struct {
 	fanoutCtx    context.Context
 	cancelFanout context.CancelFunc
 
-	hub            *connectionHub
-	presenceRPC    *presenceBatcher
-	broker         Broker
-	redis          *redisBroker
-	state          *redisState
-	typing         typingTracker
-	history        historyv1.HistoryServiceClient
-	historyHealth  healthpb.HealthClient
-	historyTimeout time.Duration
-	sendLimiter    *sendLimiter
-	sendRejections prometheus.Counter
-	receiptLimiter *sendLimiter
-	receiptSlots   chan struct{}
-	logger         *slog.Logger
+	hub              *connectionHub
+	presenceRPC      *presenceBatcher
+	broker           Broker
+	redis            *redisBroker
+	state            *redisState
+	typing           typingTracker
+	history          historyv1.HistoryServiceClient
+	historyReadiness *historyReadiness
+	historyTimeout   time.Duration
+	sendLimiter      *sendLimiter
+	sendRejections   prometheus.Counter
+	receiptLimiter   *sendLimiter
+	receiptSlots     chan struct{}
+	logger           *slog.Logger
 
 	mu     sync.Mutex
 	active sync.WaitGroup
@@ -59,23 +59,23 @@ func newWSEndpoint(cfg config, ready *atomic.Bool, timing wsTiming,
 	}
 	fanoutCtx, cancelFanout := context.WithCancel(context.Background())
 	return &wsEndpoint{
-		logger:         logger,
-		ready:          ready,
-		verifier:       cfg.JWTVerifier,
-		timing:         timing,
-		stopping:       make(chan struct{}),
-		fanoutCtx:      fanoutCtx,
-		cancelFanout:   cancelFanout,
-		hub:            hub,
-		presenceRPC:    newPresenceBatcher(),
-		broker:         memoryBroker{hub: hub},
-		typing:         typingTracker{byUser: make(map[string]map[string]*typingGroup)},
-		history:        history,
-		historyHealth:  historyHealth,
-		historyTimeout: cfg.HistoryRPCTimeout,
-		sendLimiter:    newSendLimiter(cfg.SendInterval, cfg.SendBurst, time.Now),
-		receiptLimiter: newSendLimiter(wsReceiptInterval, wsReceiptBurst, time.Now),
-		receiptSlots:   make(chan struct{}, wsReceiptConcurrency),
+		logger:           logger,
+		ready:            ready,
+		verifier:         cfg.JWTVerifier,
+		timing:           timing,
+		stopping:         make(chan struct{}),
+		fanoutCtx:        fanoutCtx,
+		cancelFanout:     cancelFanout,
+		hub:              hub,
+		presenceRPC:      newPresenceBatcher(),
+		broker:           memoryBroker{hub: hub},
+		typing:           typingTracker{byUser: make(map[string]map[string]*typingGroup)},
+		history:          history,
+		historyReadiness: newHistoryReadiness(fanoutCtx, historyHealth),
+		historyTimeout:   cfg.HistoryRPCTimeout,
+		sendLimiter:      newSendLimiter(cfg.SendInterval, cfg.SendBurst, time.Now),
+		receiptLimiter:   newSendLimiter(wsReceiptInterval, wsReceiptBurst, time.Now),
+		receiptSlots:     make(chan struct{}, wsReceiptConcurrency),
 		sendRejections: prometheus.NewCounter(prometheus.CounterOpts{
 			Name:        "chat_ws_message_send_rejected_total",
 			Help:        "Number of valid message.send commands rejected by Chat before calling History.",
@@ -131,7 +131,7 @@ func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Check History only after validating Origin and JWT, before reserving presence.
 	// Nginx can still retry a 503 here, but cannot move an upgraded socket.
-	if !ws.redisReadyForUpgrade() || !ws.historyReady(r.Context()) || !ws.admit() {
+	if !ws.redisReadyForUpgrade() || !ws.historyReadiness.ready(r.Context()) || !ws.admit() {
 		writeHandshakeError(w, http.StatusServiceUnavailable)
 		return
 	}

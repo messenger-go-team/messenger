@@ -9,10 +9,8 @@ import (
 	"regexp"
 	"time"
 
-	historyv1 "github.com/messenger-go-team/messenger/api/gen/history/v1"
 	"github.com/messenger-go-team/messenger/internal/metrics"
 	"github.com/prometheus/client_golang/prometheus"
-	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
 type requestLoggerKey struct{}
@@ -70,7 +68,7 @@ func newServiceHandler(logger *slog.Logger, ws *wsEndpoint) http.Handler {
 		writeHealth(w, r, http.StatusOK, "{\"status\":\"ok\"}\n")
 	})
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
-		if !ws.ready.Load() || !ws.historyReady(r.Context()) || !ws.ready.Load() ||
+		if !ws.ready.Load() || !ws.historyReadiness.ready(r.Context()) || !ws.ready.Load() ||
 			(ws.redis != nil && (!ws.redis.Ready() || !ws.state.presenceReady())) {
 			writeHealth(w, r, http.StatusServiceUnavailable, "{\"status\":\"not_ready\"}\n")
 			return
@@ -79,19 +77,6 @@ func newServiceHandler(logger *slog.Logger, ws *wsEndpoint) http.Handler {
 	})
 	mux.Handle("/ws", ws)
 	return requestLogging(logger, recoverPanic(mux))
-}
-
-// Use the same bounded gRPC service check for HTTP readiness and socket admission.
-func (ws *wsEndpoint) historyReady(ctx context.Context) bool {
-	if ws.historyHealth == nil {
-		return true
-	}
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
-	result, err := ws.historyHealth.Check(ctx, &healthpb.HealthCheckRequest{
-		Service: historyv1.HistoryService_ServiceDesc.ServiceName,
-	})
-	return err == nil && result.GetStatus() == healthpb.HealthCheckResponse_SERVING
 }
 
 func writeHealth(w http.ResponseWriter, r *http.Request, status int, body string) {

@@ -78,12 +78,14 @@ func TestChatReadinessChecksHistoryOverGRPC(t *testing.T) {
 	checkUpgrade("invalid", testOrigin, http.StatusUnauthorized, "unauthorized")
 	checkUpgrade(token, "https://foreign.invalid", http.StatusForbidden, "origin_not_allowed")
 	historyHealth.SetServingStatus(service, healthpb.HealthCheckResponse_SERVING)
+	time.Sleep(historyNotReadyTTL)
 	check("/readyz", http.StatusOK)
 	checkUpgrade(token, testOrigin, http.StatusSwitchingProtocols, "")
 	rpc.Stop()
 	if err := <-served; err != nil {
 		t.Fatal(err)
 	}
+	time.Sleep(historyReadyTTL)
 	check("/readyz", http.StatusServiceUnavailable)
 	checkUpgrade(token, testOrigin, http.StatusServiceUnavailable, "service_unavailable")
 	check("/healthz", http.StatusOK)
