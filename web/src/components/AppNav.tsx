@@ -8,6 +8,7 @@ import {
   UsersRound,
   type LucideIcon,
 } from 'lucide-react'
+import { isAndroidTwa } from '@/android/twa'
 import { Button } from '@/components/ui/button'
 import { useOptionalLaterReminders } from '@/features/later/useLaterReminders'
 import { cn } from '@/lib/utils'
@@ -30,6 +31,8 @@ interface AppNavProps {
 export function AppNav({ active, onLogout, className }: AppNavProps) {
   const reminders = useOptionalLaterReminders()
   const laterDueCount = reminders?.entries.filter((entry) => entry.status === 'due').length ?? 0
+  const needsIPhoneGap =
+    !isAndroidTwa() && typeof navigator !== 'undefined' && /\biPhone\b/.test(navigator.userAgent)
 
   return (
     <nav
@@ -38,6 +41,9 @@ export function AppNav({ active, onLogout, className }: AppNavProps) {
         'flex shrink-0 border-border bg-card',
         // Mobile bottom bar (Figma 496:84220): 375×60, плитки 44×44 с шагом 24 по центру, отступ сверху 16
         'h-[60px] w-full flex-row items-start justify-center gap-6 border-t px-1 pt-[15px]',
+        // Default viewport-fit leaves the OS inset outside the app. Add only the 6px
+        // design adjustment within the bar; the tiles still start at 16px and are 44px tall.
+        needsIPhoneGap && 'max-md:h-[66px]',
         // Tablet side rail 68px (Figma 537:109520): отступы 24/12, шаг плиток 28
         'md:h-auto md:w-[68px] md:flex-col md:items-stretch md:justify-between md:gap-0 md:border-t-0 md:border-r md:px-0 md:py-6',
         // Short landscape may lose more height to the network banner. Keep a native scroll area
