@@ -270,7 +270,8 @@ function ProfilePageContent({
         <header className="lg:border-r lg:border-border">
           <h1
             data-slot="android-profile-title"
-            className="flex h-16 items-start border-b border-border px-4 pt-5 text-xl/7 font-semibold tracking-tight md:h-[132px] md:items-center md:px-6 md:pt-6 lg:h-[108px] lg:items-start lg:justify-start lg:px-4 lg:pt-[17px] lg:font-auth lg:text-lg/6 lg:tracking-normal"
+            // Figma Sidebar Header (mobile 1527:66808 / tablet 1527:65975): заголовок 18/24, сверху 16 (планшет 40)
+            className="flex h-16 items-start border-b border-border px-4 pt-4 font-auth text-lg/6 font-semibold tracking-normal md:h-[132px] md:px-6 md:pt-10 lg:h-[108px] lg:justify-start lg:px-4 lg:pt-[17px]"
           >
             Профиль
           </h1>

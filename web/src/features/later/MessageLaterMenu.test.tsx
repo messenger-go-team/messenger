@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
@@ -95,7 +95,7 @@ describe('MessageLaterMenu', () => {
       await user.click(screen.getByRole('menuitem', { name: 'Выбрать время' }))
 
       const dialog = screen.getByRole('dialog', { name: 'Напомнить' })
-      expect(dialog).toHaveStyle({ width: '216px', left: '72px' })
+      expect(dialog).toHaveStyle({ width: '282px', left: '39px' })
       const date = within(dialog).getByLabelText('Дата')
       const hours = within(dialog).getByLabelText('Часы')
       const minutes = within(dialog).getByLabelText('Минуты')
@@ -254,7 +254,7 @@ describe('MessageLaterMenu', () => {
       const menu = screen.getByRole('menu', { name: 'Вернуться позже' }).parentElement!
       Object.defineProperty(menu, 'scrollHeight', { value: 192 })
       viewport.dispatchEvent(new Event('resize'))
-      expect(menu).toHaveStyle({ top: '130px', left: '463px', maxHeight: '284px' })
+      expect(menu).toHaveStyle({ top: '130px', left: '435px', width: '244px', maxHeight: '284px' })
 
       await user.click(screen.getByRole('menuitem', { name: 'Выбрать время' }))
       const picker = screen.getByRole('dialog', { name: 'Напомнить' })
@@ -262,8 +262,8 @@ describe('MessageLaterMenu', () => {
       viewport.dispatchEvent(new Event('resize'))
       expect(picker).toHaveStyle({
         top: '145px',
-        left: '463px',
-        width: '216px',
+        left: '397px',
+        width: '282px',
         maxHeight: '284px',
       })
 
@@ -272,8 +272,8 @@ describe('MessageLaterMenu', () => {
       viewport.dispatchEvent(new Event('resize'))
       expect(picker).toHaveStyle({
         top: '245px',
-        left: '79.5px',
-        width: '216px',
+        left: '46.5px',
+        width: '282px',
         maxHeight: '651px',
       })
 
@@ -283,6 +283,128 @@ describe('MessageLaterMenu', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it('docks the phone time picker to the selected bubble and clamps it in a short viewport', async () => {
+    const viewport = Object.assign(new EventTarget(), {
+      width: 375,
+      height: 812,
+      offsetLeft: 0,
+      offsetTop: 0,
+    })
+    vi.stubGlobal('visualViewport', viewport)
+    try {
+      const user = userEvent.setup()
+      const { getByTestId } = render(
+        <div data-message-id="message">
+          <div data-message-action-surface data-testid="bubble">
+            Сообщение
+          </div>
+          <MessageLaterMenu
+            accessToken="test"
+            chatId={INITIAL_CHAT_ID}
+            messageId="message"
+            align="end"
+            compactPill
+          />
+        </div>,
+      )
+      // Match the chat bubble selector without depending on the test-only data attribute.
+      const bubble = getByTestId('bubble')
+      vi.spyOn(bubble, 'getBoundingClientRect').mockReturnValue(new DOMRect(16, 502, 176, 60))
+      await user.click(screen.getByRole('button', { name: 'Действия с сообщением' }))
+      await user.click(screen.getByRole('menuitem', { name: 'Выбрать время' }))
+      const picker = screen.getByRole('dialog', { name: 'Напомнить' })
+      Object.defineProperty(picker, 'scrollHeight', { value: 216 })
+      act(() => {
+        viewport.dispatchEvent(new Event('resize'))
+      })
+      expect(picker).toHaveStyle({ left: '16px', top: '502px', width: '282px' })
+      Object.assign(viewport, { height: 240, offsetTop: 24 })
+      act(() => {
+        viewport.dispatchEvent(new Event('resize'))
+      })
+      expect(picker).toHaveStyle({ top: '40px', maxHeight: '224px' })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('dims only after a preset is highlighted and does not click through the dimmer', async () => {
+    const user = userEvent.setup()
+    const onOutside = vi.fn()
+    render(
+      <>
+        <button type="button" onClick={onOutside}>
+          Вне меню
+        </button>
+        <MessageLaterMenu accessToken="test" chatId={INITIAL_CHAT_ID} messageId="message" />
+      </>,
+    )
+    const trigger = screen.getByRole('button', { name: 'Действия с сообщением' })
+    const dimmer = () => document.querySelector<HTMLElement>('[data-slot="later-menu-dimmer"]')
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    expect(dimmer()).toBeNull()
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('menuitem', { name: 'Через 1 час' })).toHaveFocus()
+    expect(dimmer()).not.toBeNull()
+    await user.click(dimmer()!)
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+    expect(onOutside).not.toHaveBeenCalled()
+  })
+
+  it('marks only the held touch preset until pointer release, cancel or exit', async () => {
+    const user = userEvent.setup()
+    render(<MessageLaterMenu accessToken="test" chatId={INITIAL_CHAT_ID} messageId="message" />)
+    const trigger = screen.getByRole('button', { name: 'Действия с сообщением' })
+    await user.click(trigger)
+    const save = screen.getByRole('menuitem', { name: 'Просто сохранить' })
+    const hour = screen.getByRole('menuitem', { name: 'Через 1 час' })
+    const touch = { pointerType: 'touch', pointerId: 7, isPrimary: true, button: 0 }
+
+    fireEvent.pointerDown(hour, touch)
+    expect(hour).toHaveAttribute('data-pressed', 'true')
+    expect(save).not.toHaveAttribute('data-pressed')
+    fireEvent.pointerUp(hour, { ...touch, pointerId: 8 })
+    expect(hour).toHaveAttribute('data-pressed', 'true')
+    fireEvent.pointerUp(hour, touch)
+    expect(hour).not.toHaveAttribute('data-pressed')
+
+    fireEvent.pointerDown(save, touch)
+    fireEvent.pointerCancel(save, touch)
+    expect(save).not.toHaveAttribute('data-pressed')
+    fireEvent.pointerDown(hour, touch)
+    fireEvent.pointerLeave(hour, touch)
+    expect(hour).not.toHaveAttribute('data-pressed')
+
+    fireEvent.pointerDown(hour, touch)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('menuitem', { name: 'Через 1 час' })).not.toHaveAttribute(
+      'data-pressed',
+    )
+  })
+
+  it('Escape closes the nested calendar first, then restores the message trigger', async () => {
+    const user = userEvent.setup()
+    render(<MessageLaterMenu accessToken="test" chatId={INITIAL_CHAT_ID} messageId="message" />)
+    const trigger = screen.getByRole('button', { name: 'Действия с сообщением' })
+    await user.click(trigger)
+    await user.click(screen.getByRole('menuitem', { name: 'Выбрать время' }))
+    const dialog = screen.getByRole('dialog', { name: 'Напомнить' })
+    const date = within(dialog).getByLabelText('Дата')
+    await user.click(date)
+    expect(screen.getByRole('group', { name: 'Календарь' })).toBeVisible()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('group', { name: 'Календарь' })).not.toBeInTheDocument()
+    expect(dialog).toBeVisible()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Напомнить' })).not.toBeInTheDocument()
+    await waitFor(() => expect(trigger).toHaveFocus())
   })
 
   it('moves focus into the menu and closes the previous panel', async () => {

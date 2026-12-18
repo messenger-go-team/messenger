@@ -236,6 +236,33 @@ describe('LaterPage', () => {
     await waitFor(() => expect(trigger).toHaveFocus())
   })
 
+  it('only toggles a category through its named counter and arrow button', async () => {
+    seedLaterMocks([
+      {
+        id: '98fcaed4-d453-4cba-b561-4100fe7aa314',
+        message: MESSAGE,
+        due_at: null,
+        created_at: '2026-11-14T15:00:00Z',
+        updated_at: '2026-11-14T15:00:00Z',
+      },
+    ])
+    const user = userEvent.setup()
+    renderLater(await authValue())
+    const heading = await screen.findByRole('heading', { name: /^Без срока$/ })
+    const toggle = within(heading).getByRole('button', { name: /^Без срока$/ })
+    expect(toggle).toHaveAccessibleDescription('Напоминаний: 1')
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await user.click(within(heading).getByText('Без срока', { exact: true }))
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    toggle.focus()
+    await user.keyboard('{Enter}')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('link', { name: 'Открыть' })).not.toBeInTheDocument()
+    await user.keyboard(' ')
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: 'Открыть' })).toBeInTheDocument()
+  })
+
   it('shows empty Important state', async () => {
     seedLaterMocks([])
     const auth = await authValue()

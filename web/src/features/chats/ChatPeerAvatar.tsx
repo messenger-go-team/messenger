@@ -7,6 +7,7 @@ interface ChatPeerAvatarProps {
   username: string
   avatarVersion?: string | null
   allowOpen: boolean
+  className?: string
 }
 
 export function ChatPeerAvatar({
@@ -14,6 +15,7 @@ export function ChatPeerAvatar({
   username,
   avatarVersion,
   allowOpen,
+  className,
 }: ChatPeerAvatarProps) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [photo, setPhoto] = useState<LoadedAvatarPhoto>()
@@ -23,6 +25,7 @@ export function ChatPeerAvatar({
         userId={userId}
         username={username}
         avatarVersion={avatarVersion}
+        className={className}
         onPhotoOpen={
           allowOpen
             ? (button, loaded) => {

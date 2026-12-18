@@ -16,6 +16,7 @@ export interface ThreadMessage {
   body: string
   attachments?: readonly MessageAttachment[]
   createdAt?: string
+  queuedAt?: string
   status: ThreadMessageStatus
   errorCode?: string
   mine: boolean
@@ -135,6 +136,7 @@ export function mergeThreadMessages({
       body: item.body,
       ...(item.attachments ? { attachments: item.attachments } : {}),
       createdAt: item.createdAt,
+      queuedAt: item.queuedAt,
       status: item.status === 'failed' ? 'failed' : 'sending',
       ...(item.errorCode ? { errorCode: item.errorCode } : {}),
       mine: true,

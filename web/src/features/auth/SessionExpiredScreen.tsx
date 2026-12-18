@@ -1,11 +1,14 @@
 import { useEffect, useRef } from 'react'
 import { CircleAlert, Plus, Search } from 'lucide-react'
 import { Link } from 'react-router'
+import { isAndroidTwa } from '@/android/twa'
 import { AppNav } from '@/components/AppNav'
 import { ListSkeleton } from '@/components/ListSkeleton'
 import { ThreadPlaceholder } from '@/components/ScreenPlaceholders'
+import { cn } from '@/lib/utils'
 
 export function SessionExpiredScreen() {
+  const compactWeb = !isAndroidTwa()
   const signInLink = useRef<HTMLAnchorElement>(null)
   useEffect(() => {
     signInLink.current?.focus()
@@ -22,7 +25,12 @@ export function SessionExpiredScreen() {
               <Plus className="box-content size-4 rounded-full bg-primary p-2 text-white" />
             </div>
             <div className="flex h-10 items-center rounded-xl border border-border px-4">
-              <Search className="size-4 text-muted-foreground" />
+              <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              {compactWeb ? (
+                <span className="ml-2 hidden text-base text-muted-foreground max-md:inline">
+                  найти
+                </span>
+              ) : null}
             </div>
           </div>
           <ListSkeleton desktopSecondRow />
@@ -45,14 +53,20 @@ export function SessionExpiredScreen() {
           className="flex flex-col items-start gap-3 rounded-lg border border-border bg-card p-5 shadow-md"
         >
           <h1 id="session-expired-title" className="flex items-center gap-2 text-sm font-semibold">
-            <CircleAlert aria-hidden className="size-4 text-destructive" />
+            <CircleAlert
+              aria-hidden
+              className={cn('size-4 shrink-0 text-destructive', compactWeb && 'max-md:size-5')}
+            />
             Сессия истекла
           </h1>
           <Link
             ref={signInLink}
             to="/login"
             replace
-            className="rounded-sm text-sm text-muted-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            className={cn(
+              'rounded-sm text-sm text-muted-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring',
+              compactWeb && 'max-md:text-base',
+            )}
           >
             Зайдите снова
           </Link>

@@ -1,5 +1,15 @@
 import type { TransportState } from '@/ws'
 
+/** One compact chat label for both disruptions; browser HTTP access is independent. */
+export function compactConnectionNoticeLabel(
+  transport: TransportState,
+  browserOnline: boolean,
+): string | null {
+  return !browserOnline || transport === 'reconnecting' || transport === 'disconnected'
+    ? 'Нет соединения'
+    : null
+}
+
 /** Человекочитаемый статус соединения для баннера в окне чата. */
 export function connectionStatusLabel(transport: TransportState): string | null {
   switch (transport) {
