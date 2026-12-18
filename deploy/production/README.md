@@ -88,13 +88,13 @@ rootless Docker и приватный каталог `~/messenger-production`. �
 
 Следующие команды выполняются на VPS под учёткой `messenger-production` из
 каталога checkout, после подготовки `$RELEASE_DIR` и отдельных секретов.
-Они проверяют Compose, поднимают новую PostgreSQL и ждут её healthcheck:
+Они проверяют Compose, поднимают PostgreSQL и Redis и ждут их healthcheck:
 
 ```bash
 docker compose --project-name messenger-production --env-file ~/messenger-production/secrets.env \
   --env-file "$RELEASE_DIR/images.env" -f deploy/production/compose.yaml config --quiet
 docker compose --project-name messenger-production --env-file ~/messenger-production/secrets.env \
-  --env-file "$RELEASE_DIR/images.env" -f deploy/production/compose.yaml up -d --wait postgres
+  --env-file "$RELEASE_DIR/images.env" -f deploy/production/compose.yaml up -d --wait postgres redis
 ```
 
 До первой миграции проверьте, что база новая и пуста, и сохраните её копию.
@@ -122,19 +122,20 @@ python3 deploy/production/migrate-empty.py "$RELEASE_DIR"
 запустите сервисы с проверенными образами:
 
 ```bash
-docker compose --project-name messenger-production --env-file ~/messenger-production/secrets.env \
-  --env-file "$RELEASE_DIR/images.env" -f deploy/production/compose.yaml \
-  up -d --no-deps --no-build --pull never --wait auth history chat
-docker compose --project-name messenger-production --env-file ~/messenger-production/secrets.env \
-  --env-file "$RELEASE_DIR/images.env" -f deploy/production/compose.yaml \
-  up -d --no-deps --no-build --pull never --wait ingress
+prod_compose() {
+  env -u AUTH_IMAGE -u HISTORY_IMAGE -u CHAT_IMAGE docker compose --project-name messenger-production \
+    --env-file "$HOME/messenger-production/secrets.env" \
+    --env-file "$RELEASE_DIR/images.env" -f deploy/production/compose.yaml "$@"
+}
+prod_compose up -d --no-deps --no-build --pull never --wait auth history chat
+prod_compose up -d --no-deps --no-build --pull never --wait ingress
 ```
 
 Для этих сервисов статус `running` сам по себе не подтверждает готовность.
-Из внутреннего ingress проверьте `/readyz` каждого из `auth:8080`,
-`history:8080` и `chat:8080`, затем сверяйте ID контейнерных образов с
-digest и ревизией выбранного комплекта. Проверьте аутентификацию Redis.
-После проверки создайте и проверьте копию уже мигрированной БД.
+Из внутреннего ingress проверьте `/readyz` у `auth:8080` и `history:8080`,
+сверьте ID контейнерных образов с digest и ревизией выбранного комплекта.
+Проверьте аутентификацию Redis. Для Chat выполните отдельную проверку обеих
+реплик ниже. После проверки создайте и проверьте копию уже мигрированной БД.
 
 Для веб-сборки администратор создаёт отдельные каталоги
 `/var/lib/messenger/acme/production-web` и `production-web/releases`,
@@ -153,6 +154,109 @@ assets и возвращает относительный путь `releases/...
 относительную ссылку на этот путь. При замене веб-версии подготовьте новую
 ссылку и переименуйте её атомарно. Пока используется режим обслуживания,
 этот каталог не выдаётся посетителям.
+
+### Две реплики Chat: применение, приёмка и возврат к одной
+
+Запишите отдельно **SHA приложения** (принятый QA, из `$RELEASE_DIR/REVISION`)
+и **SHA конфигурации** (коммит checkout, из которого запускается Compose).
+Для двух реплик нужен комплект, в котором Chat возвращает 503 до
+WebSocket-upgrade при неготовом Pub/Sub или недоступном History.
+Каждая реплика Chat выполняет не более одной проверки History одновременно:
+`/readyz` и новые WebSocket используют положительный результат до 500 мс
+после ответа, но не дольше 1 с от начала запроса. При истечении срока
+реплика ждёт новой проверки (до 1 с); отрицательный результат
+переиспользуется 250 мс. Старый комплект (в том числе `f06235e`)
+с двумя репликами не используйте: для него оставьте прежнюю
+инфраструктурную конфигурацию с одной копией.
+
+Для `/ws` Nginx пробует вторую реплику при 503, ошибке соединения или
+тайм-ауте до ответа. `max_fails=0` отключает временное исключение адресов
+после неудачных попыток. Если обе реплики вернули 503, клиент получит 503.
+Восстановившаяся реплика сразу может принимать новые подключения. Docker DNS
+продолжает обновлять адреса при замене контейнеров.
+
+Внутренний Nginx ждёт данные на `/ws` 35 с. Если реплика приняла TCP
+и молчит до upgrade, внутренний Nginx успевает проверить вторую в пределах
+75 с ожидания внешнего Nginx. Chat отправляет WebSocket Ping каждые 25 с,
+в том числе когда в соединении нет сообщений.
+
+При первом запуске команды выше автоматически создают две реплики Chat.
+На уже подготовленном стенде оставьте снаружи режим обслуживания. Следующий
+блок обновляет только Chat и внутренний ingress, поэтому он допустим, **только
+если работающие Auth и History и активный веб уже из принятого QA комплекта**.
+Если проверка не проходит, остановитесь: не продолжайте блок и не открывайте
+маршрут. Переход на новый SHA выполняйте отдельной согласованной процедурой
+#220 для всей сборки, включая Auth, History и веб, с резервной копией и
+проверкой схемы рабочей БД. Не используйте для этого `migrate-empty.py`.
+
+Определите `prod_compose` как в разделе выше. Выполните блок целиком в том
+же checkout; `SHA` и `WEB_ARTIFACT_DIGEST`
+берите из принятого QA комплекта, а не с уже запущенных контейнеров:
+
+```bash
+(
+  set -euo pipefail
+  python3 deploy/production/verify-active-release.py "$SHA" "$WEB_ARTIFACT_DIGEST" "$RELEASE_DIR"
+  prod_compose config --quiet
+  prod_compose up -d --no-deps --no-build --pull never --wait redis
+  prod_compose run --rm --no-deps ingress nginx -t
+  prod_compose up -d --no-deps --no-build --pull never --wait chat
+  prod_compose up -d --no-deps --no-build --pull never --force-recreate ingress
+)
+```
+
+Команда `nginx -t` предполагает, что Auth и History уже запущены. Новый
+файл Nginx монтируется отдельно; при смене mount одного reload недостаточно.
+Не применяйте настройки staging Redis: production использует свой пароль
+и отдельную сеть. PostgreSQL, миграции, секреты и внешний Nginx эта правка
+не меняет. До проверки обеих копий не снимайте режим обслуживания ради теста.
+
+После установки веб-сборки и переключения ссылки `current` выполните
+финальную проверку для **всех** компонентов. Она обязательна
+и при первом запуске. Не открывайте маршрут при ненулевом коде выхода:
+
+```bash
+python3 deploy/production/verify-active-release.py \
+  "$SHA" "$WEB_ARTIFACT_DIGEST" "$RELEASE_DIR" --include-chat
+```
+
+Проверка сверяет активный `current` внутри `releases` (SHA и digest веба),
+а также ID запущенных образов с образом, закреплённым по digest в комплекте,
+и его OCI-меткой ревизии. Затем выполните функциональную приёмку:
+
+1. `prod_compose ps chat` должен показать две healthy-реплики. Сверьте
+   digest и метку `org.opencontainers.image.revision` каждого образа с
+   принятым приложением. Через внутренний ingress проверьте `/readyz` по
+   **отдельному адресу каждого контейнера** в общей сети, а не только по
+   имени `chat`, которое может вернуть один из адресов.
+2. Запустите две авторизованные тестовые WebSocket-сессии с Origin
+   `https://tidingm.ru`. Для проверки до открытия используйте внутренний
+   ingress по SSH-туннелю на `127.0.0.1:18081`; не публикуйте этот порт
+   и не ослабляйте проверку Origin. Держите сессии открытыми одновременно,
+   отправьте сообщение и проверьте получение второй сессией. После
+   закрытия сопоставьте request ID и адреса реплик в
+   `prod_compose logs ingress`: нужны две строки `chat_ws` со статусом
+   101 и **разными адресами успешного upstream**. `upstream` и
+   `upstream_status` содержат списки попыток в одинаковом порядке:
+   засчитывайте только последний адрес, если последний upstream-статус
+   равен 101. Например, `A, B` с `503, 101` и `B` с `101` подтверждают
+   одну реплику (B), а не две. Не сохраняйте токены в отчёте.
+3. Только до публичного открытия, на тестовых сессиях, остановите одну
+   копию (`docker stop --time 15 messenger-production-chat-2`), проверьте
+   переподключение к оставшейся и догрузку истории. Верните вторую:
+   `prod_compose up -d --no-deps --no-build --pull never --wait chat`.
+   Повторите проверку двух upstream и зафиксируйте оба SHA. После открытия
+   повторите короткий HTTPS/WSS smoke без остановки контейнеров.
+
+Если любая проверка не проходит, оставайтесь в режиме обслуживания.
+Для возврата к одной копии на той же версии приложения:
+`prod_compose up -d --no-deps --no-build --pull never --wait --scale chat=1 chat`.
+Затем проверьте HTTPS/WSS. Если проблема во внутреннем ingress, вернитесь к
+предыдущему checkout конфигурации и принудительно пересоздайте только
+ingress с теми же `images.env`. До исправления используйте предыдущий
+checkout или явно передавайте `--scale chat=1` при каждом повторном запуске
+Chat: новая конфигурация по умолчанию поднимет две копии. Том, образы
+и схему БД при этом откате не меняйте.
 
 Первый публичный релиз требует проверки TLS, HTTPS и авторизованного WSS.
 Результаты и SHA фиксируются в #220.
@@ -178,9 +282,11 @@ webroot `/var/lib/messenger/acme` на хосте. Затем включаетс
 reload внешнего Nginx. Проверьте таймер Certbot и пробное продление с
 deploy-hook, затем убедитесь, что Nginx действительно перечитал сертификат.
 
-Перед включением маршрута в #220 проверенный веб-релиз размещается в
-`/var/www/acme/production-web`, затем `production-route.inc` заменяется
-содержимым `edge-route.conf`. При публичном релизе `production-http.inc`
+Перед включением маршрута в #220 проверьте, что `current` указывает на
+установленный QA-комплект и финальная команда `verify-active-release.py`
+с `--include-chat` успешна для выбранного SHA. При ошибке оставьте режим
+обслуживания. Затем `production-route.inc` заменяется содержимым
+`edge-route.conf`. При публичном релизе `production-http.inc`
 заменяется содержимым `edge-http-release.conf`, который сохраняет ACME и
 перенаправляет остальные HTTP-запросы на HTTPS с кодом 308. При сбое верните `edge-maintenance.conf`,
 проверьте `nginx -t`, выполните reload и убедитесь в ответе 503. Внутренние

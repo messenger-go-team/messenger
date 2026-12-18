@@ -5,8 +5,12 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
 
 	historyv1 "github.com/messenger-go-team/messenger/api/gen/history/v1"
 	"google.golang.org/grpc"
@@ -37,9 +41,9 @@ func TestChatReadinessChecksHistoryOverGRPC(t *testing.T) {
 	var ready atomic.Bool
 	ready.Store(true)
 	logger := newLogger(io.Discard, "chat", cfg.LogLevel)
-	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), historyv1.NewHistoryServiceClient(conn), logger)
+	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), historyv1.NewHistoryServiceClient(conn), healthpb.NewHealthClient(conn), logger)
 	t.Cleanup(ws.stopAccepting)
-	handler := newServiceHandler(&ready, logger, ws, healthpb.NewHealthClient(conn))
+	handler := newServiceHandler(logger, ws)
 
 	check := func(path string, want int) {
 		t.Helper()
@@ -49,13 +53,40 @@ func TestChatReadinessChecksHistoryOverGRPC(t *testing.T) {
 			t.Fatalf("%s = %d, want %d: %s", path, result.Code, want, result.Body.String())
 		}
 	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	token := signTestToken(t, time.Now().Add(time.Minute))
+	checkUpgrade := func(token, origin string, want int, code string) {
+		t.Helper()
+		dialer := websocket.Dialer{HandshakeTimeout: 3 * time.Second}
+		headers := testWSHeaders(token)
+		headers.Set("Origin", origin)
+		socket, resp, err := dialer.DialContext(t.Context(), "ws"+strings.TrimPrefix(server.URL, "http")+"/ws", headers)
+		if socket != nil {
+			_ = socket.Close()
+		}
+		if resp == nil || resp.StatusCode != want {
+			t.Fatalf("upgrade response = %v, want %d (err: %v)", resp, want, err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if want != http.StatusSwitchingProtocols {
+			assertHandshakeError(t, resp, want, code, token)
+		}
+	}
 	check("/readyz", http.StatusServiceUnavailable)
+	checkUpgrade(token, testOrigin, http.StatusServiceUnavailable, "service_unavailable")
+	checkUpgrade("invalid", testOrigin, http.StatusUnauthorized, "unauthorized")
+	checkUpgrade(token, "https://foreign.invalid", http.StatusForbidden, "origin_not_allowed")
 	historyHealth.SetServingStatus(service, healthpb.HealthCheckResponse_SERVING)
+	time.Sleep(historyNotReadyTTL)
 	check("/readyz", http.StatusOK)
+	checkUpgrade(token, testOrigin, http.StatusSwitchingProtocols, "")
 	rpc.Stop()
 	if err := <-served; err != nil {
 		t.Fatal(err)
 	}
+	time.Sleep(historyReadyTTL)
 	check("/readyz", http.StatusServiceUnavailable)
+	checkUpgrade(token, testOrigin, http.StatusServiceUnavailable, "service_unavailable")
 	check("/healthz", http.StatusOK)
 }

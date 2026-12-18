@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
-import { connectionStatusLabel } from '@/features/chats/connectionStatus'
+import {
+  compactConnectionNoticeLabel,
+  connectionStatusLabel,
+} from '@/features/chats/connectionStatus'
 import { useWs } from '@/features/ws/useWs'
+import { useBrowserOnline } from '@/lib/useBrowserOnline'
+import { cn } from '@/lib/utils'
 import type { TransportState } from '@/ws'
-
-function readOnline(): boolean {
-  return typeof navigator === 'undefined' ? true : navigator.onLine
-}
 
 /** Баннер только при реальном сбое, не на штатном connecting/idle. */
 function disruptionLabel(transport: TransportState, online: boolean): string | null {
@@ -27,25 +27,18 @@ function disruptionLabel(transport: TransportState, online: boolean): string | n
  */
 export function NetworkStatusBanner() {
   const { snapshot } = useWs()
-  const [online, setOnline] = useState(readOnline)
-
-  useEffect(() => {
-    const onOnline = () => setOnline(true)
-    const onOffline = () => setOnline(false)
-    window.addEventListener('online', onOnline)
-    window.addEventListener('offline', onOffline)
-    return () => {
-      window.removeEventListener('online', onOnline)
-      window.removeEventListener('offline', onOffline)
-    }
-  }, [])
+  const online = useBrowserOnline()
 
   const label = disruptionLabel(snapshot.transport, online)
   if (!label) return null
 
   return (
     <div
-      className="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100"
+      className={cn(
+        'shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-100',
+        compactConnectionNoticeLabel(snapshot.transport, online) &&
+          'max-md:group-has-[[data-slot=mobile-chat-offline-status]]/app-shell:hidden',
+      )}
       role="status"
       data-testid="network-status-banner"
     >

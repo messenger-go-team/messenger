@@ -3,20 +3,23 @@ import type { ReactNode } from 'react'
 import androidWordmark from '@/assets/android-tiding-wordmark.png'
 import tidingWordmark from '@/assets/tiding-wordmark.svg'
 import { cn } from '@/lib/utils'
+import './auth-layout.css'
 
 interface AuthLayoutProps {
   title: string
   footer?: ReactNode
+  compactPhoneLogin?: boolean
   children: ReactNode
 }
 
 /** Общая оболочка экранов входа, регистрации и управления паролем. */
-export function AuthLayout({ title, footer, children }: AuthLayoutProps) {
+export function AuthLayout({ title, footer, compactPhoneLogin, children }: AuthLayoutProps) {
   const androidTwa = isAndroidTwa()
 
   return (
     <main
       data-slot="auth-screen"
+      data-compact-phone-login={compactPhoneLogin && !androidTwa ? '' : undefined}
       className="flex h-full min-h-0 justify-center overflow-y-auto overscroll-y-contain bg-[var(--auth-surface)] px-4 py-8 font-auth md:py-12 lg:py-16"
     >
       <div
@@ -27,7 +30,7 @@ export function AuthLayout({ title, footer, children }: AuthLayoutProps) {
           data-slot="auth-brand"
           className={cn(
             'flex w-full max-w-[272px] flex-col items-center gap-2 text-center',
-            // Keep the 194px web brand slot so the new mark does not move the heading or form.
+            // Keep the #408 brand anchor outside short phone sign-in.
             !androidTwa && 'min-h-[194px] shrink-0 gap-3 pt-[26px] md:pt-[59px] lg:pt-[6px]',
           )}
         >
@@ -71,7 +74,10 @@ export function AuthLayout({ title, footer, children }: AuthLayoutProps) {
               {children}
             </section>
             {footer ? (
-              <p className="px-1 text-center text-xs leading-4 tracking-[0.024px] text-[color:var(--auth-muted)]">
+              <p
+                data-slot="auth-footer"
+                className="px-1 text-center text-xs leading-4 tracking-[0.024px] text-[color:var(--auth-muted)]"
+              >
                 {footer}
               </p>
             ) : null}

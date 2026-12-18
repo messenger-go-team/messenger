@@ -19,6 +19,7 @@ import { hasFieldErrors, validateCredentials } from '@/features/auth/validation'
 /** Экран входа по username и паролю (SPEC FR-AUTH / FR-WEB-1). */
 export function LoginPage() {
   const { login, logout, logoutError, isAuthenticated, isReady, sessionLoadError } = useAuth()
+  const androidTwa = isAndroidTwa()
   const navigate = useNavigate()
   const usernameId = useId()
   const passwordId = useId()
@@ -82,7 +83,14 @@ export function LoginPage() {
   return (
     <AuthLayout
       title="Вход"
-      footer="Нажимая «Вход» вы принимаете политику конфиденциальности, пользовательское соглашение и правило персональных рекомендаций"
+      compactPhoneLogin
+      footer={
+        <>
+          Нажимая «Вход» вы принимаете политику конфиденциальности, пользовательское соглашение
+          {!androidTwa ? <br className="md:hidden" /> : null}{' '}
+          <span>и правило персональных рекомендаций</span>
+        </>
+      }
     >
       <form
         data-slot="android-login-form"
