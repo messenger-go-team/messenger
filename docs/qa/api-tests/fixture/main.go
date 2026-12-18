@@ -99,6 +99,8 @@ func grants() {
 	h := db("history")
 	defer func() { _ = h.Close() }()
 	exec(h, `GRANT USAGE ON SCHEMA history TO api_history_runtime; GRANT SELECT,INSERT ON history.chats,history.chat_members,history.personal_chat_pairs,history.messages,history.later_entries TO api_history_runtime; GRANT UPDATE(last_seq) ON history.chats TO api_history_runtime; GRANT UPDATE(last_read_seq,last_delivered_seq,public_last_read_seq,public_last_delivered_seq) ON history.chat_members TO api_history_runtime; GRANT UPDATE(id) ON history.messages TO api_history_runtime; GRANT UPDATE(due_at,state,updated_at) ON history.later_entries TO api_history_runtime; GRANT SELECT, INSERT, UPDATE, DELETE ON history.attachments TO api_history_runtime`)
+	exec(h, `GRANT SELECT ON history.group_member_state, history.group_membership_periods TO api_history_runtime;
+ GRANT EXECUTE ON FUNCTION history.start_group_membership(uuid,uuid,text) TO api_history_runtime`)
 	certs()
 }
 func bootstrap() {
