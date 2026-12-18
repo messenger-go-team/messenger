@@ -43,6 +43,7 @@ func historyDatabase(t *testing.T) *sql.DB {
 	t.Helper()
 	db := historyDatabaseV8(t)
 	applyHistoryMigration(t, db, "000009_group_membership")
+	applyHistoryMigration(t, db, "000010_message_replies")
 	return db
 }
 

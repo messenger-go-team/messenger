@@ -21,8 +21,10 @@ func TestWSAttachmentMessageSize(t *testing.T) {
 	attachments := make([]*historyv1.Attachment, len(ids))
 	for i := range ids {
 		ids[i] = newWSEventID()
+		// Conservatively combine the longest allowed MIME and the optional
+		// thumbnail marker for the serialization budget.
 		attachments[i] = &historyv1.Attachment{
-			Id: ids[i], FileName: strings.Repeat("<", 255), MediaType: "image/jpeg", SizeBytes: wsMaxMessageSeq, HasThumbnail: true,
+			Id: ids[i], FileName: strings.Repeat("<", 255), MediaType: "application/pdf", SizeBytes: wsMaxMessageSeq, HasThumbnail: true,
 		}
 	}
 	files, ok := savedWSAttachments(ids, attachments)
@@ -40,8 +42,15 @@ func TestWSAttachmentMessageSize(t *testing.T) {
 		},
 	}
 	raw, err := json.Marshal(event)
-	if err != nil || len(raw) > wsMaxMessageBytes {
-		t.Fatalf("maximum-sized message.new: %d bytes, error %v", len(raw), err)
+	if err != nil || len(raw) > wsMaxMessageBytes || strings.Contains(string(raw), "has_reply") {
+		t.Fatalf("maximum-sized ordinary message.new: %d bytes, error %v", len(raw), err)
+	}
+	payload := event.Payload.(wsNewPayload)
+	payload.HasReply = true
+	event.Payload = payload
+	reply, err := json.Marshal(event)
+	if err != nil || len(reply) > wsMaxMessageBytes || len(reply) != len(raw)+17 {
+		t.Fatalf("maximum-sized reply message.new: %d bytes (ordinary %d), error %v", len(reply), len(raw), err)
 	}
 }
 

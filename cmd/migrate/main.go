@@ -324,6 +324,15 @@ func (d *checkedDownDriver) check() error {
 				return errors.New("group data or retained authors prevent History v9 downgrade")
 			}
 		}
+		if d.service == "history" && version == 10 {
+			var exists bool
+			if err := d.database.QueryRow(`SELECT EXISTS (SELECT FROM history.messages WHERE reply_to_message_id IS NOT NULL)`).Scan(&exists); err != nil {
+				return fmt.Errorf("check saved replies before rollback: %w", err)
+			}
+			if exists {
+				return errors.New("saved replies prevent History v10 downgrade")
+			}
+		}
 		body, _, err := d.source.ReadDown(uint(version))
 		if err != nil {
 			return fmt.Errorf("read rollback migration %d: %w", version, err)
@@ -343,14 +352,17 @@ func (d *checkedDownDriver) check() error {
 	return nil
 }
 
-// A v9 lock refusal occurs before any DDL. golang-migrate already marked
-// the target version dirty; restore v8 only for this known rollback.
+// Known lock refusals occur before any DDL. golang-migrate already
+// marked the target version dirty; restore the known previous clean version.
 type historyUpDriver struct{ migratedb.Driver }
 
 func (d *historyUpDriver) Run(body io.Reader) error {
 	err := d.Driver.Run(body)
-	if migrationSQLState(err) == "P0252" {
+	switch migrationSQLState(err) {
+	case "P0252":
 		return restoreVetoedVersion(d.Driver, err, 9, 8)
+	case "P0254":
+		return restoreVetoedVersion(d.Driver, err, 10, 9)
 	}
 	return err
 }
@@ -371,6 +383,8 @@ func (d *checkedDownDriver) Run(body io.Reader) error {
 		vetoedVersion = 6
 	case "P0251", "P0253":
 		vetoedVersion = 9
+	case "P0255", "P0256":
+		vetoedVersion = 10
 	default:
 		return err
 	}

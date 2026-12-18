@@ -107,7 +107,11 @@ func (f *readingFixture) request(t *testing.T, method, path, user, body string, 
 			}
 		}
 	}
-	if want < 400 && res.Header.Get("Cache-Control") != "no-store" {
+	cache := "no-store"
+	if req.URL.Query().Get("include_reply_quote") == "true" && want < 400 {
+		cache = "private, no-store"
+	}
+	if want < 400 && res.Header.Get("Cache-Control") != cache {
 		t.Fatal("personal data response is cacheable")
 	}
 	return data

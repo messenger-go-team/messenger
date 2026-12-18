@@ -61,11 +61,14 @@ func readingRoutes(register func(string, http.Handler), service *reading.Service
 		return nil
 	})
 	handle("GET /chats/{chat_id}/messages/{message_id}/context", func(w http.ResponseWriter, r *http.Request, user string) error {
-		limit, err := readContextLimit(r.URL.RawQuery)
+		limit, includeReplyQuote, err := readContextQuery(r.URL.RawQuery)
 		if err != nil {
 			return err
 		}
-		window, err := service.MessageContext(r.Context(), r.PathValue("chat_id"), user, r.PathValue("message_id"), limit)
+		if includeReplyQuote {
+			w.Header().Set("Cache-Control", "private, no-store")
+		}
+		window, err := service.MessageContext(r.Context(), r.PathValue("chat_id"), user, r.PathValue("message_id"), limit, includeReplyQuote)
 		if err != nil {
 			return err
 		}
@@ -158,19 +161,31 @@ func readSearchQuery(raw string) (reading.SearchQuery, error) {
 	return q, nil
 }
 
-func readContextLimit(raw string) (int, error) {
-	if raw == "" {
-		return 50, nil
-	}
+func readContextQuery(raw string) (int, bool, error) {
+	limit := 50
+	var includeReplyQuote bool
 	values, err := url.ParseQuery(raw)
-	if err != nil || len(values) != 1 {
-		return 0, chats.ErrInvalid
+	if err != nil {
+		return 0, false, chats.ErrInvalid
 	}
-	limit, err := readQueryInteger(values["limit"])
-	if err != nil || limit < 1 || limit > 100 {
-		return 0, chats.ErrInvalid
+	for name, entries := range values {
+		switch name {
+		case "limit":
+			n, err := readQueryInteger(entries)
+			if err != nil || n < 1 || n > 100 {
+				return 0, false, chats.ErrInvalid
+			}
+			limit = int(n)
+		case "include_reply_quote":
+			if len(entries) != 1 || entries[0] != "true" {
+				return 0, false, chats.ErrInvalid
+			}
+			includeReplyQuote = true
+		default:
+			return 0, false, chats.ErrInvalid
+		}
 	}
-	return int(limit), nil
+	return limit, includeReplyQuote, nil
 }
 
 func readQueryInteger(entries []string) (int64, error) {

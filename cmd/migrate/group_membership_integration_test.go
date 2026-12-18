@@ -10,9 +10,7 @@ import (
 
 func testHistoryGroupMembershipRollback(t *testing.T) {
 	cfg, db := newMigrationTestDatabase(t)
-	if err := migrateService("history", directionUp, 1, cfg); err != nil {
-		t.Fatal(err)
-	}
+	applyHistoryV9ForGroupTest(t, cfg)
 	if err := migrateService("history", directionDown, 1, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -26,9 +24,7 @@ INSERT INTO history.chat_members(chat_id,user_id,role,last_read_seq,last_deliver
 VALUES ('11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222','member',1,1);
 INSERT INTO history.messages(chat_id,seq,sender_id,client_msg_id,body)
 VALUES ('11111111-1111-4111-8111-111111111111',1,'22222222-2222-4222-8222-222222222222',gen_random_uuid(),'before v9')`)
-	if err := migrateService("history", directionUp, 1, cfg); err != nil {
-		t.Fatal(err)
-	}
+	applyHistoryV9ForGroupTest(t, cfg)
 	assertMigrationTestInt(t, db, "SELECT count(*) FROM history.chat_participants", 1)
 	assertMigrationTestInt(t, db, "SELECT count(*) FROM history.messages WHERE body = 'before v9'", 1)
 	assertMigrationTestInt(t, db, "SELECT count(*) FROM history.chat_members WHERE last_read_seq=1 AND last_delivered_seq=1", 1)
@@ -40,9 +36,7 @@ VALUES ('11111111-1111-4111-8111-111111111111',1,'22222222-2222-4222-8222-222222
 	execMigrationTestSQL(t, db, "UPDATE history.chats SET last_seq=2 WHERE id=$1", chat)
 	execMigrationTestSQL(t, db, `INSERT INTO history.messages(chat_id,seq,sender_id,client_msg_id,body)
 		VALUES ($1,2,$2,gen_random_uuid(),'after downgrade')`, chat, user)
-	if err := migrateService("history", directionUp, 1, cfg); err != nil {
-		t.Fatal(err)
-	}
+	applyHistoryV9ForGroupTest(t, cfg)
 
 	// The first group's insert is invisible to rollback preflight. The SQL
 	// guard must recheck after it acquires the exclusive lock and not leave
@@ -111,9 +105,7 @@ func waitForGroupMigrationLockRetry(t *testing.T, ctx context.Context, db *sql.D
 
 func testHistoryGroupMembershipLockContention(t *testing.T) {
 	cfg, db := newMigrationTestDatabase(t)
-	if err := migrateService("history", directionUp, 1, cfg); err != nil {
-		t.Fatal(err)
-	}
+	applyHistoryV9ForGroupTest(t, cfg)
 	if err := migrateService("history", directionDown, 1, cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -177,10 +169,28 @@ func testHistoryGroupMembershipLockContention(t *testing.T) {
 			if err := tx.Commit(); err != nil {
 				t.Fatal(err)
 			}
-			if err := migrateService("history", tc.direction, 1, cfg); err != nil {
+			if tc.direction == directionUp {
+				if err := migrateService("history", directionUp, 1, cfg); err != nil {
+					t.Fatal("migration did not succeed after reader committed:", err)
+				}
+				assertMigrationTestInt(t, db, "SELECT version FROM history_schema_migrations WHERE NOT dirty", 10)
+				if err := migrateService("history", directionDown, 1, cfg); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := migrateService("history", directionDown, 1, cfg); err != nil {
 				t.Fatal("migration did not succeed after reader committed:", err)
 			}
 			assertMigrationTestInt(t, db, "SELECT version FROM history_schema_migrations WHERE NOT dirty", tc.after)
 		})
+	}
+}
+
+func applyHistoryV9ForGroupTest(t *testing.T, cfg databaseConfig) {
+	t.Helper()
+	if err := migrateService("history", directionUp, 1, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateService("history", directionDown, 1, cfg); err != nil {
+		t.Fatal(err)
 	}
 }

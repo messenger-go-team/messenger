@@ -40,6 +40,7 @@ type wsNewPayload struct {
 	SenderID    string                        `json:"sender_id"`
 	Body        string                        `json:"body"`
 	Attachments []messageattachments.Metadata `json:"attachments,omitempty"`
+	HasReply    bool                          `json:"has_reply,omitempty"`
 }
 
 type wsErrorPayload struct {
@@ -87,13 +88,23 @@ func (ws *wsEndpoint) handleWSCommand(ctx context.Context, socket *socketSession
 	}
 	var saved *historyv1.SaveMessageResponse
 	var err error
-	if len(cmd.attachmentIDs) != 0 {
+	isReply, hasAttachments := cmd.replyToMessageID != "", len(cmd.attachmentIDs) != 0
+	switch {
+	case isReply:
+		// Never retry a reply through either legacy RPC: doing so loses the
+		// original and can commit an ordinary message instead.
+		var result *historyv1.SaveReplyResponse
+		result, err = ws.history.SaveReply(rpcCtx, &historyv1.SaveReplyRequest{
+			Message: request, ReplyToMessageId: cmd.replyToMessageID,
+		})
+		saved = result.GetSaved()
+	case hasAttachments:
 		// Older History versions ignored attachment_ids in SaveMessage.
 		// A distinct RPC fails before any write, even during a rolling rollback.
 		var result *historyv1.SaveMessageWithAttachmentsResponse
 		result, err = ws.history.SaveMessageWithAttachments(rpcCtx, &historyv1.SaveMessageWithAttachmentsRequest{Message: request})
 		saved = result.GetSaved()
-	} else {
+	default:
 		saved, err = ws.history.SaveMessage(rpcCtx, request)
 	}
 	saveDuration := time.Since(saveStarted).Seconds()
@@ -104,10 +115,7 @@ func (ws *wsEndpoint) handleWSCommand(ctx context.Context, socket *socketSession
 			return
 		}
 		rpcCode := status.Code(err)
-		code := saveWSErrorCode(rpcCode)
-		if rpcCode == codes.Unimplemented && len(cmd.attachmentIDs) != 0 {
-			code = "temporarily_unavailable"
-		}
+		code := saveWSErrorCode(rpcCode, isReply, hasAttachments)
 		if code == "internal_error" {
 			ws.logger.Warn("history rejected message save", "grpc_code", rpcCode.String())
 		}
@@ -153,6 +161,7 @@ func (ws *wsEndpoint) handleWSCommand(ctx context.Context, socket *socketSession
 		SenderID:     socket.userID,
 		Body:         cmd.body,
 		Attachments:  attachments,
+		HasReply:     isReply,
 	})
 	data, err := json.Marshal(event)
 	if err != nil || len(data) > wsMaxMessageBytes {
@@ -182,7 +191,13 @@ func savedWSAttachments(ids []string, saved []*historyv1.Attachment) ([]messagea
 	return files, true
 }
 
-func saveWSErrorCode(code codes.Code) string {
+func saveWSErrorCode(code codes.Code, isReply, hasAttachments bool) string {
+	if isReply && code == codes.NotFound {
+		return "reply_unavailable"
+	}
+	if code == codes.Unimplemented && (isReply || hasAttachments) {
+		return "temporarily_unavailable"
+	}
 	switch code {
 	case codes.InvalidArgument:
 		return "invalid_payload"
@@ -225,6 +240,11 @@ func (ws *wsEndpoint) replyWSErrorPayload(socket *socketSession, cmd wsCommand, 
 		payload.Message = "Курсор вне допустимого диапазона."
 	case "idempotency_conflict":
 		payload.Message = "Этот идентификатор уже использован с другим текстом или вложениями."
+		if cmd.replyToMessageID != "" {
+			payload.Message = "Этот идентификатор уже использован с другими параметрами."
+		}
+	case "reply_unavailable":
+		payload.Message = "Исходное сообщение недоступно."
 	case "attachment_unavailable":
 		payload.Message = "Одно или несколько вложений недоступны."
 	case wsRateLimited:
