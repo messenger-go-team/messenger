@@ -356,7 +356,7 @@ func TestPresenceRejectsStateAndSocketsNewerThanAuthorizationLookup(t *testing.T
 		}
 	}})
 	cfg := testConfig(t)
-	ws := newWSEndpoint(cfg, &atomic.Bool{}, defaultWSTiming(), client, newLogger(io.Discard, "chat", cfg.LogLevel))
+	ws := newWSEndpoint(cfg, &atomic.Bool{}, defaultWSTiming(), client, nil, newLogger(io.Discard, "chat", cfg.LogLevel))
 	t.Cleanup(ws.cancelFanout)
 	alice, user := registerPresenceTestSocket(t, ws, fanoutAlice)
 	done := make(chan struct{})
@@ -398,7 +398,7 @@ func TestPresenceDropsQueuedStateOnTransitionAndHistoryFailure(t *testing.T) {
 		return testPresencePair(user), nil
 	}})
 	cfg := testConfig(t)
-	ws := newWSEndpoint(cfg, &atomic.Bool{}, defaultWSTiming(), client, newLogger(io.Discard, "chat", cfg.LogLevel))
+	ws := newWSEndpoint(cfg, &atomic.Bool{}, defaultWSTiming(), client, nil, newLogger(io.Discard, "chat", cfg.LogLevel))
 	t.Cleanup(ws.cancelFanout)
 	alice, user := registerPresenceTestSocket(t, ws, fanoutAlice)
 
@@ -541,7 +541,7 @@ func TestPresenceWriterDropsExpiredQueuedGrant(t *testing.T) {
 		return testPresencePair(user), nil
 	}})
 	cfg := testConfig(t)
-	ws := newWSEndpoint(cfg, &atomic.Bool{}, defaultWSTiming(), client, newLogger(io.Discard, "chat", cfg.LogLevel))
+	ws := newWSEndpoint(cfg, &atomic.Bool{}, defaultWSTiming(), client, nil, newLogger(io.Discard, "chat", cfg.LogLevel))
 	t.Cleanup(ws.cancelFanout)
 	alice, viewer := registerPresenceTestSocket(t, ws, fanoutAlice)
 	if !ws.refreshPresence(viewer) {
@@ -656,7 +656,7 @@ func TestPresenceBackoffCoalescesWakeups(t *testing.T) {
 		timing := defaultWSTiming()
 		timing.presenceRefresh = time.Second
 		calls := make(chan time.Time, 16)
-		ws := newWSEndpoint(cfg, &atomic.Bool{}, timing, unavailablePresenceClient{calls: calls}, newLogger(io.Discard, "chat", cfg.LogLevel))
+		ws := newWSEndpoint(cfg, &atomic.Bool{}, timing, unavailablePresenceClient{calls: calls}, nil, newLogger(io.Discard, "chat", cfg.LogLevel))
 		t.Cleanup(ws.cancelFanout)
 		_, user := registerPresenceTestSocket(t, ws, fanoutAlice)
 		done := make(chan struct{})
@@ -836,7 +836,7 @@ func TestPresenceGrantWaitsForLastTabFrame(t *testing.T) {
 		},
 	})
 	cfg := testConfig(t)
-	ws := newWSEndpoint(cfg, &atomic.Bool{}, defaultWSTiming(), client, newLogger(io.Discard, "chat", cfg.LogLevel))
+	ws := newWSEndpoint(cfg, &atomic.Bool{}, defaultWSTiming(), client, nil, newLogger(io.Discard, "chat", cfg.LogLevel))
 	t.Cleanup(ws.cancelFanout)
 	first, viewer := registerPresenceTestSocket(t, ws, fanoutAlice)
 	second, _ := registerPresenceTestSocket(t, ws, fanoutAlice)

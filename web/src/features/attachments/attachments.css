@@ -762,6 +762,70 @@
   display: none;
 }
 
+.attachment-photo-save-trigger {
+  grid-column: 3;
+}
+
+.attachment-photo-save-positioner {
+  z-index: 86;
+}
+
+.attachment-photo-save-menu {
+  display: grid;
+  width: min(244px, calc(100vw - 16px));
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--shadow-md);
+  outline: none;
+}
+
+.attachment-photo-save-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 8px;
+  border-radius: 6px;
+  color: var(--foreground);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.attachment-photo-save-item:is([data-highlighted], :first-child:not([data-disabled])) {
+  background: var(--muted);
+}
+
+.attachment-photo-save-menu:has(.attachment-photo-save-item[data-highlighted]:not(:first-child))
+  .attachment-photo-save-item:first-child:not([data-highlighted]) {
+  background: transparent;
+}
+
+.attachment-photo-save-item[data-disabled] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.attachment-photo-save-item svg {
+  width: 18px;
+  height: 18px;
+  color: var(--muted-foreground);
+}
+
+.attachment-photo-share-error {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 64px;
+  inset-inline: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--foreground);
+  text-align: center;
+}
+
 .attachment-photo-count {
   grid-column: 2;
   text-align: center;

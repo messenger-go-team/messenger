@@ -1,0 +1,34 @@
+@media (width < 580px) {
+  [data-slot='auth-screen'][data-compact-phone-login] {
+    container: compact-phone-login / size;
+  }
+}
+
+/*
+ * Use the real scroller size: Safari bars and the keyboard can shrink it
+ * independently of the layout viewport. Its 64px of padding leaves 616–796px
+ * of content at app heights 680–860px. Restore the retained #408 spacing
+ * across that 180px range rather than jumping as browser bars move.
+ */
+@container compact-phone-login (height <= 796px) {
+  [data-slot='auth-column'] {
+    --phone-login-slack: max(0px, calc(100cqh - 616px));
+  }
+
+  [data-slot='auth-column'],
+  [data-slot='auth-title'] {
+    gap: clamp(20px, calc(20px + var(--phone-login-slack) * 0.111111), 40px);
+  }
+
+  [data-slot='auth-content'] {
+    gap: clamp(20px, calc(20px + var(--phone-login-slack) * 0.066667), 32px);
+  }
+
+  [data-slot='auth-brand'] {
+    min-height: clamp(126px, calc(126px + var(--phone-login-slack) * 0.377778), 194px);
+  }
+
+  [data-slot='auth-card'] {
+    padding-block: clamp(16px, calc(16px + var(--phone-login-slack) * 0.133333), 40px);
+  }
+}

@@ -28,7 +28,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		return fmt.Errorf("listen HTTP: %w", err)
 	}
 	var ready atomic.Bool
-	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), historyv1.NewHistoryServiceClient(history), logger)
+	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), historyv1.NewHistoryServiceClient(history), healthpb.NewHealthClient(history), logger)
 	if cfg.RedisURL != "" {
 		broker, err := newRedisBroker(redisBrokerConfig{URL: cfg.RedisURL, Prefix: cfg.RedisPrefix}, ws.hub, logger)
 		if err != nil {
@@ -42,7 +42,7 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 		}()
 		ws.setRedisBroker(broker)
 	}
-	handler := newServiceHandler(&ready, logger, ws, healthpb.NewHealthClient(history))
+	handler := newServiceHandler(logger, ws)
 	server := newHTTPServer(cfg, handler, logger)
 	return serve(ctx, server, listener, ws, cfg.ShutdownTimeout, logger)
 }

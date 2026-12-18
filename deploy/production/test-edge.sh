@@ -2,6 +2,7 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+image='nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae'
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/cert" "$work/acme/.well-known/acme-challenge"
@@ -36,7 +37,7 @@ for mode in maintenance route; do
     --mount "type=bind,src=$work/acme,dst=/var/www/acme,readonly" \
     -e "EXPECTED_STATUS=$expected_status" \
     -e "EXPECTED_HTTPS_STATUS=$expected_https_status" \
-    nginx:alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae \
+    "$image" \
     sh -ec '
       nginx -t
       nginx
@@ -54,3 +55,5 @@ for mode in maintenance route; do
       printf "%s\n" "$tls_response" | grep -q "HTTP/1.1 $EXPECTED_HTTPS_STATUS"
     '
 done
+
+bash "$root/test-chat-ingress.sh" "$image"

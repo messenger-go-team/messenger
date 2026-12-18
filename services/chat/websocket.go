@@ -15,6 +15,7 @@ import (
 	historyv1 "github.com/messenger-go-team/messenger/api/gen/history/v1"
 	"github.com/messenger-go-team/messenger/pkg/jwtauth"
 	"github.com/prometheus/client_golang/prometheus"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
 const wsProtocol = "messenger.v1"
@@ -30,26 +31,27 @@ type wsEndpoint struct {
 	fanoutCtx    context.Context
 	cancelFanout context.CancelFunc
 
-	hub            *connectionHub
-	presenceRPC    *presenceBatcher
-	broker         Broker
-	redis          *redisBroker
-	state          *redisState
-	typing         typingTracker
-	history        historyv1.HistoryServiceClient
-	historyTimeout time.Duration
-	sendLimiter    *sendLimiter
-	sendRejections prometheus.Counter
-	receiptLimiter *sendLimiter
-	receiptSlots   chan struct{}
-	logger         *slog.Logger
+	hub              *connectionHub
+	presenceRPC      *presenceBatcher
+	broker           Broker
+	redis            *redisBroker
+	state            *redisState
+	typing           typingTracker
+	history          historyv1.HistoryServiceClient
+	historyReadiness *historyReadiness
+	historyTimeout   time.Duration
+	sendLimiter      *sendLimiter
+	sendRejections   prometheus.Counter
+	receiptLimiter   *sendLimiter
+	receiptSlots     chan struct{}
+	logger           *slog.Logger
 
 	mu     sync.Mutex
 	active sync.WaitGroup
 }
 
 func newWSEndpoint(cfg config, ready *atomic.Bool, timing wsTiming,
-	history historyv1.HistoryServiceClient, logger *slog.Logger,
+	history historyv1.HistoryServiceClient, historyHealth healthpb.HealthClient, logger *slog.Logger,
 ) *wsEndpoint {
 	hub := newConnectionHub()
 	if timing.presenceRefresh <= 0 {
@@ -57,22 +59,23 @@ func newWSEndpoint(cfg config, ready *atomic.Bool, timing wsTiming,
 	}
 	fanoutCtx, cancelFanout := context.WithCancel(context.Background())
 	return &wsEndpoint{
-		logger:         logger,
-		ready:          ready,
-		verifier:       cfg.JWTVerifier,
-		timing:         timing,
-		stopping:       make(chan struct{}),
-		fanoutCtx:      fanoutCtx,
-		cancelFanout:   cancelFanout,
-		hub:            hub,
-		presenceRPC:    newPresenceBatcher(),
-		broker:         memoryBroker{hub: hub},
-		typing:         typingTracker{byUser: make(map[string]map[string]*typingGroup)},
-		history:        history,
-		historyTimeout: cfg.HistoryRPCTimeout,
-		sendLimiter:    newSendLimiter(cfg.SendInterval, cfg.SendBurst, time.Now),
-		receiptLimiter: newSendLimiter(wsReceiptInterval, wsReceiptBurst, time.Now),
-		receiptSlots:   make(chan struct{}, wsReceiptConcurrency),
+		logger:           logger,
+		ready:            ready,
+		verifier:         cfg.JWTVerifier,
+		timing:           timing,
+		stopping:         make(chan struct{}),
+		fanoutCtx:        fanoutCtx,
+		cancelFanout:     cancelFanout,
+		hub:              hub,
+		presenceRPC:      newPresenceBatcher(),
+		broker:           memoryBroker{hub: hub},
+		typing:           typingTracker{byUser: make(map[string]map[string]*typingGroup)},
+		history:          history,
+		historyReadiness: newHistoryReadiness(fanoutCtx, historyHealth),
+		historyTimeout:   cfg.HistoryRPCTimeout,
+		sendLimiter:      newSendLimiter(cfg.SendInterval, cfg.SendBurst, time.Now),
+		receiptLimiter:   newSendLimiter(wsReceiptInterval, wsReceiptBurst, time.Now),
+		receiptSlots:     make(chan struct{}, wsReceiptConcurrency),
 		sendRejections: prometheus.NewCounter(prometheus.CounterOpts{
 			Name:        "chat_ws_message_send_rejected_total",
 			Help:        "Number of valid message.send commands rejected by Chat before calling History.",
@@ -126,7 +129,9 @@ func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeHandshakeError(w, http.StatusUnauthorized)
 		return
 	}
-	if !ws.admit() {
+	// Check History only after validating Origin and JWT, before reserving presence.
+	// Nginx can still retry a 503 here, but cannot move an upgraded socket.
+	if !ws.redisReadyForUpgrade() || !ws.historyReadiness.ready(r.Context()) || !ws.admit() {
 		writeHandshakeError(w, http.StatusServiceUnavailable)
 		return
 	}
@@ -150,6 +155,13 @@ func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				ws.state.removePresence(socket)
 			}
 		}()
+	}
+
+	// The reservation may outlast cached History readiness. Recheck History
+	// and then Redis Pub/Sub while Nginx can still retry a 503.
+	if !ws.historyReadiness.ready(r.Context()) || !ws.redisReadyForUpgrade() {
+		writeHandshakeError(w, http.StatusServiceUnavailable)
+		return
 	}
 
 	// Pass only the selected subprotocol and our response request ID to 101.
@@ -216,6 +228,11 @@ func writeHandshakeError(w http.ResponseWriter, status int) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"code": code, "message": message})
+}
+
+// Only gate new upgrades. Existing connections retain their reconnect semantics.
+func (ws *wsEndpoint) redisReadyForUpgrade() bool {
+	return ws.redis == nil || ws.redis.Ready()
 }
 
 // admit counts an in-progress upgrade before net/http gives up the socket.

@@ -54,11 +54,18 @@ describe('UserAvatar', () => {
     const uploaded = await putMyAvatar(PNG, auth.accessToken!)
     render(
       <AuthContext.Provider value={auth}>
-        <UserAvatar userId={ALICE.id} username="alice_1" avatarVersion={uploaded.avatar_version} />
+        <UserAvatar
+          userId={ALICE.id}
+          username="alice_1"
+          avatarVersion={uploaded.avatar_version}
+          compactContactFallback
+        />
       </AuthContext.Provider>,
     )
     await waitFor(() => {
-      expect(document.querySelector('img')).toBeTruthy()
+      const photo = document.querySelector('img')
+      expect(photo).toBeTruthy()
+      expect(photo?.parentElement?.className).not.toMatch(/max-lg:bg/)
     })
   })
 

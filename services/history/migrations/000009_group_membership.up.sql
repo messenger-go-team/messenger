@@ -117,8 +117,10 @@ BEGIN
     IF p_role IS NULL OR p_role NOT IN ('owner', 'member') THEN
         RAISE EXCEPTION 'invalid group membership role' USING ERRCODE = 'check_violation';
     END IF;
+    -- Lock existing state even for an idempotent return. A chat row lock
+    -- alone cannot refresh a snapshot taken before a concurrent exit.
     SELECT current_membership_id INTO period_id FROM history.group_member_state
-    WHERE chat_id = p_chat AND user_id = p_user;
+    WHERE chat_id = p_chat AND user_id = p_user FOR UPDATE;
     IF period_id IS NOT NULL THEN
         RETURN period_id;
     END IF;
@@ -144,6 +146,7 @@ CREATE FUNCTION history.end_group_membership(p_chat UUID, p_user UUID, p_members
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
     boundary BIGINT;
+    active_period UUID;
     active_role TEXT;
 BEGIN
     SELECT last_seq INTO boundary FROM history.chats
@@ -151,9 +154,9 @@ BEGIN
     IF NOT FOUND THEN
         RETURN false;
     END IF;
-    SELECT role INTO active_role FROM history.group_member_state
-    WHERE chat_id = p_chat AND user_id = p_user AND current_membership_id = p_membership;
-    IF NOT FOUND THEN
+    SELECT current_membership_id, role INTO active_period, active_role
+    FROM history.group_member_state WHERE chat_id = p_chat AND user_id = p_user FOR UPDATE;
+    IF NOT FOUND OR active_period IS NULL OR active_period IS DISTINCT FROM p_membership THEN
         RETURN false;
     END IF;
     IF active_role = 'owner' THEN
@@ -187,13 +190,15 @@ BEGIN
         PERFORM FROM history.chat_members
         WHERE chat_id = NEW.chat_id AND user_id = NEW.sender_id FOR KEY SHARE;
     ELSE
-        -- Same order as group membership changes and SaveMessage. Check the
-        -- current period only after any earlier chat mutation has committed.
+        -- Lock the chat before member state, as in membership changes.
+        -- Under REPEATABLE READ the state row lock rejects stale membership
+        -- even when a concurrent exit did not update the chat row.
         SELECT last_seq INTO boundary FROM history.chats WHERE id = NEW.chat_id FOR UPDATE;
         PERFORM FROM history.group_member_state s
         JOIN history.group_membership_periods p ON p.membership_id = s.current_membership_id
         WHERE s.chat_id = NEW.chat_id AND s.user_id = NEW.sender_id
-          AND NEW.seq > p.joined_after_seq AND NEW.seq <= boundary;
+          AND NEW.seq > p.joined_after_seq AND NEW.seq <= boundary
+        FOR SHARE OF s;
     END IF;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'message sender has no active membership for this sequence'

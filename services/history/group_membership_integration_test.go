@@ -288,6 +288,96 @@ func TestGroupMembershipSerializesWithMessageSequence(t *testing.T) {
 	groupBounds(t, db, period, 1, sql.NullInt64{Int64: 2, Valid: true})
 }
 
+// Taking the chat lock does not refresh a REPEATABLE READ snapshot when
+// leaving only locked (but did not update) the chat row.
+func TestGroupMembershipRejectsStaleRepeatableRead(t *testing.T) {
+	db := historyDatabase(t)
+	run := func(t *testing.T, rejoin bool, operation func(context.Context, *sql.Tx, string, string) error) {
+		t.Helper()
+		chat := groupCreate(t, db, "closed", 0)
+		groupStart(t, db, chat, userB, "owner")
+		period := groupStart(t, db, chat, userA, "member")
+		original := groupSend(t, db, chat, userA, "persisted before exit")
+
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		stale, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = stale.Rollback() }()
+		var captured string
+		if err := stale.QueryRowContext(ctx, `SELECT current_membership_id FROM history.group_member_state
+			WHERE chat_id=$1 AND user_id=$2`, chat, userA).Scan(&captured); err != nil || captured != period {
+			t.Fatalf("snapshot current period = %q, want %q: %v", captured, period, err)
+		}
+
+		// Commit on a separate connection only after pinning the first snapshot.
+		groupEnd(t, db, chat, userA, period, true)
+		groupBounds(t, db, period, 0, sql.NullInt64{Int64: 1, Valid: true})
+		var wantCurrent sql.NullString
+		if rejoin {
+			next := groupStart(t, db, chat, userA, "member")
+			if next == period {
+				t.Fatal("rejoin reused the closed interval")
+			}
+			groupBounds(t, db, next, 1, sql.NullInt64{})
+			wantCurrent = sql.NullString{String: next, Valid: true}
+		}
+		var stillVisible string
+		if err := stale.QueryRowContext(ctx, `SELECT current_membership_id FROM history.group_member_state
+			WHERE chat_id=$1 AND user_id=$2`, chat, userA).Scan(&stillVisible); err != nil || stillVisible != period {
+			t.Fatalf("snapshot no longer represents the stale active period: %q, %v", stillVisible, err)
+		}
+
+		groupPGCode(t, operation(ctx, stale, chat, wantCurrent.String), "40001")
+		if err := stale.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+		assertMessageCounts(t, db, chat, 1, 1)
+		groupBounds(t, db, period, 0, sql.NullInt64{Int64: 1, Valid: true})
+		var current sql.NullString
+		if err := db.QueryRowContext(ctx, `SELECT current_membership_id FROM history.group_member_state
+			WHERE chat_id=$1 AND user_id=$2`, chat, userA).Scan(&current); err != nil || current != wantCurrent {
+			t.Fatalf("stale transaction changed active membership: %v, %v", current, err)
+		}
+		var sender string
+		if err := db.QueryRowContext(ctx, `SELECT sender_id FROM history.messages WHERE id=$1`, original).
+			Scan(&sender); err != nil || sender != userA {
+			t.Fatalf("old message lost its author: %q, %v", sender, err)
+		}
+		if rejoin {
+			groupEnd(t, db, chat, userA, period, false)
+			groupBounds(t, db, wantCurrent.String, 1, sql.NullInt64{})
+			groupEnd(t, db, chat, userA, wantCurrent.String, true)
+			groupBounds(t, db, wantCurrent.String, 1, sql.NullInt64{Int64: 1, Valid: true})
+		}
+	}
+
+	t.Run("save", func(t *testing.T) {
+		run(t, false, func(ctx context.Context, tx *sql.Tx, chat, _ string) error {
+			_, err := groupSave(ctx, tx, chat, userA, "must not save after exit")
+			return err
+		})
+	})
+	t.Run("start", func(t *testing.T) {
+		run(t, false, func(ctx context.Context, tx *sql.Tx, chat, _ string) error {
+			var current string
+			return tx.QueryRowContext(ctx, `SELECT history.start_group_membership($1,$2,'member')`,
+				chat, userA).Scan(&current)
+		})
+	})
+	t.Run("end after rejoin", func(t *testing.T) {
+		// Looking up the requested period in the stale snapshot would report
+		// false without ever checking that the member state has changed.
+		run(t, true, func(ctx context.Context, tx *sql.Tx, chat, period string) error {
+			var ended bool
+			return tx.QueryRowContext(ctx, `SELECT history.end_group_membership($1,$2,$3)`,
+				chat, userA, period).Scan(&ended)
+		})
+	})
+}
+
 func TestGroupMembershipUpgradeWithRuntimeRole(t *testing.T) {
 	db := historyDatabaseV8(t)
 	role := "history_group_" + strings.ReplaceAll(messageKey(t), "-", "")[:12]
@@ -329,32 +419,23 @@ func TestGroupMembershipUpgradeWithRuntimeRole(t *testing.T) {
 		}
 		return out
 	}
-	before := messages.Saved{Seq: 1}
-	legacyTx, err := legacy.BeginTx(t.Context(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = legacyTx.Rollback() }()
-	if _, err := legacyTx.ExecContext(t.Context(), `UPDATE history.chats SET last_seq=1 WHERE id=$1`, chat.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := legacyTx.QueryRowContext(t.Context(), `INSERT INTO history.messages(chat_id,sender_id,client_msg_id,seq,body) VALUES($1,$2,$3,1,'saved on v8') RETURNING id`,
-		chat.ID, userA, messageKey(t)).Scan(&before.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := legacyTx.Commit(); err != nil {
-		t.Fatal(err)
-	}
+	// Exercise actual pre-v10 SQL through the same restricted runtime role.
+	// The current repository reads reply_to_message_id and requires v10.
+	groupSend(t, legacy, chat.ID, userA, "saved on v8")
+	assertMessageCounts(t, db, chat.ID, 1, 1)
 	applyHistoryMigration(t, db, "000009_group_membership")
-	applyHistoryMigration(t, db, "000010_message_replies")
-	if after := save(chat.ID, userB, "same v8 writer on v9"); before.Seq != 1 || after.Seq != 2 {
-		t.Fatal(before, after)
-	}
+	groupSend(t, legacy, chat.ID, userB, "same v8 writer on v9")
+	assertMessageCounts(t, db, chat.ID, 2, 2)
 	fresh, created, err := repo.Personal(t.Context(), userA, userC)
 	if err != nil || !created {
 		t.Fatal(fresh, created, err)
 	}
-	save(fresh.ID, userC, "v8 personal chat creation on v9")
+	groupSend(t, legacy, fresh.ID, userC, "v8 personal chat creation on v9")
+
+	applyHistoryMigration(t, db, "000010_message_replies")
+	if after := save(chat.ID, userB, "current writer on v10"); after.Seq != 3 {
+		t.Fatal(after)
+	}
 	out, err := repo.List(t.Context(), userA)
 	if err != nil || len(out) != 2 || out[0].Type != "personal" || out[1].Type != "personal" {
 		t.Fatal(out, err)
