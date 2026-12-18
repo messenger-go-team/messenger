@@ -164,6 +164,8 @@
   border-bottom: 2px solid var(--android-section-rule-color);
 }
 [data-android-pilot] [data-slot='android-later-header'] > p {
+  /* Web hides this caption at compact widths; the Android reference keeps it. */
+  display: block;
   margin-block-start: calc(
     var(--android-section-support-top) - var(--android-section-title-top) -
       var(--android-section-title-line)

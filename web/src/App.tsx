@@ -16,8 +16,8 @@ function App() {
       <NotificationProvider>
         <WsProvider>
           <LaterRemindersProvider>
-            {/* Баннер сети на всех экранах, включая login (#152 offline shell). */}
-            <div className="flex h-full min-h-0 flex-col">
+            {/* The mobile Chats title owns the browser-offline status when visible. */}
+            <div className="group/app-shell flex h-full min-h-0 flex-col">
               <NetworkStatusBanner />
               <div className="flex min-h-0 flex-1 flex-col">
                 <AppRouter />

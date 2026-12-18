@@ -66,6 +66,17 @@ describe('LoginPage', () => {
     expect(screen.getByRole('img', { name: 'Tiding' })).toHaveAttribute('src', tidingWordmark)
   })
 
+  it('preserves the full consent while keeping its final phrase together', async () => {
+    renderLogin()
+
+    const phrase = await screen.findByText('и правило персональных рекомендаций', { exact: true })
+    const footer = phrase.closest('p')
+    expect(footer).toHaveTextContent(
+      'Нажимая «Вход» вы принимаете политику конфиденциальности, пользовательское соглашение и правило персональных рекомендаций',
+    )
+    expect(footer?.querySelector('br')).toHaveClass('md:hidden')
+  })
+
   it('exposes remember-me and forgot-password controls from the mockup', async () => {
     renderLogin()
 
