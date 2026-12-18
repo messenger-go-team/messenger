@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import type { ReactNode } from 'react'
-import { MemoryRouter, useLocation } from 'react-router'
+import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/api/auth'
 import { login } from '@/api/auth'
@@ -220,43 +220,26 @@ describe('ChatThread', () => {
     expect(message.closest('li')).toHaveAttribute('data-message-actions-active', 'true')
   })
 
-  it('shows the bookmarked context in compact Later without write controls or read receipts', async () => {
+  it('opens bookmarked context in a regular compact chat with actions and read receipts', async () => {
     mockCompactWeb()
+    const user = userEvent.setup()
     const target = '20000000-0000-4000-8000-000000000006'
     const reads = vi.fn(() => new HttpResponse(null, { status: 204 }))
     server.use(http.post(`/chats/${INITIAL_CHAT_ID}/read`, reads))
     const auth = await authValue()
     const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
     mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, 6)
-
-    function Harness() {
-      const location = useLocation()
-      const preview = location.pathname === '/later'
-      const focus = preview ? target : location.state?.focusMessageId
-      return (
-        <ChatThread
-          key={location.pathname}
-          chatId={INITIAL_CHAT_ID}
-          peerUsername="bob_2"
-          focusMessageId={focus}
-          compactLaterPreview={
-            preview
-              ? {
-                  to: `/chats/${INITIAL_CHAT_ID}`,
-                  state: { focusMessageId: target, peerUsername: 'bob_2' },
-                }
-              : undefined
-          }
-        />
-      )
-    }
-
     render(
       <AuthContext.Provider value={auth}>
         <WsProvider webSocketFactory={mockWs.webSocketFactory} disableApiMockSocket>
           <MemoryRouter initialEntries={['/later']}>
             <HistoryCursorProbe />
-            <Harness />
+            <ChatThread
+              chatId={INITIAL_CHAT_ID}
+              peerUsername="bob_2"
+              focusMessageId={target}
+              backTo="later"
+            />
           </MemoryRouter>
         </WsProvider>
       </AuthContext.Provider>,
@@ -266,29 +249,12 @@ describe('ChatThread', () => {
     expect(selected.closest('li')).toHaveAttribute('data-highlighted', 'true')
     expect(selected.parentElement).toHaveClass('outline-1', 'outline-[#B2E8EC]')
     expect(selected.parentElement).not.toHaveClass('ring-primary')
-    expect(screen.queryByLabelText('Сообщение')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Отправить' })).not.toBeInTheDocument()
-    fireEvent.click(selected)
-    expect(screen.queryByRole('button', { name: 'Действия с сообщением' })).not.toBeInTheDocument()
-
-    await waitFor(() =>
-      expect(mockWs.receivedReceipts.some((event) => event.type === 'message.delivered')).toBe(
-        true,
-      ),
-    )
-    expect(reads).not.toHaveBeenCalled()
-    expect(mockWs.receivedReceipts.filter((event) => event.type === 'message.read')).toEqual([])
-
-    const openChat = screen.getByRole('link', { name: 'Открыть чат' })
-    expect(openChat).toHaveAttribute('href', `/chats/${INITIAL_CHAT_ID}`)
-    expect(openChat).toHaveClass('w-[132px]', 'h-11')
-    await userEvent.click(openChat)
-    expect(await screen.findByLabelText('Сообщение')).toBeInTheDocument()
-    expect((await screen.findByText('Да, договорились.')).closest('li')).toHaveAttribute(
-      'data-highlighted',
-      'true',
-    )
+    expect(screen.getByLabelText('Сообщение')).toBeEnabled()
     expect(screen.queryByRole('link', { name: 'Открыть чат' })).not.toBeInTheDocument()
+    await user.click(selected)
+    expect(
+      within(selected.closest('li')!).getByRole('button', { name: 'Действия с сообщением' }),
+    ).toBeVisible()
     fireEvent.click(await screen.findByRole('button', { name: 'К последним сообщениям' }))
     await waitFor(() => {
       expect(reads).toHaveBeenCalled()
@@ -489,41 +455,6 @@ describe('ChatThread', () => {
       'mobile-chat-offline-status',
     )
     expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument()
-  })
-
-  it('preserves the offline-only inline notice in a compact Later preview', async () => {
-    mockCompactWeb()
-    const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true)
-    const auth = await authValue()
-    const ws = new MockWebSocketServer({ senderId: ALICE.id })
-    render(
-      <AuthContext.Provider value={auth}>
-        <WsProvider webSocketFactory={ws.webSocketFactory} disableApiMockSocket>
-          <MemoryRouter>
-            <ChatThread
-              chatId={INITIAL_CHAT_ID}
-              peerUsername="bob_2"
-              compactLaterPreview={{ to: `/chats/${INITIAL_CHAT_ID}` }}
-            />
-          </MemoryRouter>
-        </WsProvider>
-      </AuthContext.Provider>,
-    )
-    await screen.findByText('Да, договорились.')
-    await waitFor(() => expect(ws.connections.size).toBeGreaterThan(0))
-    await act(async () => ws.disconnectAll(1006, 'test online socket recovery in Later'))
-    expect(await screen.findByText(/Переподключение…/)).not.toHaveClass('max-md:hidden')
-    expect(screen.queryByText('Нет соединения', { exact: true })).not.toBeInTheDocument()
-
-    act(() => {
-      online.mockReturnValue(false)
-      window.dispatchEvent(new Event('offline'))
-    })
-    expect(screen.getByText('Нет соединения', { exact: true })).toHaveAttribute(
-      'data-slot',
-      'mobile-chat-offline-status',
-    )
-    expect(screen.queryByLabelText('Сообщение')).not.toBeInTheDocument()
   })
 
   it('restores outgoing status from a History receipt snapshot', async () => {
@@ -819,6 +750,16 @@ describe('ChatThread', () => {
     expect(
       within(gallery).getByRole('button', { name: 'Показать фото: photo-3.png' }),
     ).toBeVisible()
+
+    const galleryActions = within(gallery).getByRole('button', { name: 'Действия с сообщением' })
+    expect(galleryActions).toBeVisible()
+    expect(galleryActions).toHaveClass('size-11')
+    expect(galleryActions.closest('[data-photo-bubble]')).toBeNull()
+    act(() => galleryActions.focus())
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('menu', { name: 'Вернуться позже' })).toBeVisible()
+    await user.keyboard('{Escape}')
+    expect(galleryActions).toHaveFocus()
 
     const mixed = screen.getByText('Фото и документ')
     const mixedRow = mixed.closest<HTMLElement>('[data-message-id]')!

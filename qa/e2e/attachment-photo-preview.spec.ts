@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { crc32 } from 'node:zlib'
-import { expect } from '@playwright/test'
-import { login, messageRow, openPersonalChat, register, reloadAndReadHistory, test, thread } from './fixtures'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { login, messageRow, openPersonalChat, register, reloadAndReadHistory, test, thread, waitForResponse, type Account } from './fixtures'
 
 async function thumbnailSource() {
   // A real 700 KiB PNG with an ancillary chunk; the server can produce a smaller copy.
@@ -581,4 +581,106 @@ test.describe('photo viewer on touch devices', () => {
     await expect(viewer).toBeHidden()
     await expect(trigger).toBeFocused()
   })
+})
+
+
+test.describe('captionless photo actions on touch', () => {
+  test.use({ hasTouch: true })
+
+  for (const viewport of [{ width: 375, height: 812 }, { width: 768, height: 1024 }]) {
+    test(`open the separate action on loaded sent and received photos at ${viewport.width}px`, async ({
+      page, peer, request,
+    }) => {
+      await page.setViewportSize(viewport)
+      const a = await register(request)
+      const b = await register(request)
+      await login(page, a)
+      await login(peer, b)
+      const chatId = await openPersonalChat(page, a, b, 201)
+      expect(await openPersonalChat(peer, b, a, 200)).toBe(chatId)
+      const png = await thumbnailSource()
+
+      async function upload(sender: Page, recipient: Account, name: string) {
+        await thread(sender, recipient).getByRole('button', { name: 'Прикрепить', exact: true }).click()
+        await sender.getByRole('button', { name: 'Фото', exact: true }).click()
+        const composer = sender.getByRole('dialog', { name: 'Отправить медиа', exact: true })
+        await expect(composer.getByRole('button', { name: 'Добавить фото' })).toBeEnabled()
+        await composer.getByTestId('attachment-input').setInputFiles({
+          name, mimeType: 'image/png', buffer: png,
+        })
+        await composer.getByRole('button', { name: 'Отправить вложения', exact: true }).click()
+      }
+
+      async function box(locator: Locator) {
+        const rect = await locator.boundingBox()
+        expect(rect).not.toBeNull()
+        return rect!
+      }
+
+      for (const mine of [true, false]) {
+        const name = mine ? 'captionless-sent.png' : 'captionless-received.png'
+        let allowThumbnail!: () => void
+        const held = new Promise<void>((resolve) => { allowThumbnail = resolve })
+        await page.route(
+          (url) => url.pathname.startsWith(`/chats/${chatId}/attachments/`) && url.pathname.endsWith('/thumbnail'),
+          async (route) => { await held; await route.continue() },
+          { times: 1 },
+        )
+        const row = thread(page, b).locator('[data-message-id]').filter({
+          has: page.getByRole('button', { name: `Скачать: ${name}`, exact: true }),
+        })
+        const actions = row.getByRole('button', { name: 'Действия с сообщением', exact: true })
+        const bubble = row.locator('[data-photo-bubble]')
+        let mediaBefore = { x: 0, width: 0 }
+        try {
+          await upload(mine ? page : peer, mine ? b : a, name)
+          await page.bringToFront()
+          await expect(row.getByRole('button', { name: `Показать фото: ${name}`, exact: true })).toBeVisible()
+          await expect(actions).toBeVisible()
+          mediaBefore = await box(bubble)
+        } finally {
+          allowThumbnail()
+        }
+
+        const photo = row.getByRole('button', { name: `Открыть фото: ${name}`, exact: true })
+        const image = photo.locator('img[data-ready]')
+        await expect(image).toBeVisible()
+        expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(192)
+        await expect(row.getByRole('button', { name: `Скачать: ${name}`, exact: true })).toBeVisible()
+        const mediaAfter = await box(bubble)
+        expect(mediaAfter.x).toBeCloseTo(mediaBefore.x, 0)
+        expect(mediaAfter.width).toBeCloseTo(mediaBefore.width, 0)
+
+        // The touch target must stay outside the photo and open its own menu
+        // without first focusing/activating the row with a mouse or keyboard.
+        await actions.scrollIntoViewIfNeeded()
+        const [actionBox, photoBox] = await Promise.all([box(actions), box(photo)])
+        expect(actionBox.width).toBeGreaterThanOrEqual(44)
+        expect(actionBox.height).toBeGreaterThanOrEqual(44)
+        expect(actionBox.x).toBeGreaterThanOrEqual(0)
+        expect(actionBox.x + actionBox.width).toBeLessThanOrEqual(viewport.width)
+        if (mine) expect(actionBox.x + actionBox.width).toBeLessThanOrEqual(photoBox.x)
+        else expect(actionBox.x).toBeGreaterThanOrEqual(photoBox.x + photoBox.width)
+        await page.touchscreen.tap(actionBox.x + actionBox.width / 2, actionBox.y + actionBox.height / 2)
+        const menu = page.getByRole('menu', { name: 'Вернуться позже', exact: true })
+        await expect(menu).toBeVisible()
+        const [save] = await Promise.all([
+          waitForResponse(page, 'POST', '/later'),
+          menu.getByRole('menuitem', { name: 'Просто сохранить', exact: true }).tap(),
+        ])
+        expect(save.status()).toBe(201)
+        expect(save.request().postDataJSON()).toEqual({
+          chat_id: chatId, message_id: await row.getAttribute('data-message-id'), due_at: null,
+        })
+        await expect(menu).toBeHidden()
+
+        const viewer = page.getByRole('dialog', { name: 'Просмотр фото', exact: true })
+        await photo.tap()
+        await expect(viewer.getByRole('img', { name, exact: true })).toBeVisible()
+        await expect(viewer.getByRole('region', { name: 'Подпись к фото' })).toHaveCount(0)
+        await viewer.getByRole('button', { name: 'Закрыть просмотр фото', exact: true }).tap()
+        await expect(viewer).toBeHidden()
+      }
+    })
+  }
 })

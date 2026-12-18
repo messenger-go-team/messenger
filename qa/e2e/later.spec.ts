@@ -3,6 +3,7 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import {
   history,
+  incomingFrames,
   login,
   loginFromForm,
   messageRow,
@@ -171,119 +172,154 @@ test('Later opens the saved message, stays private after an account switch and c
   expect(await completedList.json()).toMatchObject({ entries: [] })
 })
 
-test('compact Later uses the counter and arrow hit target and opens a read-only context', async ({
-  page, peer, request,
-}) => {
-  await page.setViewportSize({ width: 768, height: 1024 })
-  const a = await register(request)
-  const b = await register(request)
-  const token = await login(page, a)
-  await login(peer, b)
-
-  const chatId = await openPersonalChat(page, a, b, 201)
-  await page.getByRole('link', { name: 'К списку чатов' }).click()
-  expect(await openPersonalChat(peer, b, a, 200)).toBe(chatId)
-  const body = `E2E compact Later ${randomUUID()}`
-  await sendMessage(peer, a, body)
-  let messageId = ''
-  await expect.poll(async () => {
-    messageId = (await history(request, chatId, token)).find((item) => item.body === body)?.id ?? ''
-    return messageId
-  }).not.toBe('')
-  const saved = await request.post('/later', {
-    headers: { Authorization: `Bearer ${token}` },
-    data: { chat_id: chatId, message_id: messageId, due_at: null },
-  })
-  expect(saved.status()).toBe(201)
-  const { entry } = await saved.json()
-  expect(entry).toMatchObject({ message: { id: messageId, chat_id: chatId } })
-
-  await page.bringToFront()
-  // The direct API write bypasses the browser's reminder store. Reload the
-  // chat list and observe the fresh browser response rather than racing polling.
-  const refreshed = waitForResponse(page, 'GET', '/later')
-  await page.reload()
-  const snapshot = await refreshed
-  expect(snapshot.status()).toBe(200)
-  expect(await snapshot.json()).toMatchObject({
-    entries: [{ id: entry.id, message: { id: messageId, chat_id: chatId } }],
-  })
-  expect(await page.evaluate(() => document.hidden)).toBe(false)
-  const unreadCount = async () => {
-    const response = await request.get('/chats', { headers: { Authorization: `Bearer ${token}` } })
-    expect(response.status()).toBe(200)
-    const { chats } = await response.json() as { chats: { id: string; unread_count: number }[] }
-    return chats.find((item) => item.id === chatId)?.unread_count
-  }
-  await expect.poll(unreadCount).toBe(1)
-
-  await openLater(page)
-  const group = page.getByRole('region', { name: 'Без срока', exact: true })
-  const heading = group.getByRole('heading', { name: 'Без срока', exact: true })
-  const button = group.getByRole('button', { name: 'Без срока', exact: true })
-  await expect(button).toHaveAttribute('aria-description', 'Напоминаний: 1')
-  for (const [width, height] of [[375, 812], [768, 1024]]) {
+for (const [width, height] of [[375, 812], [768, 1024]]) {
+  test(`compact Later opens a writable conversation and reads only visible messages at ${width}px`, async ({
+    page, peer, request, baseURL,
+  }) => {
+    const senderFrames = incomingFrames(peer, baseURL!)
     await page.setViewportSize({ width, height })
-    const bounds = await button.boundingBox()
-    expect([bounds?.width, bounds?.height]).toEqual([52, 44])
+    const a = await register(request)
+    const b = await register(request)
+    const token = await login(page, a)
+    await login(peer, b)
+
+    const chatId = await openPersonalChat(page, a, b, 201)
+    await page.getByRole('link', { name: 'К списку чатов' }).click()
+    expect(await openPersonalChat(peer, b, a, 200)).toBe(chatId)
+    const body = `E2E compact Later ${randomUUID()}`
+    // The composer normalizes newlines. A wide, wrapped body keeps the last row
+    // below both compact viewports without injecting scroll/layout test hooks.
+    const visibleContinuation = Array(70).fill('W'.repeat(32)).join(' ')
+    const offscreenBody = `E2E offscreen ${randomUUID()}`
+    await sendMessage(peer, a, body)
+    await sendMessage(peer, a, visibleContinuation)
+    await sendMessage(peer, a, offscreenBody)
+    const seeds = async () => history(request, chatId, token)
+    await expect.poll(async () => (await seeds()).map((item) => item.body))
+      .toEqual([body, visibleContinuation, offscreenBody])
+    const [target, continuation, offscreen] = await seeds()
+    const messageId = target.id
+    const saved = await request.post('/later', {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { chat_id: chatId, message_id: messageId, due_at: null },
+    })
+    expect(saved.status()).toBe(201)
+    const { entry } = await saved.json()
+    expect(entry).toMatchObject({ message: { id: messageId, chat_id: chatId } })
+
+    await page.bringToFront()
+    // The direct API write bypasses the browser's reminder store. Reload the
+    // chat list and observe the fresh browser response rather than racing polling.
+    const refreshed = waitForResponse(page, 'GET', '/later')
+    await page.reload()
+    const snapshot = await refreshed
+    expect(snapshot.status()).toBe(200)
+    expect(await snapshot.json()).toMatchObject({
+      entries: [{ id: entry.id, message: { id: messageId, chat_id: chatId } }],
+    })
+    expect(await page.evaluate(() => document.hidden)).toBe(false)
+    const unreadCount = async () => {
+      const response = await request.get('/chats', { headers: { Authorization: `Bearer ${token}` } })
+      expect(response.status()).toBe(200)
+      const { chats } = await response.json() as { chats: { id: string; unread_count: number }[] }
+      return chats.find((item) => item.id === chatId)?.unread_count
+    }
+    await expect.poll(unreadCount).toBe(3)
+
+    await openLater(page)
+    const group = page.getByRole('region', { name: 'Без срока', exact: true })
+    const heading = group.getByRole('heading', { name: 'Без срока', exact: true })
+    const button = group.getByRole('button', { name: 'Без срока', exact: true })
+    await expect(button).toHaveAttribute('aria-description', 'Напоминаний: 1')
+    await expect(button).toHaveCSS('width', '52px')
+    await expect(button).toHaveCSS('height', '44px')
     await expect(button).toHaveAttribute('aria-expanded', 'false')
     await heading.getByText('Без срока', { exact: true }).click()
     await expect(button).toHaveAttribute('aria-expanded', 'false')
-  }
-  await button.focus()
-  await page.keyboard.press('Enter')
-  await expect(button).toHaveAttribute('aria-expanded', 'true')
+    await button.focus()
+    await page.keyboard.press('Enter')
+    await expect(button).toHaveAttribute('aria-expanded', 'true')
 
-  const card = group.getByRole('listitem').filter({ hasText: body })
-  const avatar = card.locator(':scope > span[aria-hidden]')
-  await expect(avatar).toHaveCSS('width', '32px')
-  await expect(avatar).toHaveCSS('height', '32px')
-  const preview = card.getByText(body, { exact: true })
-  const readLink = card.getByRole('link', { name: 'Открыть', exact: true })
-  await expect.poll(async () => (await preview.boundingBox())!.x - (await readLink.boundingBox())!.x)
-    .toBe(8)
+    const card = group.getByRole('listitem').filter({ hasText: body })
+    const avatar = card.locator(':scope > span[aria-hidden]')
+    await expect(avatar).toHaveCSS('width', '32px')
+    await expect(avatar).toHaveCSS('height', '32px')
+    const preview = card.getByText(body, { exact: true })
+    const readLink = card.getByRole('link', { name: 'Открыть', exact: true })
+    await expect.poll(async () => (await preview.boundingBox())!.x - (await readLink.boundingBox())!.x)
+      .toBe(8)
 
-  const clock = page.locator('button[aria-label="Перенести"]')
-  await expect(clock).toHaveAttribute('aria-expanded', 'false')
-  await clock.click()
-  const reschedule = page.getByRole('dialog', { name: 'Перенести напоминание' })
-  await expect(reschedule).toBeVisible()
-  await expect(clock).toHaveAttribute('aria-expanded', 'true')
-  await expect(clock).toHaveCSS('background-color', 'rgb(226, 232, 240)')
-  await expect(clock).toHaveCSS('border-top-color', 'rgb(100, 116, 139)')
-  await expect(reschedule.getByText('Напомнить', { exact: true })).toBeVisible()
-  await expect(reschedule).toHaveCSS('width', '282px')
-  const selectDate = reschedule.getByRole('button', { name: 'Выбрать', exact: true })
-  await expect(selectDate).toHaveCSS('width', '100px')
-  await expect(selectDate).toHaveCSS('height', '44px')
-  await expect.poll(async () => {
-    const [anchor, popup] = await Promise.all([clock.boundingBox(), reschedule.boundingBox()])
-    return anchor && popup
-      ? [Math.round(popup.y - (anchor.y + anchor.height)), Math.round(popup.x + popup.width - (anchor.x + anchor.width))]
-      : null
-  }).toEqual([0, 0])
-  await page.keyboard.press('Escape')
+    const clock = page.locator('button[aria-label="Перенести"]')
+    await expect(clock).toHaveAttribute('aria-expanded', 'false')
+    await clock.click()
+    const reschedule = page.getByRole('dialog', { name: 'Перенести напоминание' })
+    await expect(reschedule).toBeVisible()
+    await expect(clock).toHaveAttribute('aria-expanded', 'true')
+    await expect(clock).toHaveCSS('background-color', 'rgb(226, 232, 240)')
+    await expect(clock).toHaveCSS('border-top-color', 'rgb(100, 116, 139)')
+    await expect(reschedule.getByText('Напомнить', { exact: true })).toBeVisible()
+    await expect(reschedule).toHaveCSS('width', '282px')
+    const selectDate = reschedule.getByRole('button', { name: 'Выбрать', exact: true })
+    await expect(selectDate).toHaveCSS('width', '100px')
+    await expect(selectDate).toHaveCSS('height', '44px')
+    if (width === 768) {
+      await expect.poll(async () => {
+        const [anchor, popup] = await Promise.all([clock.boundingBox(), reschedule.boundingBox()])
+        return anchor && popup
+          ? [Math.round(popup.y - (anchor.y + anchor.height)), Math.round(popup.x + popup.width - (anchor.x + anchor.width))]
+          : null
+      }).toEqual([0, 0])
+    }
+    await page.keyboard.press('Escape')
 
-  const reads: string[] = []
-  page.on('request', (req) => {
-    if (req.method() === 'POST' && new URL(req.url()).pathname === `/chats/${chatId}/read`) reads.push(req.url())
+    const readPath = `/chats/${chatId}/read`
+    const requestedReads: number[] = []
+    const readResponses: { seq: number; status: number }[] = []
+    page.on('request', (req) => {
+      if (req.method() === 'POST' && new URL(req.url()).pathname === readPath) {
+        requestedReads.push((req.postDataJSON() as { seq: number }).seq)
+      }
+    })
+    page.on('response', (res) => {
+      const req = res.request()
+      if (req.method() === 'POST' && new URL(req.url()).pathname === readPath) {
+        readResponses.push({ seq: (req.postDataJSON() as { seq: number }).seq, status: res.status() })
+      }
+    })
+    const [context] = await Promise.all([
+      waitForResponse(page, 'GET', `/chats/${chatId}/messages/${messageId}/context`),
+      readLink.click(),
+    ])
+    expect(context.status()).toBe(200)
+    expect(await context.json()).toMatchObject({ target_message_id: messageId })
+    await expect(page).toHaveURL(/\/app\/later$/)
+
+    const original = messageRow(page, b, body)
+    const hidden = messageRow(page, b, offscreenBody)
+    await expect(original).toBeInViewport()
+    await expect(messageRow(page, b, visibleContinuation)).toBeInViewport()
+    await expect(hidden).toHaveCount(1)
+    await expect(hidden).not.toBeInViewport()
+    await expect(page.getByRole('textbox', { name: 'Сообщение', exact: true })).toBeVisible()
+    await expect.poll(() => readResponses).toContainEqual({ seq: continuation.seq, status: 204 })
+    await expect.poll(unreadCount).toBe(1)
+    const publicReads = () => senderFrames
+      .filter((frame) => frame.type === 'message.read' && frame.payload.user_id === a.id && frame.payload.chat_id === chatId)
+      .map((frame) => frame.payload.seq)
+    await expect.poll(publicReads).toContain(continuation.seq)
+    expect(Math.max(...requestedReads)).toBeLessThan(offscreen.seq)
+    expect(Math.max(...publicReads().filter((seq): seq is number => seq !== undefined))).toBeLessThan(offscreen.seq)
+
+    await original.getByText(body, { exact: true }).click()
+    await original.getByRole('button', { name: 'Действия с сообщением' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Выбрать время', exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    const reply = `E2E send from Later ${randomUUID()}`
+    await sendMessage(page, b, reply)
+    await expect(messageRow(peer, a, reply)).toBeVisible()
+    await expect.poll(async () => (await history(request, chatId, token)).some((item) =>
+      item.sender_id === a.id && item.body === reply,
+    )).toBe(true)
   })
-  const [context] = await Promise.all([
-    waitForResponse(page, 'GET', `/chats/${chatId}/messages/${messageId}/context`),
-    page.getByRole('link', { name: 'Открыть', exact: true }).click(),
-  ])
-  expect(context.status()).toBe(200)
-  await expect(page).toHaveURL(/\/app\/later$/)
-  const original = messageRow(page, b, body)
-  await expect(original).toBeInViewport()
-  const openChat = page.getByRole('link', { name: 'Открыть чат', exact: true })
-  await expect(page.getByRole('textbox', { name: 'Сообщение', exact: true })).toBeHidden()
-  const cta = await openChat.boundingBox()
-  expect([cta?.width, cta?.height]).toEqual([132, 44])
-  expect(await unreadCount()).toBe(1)
-  expect(reads).toHaveLength(0)
-  await openChat.click()
-  await expect(page).toHaveURL(new URL(`/app/chats/${chatId}`, page.url()).href)
-  await expect(original).toBeInViewport()
-  await expect(page.getByRole('textbox', { name: 'Сообщение', exact: true })).toBeVisible()
-})
+}

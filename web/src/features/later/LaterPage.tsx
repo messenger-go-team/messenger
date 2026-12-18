@@ -506,13 +506,6 @@ function LaterList({
             peerId={selectedPeer?.[0].toLowerCase()}
             peerAvatarVersion={selectedPeerAvatarVersion}
             focusMessageId={selectedChat.messageId}
-            compactLaterPreview={{
-              to: `/chats/${selectedChat.chatId}`,
-              state: {
-                focusMessageId: selectedChat.messageId,
-                peerUsername: selectedPeerUsername ?? undefined,
-              },
-            }}
             onReadCommitted={chatList.invalidate}
             onMessageUnavailable={showUnavailableMessage}
             backTo="later"
