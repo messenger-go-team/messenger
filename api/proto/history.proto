@@ -24,7 +24,7 @@ service HistoryService {
   // method for non-reply attachment writes: older servers reject it before saving.
   // The same idempotency rule as SaveMessage applies, including no reply target.
   rpc SaveMessageWithAttachments(SaveMessageWithAttachmentsRequest) returns (SaveMessageWithAttachmentsResponse);
-  // SaveReply is planned for #302. Never fall back to another save RPC:
+  // SaveReply persists a reply to a message in a personal chat (#302). Never fall back:
   // an older History must reject the method before persisting a plain message.
   // For a new reply, authorize the same-chat original in the save transaction.
   // PERMISSION_DENIED: reply chat missing or sender not a member.
@@ -45,9 +45,13 @@ service HistoryService {
   // update. Return OK only after commit, including for a repeat or older seq.
   // INVALID_ARGUMENT: malformed request (UUID, kind or missing seq).
   // NOT_FOUND: missing chat. PERMISSION_DENIED: actor is not a member.
-  // Check membership before reporting chat type or bounds based on last_seq.
+  // Check membership before reporting chat type or classifying the position.
   // FAILED_PRECONDITION: chat is not personal. OUT_OF_RANGE: seq outside
-  // 0..min(chat.last_seq, 9007199254740991). A seq need not identify a row.
+  // 0..min(chat.last_seq, 9007199254740991). Before #305 activation a seq
+  // need not identify a row. Once active for this chat, zero is a no-op and
+  // nonzero seq must identify a retained creation position, even after removal.
+  // A mutation seq and an unused position both return OUT_OF_RANGE, without
+  // cursor updates or revealing why the position was rejected.
   // UNAVAILABLE: storage unavailable or commit result unknown. Deadline and
   // cancellation may leave the caller uncertain whether the update committed.
   rpc AdvanceReceipt(AdvanceReceiptRequest) returns (AdvanceReceiptResponse);
@@ -88,7 +92,10 @@ message SaveMessageResponse {
   google.protobuf.Timestamp created_at = 3;
   // false for the first committed insert; true for an identical retry.
   bool duplicate = 4;
-  // Saved metadata in request order, identical for an identical retry.
+  // Saved metadata in request order, identical for an identical retry before
+  // #305 activation. Once active, omit it if the saved message is hidden for
+  // the current member or deleted. If membership was revoked, return
+  // PERMISSION_DENIED without a response before looking up the dedup key.
   repeated Attachment attachments = 5;
 }
 

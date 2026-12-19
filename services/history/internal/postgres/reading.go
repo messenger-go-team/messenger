@@ -18,10 +18,10 @@ func (r *Repository) List(ctx context.Context, user string) ([]reading.ChatItem,
 	// the viewer's own messages are not unread messages.
 	rows, err := r.DB.QueryContext(ctx, `SELECT c.id,c.type,c.created_at,
   ARRAY(SELECT m.user_id::text FROM history.chat_members m WHERE m.chat_id=c.id ORDER BY m.user_id),
-  m.id,m.chat_id,m.seq,m.sender_id,m.body,m.created_at,`+messageAttachmentsSQL+`,
+  m.id,m.chat_id,m.seq,m.sender_id,m.body,m.created_at,m.reply_to_message_id IS NOT NULL,`+messageAttachmentsSQL+`,
   (SELECT count(*) FROM history.messages x WHERE x.chat_id=c.id AND x.seq>mine.last_read_seq AND x.sender_id<>$1)
  FROM history.chat_members mine JOIN history.chats c ON c.id=mine.chat_id
- LEFT JOIN LATERAL (SELECT id,chat_id,seq,sender_id,body,created_at FROM history.messages WHERE chat_id=c.id ORDER BY seq DESC LIMIT 1) m ON true
+ LEFT JOIN LATERAL (SELECT id,chat_id,seq,sender_id,body,created_at,reply_to_message_id FROM history.messages WHERE chat_id=c.id ORDER BY seq DESC LIMIT 1) m ON true
  WHERE mine.user_id=$1 ORDER BY m.created_at DESC NULLS LAST,c.id ASC`, user)
 	if err != nil {
 		return nil, err
@@ -35,7 +35,8 @@ func (r *Repository) List(ctx context.Context, user string) ([]reading.ChatItem,
 		var seq sql.NullInt64
 		var created sql.NullTime
 		var attachments attachmentList
-		if err = rows.Scan(&item.ID, &item.Type, &item.CreatedAt, &ids, &id, &chat, &seq, &sender, &body, &created, &attachments, &item.Unread); err != nil {
+		var hasReply bool
+		if err = rows.Scan(&item.ID, &item.Type, &item.CreatedAt, &ids, &id, &chat, &seq, &sender, &body, &created, &hasReply, &attachments, &item.Unread); err != nil {
 			return nil, err
 		}
 		if item.Type != "personal" || len(ids) != 2 || !slices.Contains(ids, user) {
@@ -47,7 +48,7 @@ func (r *Repository) List(ctx context.Context, user string) ([]reading.ChatItem,
 			item.Members[i] = chats.User{ID: id}
 		}
 		if id.Valid {
-			item.LastMessage = &reading.Message{ID: id.String, ChatID: chat.String, Seq: seq.Int64, SenderID: sender.String, Body: body.String, CreatedAt: created.Time.UTC(), Attachments: attachments}
+			item.LastMessage = &reading.Message{ID: id.String, ChatID: chat.String, Seq: seq.Int64, SenderID: sender.String, Body: body.String, CreatedAt: created.Time.UTC(), Attachments: attachments, HasReply: hasReply}
 		}
 		items = append(items, item)
 	}
@@ -122,11 +123,11 @@ func readMessagePage(ctx context.Context, tx *sql.Tx, chat string, cursor int64,
 	return items, rows.Err()
 }
 
-const historyMessageColumns = `m.id,m.chat_id,m.seq,m.sender_id,m.body,m.created_at,` + messageAttachmentsSQL
+const historyMessageColumns = `m.id,m.chat_id,m.seq,m.sender_id,m.body,m.created_at,m.reply_to_message_id IS NOT NULL,` + messageAttachmentsSQL
 
 func scanHistoryMessage(scan func(...any) error, prefix ...any) (reading.Message, error) {
 	var item reading.Message
-	err := scan(append(prefix, &item.ID, &item.ChatID, &item.Seq, &item.SenderID, &item.Body, &item.CreatedAt, (*attachmentList)(&item.Attachments))...)
+	err := scan(append(prefix, &item.ID, &item.ChatID, &item.Seq, &item.SenderID, &item.Body, &item.CreatedAt, &item.HasReply, (*attachmentList)(&item.Attachments))...)
 	item.CreatedAt = item.CreatedAt.UTC()
 	return item, err
 }

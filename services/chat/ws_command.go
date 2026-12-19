@@ -31,14 +31,15 @@ var wsUTCTimestampPattern = regexp.MustCompile(
 var wsIntegerPattern = regexp.MustCompile(`^-?[0-9]+$`)
 
 type wsCommand struct {
-	kind          string
-	id            string
-	chatID        string
-	clientMsgID   string
-	body          string
-	attachmentIDs []string
-	isTyping      bool
-	seq           int64
+	kind             string
+	id               string
+	chatID           string
+	clientMsgID      string
+	body             string
+	attachmentIDs    []string
+	replyToMessageID string
+	isTyping         bool
+	seq              int64
 }
 
 func isWSReceiptType(kind string) bool {
@@ -169,6 +170,13 @@ func parseWSSendFields(cmd *wsCommand, payload map[string]json.RawMessage) bool 
 			}
 			seen[id] = struct{}{}
 			cmd.attachmentIDs[i] = id
+		}
+	}
+	if raw, present := payload["reply_to_message_id"]; present {
+		fields++
+		cmd.replyToMessageID = strings.ToLower(wsString(raw))
+		if !validWSUUID(cmd.replyToMessageID) {
+			return false
 		}
 	}
 	if raw, present := payload["body"]; present {

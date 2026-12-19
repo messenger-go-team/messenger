@@ -149,10 +149,13 @@ func TestHistoryAttachmentReadinessRuntimeRole(t *testing.T) {
 	}
 	check(http.StatusServiceUnavailable, "v8 thumbnail schema missing")
 	applyHistoryMigration(t, owner, "000008_attachment_thumbnails")
+	applyHistoryMigration(t, owner, "000009_group_membership")
+	check(http.StatusServiceUnavailable, "v9 does not have reply column")
+	applyHistoryMigration(t, owner, "000010_message_replies")
 	if err := grpcCheck(t.Context()); err != nil {
-		t.Fatalf("gRPC readiness with v8 and message attachment grants: %v", err)
+		t.Fatalf("gRPC readiness with v10 and message attachment grants: %v", err)
 	}
-	check(http.StatusOK, "v8 and required attachment grants available")
+	check(http.StatusOK, "v10 and required attachment grants available")
 	exec("REVOKE UPDATE(reserved_bytes) ON history.attachments FROM " + role)
 	check(http.StatusServiceUnavailable, "required column grant missing")
 	exec("GRANT UPDATE(reserved_bytes) ON history.attachments TO " + role)

@@ -419,16 +419,23 @@ func TestGroupMembershipUpgradeWithRuntimeRole(t *testing.T) {
 		}
 		return out
 	}
-	before := save(chat.ID, userA, "saved on v8")
+	// Exercise actual pre-v10 SQL through the same restricted runtime role.
+	// The current repository reads reply_to_message_id and requires v10.
+	groupSend(t, legacy, chat.ID, userA, "saved on v8")
+	assertMessageCounts(t, db, chat.ID, 1, 1)
 	applyHistoryMigration(t, db, "000009_group_membership")
-	if after := save(chat.ID, userB, "same v8 writer on v9"); before.Seq != 1 || after.Seq != 2 {
-		t.Fatal(before, after)
-	}
+	groupSend(t, legacy, chat.ID, userB, "same v8 writer on v9")
+	assertMessageCounts(t, db, chat.ID, 2, 2)
 	fresh, created, err := repo.Personal(t.Context(), userA, userC)
 	if err != nil || !created {
 		t.Fatal(fresh, created, err)
 	}
-	save(fresh.ID, userC, "v8 personal chat creation on v9")
+	groupSend(t, legacy, fresh.ID, userC, "v8 personal chat creation on v9")
+
+	applyHistoryMigration(t, db, "000010_message_replies")
+	if after := save(chat.ID, userB, "current writer on v10"); after.Seq != 3 {
+		t.Fatal(after)
+	}
 	out, err := repo.List(t.Context(), userA)
 	if err != nil || len(out) != 2 || out[0].Type != "personal" || out[1].Type != "personal" {
 		t.Fatal(out, err)

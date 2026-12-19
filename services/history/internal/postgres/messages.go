@@ -16,6 +16,21 @@ func (r *Repository) Save(ctx context.Context, in messages.Input) (messages.Save
 		return messages.Saved{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if in.ReplyToMessageID != "" {
+		// Missing and inaccessible reply chats must give the same result.
+		// Reject an outsider without waiting for a writer on an existing chat.
+		// This snapshot is only a fast rejection, never authorization: the
+		// locked membership check below still runs before lookup or mutation.
+		var member bool
+		err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM history.chat_members WHERE chat_id=$1 AND user_id=$2)`,
+			in.ChatID, in.SenderID).Scan(&member)
+		if err != nil {
+			return messages.Saved{}, err
+		}
+		if !member {
+			return messages.Saved{}, messages.ErrNotMember
+		}
+	}
 	var last int64
 	var chatType string
 	err = tx.QueryRowContext(ctx, `SELECT last_seq,type FROM history.chats WHERE id=$1 FOR UPDATE`, in.ChatID).Scan(&last, &chatType)
@@ -34,19 +49,37 @@ func (r *Repository) Save(ctx context.Context, in messages.Input) (messages.Save
 	if err != nil {
 		return messages.Saved{}, err
 	}
+	if in.ReplyToMessageID != "" && chatType != "personal" {
+		return messages.Saved{}, messages.ErrInvalid
+	}
 	var saved messages.Saved
 	var body string
-	err = tx.QueryRowContext(ctx, `SELECT m.id,m.seq,m.created_at,m.body,`+messageAttachmentsSQL+`
+	var target sql.NullString
+	err = tx.QueryRowContext(ctx, `SELECT m.id,m.seq,m.created_at,m.body,m.reply_to_message_id,`+messageAttachmentsSQL+`
  FROM history.messages m WHERE m.chat_id=$1 AND m.sender_id=$2 AND m.client_msg_id=$3`,
 		in.ChatID, in.SenderID, in.ClientID,
-	).Scan(&saved.ID, &saved.Seq, &saved.CreatedAt, &body, (*attachmentList)(&saved.Attachments))
+	).Scan(&saved.ID, &saved.Seq, &saved.CreatedAt, &body, &target, (*attachmentList)(&saved.Attachments))
 	switch {
 	case err == nil:
-		if body != in.Body || !sameAttachmentIDs(saved, in.AttachmentIDs) {
+		if body != in.Body || target.String != in.ReplyToMessageID || !sameAttachmentIDs(saved, in.AttachmentIDs) {
 			return messages.Saved{}, messages.ErrConflict
 		}
 		saved.Duplicate = true
 	case errors.Is(err, sql.ErrNoRows):
+		if in.ReplyToMessageID != "" {
+			// The chat and membership are already locked. Lock the target against
+			// update/deletion until commit. Future visibility rules must extend this
+			// check under the same chat lock, not infer visibility from membership.
+			var exists int
+			err = tx.QueryRowContext(ctx, `SELECT 1 FROM history.messages
+ WHERE chat_id=$1 AND id=$2 FOR SHARE`, in.ChatID, in.ReplyToMessageID).Scan(&exists)
+			if errors.Is(err, sql.ErrNoRows) {
+				return messages.Saved{}, messages.ErrReplyUnavailable
+			}
+			if err != nil {
+				return messages.Saved{}, err
+			}
+		}
 		saved, err = r.insertMessage(ctx, tx, in, chatType, last)
 		if err != nil {
 			return messages.Saved{}, err
@@ -104,9 +137,9 @@ func (r *Repository) insertMessage(ctx context.Context, tx *sql.Tx, in messages.
 	if err != nil {
 		return messages.Saved{}, err
 	}
-	err = tx.QueryRowContext(ctx, `INSERT INTO history.messages(chat_id,seq,sender_id,client_msg_id,body,created_at)
- VALUES($1,$2,$3,$4,$5,clock_timestamp()) RETURNING id,created_at`,
-		in.ChatID, saved.Seq, in.SenderID, in.ClientID, in.Body,
+	err = tx.QueryRowContext(ctx, `INSERT INTO history.messages(chat_id,seq,sender_id,client_msg_id,body,reply_to_message_id,created_at)
+ VALUES($1,$2,$3,$4,$5,NULLIF($6,'')::uuid,clock_timestamp()) RETURNING id,created_at`,
+		in.ChatID, saved.Seq, in.SenderID, in.ClientID, in.Body, in.ReplyToMessageID,
 	).Scan(&saved.ID, &saved.CreatedAt)
 	if err != nil {
 		return messages.Saved{}, err

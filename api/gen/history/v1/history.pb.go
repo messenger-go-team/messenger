@@ -166,7 +166,10 @@ type SaveMessageResponse struct {
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// false for the first committed insert; true for an identical retry.
 	Duplicate bool `protobuf:"varint,4,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
-	// Saved metadata in request order, identical for an identical retry.
+	// Saved metadata in request order, identical for an identical retry before
+	// #305 activation. Once active, omit it if the saved message is hidden for
+	// the current member or deleted. If membership was revoked, return
+	// PERMISSION_DENIED without a response before looking up the dedup key.
 	Attachments   []*Attachment `protobuf:"bytes,5,rep,name=attachments,proto3" json:"attachments,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
