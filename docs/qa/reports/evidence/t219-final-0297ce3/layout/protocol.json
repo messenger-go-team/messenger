@@ -1,0 +1,1343 @@
+{
+  "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+  "started": "2026-12-15T18:43:49.856Z",
+  "cases": [
+    {
+      "id": "login-two",
+      "utc": "2026-12-15T18:43:59.017Z",
+      "http": [
+        200,
+        200
+      ],
+      "ownProfiles": true,
+      "wss": [
+        101,
+        101
+      ],
+      "status": "PASS",
+      "end": "2026-12-15T18:44:00.653Z"
+    },
+    {
+      "id": "sections-360",
+      "utc": "2026-12-15T18:44:00.679Z",
+      "screens": {
+        "chats": {
+          "nav": [
+            0,
+            740,
+            360,
+            60
+          ],
+          "background": "oklab(0.968254 -0.00253484 -0.00633037 / 0.4)",
+          "icons": [
+            [
+              "Важно",
+              65,
+              760.5,
+              20,
+              20
+            ],
+            [
+              "Чаты",
+              133,
+              758.5,
+              24,
+              24
+            ],
+            [
+              "Контакты",
+              205,
+              760.5,
+              20,
+              20
+            ],
+            [
+              "Профиль",
+              275,
+              760.5,
+              20,
+              20
+            ]
+          ],
+          "heading": [
+            16,
+            20,
+            48.91,
+            28
+          ],
+          "overflow": false
+        },
+        "contacts": {
+          "nav": [
+            0,
+            740,
+            360,
+            60
+          ],
+          "background": "oklab(0.968254 -0.00253484 -0.00633037 / 0.4)",
+          "icons": [
+            [
+              "Важно",
+              65,
+              760.5,
+              20,
+              20
+            ],
+            [
+              "Чаты",
+              135,
+              760.5,
+              20,
+              20
+            ],
+            [
+              "Контакты",
+              203,
+              758.5,
+              24,
+              24
+            ],
+            [
+              "Профиль",
+              275,
+              760.5,
+              20,
+              20
+            ]
+          ],
+          "heading": [
+            16,
+            20,
+            328,
+            28
+          ],
+          "overflow": false
+        },
+        "empty-before": {
+          "nav": [
+            0,
+            740,
+            360,
+            60
+          ],
+          "background": "oklab(0.968254 -0.00253484 -0.00633037 / 0.4)",
+          "icons": [
+            [
+              "Важно",
+              65,
+              760.5,
+              20,
+              20
+            ],
+            [
+              "Чаты",
+              135,
+              760.5,
+              20,
+              20
+            ],
+            [
+              "Контакты",
+              205,
+              760.5,
+              20,
+              20
+            ],
+            [
+              "Профиль",
+              275,
+              760.5,
+              20,
+              20
+            ]
+          ],
+          "heading": [
+            16,
+            20,
+            328,
+            28
+          ],
+          "overflow": false
+        },
+        "profile": {
+          "nav": [
+            0,
+            740,
+            360,
+            60
+          ],
+          "background": "oklab(0.968254 -0.00253484 -0.00633037 / 0.4)",
+          "icons": [
+            [
+              "Важно",
+              65,
+              760.5,
+              20,
+              20
+            ],
+            [
+              "Чаты",
+              135,
+              760.5,
+              20,
+              20
+            ],
+            [
+              "Контакты",
+              205,
+              760.5,
+              20,
+              20
+            ],
+            [
+              "Профиль",
+              273,
+              758.5,
+              24,
+              24
+            ]
+          ],
+          "heading": [
+            0,
+            0,
+            360,
+            64
+          ],
+          "overflow": false
+        }
+      },
+      "navigationEqual": true,
+      "correctMode": true,
+      "headingOffset": 0,
+      "status": "PASS",
+      "end": "2026-12-15T18:44:01.508Z"
+    },
+    {
+      "id": "sections-768",
+      "utc": "2026-12-15T18:44:01.611Z",
+      "screens": {
+        "chats": {
+          "nav": [
+            0,
+            0,
+            68,
+            1024
+          ],
+          "background": "oklab(0.968254 -0.00253484 -0.00633037 / 0.4)",
+          "icons": [
+            [
+              "Важно",
+              23.5,
+              36,
+              20,
+              20
+            ],
+            [
+              "Чаты",
+              21.5,
+              90,
+              24,
+              24
+            ],
+            [
+              "Контакты",
+              23.5,
+              148,
+              20,
+              20
+            ],
+            [
+              "Профиль",
+              23.5,
+              932,
+              20,
+              20
+            ]
+          ],
+          "heading": [
+            84,
+            20,
+            48.91,
+            28
+          ],
+          "overflow": false
+        },
+        "contacts": {
+          "nav": [
+            0,
+            0,
+            68,
+            1024
+          ],
+          "background": "oklab(0.968254 -0.00253484 -0.00633037 / 0.4)",
+          "icons": [
+            [
+              "Важно",
+              23.5,
+              36,
+              20,
+              20
+            ],
+            [
+              "Чаты",
+              23.5,
+              92,
+              20,
+              20
+            ],
+            [
+              "Контакты",
+              21.5,
+              146,
+              24,
+              24
+            ],
+            [
+              "Профиль",
+              23.5,
+              932,
+              20,
+              20
+            ]
+          ],
+          "heading": [
+            84,
+            20,
+            668,
+            28
+          ],
+          "overflow": false
+        },
+        "empty-before": {
+          "nav": [
+            0,
+            0,
+            68,
+            1024
+          ],
+          "background": "oklab(0.968254 -0.00253484 -0.00633037 / 0.4)",
+          "icons": [
+            [
+              "Важно",
+              23.5,
+              36,
+              20,
+              20
+            ],
+            [
+              "Чаты",
+              23.5,
+              92,
+              20,
+              20
+            ],
+            [
+              "Контакты",
+              23.5,
+              148,
+              20,
+              20
+            ],
+            [
+              "Профиль",
+              23.5,
+              932,
+              20,
+              20
+            ]
+          ],
+          "heading": [
+            92,
+            52,
+            652,
+            28
+          ],
+          "overflow": false
+        },
+        "profile": {
+          "nav": [
+            0,
+            0,
+            68,
+            1024
+          ],
+          "background": "oklab(0.968254 -0.00253484 -0.00633037 / 0.4)",
+          "icons": [
+            [
+              "Важно",
+              23.5,
+              36,
+              20,
+              20
+            ],
+            [
+              "Чаты",
+              23.5,
+              92,
+              20,
+              20
+            ],
+            [
+              "Контакты",
+              23.5,
+              148,
+              20,
+              20
+            ],
+            [
+              "Профиль",
+              21.5,
+              930,
+              24,
+              24
+            ]
+          ],
+          "heading": [
+            68,
+            0,
+            700,
+            132
+          ],
+          "overflow": false
+        }
+      },
+      "navigationEqual": true,
+      "correctMode": true,
+      "headingOffset": 32,
+      "status": "PASS",
+      "end": "2026-12-15T18:44:02.293Z"
+    },
+    {
+      "id": "sections-1440",
+      "utc": "2026-12-15T18:44:02.394Z",
+      "screens": {
+        "chats": {
+          "nav": [
+            0,
+            0,
+            48,
+            900
+          ],
+          "background": "rgb(255, 255, 255)",
+          "icons": [
+            [
+              "Важно",
+              13.5,
+              26,
+              20,
+              20
+            ],
+            [
+              "Чаты",
+              11.5,
+              76,
+              24,
+              24
+            ],
+            [
+              "Контакты",
+              13.5,
+              130,
+              20,
+              20
+            ],
+            [
+              "Профиль",
+              13.5,
+              818,
+              20,
+              20
+            ]
+          ],
+          "heading": [
+            64,
+            17,
+            46.16,
+            24
+          ],
+          "overflow": false
+        },
+        "contacts": {
+          "nav": [
+            0,
+            0,
+            48,
+            900
+          ],
+          "background": "rgb(255, 255, 255)",
+          "icons": [
+            [
+              "Важно",
+              13.5,
+              26,
+              20,
+              20
+            ],
+            [
+              "Чаты",
+              13.5,
+              78,
+              20,
+              20
+            ],
+            [
+              "Контакты",
+              11.5,
+              128,
+              24,
+              24
+            ],
+            [
+              "Профиль",
+              13.5,
+              818,
+              20,
+              20
+            ]
+          ],
+          "heading": [
+            64,
+            17,
+            311,
+            24
+          ],
+          "overflow": false
+        },
+        "empty-before": {
+          "nav": [
+            0,
+            0,
+            48,
+            900
+          ],
+          "background": "rgb(255, 255, 255)",
+          "icons": [
+            [
+              "Важно",
+              13.5,
+              26,
+              20,
+              20
+            ],
+            [
+              "Чаты",
+              13.5,
+              78,
+              20,
+              20
+            ],
+            [
+              "Контакты",
+              13.5,
+              130,
+              20,
+              20
+            ],
+            [
+              "Профиль",
+              13.5,
+              818,
+              20,
+              20
+            ]
+          ],
+          "heading": [
+            64,
+            17,
+            311,
+            24
+          ],
+          "overflow": false
+        },
+        "profile": {
+          "nav": [
+            0,
+            0,
+            48,
+            900
+          ],
+          "background": "rgb(255, 255, 255)",
+          "icons": [
+            [
+              "Важно",
+              13.5,
+              26,
+              20,
+              20
+            ],
+            [
+              "Чаты",
+              13.5,
+              78,
+              20,
+              20
+            ],
+            [
+              "Контакты",
+              13.5,
+              130,
+              20,
+              20
+            ],
+            [
+              "Профиль",
+              11.5,
+              816,
+              24,
+              24
+            ]
+          ],
+          "heading": [
+            48,
+            0,
+            343,
+            108
+          ],
+          "overflow": false
+        }
+      },
+      "navigationEqual": true,
+      "correctMode": true,
+      "headingOffset": 0,
+      "status": "PASS",
+      "end": "2026-12-15T18:44:03.077Z"
+    },
+    {
+      "id": "loading-chats",
+      "utc": "2026-12-15T18:44:03.195Z",
+      "held": "GET /chats",
+      "widths": [
+        360,
+        768,
+        1440
+      ],
+      "status": "PASS",
+      "end": "2026-12-15T18:44:03.799Z"
+    },
+    {
+      "id": "error-chats",
+      "utc": "2026-12-15T18:44:03.800Z",
+      "clientOnly503": true,
+      "alerts": 1,
+      "widths": [
+        360,
+        768,
+        1440
+      ],
+      "status": "PASS",
+      "end": "2026-12-15T18:44:04.053Z"
+    },
+    {
+      "id": "restore-chats",
+      "utc": "2026-12-15T18:44:04.055Z",
+      "method": "retry",
+      "statusAfterRetry": 200,
+      "status": "PASS",
+      "end": "2026-12-15T18:44:04.136Z"
+    },
+    {
+      "id": "loading-contacts",
+      "utc": "2026-12-15T18:44:04.139Z",
+      "held": "GET /contacts",
+      "widths": [
+        360,
+        768,
+        1440
+      ],
+      "status": "PASS",
+      "end": "2026-12-15T18:44:04.735Z"
+    },
+    {
+      "id": "error-contacts",
+      "utc": "2026-12-15T18:44:04.736Z",
+      "clientOnly503": true,
+      "alerts": 1,
+      "widths": [
+        360,
+        768,
+        1440
+      ],
+      "status": "PASS",
+      "end": "2026-12-15T18:44:04.982Z"
+    },
+    {
+      "id": "restore-contacts",
+      "utc": "2026-12-15T18:44:04.984Z",
+      "method": "retry",
+      "statusAfterRetry": 200,
+      "status": "PASS",
+      "end": "2026-12-15T18:44:05.051Z"
+    },
+    {
+      "id": "loading-later",
+      "utc": "2026-12-15T18:44:05.054Z",
+      "held": "GET /later",
+      "widths": [
+        360,
+        768,
+        1440
+      ],
+      "status": "PASS",
+      "end": "2026-12-15T18:44:05.663Z"
+    },
+    {
+      "id": "error-later",
+      "utc": "2026-12-15T18:44:05.664Z",
+      "clientOnly503": true,
+      "alerts": 1,
+      "widths": [
+        360,
+        768,
+        1440
+      ],
+      "status": "PASS",
+      "end": "2026-12-15T18:44:05.913Z"
+    },
+    {
+      "id": "restore-later",
+      "utc": "2026-12-15T18:44:05.915Z",
+      "method": "retry",
+      "statusAfterRetry": 200,
+      "status": "PASS",
+      "end": "2026-12-15T18:44:05.987Z"
+    },
+    {
+      "id": "open-chat",
+      "utc": "2026-12-15T18:44:05.988Z",
+      "twoAccounts": true,
+      "status": "PASS",
+      "end": "2026-12-15T18:44:07.131Z"
+    },
+    {
+      "id": "delayed-send",
+      "utc": "2026-12-15T18:44:06.326Z",
+      "fromServerHeld": [
+        "message.ack",
+        "message.new"
+      ],
+      "start": "2026-12-15T18:44:06.414Z",
+      "display": [
+        {
+          "w": 360,
+          "waiting": true,
+          "epoch": false,
+          "inside": true,
+          "hit": true,
+          "overlap": false
+        },
+        {
+          "w": 768,
+          "waiting": true,
+          "epoch": false,
+          "inside": true,
+          "hit": true,
+          "overlap": false
+        },
+        {
+          "w": 1440,
+          "waiting": true,
+          "epoch": false,
+          "inside": true,
+          "hit": true,
+          "overlap": false
+        }
+      ],
+      "release": "2026-12-15T18:44:06.763Z",
+      "status": "PASS",
+      "end": "2026-12-15T18:44:06.764Z"
+    },
+    {
+      "id": "chat-delivery",
+      "utc": "2026-12-15T18:44:06.765Z",
+      "seq": 1,
+      "sameId": true,
+      "status": "PASS",
+      "end": "2026-12-15T18:44:06.829Z"
+    },
+    {
+      "id": "reply-history",
+      "utc": "2026-12-15T18:44:06.830Z",
+      "seq": [
+        1,
+        2
+      ],
+      "afterReload": true,
+      "status": "PASS",
+      "end": "2026-12-15T18:44:07.129Z"
+    },
+    {
+      "id": "save-private",
+      "utc": "2026-12-15T18:44:07.132Z",
+      "statusCode": 201,
+      "absentB": true,
+      "status": "PASS",
+      "end": "2026-12-15T18:44:07.607Z"
+    },
+    {
+      "id": "reschedule-360",
+      "utc": "2026-12-15T18:44:07.652Z",
+      "focus": {
+        "focused": true,
+        "visible": true,
+        "outline": "solid",
+        "width": "2px",
+        "ring": false
+      },
+      "date": "17.12.2026",
+      "hours": "18",
+      "minutes": "25",
+      "geometry": [
+        {
+          "cx": 128.5,
+          "cy": 409,
+          "width": 85,
+          "clip": false,
+          "offscreen": false
+        },
+        {
+          "cx": 223.828125,
+          "cy": 409,
+          "width": 23.75,
+          "clip": false,
+          "offscreen": false
+        },
+        {
+          "cx": 255.1640625,
+          "cy": 409,
+          "width": 23.765625,
+          "clip": false,
+          "offscreen": false
+        }
+      ],
+      "patch": 200,
+      "same": true,
+      "due": "2026-12-17T15:25:00Z",
+      "status": "PASS",
+      "end": "2026-12-15T18:44:08.283Z"
+    },
+    {
+      "id": "reschedule-768",
+      "utc": "2026-12-15T18:44:08.286Z",
+      "focus": {
+        "focused": true,
+        "visible": true,
+        "outline": "solid",
+        "width": "2px",
+        "ring": false
+      },
+      "date": "18.12.2026",
+      "hours": "18",
+      "minutes": "25",
+      "geometry": [
+        {
+          "cx": 480.5,
+          "cy": 339,
+          "width": 85,
+          "clip": false,
+          "offscreen": false
+        },
+        {
+          "cx": 575.828125,
+          "cy": 339,
+          "width": 23.75,
+          "clip": false,
+          "offscreen": false
+        },
+        {
+          "cx": 607.1640625,
+          "cy": 339,
+          "width": 23.765625,
+          "clip": false,
+          "offscreen": false
+        }
+      ],
+      "patch": 200,
+      "same": true,
+      "due": "2026-12-18T15:25:00Z",
+      "status": "PASS",
+      "end": "2026-12-15T18:44:08.762Z"
+    },
+    {
+      "id": "reschedule-1440",
+      "utc": "2026-12-15T18:44:08.765Z",
+      "focus": {
+        "focused": true,
+        "visible": true,
+        "outline": "solid",
+        "width": "2px",
+        "ring": false
+      },
+      "date": "19.12.2026",
+      "hours": "18",
+      "minutes": "25",
+      "geometry": [
+        {
+          "cx": 403.5,
+          "cy": 303,
+          "width": 85,
+          "clip": false,
+          "offscreen": false
+        },
+        {
+          "cx": 498.828125,
+          "cy": 303,
+          "width": 23.75,
+          "clip": false,
+          "offscreen": false
+        },
+        {
+          "cx": 530.1640625,
+          "cy": 303,
+          "width": 23.765625,
+          "clip": false,
+          "offscreen": false
+        }
+      ],
+      "patch": 200,
+      "same": true,
+      "due": "2026-12-19T15:25:00Z",
+      "status": "PASS",
+      "end": "2026-12-15T18:44:09.329Z"
+    },
+    {
+      "id": "done-empty",
+      "utc": "2026-12-15T18:44:09.332Z",
+      "title": true,
+      "http": 204,
+      "groups": [
+        {
+          "width": 360,
+          "count": 3,
+          "cleared": false,
+          "initial": false
+        },
+        {
+          "width": 768,
+          "count": 3,
+          "cleared": false,
+          "initial": false
+        },
+        {
+          "width": 1440,
+          "count": 3,
+          "cleared": true,
+          "initial": false
+        }
+      ],
+      "empty": true,
+      "status": "PASS",
+      "end": "2026-12-15T18:44:09.753Z"
+    },
+    {
+      "id": "logout",
+      "utc": "2026-12-15T18:44:09.755Z",
+      "logouts": 2,
+      "status": "PASS",
+      "end": "2026-12-15T18:44:10.301Z"
+    }
+  ],
+  "shots": [
+    {
+      "file": "360-chats.png",
+      "width": 360,
+      "height": 800,
+      "at": "2026-12-15T18:44:00.837Z",
+      "sha256": "f25248384ea7a94b0013b40109f0c5cba2ebe950eed6fa5c076dac98c79f3330"
+    },
+    {
+      "file": "360-contacts.png",
+      "width": 360,
+      "height": 800,
+      "at": "2026-12-15T18:44:01.164Z",
+      "sha256": "f26297ae4cc4a920ac25934d307fa8773d9538b61bbbcaacd9487371520f611a"
+    },
+    {
+      "file": "360-empty-before.png",
+      "width": 360,
+      "height": 800,
+      "at": "2026-12-15T18:44:01.341Z",
+      "sha256": "bbf8c620fc79d44c9a8dc74f1d8fd34b692cdbc8d32bd98c77b64cc8fa9d403b"
+    },
+    {
+      "file": "360-profile.png",
+      "width": 360,
+      "height": 800,
+      "at": "2026-12-15T18:44:01.506Z",
+      "sha256": "19bf9e11a5e60ef0591e2a6d7a302fa57669c4f708c7d091b7bd0a6e8028aee9"
+    },
+    {
+      "file": "768-chats.png",
+      "width": 768,
+      "height": 1024,
+      "at": "2026-12-15T18:44:01.757Z",
+      "sha256": "438c203e8c66e2fb497c143cce84128bd66a225a6b624d1218dc8649232b2253"
+    },
+    {
+      "file": "768-contacts.png",
+      "width": 768,
+      "height": 1024,
+      "at": "2026-12-15T18:44:01.946Z",
+      "sha256": "0dde1e802019d539fde325eaea092e497230726742baa2fdf13512c4853fccbb"
+    },
+    {
+      "file": "768-empty-before.png",
+      "width": 768,
+      "height": 1024,
+      "at": "2026-12-15T18:44:02.114Z",
+      "sha256": "930ab39a0f797c279aa3803a2bf77a5980b69bacb5cc6b1a465243416acede71"
+    },
+    {
+      "file": "768-profile.png",
+      "width": 768,
+      "height": 1024,
+      "at": "2026-12-15T18:44:02.291Z",
+      "sha256": "2d27d17caf89f5f740e19e978b141a480aebe733cf0573e81df9a28d60fbf93a"
+    },
+    {
+      "file": "1440-chats.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:44:02.543Z",
+      "sha256": "f9e926345cfbabaefdba2f5a0e373b859a47eead3085c56f8daf7561458bebc4"
+    },
+    {
+      "file": "1440-contacts.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:44:02.729Z",
+      "sha256": "17d3adeb1a9c026f016a7782a469b92e5f1ed703a9aaa64299b9c8377247f192"
+    },
+    {
+      "file": "1440-empty-before.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:44:02.920Z",
+      "sha256": "c6011cc9be47eb975ffdc133d797daa9c719e08c82bc6d9e3c706b71b4596173"
+    },
+    {
+      "file": "1440-profile.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:44:03.076Z",
+      "sha256": "260a53ea653aa7ff4fc91757c7a2b7a9047e0d400ef64bfb98c393c0714cd561"
+    },
+    {
+      "file": "360-loading-chats.png",
+      "width": 360,
+      "height": 800,
+      "at": "2026-12-15T18:44:03.619Z",
+      "sha256": "f894b91cad07f44685b8ec0c3d07a1e9123057811b4a455df6c7ca06b2487d57"
+    },
+    {
+      "file": "768-loading-chats.png",
+      "width": 768,
+      "height": 1024,
+      "at": "2026-12-15T18:44:03.707Z",
+      "sha256": "21205d9d7b696aeb0ba80266a0fac3ffeef468c8c2aa4c64ae7680364f7433d0"
+    },
+    {
+      "file": "1440-loading-chats.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:44:03.799Z",
+      "sha256": "123aa96ff85b35d356182d5aa45088f73654640841f591b6882a855accbdf85f"
+    },
+    {
+      "file": "360-error-chats.png",
+      "width": 360,
+      "height": 800,
+      "at": "2026-12-15T18:44:03.883Z",
+      "sha256": "13600a3557513b0d3d2904f27773d4dda83c49df860dd5a1fe1c3160b518fef5"
+    },
+    {
+      "file": "768-error-chats.png",
+      "width": 768,
+      "height": 1024,
+      "at": "2026-12-15T18:44:03.957Z",
+      "sha256": "2aae14f12db8265dc8688db6b6ed4243f70eacd63bc0355b040528778f5f144b"
+    },
+    {
+      "file": "1440-error-chats.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:44:04.053Z",
+      "sha256": "dfe9207c14232b181119fd9ebece18cf2481c9a6a17863950cb70967a1e6df50"
+    },
+    {
+      "file": "360-loading-contacts.png",
+      "width": 360,
+      "height": 800,
+      "at": "2026-12-15T18:44:04.567Z",
+      "sha256": "bfc8a9b87ced7e1c92e968c92a845c70ca8104056efeb13991392950b2d84db9"
+    },
+    {
+      "file": "768-loading-contacts.png",
+      "width": 768,
+      "height": 1024,
+      "at": "2026-12-15T18:44:04.647Z",
+      "sha256": "6e169ea030bd4da9ee50e5a6533307a045b4e5d83e339d169aa715aa47af01b6"
+    },
+    {
+      "file": "1440-loading-contacts.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:44:04.735Z",
+      "sha256": "3bc1155172cbc6fee18aa9e75c0c376d6d5dcbc9620917be470d505a295420f1"
+    },
+    {
+      "file": "360-error-contacts.png",
+      "width": 360,
+      "height": 800,
+      "at": "2026-12-15T18:44:04.828Z",
+      "sha256": "3637566c84f1350601659a77c7d1133aeefcd11d34ca461c15f84a6b4805c0e9"
+    },
+    {
+      "file": "768-error-contacts.png",
+      "width": 768,
+      "height": 1024,
+      "at": "2026-12-15T18:44:04.898Z",
+      "sha256": "9028adde9e82603e0c98b5dfff7bbb02a4b3c5b850024f68e2dbec185ad93c81"
+    },
+    {
+      "file": "1440-error-contacts.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:44:04.982Z",
+      "sha256": "0b23f5ec78f3c204be38397314a1c976574e927161405b7e6b4dd68def923b91"
+    },
+    {
+      "file": "360-loading-later.png",
+      "width": 360,
+      "height": 800,
+      "at": "2026-12-15T18:44:05.493Z",
+      "sha256": "fb6aebaa20136e64082187a54127f0f264a6796608f7355f9ed1c79c41f53ebf"
+    },
+    {
+      "file": "768-loading-later.png",
+      "width": 768,
+      "height": 1024,
+      "at": "2026-12-15T18:44:05.573Z",
+      "sha256": "4a66e3ce1fad073142bdfba5a724bf65cdb4ab395159a42416bd568c245dc4d5"
+    },
+    {
+      "file": "1440-loading-later.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:44:05.663Z",
+      "sha256": "612579d8e9d151f5a60b5d5c35a5274ec0fbfb850e1b2c8dfe31b5c9b124f814"
+    },
+    {
+      "file": "360-error-later.png",
+      "width": 360,
+      "height": 800,
+      "at": "2026-12-15T18:44:05.743Z",
+      "sha256": "e29c0ebe32b5dc2a2c66b3770cd7b591c941f715a27d0dedeffce477b40055ba"
+    },
+    {
+      "file": "768-error-later.png",
+      "width": 768,
+      "height": 1024,
+      "at": "2026-12-15T18:44:05.827Z",
+      "sha256": "6b79d62e3e83f1aa197eac15221d52602b908dd9f8be8768fbda6e9361b207a2"
+    },
+    {
+      "file": "1440-error-later.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:44:05.913Z",
+      "sha256": "20ca45d6fb49f373284fdacf621c4432f3650505ab903dc563b7df31414e23f1"
+    },
+    {
+      "file": "360-pending.png",
+      "width": 360,
+      "height": 800,
+      "at": "2026-12-15T18:44:06.592Z",
+      "sha256": "0594f06607864a5de7922a39a3015dada601a9c7ec178422703da73491d39894"
+    },
+    {
+      "file": "768-pending.png",
+      "width": 768,
+      "height": 1024,
+      "at": "2026-12-15T18:44:06.681Z",
+      "sha256": "cc9deb9514242a45c4f7e61833b50d813d9c75cb34778d73c49f7e9dd3e27a1f"
+    },
+    {
+      "file": "1440-pending.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:44:06.763Z",
+      "sha256": "a2875c0da07e6b69b1f98a6b2e27494ef8996ccb146af232661a8497f4b06277"
+    },
+    {
+      "file": "1440-sent.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:44:06.826Z",
+      "sha256": "e63481387c1ff0eb5cd6c8e26cc43dd7c1c803c43919ee8d91e7506ad16686b4"
+    },
+    {
+      "file": "360-focus.png",
+      "width": 360,
+      "height": 800,
+      "at": "2026-12-15T18:44:08.093Z",
+      "sha256": "021e8135c381010327a240c27cca36eb39e6620e1331918b0d4a135d81a40b17"
+    },
+    {
+      "file": "360-reschedule.png",
+      "width": 360,
+      "height": 800,
+      "at": "2026-12-15T18:44:08.171Z",
+      "sha256": "64a7b0b930e1c1c19d7cc6b1c03d7af2c9def9d16dad5892340d010374d59584"
+    },
+    {
+      "file": "768-focus.png",
+      "width": 768,
+      "height": 1024,
+      "at": "2026-12-15T18:44:08.564Z",
+      "sha256": "2e5ced2cf1b09ecb95c24dd823f2f9f02dcffb217cdd433fae826d53a4431386"
+    },
+    {
+      "file": "768-reschedule.png",
+      "width": 768,
+      "height": 1024,
+      "at": "2026-12-15T18:44:08.692Z",
+      "sha256": "b5cc788b7b36f6fd77d68b69784cb96eb0536bd6cec04c1d8b8dc58a56ad7fd9"
+    },
+    {
+      "file": "1440-focus.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:44:09.179Z",
+      "sha256": "d59710c3c2de850d26dd51a09a8d5fb55681536013b6d2deeab49a2d46cbffdd"
+    },
+    {
+      "file": "1440-reschedule.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:44:09.257Z",
+      "sha256": "00bba51dfd5ed0086e0ae6d0adc7c93dec59c4221dd78aa579d56eb11aa75d96"
+    },
+    {
+      "file": "360-empty-after.png",
+      "width": 360,
+      "height": 800,
+      "at": "2026-12-15T18:44:09.523Z",
+      "sha256": "ec68096cd7dcd8a309977a3c1da89d9b0df9d9817c48a7c363369bc673fcea31"
+    },
+    {
+      "file": "768-empty-after.png",
+      "width": 768,
+      "height": 1024,
+      "at": "2026-12-15T18:44:09.606Z",
+      "sha256": "bf6a19f7ef2be8884c7abb7376811521e0db21ab00ea17ba8fe62d270e38b0fe"
+    },
+    {
+      "file": "1440-empty-after.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:44:09.692Z",
+      "sha256": "9dd0623dad2fb913ea7f1364e88c733ae286a855065fceb30decec4b8df91b05"
+    }
+  ],
+  "assets": {
+    "/app/index.html": {
+      "hash": "cb2a320877ef4370298a676215afa6e5dcf27e75e603b744506293d060cc578f",
+      "status": 200,
+      "mime": "text/html",
+      "match": true
+    },
+    "/app/assets/index-B2sI1iET.css": {
+      "hash": "fd73e8c067359166ceed9aa2a70b741c9062744539e766abe2d26f6de8c62d1b",
+      "status": 200,
+      "mime": "text/css",
+      "match": true
+    },
+    "/app/assets/index-iSDH0I-W.js": {
+      "hash": "99d888f9ce5dff93310f6f4db65998e1c7b77ed98d4b6a00b18c49c5e122c48c",
+      "status": 200,
+      "mime": "application/javascript",
+      "match": true
+    }
+  },
+  "sockets": [
+    {
+      "label": "A",
+      "at": "2026-12-15T18:43:59.986Z",
+      "status": 101
+    },
+    {
+      "label": "B",
+      "at": "2026-12-15T18:44:00.628Z",
+      "status": 101
+    },
+    {
+      "label": "A",
+      "at": "2026-12-15T18:44:03.534Z",
+      "status": 101
+    },
+    {
+      "label": "A",
+      "at": "2026-12-15T18:44:04.485Z",
+      "status": 101
+    },
+    {
+      "label": "A",
+      "at": "2026-12-15T18:44:05.396Z",
+      "status": 101
+    },
+    {
+      "label": "A",
+      "at": "2026-12-15T18:44:06.295Z",
+      "status": 101
+    },
+    {
+      "label": "B",
+      "at": "2026-12-15T18:44:06.328Z",
+      "status": 101
+    },
+    {
+      "label": "A",
+      "at": "2026-12-15T18:44:07.076Z",
+      "status": 101
+    },
+    {
+      "label": "A",
+      "at": "2026-12-15T18:44:07.329Z",
+      "status": 101
+    },
+    {
+      "label": "A",
+      "at": "2026-12-15T18:44:07.806Z",
+      "status": 101
+    },
+    {
+      "label": "A",
+      "at": "2026-12-15T18:44:09.923Z",
+      "status": 101
+    },
+    {
+      "label": "B",
+      "at": "2026-12-15T18:44:10.202Z",
+      "status": 101
+    }
+  ],
+  "mode": "all",
+  "deploy": {
+    "run": 49591753558,
+    "job": 152710910903,
+    "at": "2026-12-15T16:39:06Z",
+    "deploymentId": 8574053667,
+    "atChecked": "2026-12-15T18:43:57.930Z",
+    "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+  },
+  "chrome": "159.0.8154.59",
+  "finish": "2026-12-15T18:44:10.509Z",
+  "endDeploy": {
+    "run": 49591753558,
+    "job": 152710910903,
+    "at": "2026-12-15T16:39:06Z",
+    "deploymentId": 8574053667,
+    "atChecked": "2026-12-15T18:44:14.686Z",
+    "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+  }
+}

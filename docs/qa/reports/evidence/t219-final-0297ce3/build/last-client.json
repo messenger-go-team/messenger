@@ -1,0 +1,48 @@
+{
+  "started": "2026-12-15T18:58:37.265Z",
+  "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+  "before": {
+    "run": 49591753558,
+    "job": 152710910903,
+    "at": "2026-12-15T16:39:06Z",
+    "deploymentId": 8574053667,
+    "atChecked": "2026-12-15T18:58:42.202Z",
+    "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+  },
+  "https": 200,
+  "wss": [
+    {
+      "at": "2026-12-15T18:58:43.879Z",
+      "status": 101,
+      "requestId": "KT6S32MBXPPJT4C3ZC46P75QL3",
+      "protocol": "messenger.v1"
+    }
+  ],
+  "assets": {
+    "/app/index.html": {
+      "sha256": "cb2a320877ef4370298a676215afa6e5dcf27e75e603b744506293d060cc578f",
+      "at": "2026-12-15T18:58:42.809Z"
+    },
+    "/app/assets/index-B2sI1iET.css": {
+      "sha256": "fd73e8c067359166ceed9aa2a70b741c9062744539e766abe2d26f6de8c62d1b",
+      "at": "2026-12-15T18:58:42.917Z"
+    },
+    "/app/assets/index-iSDH0I-W.js": {
+      "sha256": "99d888f9ce5dff93310f6f4db65998e1c7b77ed98d4b6a00b18c49c5e122c48c",
+      "at": "2026-12-15T18:58:43.022Z"
+    }
+  },
+  "logout": {
+    "status": 204,
+    "at": "2026-12-15T18:58:44.244Z"
+  },
+  "end": "2026-12-15T18:58:44.244Z",
+  "after": {
+    "run": 49591753558,
+    "job": 152710910903,
+    "at": "2026-12-15T16:39:06Z",
+    "deploymentId": 8574053667,
+    "atChecked": "2026-12-15T18:58:46.095Z",
+    "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+  }
+}

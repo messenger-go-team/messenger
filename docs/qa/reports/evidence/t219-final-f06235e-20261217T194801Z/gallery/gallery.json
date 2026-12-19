@@ -1,0 +1,238 @@
+{
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "start": "2026-12-17T20:13:44.667Z",
+  "status": "PASS",
+  "files": [
+    {
+      "name": "test-RC219-IOS-W.jpg",
+      "sha256": "b9f7f1a7a6644e10da8cb507ca9f5968182f4163752b8fd1f57ecdc0cbdd0c85",
+      "size": 69143,
+      "view": {
+        "at": "2026-12-17T20:13:53.318Z",
+        "dimensions": [
+          1600,
+          1200
+        ],
+        "caption": true,
+        "box": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 844
+        }
+      }
+    },
+    {
+      "name": "test-RC219-IOS-H.jpg",
+      "sha256": "48ea0d644c498ffe60d5f11d8e68277d3e97bba9eb428fa6236a9b5ed61f8f7b",
+      "size": 61174,
+      "view": {
+        "at": "2026-12-17T20:13:53.612Z",
+        "dimensions": [
+          1200,
+          1600
+        ],
+        "caption": true,
+        "box": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 844
+        }
+      }
+    }
+  ],
+  "client": [
+    {
+      "path": "/chats/7369b3eb-4ed8-445f-b725-ff09b2e18f06/attachments/dc92cf88-039c-4abe-bad5-c00a54e9e9b1/thumbnail",
+      "at": "2026-12-17T20:13:52.970Z",
+      "status": 200,
+      "mime": "image/jpeg",
+      "cache": "no-store",
+      "size": 12705,
+      "sha256": "b65c6e185d74f383305acd0b8a428889748f99a7e8446966b62087d37545619a",
+      "durationMs": 41.689,
+      "dimensions": [
+        384,
+        512
+      ]
+    },
+    {
+      "path": "/chats/7369b3eb-4ed8-445f-b725-ff09b2e18f06/attachments/3edda18a-da07-4cae-b9ba-9d1332edf72a/thumbnail",
+      "at": "2026-12-17T20:13:52.993Z",
+      "status": 200,
+      "mime": "image/jpeg",
+      "cache": "no-store",
+      "size": 14694,
+      "sha256": "2721d512848638d1fb2d706d51807390628d89f330d2c94da50dcbe62090652b",
+      "durationMs": 61.538,
+      "dimensions": [
+        512,
+        384
+      ]
+    },
+    {
+      "path": "/chats/7369b3eb-4ed8-445f-b725-ff09b2e18f06/attachments/3edda18a-da07-4cae-b9ba-9d1332edf72a",
+      "at": "2026-12-17T20:13:53.197Z",
+      "status": 200,
+      "mime": "application/octet-stream",
+      "cache": "no-store",
+      "size": 69143,
+      "sha256": "b9f7f1a7a6644e10da8cb507ca9f5968182f4163752b8fd1f57ecdc0cbdd0c85",
+      "durationMs": 36.121,
+      "dimensions": [
+        1600,
+        1200
+      ]
+    },
+    {
+      "path": "/chats/7369b3eb-4ed8-445f-b725-ff09b2e18f06/attachments/dc92cf88-039c-4abe-bad5-c00a54e9e9b1",
+      "at": "2026-12-17T20:13:53.502Z",
+      "status": 200,
+      "mime": "application/octet-stream",
+      "cache": "no-store",
+      "size": 61174,
+      "sha256": "48ea0d644c498ffe60d5f11d8e68277d3e97bba9eb428fa6236a9b5ed61f8f7b",
+      "durationMs": 36.179,
+      "dimensions": [
+        1200,
+        1600
+      ]
+    },
+    {
+      "path": "/chats/7369b3eb-4ed8-445f-b725-ff09b2e18f06/attachments/3edda18a-da07-4cae-b9ba-9d1332edf72a",
+      "at": "2026-12-17T20:13:53.717Z",
+      "status": 200,
+      "mime": "application/octet-stream",
+      "cache": "no-store",
+      "size": 69143,
+      "sha256": "b9f7f1a7a6644e10da8cb507ca9f5968182f4163752b8fd1f57ecdc0cbdd0c85",
+      "durationMs": 24.806,
+      "dimensions": [
+        1600,
+        1200
+      ]
+    }
+  ],
+  "frames": [
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-17T20:13:51.875Z",
+      "type": "presence",
+      "id": "35743dbe-5304-4d8d-9bed-277f8ea9d53b",
+      "ts": "2026-12-17T20:13:51.411849627Z",
+      "user_id": "8aa75e8e-2786-47ef-8c68-ba80be4372b1",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-17T20:13:52.891Z",
+      "type": "message.send",
+      "id": "2ac4aeae-3094-4c2f-8ec7-8b78ce403693",
+      "ts": "2026-12-17T20:13:52.890Z",
+      "chat_id": "7369b3eb-4ed8-445f-b725-ff09b2e18f06",
+      "client_msg_id": "27f59f35-8cda-452e-a986-7cb737bcb8e9",
+      "bodySha": "cdfbdad35a2391ffa28ff5a1052ed92a39a038d6e750036c77bc5c90e482794e"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-17T20:13:52.912Z",
+      "type": "message.ack",
+      "id": "2ac4aeae-3094-4c2f-8ec7-8b78ce403693",
+      "ts": "2026-12-17T20:13:52.474322477Z",
+      "chat_id": "7369b3eb-4ed8-445f-b725-ff09b2e18f06",
+      "seq": 3,
+      "message_id": "3a85cb03-a525-479c-bdb1-d4c576ee28bc",
+      "client_msg_id": "27f59f35-8cda-452e-a986-7cb737bcb8e9"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-17T20:13:52.917Z",
+      "type": "message.new",
+      "id": "9e7f0e06-2db8-47bf-9b68-0715f2bcb2f2",
+      "ts": "2026-12-17T20:13:52.474368239Z",
+      "chat_id": "7369b3eb-4ed8-445f-b725-ff09b2e18f06",
+      "seq": 3,
+      "message_id": "3a85cb03-a525-479c-bdb1-d4c576ee28bc",
+      "sender_id": "7d022e8c-50b3-4259-bc84-e3f75d110e16",
+      "client_msg_id": "27f59f35-8cda-452e-a986-7cb737bcb8e9",
+      "bodySha": "cdfbdad35a2391ffa28ff5a1052ed92a39a038d6e750036c77bc5c90e482794e"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-17T20:13:52.931Z",
+      "type": "message.delivered",
+      "id": "4b3408e4-5948-4da8-b73f-faab2933c4d1",
+      "ts": "2026-12-17T20:13:52.493024632Z",
+      "chat_id": "7369b3eb-4ed8-445f-b725-ff09b2e18f06",
+      "seq": 3,
+      "user_id": "8aa75e8e-2786-47ef-8c68-ba80be4372b1"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-17T20:13:52.958Z",
+      "type": "message.read",
+      "id": "4e99498d-e46f-4b25-ad38-c7e32e9e726c",
+      "ts": "2026-12-17T20:13:52.515128283Z",
+      "chat_id": "7369b3eb-4ed8-445f-b725-ff09b2e18f06",
+      "seq": 3,
+      "user_id": "8aa75e8e-2786-47ef-8c68-ba80be4372b1"
+    }
+  ],
+  "release": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T20:13:48.858Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "chat": "7369b3eb-4ed8-445f-b725-ff09b2e18f06",
+  "chrome": "159.0.8154.59",
+  "sent": "2026-12-17T20:13:52.759Z",
+  "message_id": "3a85cb03-a525-479c-bdb1-d4c576ee28bc",
+  "seq": 3,
+  "attachments": [
+    {
+      "id": "3edda18a-da07-4cae-b9ba-9d1332edf72a",
+      "file_name": "test-RC219-IOS-W.jpg",
+      "media_type": "image/jpeg",
+      "size_bytes": 69143,
+      "has_thumbnail": true
+    },
+    {
+      "id": "dc92cf88-039c-4abe-bad5-c00a54e9e9b1",
+      "file_name": "test-RC219-IOS-H.jpg",
+      "media_type": "image/jpeg",
+      "size_bytes": 61174,
+      "has_thumbnail": true
+    }
+  ],
+  "previews": "2026-12-17T20:13:53.120Z",
+  "download": {
+    "name": "test-RC219-IOS-W.jpg",
+    "size": 69143,
+    "sha256": "b9f7f1a7a6644e10da8cb507ca9f5968182f4163752b8fd1f57ecdc0cbdd0c85"
+  },
+  "zoom": {
+    "method": "synthetic two-finger gesture in Chrome, visualViewport.scale",
+    "before": 1,
+    "after": 5,
+    "photoWidth": 1600
+  },
+  "closed": "2026-12-17T20:13:55.410Z",
+  "end": "2026-12-17T20:13:55.734Z"
+}

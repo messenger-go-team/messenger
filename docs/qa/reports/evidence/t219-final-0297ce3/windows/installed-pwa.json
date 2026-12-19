@@ -1,0 +1,417 @@
+{
+  "started": "2026-12-15T18:49:56.819Z",
+  "mode": "--staging",
+  "windows": [
+    {
+      "at": "2026-12-15T18:50:02.773Z",
+      "mode": "online",
+      "distinctWindow": true,
+      "standalone": true,
+      "initialOnline": true,
+      "online": true,
+      "controller": true,
+      "navigation": {
+        "path": "/app/",
+        "status": 200,
+        "workerStart": 7.199999988079071,
+        "transfer": 873,
+        "bytes": 573,
+        "via": ""
+      },
+      "first": null
+    },
+    {
+      "at": "2026-12-15T18:50:03.441Z",
+      "mode": "relaunch",
+      "distinctWindow": true,
+      "standalone": true,
+      "initialOnline": true,
+      "online": true,
+      "controller": true,
+      "navigation": {
+        "path": "/app/",
+        "status": 200,
+        "workerStart": 5.5,
+        "transfer": 873,
+        "bytes": 573,
+        "via": ""
+      },
+      "first": null
+    },
+    {
+      "at": "2026-12-15T18:50:06.634Z",
+      "mode": "offline",
+      "distinctWindow": true,
+      "standalone": true,
+      "initialOnline": true,
+      "online": false,
+      "controller": true,
+      "navigation": {
+        "path": "/app/",
+        "status": 200,
+        "workerStart": 6.300000011920929,
+        "transfer": 0,
+        "bytes": 573,
+        "via": "cache-storage"
+      },
+      "first": null
+    },
+    {
+      "at": "2026-12-15T18:50:13.613Z",
+      "mode": "relaunch-B",
+      "distinctWindow": true,
+      "standalone": true,
+      "initialOnline": true,
+      "online": true,
+      "controller": true,
+      "navigation": {
+        "path": "/app/",
+        "status": 200,
+        "workerStart": 5.299999952316284,
+        "transfer": 873,
+        "bytes": 573,
+        "via": ""
+      },
+      "first": null
+    }
+  ],
+  "snapshots": [
+    {
+      "label": "A before disconnect",
+      "at": "2026-12-15T18:50:05.641Z",
+      "entries": 22,
+      "private": 0,
+      "exactAllowlist": true
+    },
+    {
+      "label": "A offline window",
+      "at": "2026-12-15T18:50:10.141Z",
+      "entries": 22,
+      "private": 0,
+      "exactAllowlist": true
+    },
+    {
+      "label": "A online, fresh Later",
+      "at": "2026-12-15T18:50:11.136Z",
+      "entries": 22,
+      "private": 0,
+      "exactAllowlist": true
+    },
+    {
+      "label": "B after login",
+      "at": "2026-12-15T18:50:12.463Z",
+      "entries": 22,
+      "private": 0,
+      "exactAllowlist": true
+    },
+    {
+      "label": "B after reload",
+      "at": "2026-12-15T18:50:13.261Z",
+      "entries": 22,
+      "private": 0,
+      "exactAllowlist": true
+    },
+    {
+      "label": "B after standalone restart",
+      "at": "2026-12-15T18:50:14.595Z",
+      "entries": 22,
+      "private": 0,
+      "exactAllowlist": true
+    },
+    {
+      "label": "B signed out",
+      "at": "2026-12-15T18:50:15.012Z",
+      "entries": 22,
+      "private": 0,
+      "exactAllowlist": true
+    }
+  ],
+  "begin": {
+    "run": 49591753558,
+    "job": 152710910903,
+    "at": "2026-12-15T16:39:06Z",
+    "deploymentId": 8574053667,
+    "atChecked": "2026-12-15T18:49:59.082Z",
+    "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+  },
+  "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+  "site": "https://staging.tidingm.ru",
+  "browser": "Microsoft Edge 159.0.4402.55",
+  "platform": "win32 10.0.26300",
+  "installed": {
+    "at": "2026-12-15T18:50:01.631Z",
+    "scope": "/app/",
+    "display": "standalone",
+    "isolatedProfile": true
+  },
+  "web": {
+    "at": "2026-12-15T18:50:02.237Z",
+    "hashes": {
+      "/app/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2": "824f485b5d26e2f2da3c2b236132ece1bc8e4e43373452950bb0e40548b4313f",
+      "/app/assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2": "6894439694946a589d157ece003086960a6a4013d74a813dab7602efdb3d8c09",
+      "/app/assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2": "8fa40e5d248247735eb97a0bd593b8852440430600d6ba01364c31fe0abc1fe1",
+      "/app/assets/geist-latin-wght-normal-BgDaEnEv.woff2": "19f9c92546aa300c312235e3125af1b81394d8db9a4bc4a425cd5b641d2d54e1",
+      "/app/assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2": "34b9c504cab7a73e37b746343a449132e56cf7b5481af2cb81dc74dcff25c956",
+      "/app/assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2": "2317fa4bb293c9c0b110e18315d529235c47a0ddd3338cea3d8c7955e927899e",
+      "/app/assets/android-tiding-wordmark-DV4Avbbt.png": "e9defb3732f253a8eb54d47bff445a03ecd312651dacb49980248a49be93b51d",
+      "/app/assets/inter-greek-ext-wght-normal-DlzME5K_.woff2": "6e9e020a25f9b56d418f2c085b1d3c09725a4da23fe693a5b463064606732190",
+      "/app/assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2": "5c66f9e07e90c6d4ac4922cc68d60de26c17b1858e677fb5e603fce3952b3ff2",
+      "/app/manifest.webmanifest": "c136fdf6568760a5e91bf879d011c14e79355527958941e54c6e147c5f1df2d9",
+      "/app/index.html": "cb2a320877ef4370298a676215afa6e5dcf27e75e603b744506293d060cc578f",
+      "/app/icons/icon-192.png": "4bfbcb882c2af43bf8e5863920b9dd611a035453afa538e33986959379f2ac8b",
+      "/app/assets/sms-DW047lHm.mp3": "749d72c6f79258bf6b34044c84a6166c29ca0f29e6a5b01cc36567b197205eb7",
+      "/app/assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2": "ca157063339ac4ad418f214f3abfed119b0798ab4d377386ce5c9e5a7a435ebd",
+      "/app/assets/inter-cyrillic-wght-normal-DqGufNeO.woff2": "71d5ee93cc1e9f1d520a3a8b66456de18c7879d8df09d57fcd2eaff75fef0075",
+      "/app/assets/inter-greek-wght-normal-CkhJZR-_.woff2": "1be3448e292fbf05ffe176fe1e43f135013d50b1e7d324ad1a558f623d3bb6f6",
+      "/app/sw.js": "997a0d38470f7440fea9e38fc55d0dbf9d206327c4e22cd8a9a1d45b4c0ba967",
+      "/app/icons/icon-512-maskable.png": "b8f9aa23d45ab11c7045be12dcfc38e1d6adc7ab206022cc24d64c4b5b847f44",
+      "/app/assets/inter-latin-wght-normal-Dx4kXJAl.woff2": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62",
+      "/app/assets/index-B2sI1iET.css": "fd73e8c067359166ceed9aa2a70b741c9062744539e766abe2d26f6de8c62d1b",
+      "/app/icons/icon-512.png": "8f843bb05c686bdf944b413ddb8db973f112a67809b5b5052564a37fae2224e5",
+      "/app/assets/napominanie-DYPsNx2_.mp3": "dc8875eebf64b1d638546152a5159de85d5b9e305430b45c0285cbcfb5a9688f",
+      "/app/assets/index-iSDH0I-W.js": "99d888f9ce5dff93310f6f4db65998e1c7b77ed98d4b6a00b18c49c5e122c48c"
+    },
+    "rechecked": "2026-12-15T18:50:15.721Z"
+  },
+  "users": {
+    "a": "ff9d4b6f-42c8-4f0f-8b95-607c47aa426d",
+    "b": "31109b5c-3adb-424a-ad2e-970fa9c37288"
+  },
+  "save": {
+    "at": "2026-12-15T18:50:05.214Z",
+    "status": 201,
+    "chat": "fb6e23eb-8a79-488f-b019-cedb0023f58c",
+    "message": "b8ea3c15-5237-456a-8191-80af995faffa",
+    "entry": "ce5ceb73-c3af-4a92-9c96-84f52b0658b8",
+    "dueAt": null
+  },
+  "cache": {
+    "names": [
+      "tiding-shell-96618f0a082a"
+    ],
+    "rows": [
+      {
+        "path": "/app/assets/android-tiding-wordmark-DV4Avbbt.png",
+        "sha256": "e9defb3732f253a8eb54d47bff445a03ecd312651dacb49980248a49be93b51d",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2",
+        "sha256": "2317fa4bb293c9c0b110e18315d529235c47a0ddd3338cea3d8c7955e927899e",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2",
+        "sha256": "6894439694946a589d157ece003086960a6a4013d74a813dab7602efdb3d8c09",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2",
+        "sha256": "824f485b5d26e2f2da3c2b236132ece1bc8e4e43373452950bb0e40548b4313f",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/assets/geist-latin-wght-normal-BgDaEnEv.woff2",
+        "sha256": "19f9c92546aa300c312235e3125af1b81394d8db9a4bc4a425cd5b641d2d54e1",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2",
+        "sha256": "8fa40e5d248247735eb97a0bd593b8852440430600d6ba01364c31fe0abc1fe1",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/assets/index-B2sI1iET.css",
+        "sha256": "fd73e8c067359166ceed9aa2a70b741c9062744539e766abe2d26f6de8c62d1b",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/assets/index-iSDH0I-W.js",
+        "sha256": "99d888f9ce5dff93310f6f4db65998e1c7b77ed98d4b6a00b18c49c5e122c48c",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2",
+        "sha256": "ca157063339ac4ad418f214f3abfed119b0798ab4d377386ce5c9e5a7a435ebd",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/assets/inter-cyrillic-wght-normal-DqGufNeO.woff2",
+        "sha256": "71d5ee93cc1e9f1d520a3a8b66456de18c7879d8df09d57fcd2eaff75fef0075",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/assets/inter-greek-ext-wght-normal-DlzME5K_.woff2",
+        "sha256": "6e9e020a25f9b56d418f2c085b1d3c09725a4da23fe693a5b463064606732190",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/assets/inter-greek-wght-normal-CkhJZR-_.woff2",
+        "sha256": "1be3448e292fbf05ffe176fe1e43f135013d50b1e7d324ad1a558f623d3bb6f6",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2",
+        "sha256": "34b9c504cab7a73e37b746343a449132e56cf7b5481af2cb81dc74dcff25c956",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/assets/inter-latin-wght-normal-Dx4kXJAl.woff2",
+        "sha256": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2",
+        "sha256": "5c66f9e07e90c6d4ac4922cc68d60de26c17b1858e677fb5e603fce3952b3ff2",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/assets/napominanie-DYPsNx2_.mp3",
+        "sha256": "dc8875eebf64b1d638546152a5159de85d5b9e305430b45c0285cbcfb5a9688f",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/assets/sms-DW047lHm.mp3",
+        "sha256": "749d72c6f79258bf6b34044c84a6166c29ca0f29e6a5b01cc36567b197205eb7",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/icons/icon-192.png",
+        "sha256": "4bfbcb882c2af43bf8e5863920b9dd611a035453afa538e33986959379f2ac8b",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/icons/icon-512-maskable.png",
+        "sha256": "b8f9aa23d45ab11c7045be12dcfc38e1d6adc7ab206022cc24d64c4b5b847f44",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/icons/icon-512.png",
+        "sha256": "8f843bb05c686bdf944b413ddb8db973f112a67809b5b5052564a37fae2224e5",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/index.html",
+        "sha256": "cb2a320877ef4370298a676215afa6e5dcf27e75e603b744506293d060cc578f",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      },
+      {
+        "path": "/app/manifest.webmanifest",
+        "sha256": "c136fdf6568760a5e91bf879d011c14e79355527958941e54c6e147c5f1df2d9",
+        "status": 200,
+        "publicGet": true,
+        "privateData": false
+      }
+    ]
+  },
+  "gate": {
+    "disconnected": "2026-12-15T18:50:05.642Z",
+    "connectionsBefore": 39,
+    "resumed": "2026-12-15T18:50:10.310Z",
+    "connectionsDuring": 0,
+    "denied": 3
+  },
+  "shortcut": {
+    "method": "Start Menu Link",
+    "temporaryQaShortcut": true,
+    "found": true
+  },
+  "emulatedOffline": true,
+  "offlineMutationControls": 0,
+  "offline": {
+    "at": "2026-12-15T18:50:10.189Z",
+    "banner": "Нет соединения. Проверьте сеть.",
+    "probe": "offline",
+    "privateUI": false,
+    "retry": true
+  },
+  "rescheduled": {
+    "at": "2026-12-15T18:50:10.298Z",
+    "status": 200,
+    "entry": "ce5ceb73-c3af-4a92-9c96-84f52b0658b8",
+    "dueAt": "2026-12-16T18:50:11Z",
+    "appOffline": true
+  },
+  "restored": {
+    "at": "2026-12-15T18:50:10.510Z",
+    "action": "online, retry session",
+    "me": 200,
+    "later": 200,
+    "entry": "ce5ceb73-c3af-4a92-9c96-84f52b0658b8",
+    "dueAt": "2026-12-16T18:50:11Z",
+    "status": "scheduled",
+    "serverResponse": true,
+    "uiDue": "2026-12-16T18:50:11Z"
+  },
+  "logoutA": 204,
+  "switch": {
+    "at": "2026-12-15T18:50:14.732Z",
+    "profileBConfirmed": true,
+    "login": 200,
+    "bLater": 200,
+    "bRows": 0,
+    "bRowsAfterReload": 0,
+    "bRowsAfterRestart": 0,
+    "aActive": 1
+  },
+  "logoutB": 204,
+  "cleanup": {
+    "at": "2026-12-15T18:50:15.201Z",
+    "ownEntryDone": 204,
+    "remaining": 0
+  },
+  "end": {
+    "run": 49591753558,
+    "job": 152710910903,
+    "at": "2026-12-15T16:39:06Z",
+    "deploymentId": 8574053667,
+    "atChecked": "2026-12-15T18:50:22.980Z",
+    "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+  },
+  "temporaryAppRemoved": true,
+  "temporaryProfileRemoved": true,
+  "status": "PASS",
+  "finished": "2026-12-15T18:50:23.838Z"
+}

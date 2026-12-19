@@ -1,0 +1,39 @@
+{
+  "start": "2026-12-17T19:49:54.058Z",
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "events": [],
+  "cache": [],
+  "status": "INCOMPLETE",
+  "model": "CPH2801",
+  "package": "org.chromium.webapk.[redacted]",
+  "deploy": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:49:56.292Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "initial": {
+    "wifi": "1",
+    "data": "1",
+    "air": "0"
+  },
+  "android": "16",
+  "problem": {
+    "stage": "",
+    "err": "Error",
+    "reason": "Command failed: adb.exe shell pm path ru.tidingm.staging",
+    "line": "oppo2.cjs:3"
+  },
+  "networkRestored": true,
+  "endDeploy": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:50:00.364Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "end": "2026-12-17T19:50:00.364Z"
+}

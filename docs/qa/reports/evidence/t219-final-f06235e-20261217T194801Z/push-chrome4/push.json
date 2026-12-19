@@ -1,0 +1,155 @@
+{
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "started": "2026-12-17T20:04:37.418Z",
+  "result": "INCOMPLETE",
+  "provider": "chrome",
+  "steps": [
+    {
+      "at": "2026-12-17T20:04:41.899Z",
+      "what": "initial"
+    },
+    {
+      "at": "2026-12-17T20:04:46.135Z",
+      "what": "registration"
+    },
+    {
+      "at": "2026-12-17T20:04:48.282Z",
+      "what": "sent"
+    },
+    {
+      "at": "2026-12-17T20:05:53.711Z",
+      "what": "message observation",
+      "count": 1,
+      "navigation": false
+    },
+    {
+      "at": "2026-12-17T20:05:53.993Z",
+      "what": "later scheduled"
+    },
+    {
+      "at": "2026-12-17T20:07:55.271Z",
+      "what": "later observation",
+      "count": 1,
+      "navigation": false
+    },
+    {
+      "at": "2026-12-17T20:07:55.582Z",
+      "what": "Done"
+    }
+  ],
+  "network": [
+    {
+      "at": "2026-12-17T20:04:41.833Z",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "at": "2026-12-17T20:04:45.812Z",
+      "method": "PUT",
+      "status": 204
+    },
+    {
+      "at": "2026-12-17T20:04:45.840Z",
+      "method": "GET",
+      "status": 200
+    }
+  ],
+  "release": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T20:04:39.814Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "browser": "159.0.8154.59",
+  "initial": {
+    "permission": "granted",
+    "active": "activated",
+    "controlled": true,
+    "subscription": false,
+    "notifications": 0,
+    "at": "2026-12-17T20:04:41.899Z",
+    "enabled": true,
+    "registrations": 0
+  },
+  "register": {
+    "permission": "granted",
+    "active": "activated",
+    "controlled": true,
+    "subscription": true,
+    "notifications": 0,
+    "at": "2026-12-17T20:04:45.944Z",
+    "enabled": true,
+    "registrations": 1
+  },
+  "feedback": [
+    "Звук фоновых уведомлений задаёт система."
+  ],
+  "chat": "e02b1dae-32e7-4833-b6d5-f16680b52a08",
+  "ack": {
+    "at": "2026-12-17T20:04:48.243Z",
+    "id": "d3595687-0e9c-4f5e-b673-a628b145dca4",
+    "seq": 1
+  },
+  "message": {
+    "label": "message",
+    "expected": 1,
+    "observed": 1,
+    "trigger": "2026-12-17T20:04:48.090Z",
+    "stagingTabsAtTrigger": 0,
+    "first": "2026-12-17T20:04:51.490Z",
+    "deltaMs": 3400,
+    "entries": [
+      {
+        "kind": "message",
+        "bodyGeneric": true,
+        "titleGeneric": true,
+        "silent": false
+      }
+    ],
+    "finished": "2026-12-17T20:05:53.711Z",
+    "result": "INCOMPLETE"
+  },
+  "patch": {
+    "original": "2026-12-17T20:06:28.829Z",
+    "updated": "2026-12-17T20:06:49.829Z",
+    "status": 200
+  },
+  "earlyLater": 0,
+  "later": {
+    "label": "later",
+    "expected": 1,
+    "observed": 1,
+    "trigger": "2026-12-17T20:06:49.829Z",
+    "stagingTabsAtTrigger": 0,
+    "first": "2026-12-17T20:06:53.532Z",
+    "deltaMs": 3703,
+    "entries": [
+      {
+        "kind": "later",
+        "bodyGeneric": true,
+        "titleGeneric": true,
+        "silent": false
+      }
+    ],
+    "finished": "2026-12-17T20:07:55.271Z",
+    "result": "INCOMPLETE"
+  },
+  "remaining": 0,
+  "error": [
+    "TimeoutError",
+    null,
+    "locator.click: Timeout 30000ms exceeded."
+  ],
+  "logout": "failed",
+  "endRelease": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T20:08:57.854Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "end": "2026-12-17T20:08:57.854Z"
+}

@@ -1,0 +1,233 @@
+{
+  "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+  "origin": "https://staging.tidingm.ru",
+  "start": "2026-12-15T18:51:06.324Z",
+  "frames": [
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-15T18:51:19.365Z",
+      "type": "presence",
+      "id": "ac3c97d9-6431-47d0-9a72-4d59db275df3",
+      "ts": "2026-12-15T18:51:19.121950079Z",
+      "user_id": "3befa019-9c44-4dc6-9503-01437e48738d",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "B2",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-15T18:51:19.771Z",
+      "type": "typing",
+      "id": "e6debb55-1f68-43e2-9205-17d711cce20a",
+      "ts": "2026-12-15T18:51:19.766Z",
+      "chat_id": "1ddd2610-c3d2-40fa-bab6-8dfc77ce13f0",
+      "is_typing": true
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-15T18:51:19.897Z",
+      "type": "typing",
+      "id": "04595ff1-ed7d-43a6-a6d9-6041f31006b7",
+      "ts": "2026-12-15T18:51:19.656598Z",
+      "chat_id": "1ddd2610-c3d2-40fa-bab6-8dfc77ce13f0",
+      "user_id": "3befa019-9c44-4dc6-9503-01437e48738d",
+      "is_typing": true,
+      "expires_at": "2026-12-15T18:51:24.653000Z"
+    },
+    {
+      "role": "B2",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-15T18:51:20.108Z",
+      "type": "typing",
+      "id": "05239289-6eb4-441e-9933-d0c5c75a481f",
+      "ts": "2026-12-15T18:51:20.103Z",
+      "chat_id": "1ddd2610-c3d2-40fa-bab6-8dfc77ce13f0",
+      "is_typing": false
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-15T18:51:20.127Z",
+      "type": "typing",
+      "id": "dafa4150-ea61-489b-b60d-c20364987427",
+      "ts": "2026-12-15T18:51:19.884254Z",
+      "chat_id": "1ddd2610-c3d2-40fa-bab6-8dfc77ce13f0",
+      "user_id": "3befa019-9c44-4dc6-9503-01437e48738d",
+      "is_typing": false,
+      "expires_at": "2026-12-15T18:51:19.884254Z"
+    },
+    {
+      "role": "B1",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-15T18:51:20.176Z",
+      "type": "typing",
+      "id": "0bab02be-3d32-4ffc-8c54-da24bb4d1e5c",
+      "ts": "2026-12-15T18:51:20.169Z",
+      "chat_id": "1ddd2610-c3d2-40fa-bab6-8dfc77ce13f0",
+      "is_typing": true
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-15T18:51:20.203Z",
+      "type": "typing",
+      "id": "11a6004e-7a7b-416c-927e-5d3ea06c6fe1",
+      "ts": "2026-12-15T18:51:19.959028Z",
+      "chat_id": "1ddd2610-c3d2-40fa-bab6-8dfc77ce13f0",
+      "user_id": "3befa019-9c44-4dc6-9503-01437e48738d",
+      "is_typing": true,
+      "expires_at": "2026-12-15T18:51:24.957000Z"
+    },
+    {
+      "role": "B1",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-15T18:51:20.235Z",
+      "type": "typing",
+      "id": "b3370eb7-c43a-461b-9524-a20e7d67413f",
+      "ts": "2026-12-15T18:51:20.230Z",
+      "chat_id": "1ddd2610-c3d2-40fa-bab6-8dfc77ce13f0",
+      "is_typing": false
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-15T18:51:20.257Z",
+      "type": "typing",
+      "id": "12656808-cfc3-4399-9f5a-2a4f20fbc170",
+      "ts": "2026-12-15T18:51:20.012688Z",
+      "chat_id": "1ddd2610-c3d2-40fa-bab6-8dfc77ce13f0",
+      "user_id": "3befa019-9c44-4dc6-9503-01437e48738d",
+      "is_typing": false,
+      "expires_at": "2026-12-15T18:51:20.012688Z"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-15T18:51:24.512Z",
+      "type": "presence",
+      "id": "b19d7bdc-27e2-46db-88c5-e1725821f6f2",
+      "ts": "2026-12-15T18:51:24.268958255Z",
+      "user_id": "3befa019-9c44-4dc6-9503-01437e48738d",
+      "status": "offline",
+      "last_seen_at": "2026-12-15T18:51:20.01Z"
+    }
+  ],
+  "events": [
+    {
+      "at": "2026-12-15T18:51:19.753Z",
+      "what": "two B tabs online"
+    },
+    {
+      "at": "2026-12-15T18:51:19.968Z",
+      "what": "typing from B2"
+    },
+    {
+      "at": "2026-12-15T18:51:20.139Z",
+      "what": "cleared"
+    },
+    {
+      "at": "2026-12-15T18:51:20.152Z",
+      "what": "B2 page closed",
+      "remainingContextPages": 1
+    },
+    {
+      "at": "2026-12-15T18:51:20.278Z",
+      "what": "B1 stays active alone"
+    },
+    {
+      "at": "2026-12-15T18:51:24.558Z",
+      "what": "last tab logout, A sees offline"
+    }
+  ],
+  "status": "PASS",
+  "deploy": {
+    "run": 49591753558,
+    "job": 152710910903,
+    "at": "2026-12-15T16:39:06Z",
+    "deploymentId": 8574053667,
+    "atChecked": "2026-12-15T18:51:08.949Z",
+    "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+  },
+  "browser": "159.0.8154.59",
+  "assets": {
+    "/app/index.html": {
+      "sha256": "cb2a320877ef4370298a676215afa6e5dcf27e75e603b744506293d060cc578f",
+      "at": "2026-12-15T18:51:14.072Z"
+    },
+    "/app/assets/index-B2sI1iET.css": {
+      "sha256": "fd73e8c067359166ceed9aa2a70b741c9062744539e766abe2d26f6de8c62d1b",
+      "at": "2026-12-15T18:51:14.138Z"
+    },
+    "/app/assets/index-iSDH0I-W.js": {
+      "sha256": "99d888f9ce5dff93310f6f4db65998e1c7b77ed98d4b6a00b18c49c5e122c48c",
+      "at": "2026-12-15T18:51:14.292Z"
+    }
+  },
+  "handshakes": [
+    [
+      {
+        "at": "2026-12-15T18:51:11.235Z",
+        "status": 101,
+        "requestId": "LZTLLOWQRJ3P4MSZPS776TCN44",
+        "protocol": "messenger.v1"
+      },
+      {
+        "at": "2026-12-15T18:51:14.432Z",
+        "status": 101,
+        "requestId": "PYVHMMIEUXFW7MYNZYZPPSK6CN",
+        "protocol": "messenger.v1"
+      }
+    ],
+    [
+      {
+        "at": "2026-12-15T18:51:13.999Z",
+        "status": 101,
+        "requestId": "2OJCST3CCFWQI24UQ6UYRVCRZN",
+        "protocol": "messenger.v1"
+      },
+      {
+        "at": "2026-12-15T18:51:14.850Z",
+        "status": 101,
+        "requestId": "HKLJUKKP2GGYFXNYGMZLFK4IO3",
+        "protocol": "messenger.v1"
+      }
+    ],
+    [
+      {
+        "at": "2026-12-15T18:51:15.290Z",
+        "status": 101,
+        "requestId": "BDYDVJPFORGSH25INFJRTL4MYI",
+        "protocol": "messenger.v1"
+      }
+    ]
+  ],
+  "exitB": {
+    "status": 204,
+    "at": "2026-12-15T18:51:20.640Z"
+  },
+  "exitA": {
+    "status": 204,
+    "at": "2026-12-15T18:51:24.810Z"
+  },
+  "endDeploy": {
+    "run": 49591753558,
+    "job": 152710910903,
+    "at": "2026-12-15T16:39:06Z",
+    "deploymentId": 8574053667,
+    "atChecked": "2026-12-15T18:51:38.055Z",
+    "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+  },
+  "end": "2026-12-15T18:51:38.225Z"
+}
