@@ -1,0 +1,241 @@
+openapi: 3.1.0
+info:
+  title: Messenger History — синхронизация изменений в личном чате
+  version: 1.0.0
+  description: >-
+    Контракт #305 для реализации в #307. Эти операции ещё не опубликованы.
+    Правила согласованности, прав и повтора: docs/message-events.md.
+security:
+  - accessToken: []
+paths:
+  /chats/{chat_id}/message-snapshot:
+    get:
+      operationId: getMessageSnapshot
+      summary: Получить страницу видимых сообщений и согласованную границу журнала
+      description: >-
+        Без before_seq — последние limit доступных сообщений; иначе ближайшие
+        строго до before_seq. Порядок выдачи — по возрастанию исходного seq.
+        Только первая страница при замене локального снимка задаёт курсор
+        событий и границу защиты от запоздалого WS для этой пары «аккаунт, чат».
+        message.new с позицией создания не выше установленного snapshot_seq
+        не вставляет и не обновляет запись, даже если её нет в кеше снимка.
+        Старые сообщения выдаёт актуальное REST-чтение. Догрузка старых
+        страниц и чтение снимка не отмечают сообщения прочитанными.
+      parameters:
+        - $ref: '#/components/parameters/Chat'
+        - $ref: '#/components/parameters/Limit'
+        - name: before_seq
+          in: query
+          schema:
+            $ref: '#/components/schemas/Position'
+      responses:
+        '200':
+          description: Проекция и граница из одного MVCC-снимка History.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Snapshot'
+        '401':
+          $ref: './history.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './history.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './history.yaml#/components/responses/NotFound'
+        '422':
+          $ref: './history.yaml#/components/responses/ValidationError'
+        '503':
+          $ref: './history.yaml#/components/responses/ServiceUnavailable'
+  /chats/{chat_id}/message-events:
+    get:
+      operationId: getMessageEvents
+      summary: Догрузить видимые операции в интервале (after_seq, through_seq]
+      description: >-
+        При первом запросе History фиксирует through_seq по последнему commit
+        чата. При продолжении передаются тот же through_seq и after_seq из
+        next_after_seq. Допустимо 0 <= after_seq <= through_seq <= текущей
+        границы. Лимит относится к сканируемым операциям до фильтрации.
+        Пустая страница не означает конец. Чтение не изменяет read и delivered.
+      parameters:
+        - $ref: '#/components/parameters/Chat'
+        - $ref: '#/components/parameters/Limit'
+        - name: after_seq
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/Cursor'
+        - name: through_seq
+          in: query
+          schema:
+            $ref: '#/components/schemas/Cursor'
+      responses:
+        '200':
+          description: >-
+            По возрастанию seq, с актуальным состоянием для читателя. Закрытая
+            операция не добавляет элемент, заглушку, ID или причину пропуска.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventPage'
+        '401':
+          $ref: './history.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './history.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './history.yaml#/components/responses/NotFound'
+        '409':
+          description: Курсор устарел, окно больше недоступно. Нужен свежий снимок.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: './history.yaml#/components/schemas/ApiError'
+                  - type: object
+                    properties:
+                      code: { const: resync_required }
+        '422':
+          $ref: './history.yaml#/components/responses/ValidationError'
+        '503':
+          $ref: './history.yaml#/components/responses/ServiceUnavailable'
+components:
+  securitySchemes:
+    accessToken:
+      $ref: './history.yaml#/components/securitySchemes/accessToken'
+  headers:
+    NoStore:
+      required: true
+      schema: { type: string, const: no-store }
+  parameters:
+    Chat:
+      name: chat_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+  schemas:
+    Cursor:
+      type: integer
+      minimum: 0
+      maximum: 9007199254740991
+    Position:
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+    Snapshot:
+      type: object
+      additionalProperties: false
+      required: [snapshot_seq, last_message_seq, items, next_before_seq]
+      properties:
+        snapshot_seq:
+          $ref: '#/components/schemas/Cursor'
+        last_message_seq:
+          description: >-
+            Позиция последнего создания в чате, включая погашенные; 0 для
+            пустого чата. При включённом потоке это допустимая цель явного
+            «прочитать всё». snapshot_seq, next_after_seq и версии состояния
+            не являются подтверждениями создания и сами не двигают курсоры.
+          $ref: '#/components/schemas/Cursor'
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Visible'
+        next_before_seq:
+          description: Исходный seq первого элемента, если есть более ранние; иначе null.
+          oneOf:
+            - $ref: '#/components/schemas/Position'
+            - type: 'null'
+    Visible:
+      type: object
+      additionalProperties: false
+      required: [status, version_seq, message]
+      properties:
+        status: { const: visible }
+        version_seq:
+          $ref: '#/components/schemas/Position'
+        message:
+          $ref: './history.yaml#/components/schemas/Message'
+        edited_at:
+          type: string
+          format: date-time
+          description: Время последней правки; до первой правки поле отсутствует.
+    Tombstone:
+      type: object
+      additionalProperties: false
+      required: [status, version_seq]
+      properties:
+        status: { enum: [hidden, deleted] }
+        version_seq:
+          $ref: '#/components/schemas/Position'
+    Event:
+      type: object
+      additionalProperties: false
+      required: [type, seq, message_id, message_seq, state]
+      properties:
+        type:
+          enum: [message.new, message.edited, message.hidden, message.deleted]
+        seq:
+          $ref: '#/components/schemas/Position'
+        message_id:
+          type: string
+          format: uuid
+        message_seq:
+          description: Исходная позиция, равна seq только для message.new.
+          $ref: '#/components/schemas/Position'
+        state:
+          description: >-
+            Текущее состояние на момент чтения страницы, не копия из журнала.
+            version_seq может быть больше through_seq и не заменяет курсор.
+          oneOf:
+            - $ref: '#/components/schemas/Visible'
+            - $ref: '#/components/schemas/Tombstone'
+      if:
+        properties:
+          type: { const: message.hidden }
+      then:
+        properties:
+          state:
+            type: object
+            properties:
+              status: { const: hidden }
+      else:
+        properties:
+          state:
+            type: object
+            properties:
+              status: { enum: [visible, deleted] }
+        if:
+          properties:
+            type: { const: message.deleted }
+        then:
+          properties:
+            state:
+              type: object
+              properties:
+                status: { const: deleted }
+    EventPage:
+      type: object
+      additionalProperties: false
+      required: [through_seq, next_after_seq, has_more, events]
+      properties:
+        through_seq:
+          $ref: '#/components/schemas/Cursor'
+        next_after_seq:
+          description: Граница проверенного префикса, включая невидимые операции.
+          $ref: '#/components/schemas/Cursor'
+        has_more:
+          type: boolean
+          description: true тогда и только тогда, когда next_after_seq < through_seq.
+        events:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Event'
