@@ -1,0 +1,98 @@
+{
+  "scope": "A and B, same Windows clock, incoming means other participant only. Null for offline peer and idempotent retry.",
+  "attempts": 6,
+  "acks": 6,
+  "unique": 5,
+  "peerNew": 3,
+  "viaHistory": 2,
+  "missing": 0,
+  "duplicateHistory": 0,
+  "ackMaxMs": 29,
+  "peerMaxMs": 29,
+  "messages": [
+    {
+      "sent": "2026-12-17T19:49:12.307Z",
+      "ack": "2026-12-17T19:49:12.332Z",
+      "from": "A",
+      "id": "e3ebe605-8e43-4efc-94b6-76400cdb8144",
+      "seq": 1,
+      "ackMs": 25,
+      "peerNewMs": 27,
+      "peerEvents": 1,
+      "mode": "online"
+    },
+    {
+      "sent": "2026-12-17T19:49:13.315Z",
+      "ack": "2026-12-17T19:49:13.334Z",
+      "from": "B",
+      "id": "ae9dbd31-9bda-4569-9411-608e8f2fe213",
+      "seq": 2,
+      "ackMs": 19,
+      "peerNewMs": 20,
+      "peerEvents": 1,
+      "mode": "online"
+    },
+    {
+      "sent": "2026-12-17T19:49:14.638Z",
+      "ack": "2026-12-17T19:49:14.655Z",
+      "from": "A",
+      "id": "4cafa990-6af9-42d2-940f-8b29888e7704",
+      "seq": 3,
+      "ackMs": 17,
+      "peerNewMs": null,
+      "peerEvents": 0,
+      "mode": "history"
+    },
+    {
+      "sent": "2026-12-17T19:49:14.743Z",
+      "ack": "2026-12-17T19:49:14.759Z",
+      "from": "A",
+      "id": "0d6b876e-5a1a-4f25-94b7-6f531e1f2634",
+      "seq": 4,
+      "ackMs": 16,
+      "peerNewMs": null,
+      "peerEvents": 0,
+      "mode": "history"
+    },
+    {
+      "sent": "2026-12-17T19:49:16.011Z",
+      "ack": "2026-12-17T19:49:16.040Z",
+      "from": "B",
+      "id": "a89409f2-ec6f-4086-a373-c11a0d28b32c",
+      "seq": 5,
+      "ackMs": 29,
+      "peerNewMs": 29,
+      "peerEvents": 1,
+      "mode": "online"
+    },
+    {
+      "sent": "2026-12-17T19:49:16.069Z",
+      "ack": "2026-12-17T19:49:16.089Z",
+      "from": "B",
+      "id": "a89409f2-ec6f-4086-a373-c11a0d28b32c",
+      "seq": 5,
+      "ackMs": 20,
+      "peerNewMs": null,
+      "peerEvents": 0,
+      "mode": "retry"
+    }
+  ],
+  "recovery": {
+    "observations": 1,
+    "source": "recovery-unread.json, from networkRestoring",
+    "first101Ms": 853,
+    "firstHistoryCompleteMs": 900
+  },
+  "separateBoundaryPair": [
+    {
+      "kind": "message",
+      "ackMs": 22,
+      "peerMs": 29
+    },
+    {
+      "kind": "caption",
+      "ackMs": 26,
+      "peerMs": 34
+    }
+  ]
+}

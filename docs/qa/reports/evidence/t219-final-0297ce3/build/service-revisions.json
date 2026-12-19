@@ -1,0 +1,83 @@
+{
+  "method": "Read-only REVISION and org.opencontainers.image.revision, Docker runtime status. UTC immediately before each observation.",
+  "observations": [
+    {
+      "utc": "2026-12-15T18:39:10Z",
+      "web": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+      "components": [
+        {
+          "component": "messenger36-stage-history-1",
+          "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+          "status": "Up 2 hours"
+        },
+        {
+          "component": "messenger36-stage-auth-1",
+          "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+          "status": "Up 2 hours"
+        },
+        {
+          "component": "messenger36-stage-chat-1",
+          "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+          "status": "Up 2 hours (healthy)"
+        },
+        {
+          "component": "messenger36-stage-chat-2",
+          "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+          "status": "Up 2 hours (healthy)"
+        }
+      ]
+    },
+    {
+      "utc": "2026-12-15T18:43:53Z",
+      "web": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+      "components": [
+        {
+          "component": "messenger36-stage-history-1",
+          "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+          "status": "Up 2 hours"
+        },
+        {
+          "component": "messenger36-stage-auth-1",
+          "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+          "status": "Up 2 hours"
+        },
+        {
+          "component": "messenger36-stage-chat-1",
+          "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+          "status": "Up 2 hours (healthy)"
+        },
+        {
+          "component": "messenger36-stage-chat-2",
+          "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+          "status": "Up 2 hours (healthy)"
+        }
+      ]
+    },
+    {
+      "utc": "2026-12-15T18:59:06Z",
+      "web": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+      "components": [
+        {
+          "component": "messenger36-stage-history-1",
+          "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+          "status": "Up 2 hours"
+        },
+        {
+          "component": "messenger36-stage-auth-1",
+          "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+          "status": "Up 2 hours"
+        },
+        {
+          "component": "messenger36-stage-chat-1",
+          "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+          "status": "Up 2 hours (healthy)"
+        },
+        {
+          "component": "messenger36-stage-chat-2",
+          "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+          "status": "Up 2 hours (healthy)"
+        }
+      ]
+    }
+  ]
+}

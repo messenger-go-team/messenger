@@ -1,0 +1,797 @@
+{
+  "origin": "https://staging.tidingm.ru",
+  "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+  "started": "2026-12-15T18:57:15.743Z",
+  "acks": [
+    {
+      "id": "780d1d2b-b8bf-4954-bb00-4b4be70dc14e",
+      "seq": 1
+    },
+    {
+      "id": "5ec81b45-fb09-4605-851a-640420c739c9",
+      "seq": 2
+    },
+    {
+      "id": "cc17ab26-bf79-428a-a117-ee52bfc2634a",
+      "seq": 3
+    },
+    {
+      "id": "238eaa2e-6f4a-4deb-8690-7a4ad9386663",
+      "seq": 4
+    },
+    {
+      "id": "0f9fba5b-c428-4169-bfc9-0c29e15920c4",
+      "seq": 5
+    },
+    {
+      "id": "c145563c-09ae-40c2-8847-ebd54d91df75",
+      "seq": 6
+    },
+    {
+      "id": "90383672-7b15-496e-868a-d85ab3d30351",
+      "seq": 7
+    },
+    {
+      "id": "07d37040-747b-4fd7-812b-b812e6b63103",
+      "seq": 8
+    },
+    {
+      "id": "db5cff69-3f10-442c-8586-e0a70b4638c3",
+      "seq": 9
+    },
+    {
+      "id": "922ca901-330b-4930-ab81-d7378769dd30",
+      "seq": 10
+    },
+    {
+      "id": "5116dd91-234b-4497-822a-a51dce755d48",
+      "seq": 11
+    },
+    {
+      "id": "f8bf12a7-2562-4772-a3f7-6bcd1fcf9a54",
+      "seq": 12
+    },
+    {
+      "id": "8cd18720-0d30-4a91-841b-d62ff8083ac0",
+      "seq": 13
+    },
+    {
+      "id": "4b9b873a-aefd-45f8-ab97-183b585a783b",
+      "seq": 14
+    },
+    {
+      "id": "fa820e45-ee91-461a-8568-9bc9bd78cda5",
+      "seq": 15
+    },
+    {
+      "id": "7cd9cb24-3274-4da6-ac89-4db9d2b9740e",
+      "seq": 16
+    },
+    {
+      "id": "4548ac48-2e5c-4842-b2f5-e3935cd2c8a7",
+      "seq": 17
+    },
+    {
+      "id": "5b8646ad-859d-4164-a72f-75ad41d35db9",
+      "seq": 18
+    },
+    {
+      "id": "fd526fb5-2984-4f1f-8681-40c59789c424",
+      "seq": 19
+    },
+    {
+      "id": "ae351388-1733-449d-a44f-dbba34676d2d",
+      "seq": 20
+    },
+    {
+      "id": "5e39ab72-a21d-476f-8077-afe605ca1504",
+      "seq": 21
+    },
+    {
+      "id": "3cfdfdb0-d09f-4f3b-8bd2-7a2f5c775c24",
+      "seq": 22
+    },
+    {
+      "id": "b75dc101-7513-4e57-8935-d527af4cfa33",
+      "seq": 23
+    },
+    {
+      "id": "94469296-3baf-46f1-a0c5-6d81dcdfcb7e",
+      "seq": 24
+    },
+    {
+      "id": "950f040e-ce88-47b9-bee8-92fc653b6ce8",
+      "seq": 25
+    },
+    {
+      "id": "b87d1f10-9b68-4d4b-8e73-32dddcb52787",
+      "seq": 26
+    },
+    {
+      "id": "2f1022b9-2a3b-4079-a58c-8c8cc72b886e",
+      "seq": 27
+    },
+    {
+      "id": "6a3e0c56-6dfe-42ce-90a1-01dc0c2f4e6f",
+      "seq": 28
+    },
+    {
+      "id": "53f3a5c8-60a5-491c-aed3-f0db23c80d88",
+      "seq": 29
+    },
+    {
+      "id": "6fb95c54-a88d-4169-83f2-6938701c5cc0",
+      "seq": 30
+    },
+    {
+      "id": "b5c940f9-8476-4fd2-aaf0-91d4c56150dc",
+      "seq": 31
+    },
+    {
+      "id": "79425816-6935-47d2-bae8-7ea7916272f7",
+      "seq": 32
+    },
+    {
+      "id": "9d662790-a044-42d6-889d-e319803d4823",
+      "seq": 33
+    },
+    {
+      "id": "09e643e2-e47e-4704-8f55-e832aef1000f",
+      "seq": 34
+    },
+    {
+      "id": "78d2357c-e686-4b45-bd47-986cf3ab111e",
+      "seq": 35
+    },
+    {
+      "id": "f501bf58-5dbb-4228-8691-d424a00a3e2c",
+      "seq": 36
+    },
+    {
+      "id": "0930d1e8-f548-4155-840c-1c07c74d45fe",
+      "seq": 37
+    },
+    {
+      "id": "6429b704-a762-4776-8ba5-4e8472741f95",
+      "seq": 38
+    },
+    {
+      "id": "77cb0aba-1c50-4202-974e-b1c4dee1bf76",
+      "seq": 39
+    },
+    {
+      "id": "9c1b5ae3-0c3e-48c6-9ee7-10dac688423b",
+      "seq": 40
+    },
+    {
+      "id": "c5d1cb60-2d44-4fb2-b9c8-e9563d5c1043",
+      "seq": 41
+    },
+    {
+      "id": "2ed62069-551c-47f0-8d37-a77f2ae4243b",
+      "seq": 42
+    },
+    {
+      "id": "25d180d8-1375-4207-a6ea-89496366d7f3",
+      "seq": 43
+    },
+    {
+      "id": "dcf4091b-47cd-48d0-964f-21355732f724",
+      "seq": 44
+    },
+    {
+      "id": "cf98af16-8a1b-4f00-8197-d4d381506c0f",
+      "seq": 45
+    },
+    {
+      "id": "f9806185-a8b2-4cf4-b7b8-908b1433c963",
+      "seq": 46
+    },
+    {
+      "id": "7d6f43f4-53b9-47db-a2e2-2734fe061a96",
+      "seq": 47
+    },
+    {
+      "id": "7c70710e-2881-4532-8bc5-4bcaef6549f4",
+      "seq": 48
+    },
+    {
+      "id": "caaedf05-eefa-4d07-a7af-482e2a1248b2",
+      "seq": 49
+    },
+    {
+      "id": "27091bc0-55b7-4245-ba31-de2f09a34961",
+      "seq": 50
+    },
+    {
+      "id": "637350c9-cbb4-41a9-bf67-f43cc928b217",
+      "seq": 51
+    },
+    {
+      "id": "88dbb931-a0b6-4a13-83e6-76f26355bbfd",
+      "seq": 52
+    },
+    {
+      "id": "d2fbbf3b-683a-4969-9910-8feedfe731be",
+      "seq": 53
+    },
+    {
+      "id": "50a76f03-5384-46d7-b8ec-86a70710b92d",
+      "seq": 54
+    },
+    {
+      "id": "c98a5e86-0f36-4b24-9cb0-fc285f0e8a33",
+      "seq": 55
+    },
+    {
+      "id": "261dff57-23aa-47f1-b00b-0f599596e8d3",
+      "seq": 56
+    }
+  ],
+  "observations": [
+    {
+      "reason": "immediately after save",
+      "at": "2026-12-15T18:57:22.480Z",
+      "entries": 0,
+      "absent": true
+    },
+    {
+      "reason": "after jump before Done",
+      "at": "2026-12-15T18:58:06.253Z",
+      "entries": 0,
+      "absent": true
+    },
+    {
+      "reason": "after Done",
+      "at": "2026-12-15T18:58:06.643Z",
+      "entries": 0,
+      "absent": true
+    }
+  ],
+  "frames": [
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:21.850Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:21.851Z"
+    },
+    {
+      "type": "message.delivered",
+      "at": "2026-12-15T18:57:21.870Z"
+    },
+    {
+      "type": "presence",
+      "at": "2026-12-15T18:57:21.921Z"
+    },
+    {
+      "type": "message.read",
+      "at": "2026-12-15T18:57:22.097Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:23.253Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:23.253Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:24.005Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:24.007Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:24.769Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:24.771Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:25.531Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:25.531Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:26.296Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:26.296Z"
+    },
+    {
+      "type": "presence",
+      "at": "2026-12-15T18:57:26.369Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:27.062Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:27.062Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:27.822Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:27.822Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:28.580Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:28.580Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:29.343Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:29.343Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:30.105Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:30.105Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:30.878Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:30.879Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:31.630Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:31.638Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:32.395Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:32.396Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:33.159Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:33.160Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:33.914Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:33.914Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:34.665Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:34.669Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:35.428Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:35.428Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:36.205Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:36.206Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:36.966Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:36.966Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:37.727Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:37.727Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:38.500Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:38.501Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:39.266Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:39.266Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:40.032Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:40.035Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:40.798Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:40.798Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:41.555Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:41.555Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:42.326Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:42.328Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:43.101Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:43.102Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:43.857Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:43.858Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:44.610Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:44.610Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:45.370Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:45.370Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:46.141Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:46.143Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:46.891Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:46.893Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:47.658Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:47.659Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:48.414Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:48.414Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:49.174Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:49.174Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:49.943Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:49.943Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:50.694Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:50.696Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:51.460Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:51.462Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:52.225Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:52.225Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:52.984Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:52.984Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:53.765Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:53.766Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:54.526Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:54.526Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:55.291Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:55.293Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:56.136Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:56.136Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:56.926Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:56.926Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:57.677Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:57.678Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:58.428Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:58.428Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:59.192Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:59.196Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:57:59.952Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:57:59.953Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:58:00.710Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:58:00.712Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:58:01.470Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:58:01.471Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:58:02.222Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:58:02.222Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:58:02.971Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:58:02.971Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:58:03.737Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:58:03.739Z"
+    },
+    {
+      "type": "message.ack",
+      "at": "2026-12-15T18:58:04.495Z"
+    },
+    {
+      "type": "message.new",
+      "at": "2026-12-15T18:58:04.496Z"
+    },
+    {
+      "type": "message.delivered",
+      "at": "2026-12-15T18:58:05.527Z"
+    },
+    {
+      "type": "message.read",
+      "at": "2026-12-15T18:58:05.527Z"
+    },
+    {
+      "type": "message.delivered",
+      "at": "2026-12-15T18:58:05.544Z"
+    },
+    {
+      "type": "presence",
+      "at": "2026-12-15T18:58:06.629Z"
+    },
+    {
+      "type": "message.delivered",
+      "at": "2026-12-15T18:58:06.657Z"
+    }
+  ],
+  "status": "PASS",
+  "before": {
+    "run": 49591753558,
+    "job": 152710910903,
+    "at": "2026-12-15T16:39:06Z",
+    "deploymentId": 8574053667,
+    "atChecked": "2026-12-15T18:57:18.893Z",
+    "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+  },
+  "browser": "159.0.8154.59",
+  "save": {
+    "at": "2026-12-15T18:57:22.420Z",
+    "status": 201,
+    "entry": "b2b10a1b-018d-4b2f-be62-236276c97f5d"
+  },
+  "lastPage": {
+    "first": 7,
+    "last": 56,
+    "count": 50,
+    "targetId": "780d1d2b-b8bf-4954-bb00-4b4be70dc14e",
+    "excluded": true
+  },
+  "context": {
+    "at": "2026-12-15T18:58:05.937Z",
+    "status": 200,
+    "target": "780d1d2b-b8bf-4954-bb00-4b4be70dc14e",
+    "seq": 1,
+    "uiCount": 1,
+    "inViewport": true
+  },
+  "done": {
+    "at": "2026-12-15T18:58:06.643Z",
+    "status": 204,
+    "empty": true,
+    "activeAfterReload": 0,
+    "noPrivateEvent": true
+  },
+  "assets": {
+    "/app/index.html": {
+      "sha256": "cb2a320877ef4370298a676215afa6e5dcf27e75e603b744506293d060cc578f",
+      "at": "2026-12-15T18:58:06.464Z"
+    },
+    "/app/assets/index-B2sI1iET.css": {
+      "sha256": "fd73e8c067359166ceed9aa2a70b741c9062744539e766abe2d26f6de8c62d1b",
+      "at": "2026-12-15T18:58:06.488Z"
+    },
+    "/app/assets/index-iSDH0I-W.js": {
+      "sha256": "99d888f9ce5dff93310f6f4db65998e1c7b77ed98d4b6a00b18c49c5e122c48c",
+      "at": "2026-12-15T18:58:06.486Z"
+    }
+  },
+  "after": {
+    "run": 49591753558,
+    "job": 152710910903,
+    "at": "2026-12-15T16:39:06Z",
+    "deploymentId": 8574053667,
+    "atChecked": "2026-12-15T18:58:15.163Z",
+    "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+  },
+  "end": "2026-12-15T18:58:15.163Z"
+}

@@ -1,0 +1,37 @@
+{
+  "mode": "Playwright --list, config only. No HTTP or registration",
+  "revision": "190c50509364d8e2089e5da8bf0f78f6c1b53168",
+  "at": "2026-12-15T18:59:45.7406646+00:00",
+  "checks": [
+    {
+      "pass": true,
+      "length": 0,
+      "guardRejected": true,
+      "exit": 1
+    },
+    {
+      "pass": true,
+      "length": 4,
+      "guardRejected": true,
+      "exit": 1
+    },
+    {
+      "pass": true,
+      "length": 63,
+      "guardRejected": true,
+      "exit": 1
+    },
+    {
+      "pass": true,
+      "length": 65,
+      "guardRejected": true,
+      "exit": 1
+    },
+    {
+      "pass": true,
+      "length": 64,
+      "guardRejected": false,
+      "exit": 0
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "reviewHead": "7698d71904b08cca9fd9ff864ae7cc3ef8c78786",
+  "parents": [
+    "190c50509364d8e2089e5da8bf0f78f6c1b53168",
+    "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+  ],
+  "sameGitBlobsOnBothTestRevisions": {
+    "qa/e2e/attachments-qa.ts": "8cacded3d3b09eea028fde443b24a4f1ee2596ac",
+    "qa/e2e/playwright.attachments-qa.config.ts": "b2c314f8d5b3c64956907f876ca8b306bedc5aab",
+    "qa/e2e/fixtures.ts": "703b71bcef408b5ba036f1001f005d1377f4db4a",
+    "qa/e2e/package.json": "573529b12f4d193fea0c6b07b5ee6f79f820f4b2",
+    "qa/e2e/package-lock.json": "6d2677165cba715ae967dbc9ba8cf80699c640d0",
+    "services/history/attachments_reduced_limits_integration_test.go": "ec100fa2ac5cbf0575ab4b335a46d1dcef52ce82",
+    "docs/qa/reports/2026-12-15-t253-attachments.md": "b1f250ca60c36f1c67c3a7d19d500985b7390efa"
+  },
+  "browserScenariosRanOn": "190c50509364d8e2089e5da8bf0f78f6c1b53168",
+  "deployedFrontendAndBackend": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+  "isolatedTestsRanOn": [
+    "190c50509364d8e2089e5da8bf0f78f6c1b53168",
+    "7698d71904b08cca9fd9ff864ae7cc3ef8c78786"
+  ]
+}

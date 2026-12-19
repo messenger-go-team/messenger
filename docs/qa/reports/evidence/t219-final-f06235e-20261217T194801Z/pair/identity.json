@@ -1,0 +1,246 @@
+{
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "begin": "2026-12-17T19:55:42.782Z",
+  "result": "PREVIEWS_READY",
+  "frames": [
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-17T19:55:49.013Z",
+      "type": "presence",
+      "id": "56f89d96-ee28-41e8-bef0-1885db925ed6",
+      "ts": "2026-12-17T19:55:48.570531571Z",
+      "user_id": "dffc2b2f-adcf-4e01-bec1-75f75a9b6081",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-17T19:55:49.445Z",
+      "type": "message.send",
+      "id": "3c63f346-7538-4e3b-90c8-23c8c6dd0e09",
+      "ts": "2026-12-17T19:55:49.445Z",
+      "chat_id": "b32b9b79-6f6b-4e64-b214-a2bfc3bf049b",
+      "client_msg_id": "c64670c9-4cbd-4510-88ab-2718bd848394",
+      "bodySha": "a8ee8ba7b3f00ada10981515490f587678e7e9166fdb60ef160f17dd287dab37"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-17T19:55:49.469Z",
+      "type": "message.ack",
+      "id": "3c63f346-7538-4e3b-90c8-23c8c6dd0e09",
+      "ts": "2026-12-17T19:55:49.071309903Z",
+      "chat_id": "b32b9b79-6f6b-4e64-b214-a2bfc3bf049b",
+      "seq": 1,
+      "message_id": "9be19593-6fd8-4f20-a4d5-192a3ca075f3",
+      "client_msg_id": "c64670c9-4cbd-4510-88ab-2718bd848394"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-17T19:55:49.469Z",
+      "type": "message.new",
+      "id": "97793efa-db93-4f1e-8ea8-7d0f219649f8",
+      "ts": "2026-12-17T19:55:49.071360624Z",
+      "chat_id": "b32b9b79-6f6b-4e64-b214-a2bfc3bf049b",
+      "seq": 1,
+      "message_id": "9be19593-6fd8-4f20-a4d5-192a3ca075f3",
+      "sender_id": "dffc2b2f-adcf-4e01-bec1-75f75a9b6081",
+      "client_msg_id": "c64670c9-4cbd-4510-88ab-2718bd848394",
+      "bodySha": "a8ee8ba7b3f00ada10981515490f587678e7e9166fdb60ef160f17dd287dab37"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-17T19:55:49.469Z",
+      "type": "message.new",
+      "id": "97793efa-db93-4f1e-8ea8-7d0f219649f8",
+      "ts": "2026-12-17T19:55:49.071360624Z",
+      "chat_id": "b32b9b79-6f6b-4e64-b214-a2bfc3bf049b",
+      "seq": 1,
+      "message_id": "9be19593-6fd8-4f20-a4d5-192a3ca075f3",
+      "sender_id": "dffc2b2f-adcf-4e01-bec1-75f75a9b6081",
+      "client_msg_id": "c64670c9-4cbd-4510-88ab-2718bd848394",
+      "bodySha": "a8ee8ba7b3f00ada10981515490f587678e7e9166fdb60ef160f17dd287dab37"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-17T19:55:49.469Z",
+      "type": "message.delivered",
+      "id": "0433cad3-ff32-43f9-a784-c7e13f3540e4",
+      "ts": "2026-12-17T19:55:49.469Z",
+      "chat_id": "b32b9b79-6f6b-4e64-b214-a2bfc3bf049b",
+      "seq": 1
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-17T19:55:49.484Z",
+      "type": "message.read",
+      "id": "fc8cbfbd-d9b6-486e-8152-fd364451c6be",
+      "ts": "2026-12-17T19:55:49.482Z",
+      "chat_id": "b32b9b79-6f6b-4e64-b214-a2bfc3bf049b",
+      "seq": 1
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-17T19:55:49.487Z",
+      "type": "message.delivered",
+      "id": "a28b0bb6-a9fd-4ec0-accc-c51be5d9e576",
+      "ts": "2026-12-17T19:55:49.091869688Z",
+      "chat_id": "b32b9b79-6f6b-4e64-b214-a2bfc3bf049b",
+      "seq": 1,
+      "user_id": "a873d953-4264-435e-aed7-cc8bdbce6060"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-17T19:55:49.487Z",
+      "type": "message.delivered",
+      "id": "a28b0bb6-a9fd-4ec0-accc-c51be5d9e576",
+      "ts": "2026-12-17T19:55:49.091869688Z",
+      "chat_id": "b32b9b79-6f6b-4e64-b214-a2bfc3bf049b",
+      "seq": 1,
+      "user_id": "a873d953-4264-435e-aed7-cc8bdbce6060"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-17T19:55:49.518Z",
+      "type": "message.read",
+      "id": "59243d65-c951-4ea8-84d7-fec76883fb5d",
+      "ts": "2026-12-17T19:55:49.120587685Z",
+      "chat_id": "b32b9b79-6f6b-4e64-b214-a2bfc3bf049b",
+      "seq": 1,
+      "user_id": "a873d953-4264-435e-aed7-cc8bdbce6060"
+    },
+    {
+      "role": "B",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-17T19:55:49.518Z",
+      "type": "message.read",
+      "id": "59243d65-c951-4ea8-84d7-fec76883fb5d",
+      "ts": "2026-12-17T19:55:49.120587685Z",
+      "chat_id": "b32b9b79-6f6b-4e64-b214-a2bfc3bf049b",
+      "seq": 1,
+      "user_id": "a873d953-4264-435e-aed7-cc8bdbce6060"
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-17T19:55:53.272Z",
+      "type": "presence",
+      "id": "8243d6b2-df4f-418e-8228-9a66dbed7b7e",
+      "ts": "2026-12-17T19:55:52.868453698Z",
+      "user_id": "a873d953-4264-435e-aed7-cc8bdbce6060",
+      "status": "online",
+      "last_seen_at": null
+    }
+  ],
+  "client": [
+    {
+      "at": "2026-12-17T19:55:49.529Z",
+      "path": "/chats/b32b9b79-6f6b-4e64-b214-a2bfc3bf049b/attachments/6360d8de-bf77-4ad5-ba8c-4073110b0a5f/thumbnail",
+      "status": 200,
+      "mime": "image/jpeg",
+      "cache": "no-store",
+      "requestStart": 1797537349484.164,
+      "durationMs": 45.161,
+      "size": 15024,
+      "sha256": "c2254f0612cee7c2fe5426a0b960cc81fe434c7c7877b34136d3a57ee89e6b33",
+      "dimensions": [
+        512,
+        384
+      ]
+    }
+  ],
+  "release": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:55:45.467Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "browser": "159.0.8154.59",
+  "chat_id": "b32b9b79-6f6b-4e64-b214-a2bfc3bf049b",
+  "source": {
+    "mark": "F06235E-D0175",
+    "name": "test-F06235E-D0175.jpg",
+    "size": 71827,
+    "sha256": "b2a3c9f3127178cbcb887e40e842656c6ffb5ba78a1045f127c967779a309df6",
+    "mime": "image/jpeg",
+    "dimensions": [
+      1600,
+      1200
+    ]
+  },
+  "submitted": "2026-12-17T19:55:49.370Z",
+  "message_id": "9be19593-6fd8-4f20-a4d5-192a3ca075f3",
+  "seq": 1,
+  "attachment_id": "6360d8de-bf77-4ad5-ba8c-4073110b0a5f",
+  "created_at": "2026-12-17T19:55:49.067319Z",
+  "attachment": {
+    "id": "6360d8de-bf77-4ad5-ba8c-4073110b0a5f",
+    "file_name": "test-F06235E-D0175.jpg",
+    "media_type": "image/jpeg",
+    "size_bytes": 71827,
+    "has_thumbnail": true
+  },
+  "previewBeforeOpen": "2026-12-17T19:55:49.792Z",
+  "thumb": {
+    "at": "2026-12-17T19:55:49.793Z",
+    "elapsedMs": 11488,
+    "status": 200,
+    "mime": "image/jpeg",
+    "cache": "no-store",
+    "requestId": "HLNHAABCDOYM3MA6VQOQXUC5OI",
+    "size": 15024,
+    "sha256": "c2254f0612cee7c2fe5426a0b960cc81fe434c7c7877b34136d3a57ee89e6b33",
+    "dimensions": [
+      512,
+      384
+    ]
+  },
+  "deniedThumb": {
+    "at": "2026-12-17T19:56:01.287Z",
+    "elapsedMs": 23,
+    "status": 404,
+    "mime": "application/json",
+    "cache": "no-store",
+    "requestId": "3RASKDCOOM43QPGQ3PND76TMQ6"
+  },
+  "deniedOriginal": {
+    "at": "2026-12-17T19:56:01.310Z",
+    "elapsedMs": 20,
+    "status": 404,
+    "mime": "application/json",
+    "cache": "no-store",
+    "requestId": "SIEYNVXPSGUXP6DMUTCQPBBJLP"
+  },
+  "end": "2026-12-17T19:56:01.331Z",
+  "endRelease": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:56:03.949Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  }
+}

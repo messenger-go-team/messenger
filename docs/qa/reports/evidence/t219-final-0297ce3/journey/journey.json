@@ -1,0 +1,1205 @@
+{
+  "stage": "Финальная проверка staging",
+  "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+  "origin": "https://staging.tidingm.ru",
+  "started": "2026-12-15T18:39:33.729Z",
+  "events": [
+    {
+      "label": "signup-login",
+      "at": "2026-12-15T18:39:43.785Z",
+      "register": [
+        201,
+        201
+      ],
+      "login": [
+        200,
+        200
+      ],
+      "me": [
+        200,
+        200
+      ],
+      "ws": [
+        101,
+        101
+      ],
+      "testIds": [
+        "7144e2a5-68eb-43a0-8524-d8f9abb0154e",
+        "223057f5-2c14-4b62-8c59-079b042c84bc"
+      ]
+    },
+    {
+      "label": "profile-1440",
+      "at": "2026-12-15T18:39:43.891Z",
+      "filePickerCount": 1,
+      "uploadAction": 1
+    },
+    {
+      "label": "profile-360",
+      "at": "2026-12-15T18:39:45.015Z",
+      "filePickerCount": 1,
+      "uploadAction": 1
+    },
+    {
+      "label": "contact-flow",
+      "at": "2026-12-15T18:39:47.269Z",
+      "add": 204,
+      "create": 201,
+      "remove": 204,
+      "sameChat": 200,
+      "chatId": "df8ab248-bbf9-4c82-8668-78574d5d55bf"
+    },
+    {
+      "label": "Заявка",
+      "at": "2026-12-15T18:39:47.397Z",
+      "role": "A",
+      "seq": 1,
+      "ack": true,
+      "newPeer": true
+    },
+    {
+      "label": "Ответ",
+      "at": "2026-12-15T18:39:48.262Z",
+      "role": "B",
+      "seq": 2,
+      "ack": true,
+      "newPeer": true
+    },
+    {
+      "label": "delivery-read-and-typing",
+      "at": "2026-12-15T18:39:48.269Z",
+      "ordered": true
+    },
+    {
+      "label": "reload-both",
+      "at": "2026-12-15T18:39:49.071Z",
+      "unique": true,
+      "refresh": [
+        200,
+        200
+      ]
+    },
+    {
+      "label": "Во время обрыва 1",
+      "at": "2026-12-15T18:39:49.277Z",
+      "role": "A",
+      "seq": 3,
+      "ack": true,
+      "newPeer": false
+    },
+    {
+      "label": "Во время обрыва 2",
+      "at": "2026-12-15T18:39:49.429Z",
+      "role": "A",
+      "seq": 4,
+      "ack": true,
+      "newPeer": false
+    },
+    {
+      "label": "reconnect",
+      "at": "2026-12-15T18:39:50.182Z",
+      "cursor": 2,
+      "source": "2026-12-15T18:39:49.023Z",
+      "rows": [
+        3,
+        4
+      ],
+      "beforeOpening": true
+    },
+    {
+      "label": "После восстановления",
+      "at": "2026-12-15T18:39:50.364Z",
+      "role": "B",
+      "seq": 5,
+      "ack": true,
+      "newPeer": true
+    },
+    {
+      "label": "idempotent-repeat",
+      "at": "2026-12-15T18:39:52.580Z",
+      "sameAck": true,
+      "sameSequence": true,
+      "historyRowsBoth": 5,
+      "uiEachOnce": true
+    },
+    {
+      "label": "later",
+      "at": "2026-12-15T18:39:54.234Z",
+      "save": 201,
+      "apiPatch": 200,
+      "uiDue": "2026-12-16T18:39:53Z",
+      "rowsBWhileActive": 0,
+      "context": 200,
+      "done": 204,
+      "rowsAafterReload": 0
+    }
+  ],
+  "frames": [
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-15T18:39:46.691Z",
+      "type": "presence",
+      "id": "1f7dd6ac-a190-459c-b419-4c054b3d221d",
+      "ts": "2026-12-15T18:39:46.454855913Z",
+      "user_id": "223057f5-2c14-4b62-8c59-079b042c84bc",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:47.194Z",
+      "type": "presence",
+      "id": "8fa5cf82-b736-40ec-8748-bd8452b9a3c6",
+      "ts": "2026-12-15T18:39:46.960263598Z",
+      "user_id": "223057f5-2c14-4b62-8c59-079b042c84bc",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 3,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:47.285Z",
+      "type": "typing",
+      "id": "02db6027-0b2a-4d4d-95b3-9e615b08cc78",
+      "ts": "2026-12-15T18:39:47.281Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "is_typing": true
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-15T18:39:47.300Z",
+      "type": "typing",
+      "id": "e4e5cc20-94c7-4067-916e-69afbb1b8fe0",
+      "ts": "2026-12-15T18:39:47.063262Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "user_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e",
+      "is_typing": true,
+      "expires_at": "2026-12-15T18:39:52.061000Z"
+    },
+    {
+      "role": "A",
+      "generation": 3,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:47.346Z",
+      "type": "typing",
+      "id": "d973f349-864b-4438-9075-ad8f39e3c1b6",
+      "ts": "2026-12-15T18:39:47.328Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "is_typing": false
+    },
+    {
+      "role": "A",
+      "generation": 3,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:47.346Z",
+      "type": "message.send",
+      "id": "f174d182-47f1-4810-9943-b4c17501bc7e",
+      "ts": "2026-12-15T18:39:47.337Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "client_msg_id": "46638d6a-07fd-468a-9515-2df1ee287077",
+      "bodySha": "6a095185fcf9e3631c54cbb61ff4984c0d1f6a3108871e9c6c6e182ad7860afe"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-15T18:39:47.346Z",
+      "type": "typing",
+      "id": "da403659-5e7a-4841-8f1f-35bfe0a056e0",
+      "ts": "2026-12-15T18:39:47.110404Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "user_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e",
+      "is_typing": false,
+      "expires_at": "2026-12-15T18:39:47.110404Z"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-15T18:39:47.360Z",
+      "type": "message.new",
+      "id": "92156549-eaaa-4b0e-9812-ffb29013eb26",
+      "ts": "2026-12-15T18:39:47.120930696Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 1,
+      "message_id": "7a17589f-61f1-4ac1-954e-72624a86652b",
+      "sender_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e",
+      "client_msg_id": "46638d6a-07fd-468a-9515-2df1ee287077",
+      "bodySha": "6a095185fcf9e3631c54cbb61ff4984c0d1f6a3108871e9c6c6e182ad7860afe"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:47.360Z",
+      "type": "message.delivered",
+      "id": "0c181c5c-b92f-4c7e-a5be-fb3e5b8a979d",
+      "ts": "2026-12-15T18:39:47.358Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 1
+    },
+    {
+      "role": "A",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:47.364Z",
+      "type": "message.ack",
+      "id": "f174d182-47f1-4810-9943-b4c17501bc7e",
+      "ts": "2026-12-15T18:39:47.120911355Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 1,
+      "message_id": "7a17589f-61f1-4ac1-954e-72624a86652b",
+      "client_msg_id": "46638d6a-07fd-468a-9515-2df1ee287077"
+    },
+    {
+      "role": "A",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:47.368Z",
+      "type": "message.new",
+      "id": "92156549-eaaa-4b0e-9812-ffb29013eb26",
+      "ts": "2026-12-15T18:39:47.120930696Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 1,
+      "message_id": "7a17589f-61f1-4ac1-954e-72624a86652b",
+      "sender_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e",
+      "client_msg_id": "46638d6a-07fd-468a-9515-2df1ee287077",
+      "bodySha": "6a095185fcf9e3631c54cbb61ff4984c0d1f6a3108871e9c6c6e182ad7860afe"
+    },
+    {
+      "role": "A",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:47.379Z",
+      "type": "message.delivered",
+      "id": "42fe930a-6334-4778-8b51-0335c0bc0b93",
+      "ts": "2026-12-15T18:39:47.141509164Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 1,
+      "user_id": "223057f5-2c14-4b62-8c59-079b042c84bc"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-15T18:39:47.379Z",
+      "type": "message.delivered",
+      "id": "42fe930a-6334-4778-8b51-0335c0bc0b93",
+      "ts": "2026-12-15T18:39:47.141509164Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 1,
+      "user_id": "223057f5-2c14-4b62-8c59-079b042c84bc"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:47.907Z",
+      "type": "message.read",
+      "id": "2de3f654-a8f9-4070-a3b0-0386d0585617",
+      "ts": "2026-12-15T18:39:47.906Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 1
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-15T18:39:47.930Z",
+      "type": "message.read",
+      "id": "e15d8875-dcb5-41b5-9f34-1f9f7e969c57",
+      "ts": "2026-12-15T18:39:47.692159144Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 1,
+      "user_id": "223057f5-2c14-4b62-8c59-079b042c84bc"
+    },
+    {
+      "role": "A",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:47.930Z",
+      "type": "message.read",
+      "id": "e15d8875-dcb5-41b5-9f34-1f9f7e969c57",
+      "ts": "2026-12-15T18:39:47.692159144Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 1,
+      "user_id": "223057f5-2c14-4b62-8c59-079b042c84bc"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:48.004Z",
+      "type": "typing",
+      "id": "cbb59dad-28f3-4c5f-a141-4b20c9f1f177",
+      "ts": "2026-12-15T18:39:47.999Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "is_typing": true
+    },
+    {
+      "role": "A",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:48.018Z",
+      "type": "typing",
+      "id": "f574a7bb-a83f-4bed-9b6d-56957ef80b4a",
+      "ts": "2026-12-15T18:39:47.781573Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "user_id": "223057f5-2c14-4b62-8c59-079b042c84bc",
+      "is_typing": true,
+      "expires_at": "2026-12-15T18:39:52.779000Z"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:48.109Z",
+      "type": "typing",
+      "id": "70f8ac80-561d-4862-b485-3bd1a0f22ac8",
+      "ts": "2026-12-15T18:39:48.105Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "is_typing": false
+    },
+    {
+      "role": "A",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:48.126Z",
+      "type": "typing",
+      "id": "b2e873dd-67e1-4e55-9834-7837a3e06612",
+      "ts": "2026-12-15T18:39:47.888369Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "user_id": "223057f5-2c14-4b62-8c59-079b042c84bc",
+      "is_typing": false,
+      "expires_at": "2026-12-15T18:39:47.888369Z"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:48.206Z",
+      "type": "message.send",
+      "id": "724b83e4-3d31-4ca4-bf12-a69d1a721e74",
+      "ts": "2026-12-15T18:39:48.198Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "client_msg_id": "6e75511e-2e49-41ea-90c6-13ebef855fcb",
+      "bodySha": "6bcfb6adad174a81877fa07bbfff213cf7b907bc5af847dc1b4bf2ceba812c24"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-15T18:39:48.220Z",
+      "type": "message.ack",
+      "id": "724b83e4-3d31-4ca4-bf12-a69d1a721e74",
+      "ts": "2026-12-15T18:39:47.982539501Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 2,
+      "message_id": "7b2627b1-5e7f-4d8e-8d2a-55b944e7560c",
+      "client_msg_id": "6e75511e-2e49-41ea-90c6-13ebef855fcb"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-15T18:39:48.220Z",
+      "type": "message.new",
+      "id": "aa88ac67-95ce-4695-9dc2-9831ec045ebf",
+      "ts": "2026-12-15T18:39:47.982562692Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 2,
+      "message_id": "7b2627b1-5e7f-4d8e-8d2a-55b944e7560c",
+      "sender_id": "223057f5-2c14-4b62-8c59-079b042c84bc",
+      "client_msg_id": "6e75511e-2e49-41ea-90c6-13ebef855fcb",
+      "bodySha": "6bcfb6adad174a81877fa07bbfff213cf7b907bc5af847dc1b4bf2ceba812c24"
+    },
+    {
+      "role": "A",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:48.220Z",
+      "type": "message.new",
+      "id": "aa88ac67-95ce-4695-9dc2-9831ec045ebf",
+      "ts": "2026-12-15T18:39:47.982562692Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 2,
+      "message_id": "7b2627b1-5e7f-4d8e-8d2a-55b944e7560c",
+      "sender_id": "223057f5-2c14-4b62-8c59-079b042c84bc",
+      "client_msg_id": "6e75511e-2e49-41ea-90c6-13ebef855fcb",
+      "bodySha": "6bcfb6adad174a81877fa07bbfff213cf7b907bc5af847dc1b4bf2ceba812c24"
+    },
+    {
+      "role": "A",
+      "generation": 3,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:48.220Z",
+      "type": "message.delivered",
+      "id": "ea36b825-67e1-4d89-917d-c0d452ac19ef",
+      "ts": "2026-12-15T18:39:48.218Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 2
+    },
+    {
+      "role": "A",
+      "generation": 3,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:48.231Z",
+      "type": "message.read",
+      "id": "fd3ed040-cf04-4f5a-a342-0623c2cb9727",
+      "ts": "2026-12-15T18:39:48.229Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 2
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-15T18:39:48.249Z",
+      "type": "message.delivered",
+      "id": "dbee6606-d010-4a3a-84e4-ce197e88bef0",
+      "ts": "2026-12-15T18:39:48.009580296Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 2,
+      "user_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e"
+    },
+    {
+      "role": "A",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:48.249Z",
+      "type": "message.delivered",
+      "id": "dbee6606-d010-4a3a-84e4-ce197e88bef0",
+      "ts": "2026-12-15T18:39:48.009580296Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 2,
+      "user_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e"
+    },
+    {
+      "role": "A",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:48.279Z",
+      "type": "message.read",
+      "id": "25e70c5d-4dc4-4b0b-8a7e-b2420f94ccb5",
+      "ts": "2026-12-15T18:39:48.032264806Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 2,
+      "user_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e"
+    },
+    {
+      "role": "B",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-15T18:39:48.279Z",
+      "type": "message.read",
+      "id": "25e70c5d-4dc4-4b0b-8a7e-b2420f94ccb5",
+      "ts": "2026-12-15T18:39:48.032264806Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 2,
+      "user_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e"
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "received",
+      "at": "2026-12-15T18:39:48.650Z",
+      "type": "presence",
+      "id": "08f770e7-2028-461a-859f-1a7cad1e7cdf",
+      "ts": "2026-12-15T18:39:48.413609345Z",
+      "user_id": "223057f5-2c14-4b62-8c59-079b042c84bc",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:49.172Z",
+      "type": "typing",
+      "id": "7c6d5223-a428-43b5-b911-de94dd5d515c",
+      "ts": "2026-12-15T18:39:49.168Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "is_typing": true
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:49.226Z",
+      "type": "typing",
+      "id": "9f6677fc-d7cc-42e7-a70c-80260d8efc8c",
+      "ts": "2026-12-15T18:39:49.211Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "is_typing": false
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:49.227Z",
+      "type": "message.send",
+      "id": "6b97962d-f84f-4000-96d4-ca7d4594b949",
+      "ts": "2026-12-15T18:39:49.220Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "client_msg_id": "76f3f5ac-d9a9-4d5e-b662-30ffadc345f6",
+      "bodySha": "e9e8bcd2a0a74cea3d5788b61c0f7a9ea86746fe09fb457a81bae9d6f139b87b"
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "received",
+      "at": "2026-12-15T18:39:49.241Z",
+      "type": "message.ack",
+      "id": "6b97962d-f84f-4000-96d4-ca7d4594b949",
+      "ts": "2026-12-15T18:39:49.005335528Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 3,
+      "message_id": "17fe1454-6ecd-47cb-a6f4-aab19f385673",
+      "client_msg_id": "76f3f5ac-d9a9-4d5e-b662-30ffadc345f6"
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "received",
+      "at": "2026-12-15T18:39:49.245Z",
+      "type": "message.new",
+      "id": "a8ce6642-b4c2-4945-8380-8ce4d0a2ef07",
+      "ts": "2026-12-15T18:39:49.005357529Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 3,
+      "message_id": "17fe1454-6ecd-47cb-a6f4-aab19f385673",
+      "sender_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e",
+      "client_msg_id": "76f3f5ac-d9a9-4d5e-b662-30ffadc345f6",
+      "bodySha": "e9e8bcd2a0a74cea3d5788b61c0f7a9ea86746fe09fb457a81bae9d6f139b87b"
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:49.382Z",
+      "type": "message.send",
+      "id": "fdfbf434-7eaf-4d47-854f-a8354c720c57",
+      "ts": "2026-12-15T18:39:49.377Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "client_msg_id": "9b245db3-2201-401e-ae45-1b8f2b682462",
+      "bodySha": "6840c75ec703bd841b873828f912c69b7d582c5ff276d9b244e32283f808fc6c"
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "received",
+      "at": "2026-12-15T18:39:49.399Z",
+      "type": "message.ack",
+      "id": "fdfbf434-7eaf-4d47-854f-a8354c720c57",
+      "ts": "2026-12-15T18:39:49.161660311Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 4,
+      "message_id": "f609deeb-81a8-42e5-a8a5-2f3c0c15b45e",
+      "client_msg_id": "9b245db3-2201-401e-ae45-1b8f2b682462"
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "received",
+      "at": "2026-12-15T18:39:49.399Z",
+      "type": "message.new",
+      "id": "b4d543a1-c7d6-40c0-b19a-e4578f11617c",
+      "ts": "2026-12-15T18:39:49.161683031Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 4,
+      "message_id": "f609deeb-81a8-42e5-a8a5-2f3c0c15b45e",
+      "sender_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e",
+      "client_msg_id": "9b245db3-2201-401e-ae45-1b8f2b682462",
+      "bodySha": "6840c75ec703bd841b873828f912c69b7d582c5ff276d9b244e32283f808fc6c"
+    },
+    {
+      "role": "B",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:50.139Z",
+      "type": "presence",
+      "id": "e3b1f2cb-6d3d-4dd0-b9ea-9931e20fcca9",
+      "ts": "2026-12-15T18:39:49.901056664Z",
+      "user_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "B",
+      "generation": 3,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:50.167Z",
+      "type": "message.delivered",
+      "id": "503236ab-076a-4b76-9cb6-c6c7a2b12211",
+      "ts": "2026-12-15T18:39:50.166Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 4
+    },
+    {
+      "role": "B",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:50.187Z",
+      "type": "message.delivered",
+      "id": "7576cf94-b6b2-45ca-919a-89cfae520280",
+      "ts": "2026-12-15T18:39:49.949378997Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 4,
+      "user_id": "223057f5-2c14-4b62-8c59-079b042c84bc"
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "received",
+      "at": "2026-12-15T18:39:50.187Z",
+      "type": "message.delivered",
+      "id": "7576cf94-b6b2-45ca-919a-89cfae520280",
+      "ts": "2026-12-15T18:39:49.949378997Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 4,
+      "user_id": "223057f5-2c14-4b62-8c59-079b042c84bc"
+    },
+    {
+      "role": "B",
+      "generation": 3,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:50.273Z",
+      "type": "typing",
+      "id": "cb09e911-beb8-4c46-8b84-928d74432737",
+      "ts": "2026-12-15T18:39:50.269Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "is_typing": true
+    },
+    {
+      "role": "B",
+      "generation": 3,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:50.278Z",
+      "type": "message.read",
+      "id": "35a4fd54-071d-4fcd-89ad-a2501f8df7a8",
+      "ts": "2026-12-15T18:39:50.276Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 4
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "received",
+      "at": "2026-12-15T18:39:50.288Z",
+      "type": "typing",
+      "id": "e0f7ac30-8e1f-41b6-ad50-77cac5ab2130",
+      "ts": "2026-12-15T18:39:50.051250Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "user_id": "223057f5-2c14-4b62-8c59-079b042c84bc",
+      "is_typing": true,
+      "expires_at": "2026-12-15T18:39:55.049000Z"
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "received",
+      "at": "2026-12-15T18:39:50.302Z",
+      "type": "message.read",
+      "id": "7c197245-ed5f-4748-8258-d97457f416b6",
+      "ts": "2026-12-15T18:39:50.064440851Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 4,
+      "user_id": "223057f5-2c14-4b62-8c59-079b042c84bc"
+    },
+    {
+      "role": "B",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:50.302Z",
+      "type": "message.read",
+      "id": "7c197245-ed5f-4748-8258-d97457f416b6",
+      "ts": "2026-12-15T18:39:50.064440851Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 4,
+      "user_id": "223057f5-2c14-4b62-8c59-079b042c84bc"
+    },
+    {
+      "role": "B",
+      "generation": 3,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:50.316Z",
+      "type": "typing",
+      "id": "c5a42bfd-1611-4ced-9adf-8a7a29e72ab7",
+      "ts": "2026-12-15T18:39:50.310Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "is_typing": false
+    },
+    {
+      "role": "B",
+      "generation": 3,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:50.317Z",
+      "type": "message.send",
+      "id": "fa86230a-237a-4389-b658-2e7286acba1a",
+      "ts": "2026-12-15T18:39:50.312Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "client_msg_id": "59621eee-8155-49f4-86a0-f1b3f5c85ff7",
+      "bodySha": "7eafd12f83988051eee7537228d366e2853baa4ccba094bc912a81f943d467db"
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "received",
+      "at": "2026-12-15T18:39:50.329Z",
+      "type": "typing",
+      "id": "6354cfd9-914f-4f55-92d5-830a9ee06ad1",
+      "ts": "2026-12-15T18:39:50.092712Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "user_id": "223057f5-2c14-4b62-8c59-079b042c84bc",
+      "is_typing": false,
+      "expires_at": "2026-12-15T18:39:50.092712Z"
+    },
+    {
+      "role": "B",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:50.335Z",
+      "type": "message.ack",
+      "id": "fa86230a-237a-4389-b658-2e7286acba1a",
+      "ts": "2026-12-15T18:39:50.097146371Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 5,
+      "message_id": "2ff2b060-4e69-44d9-99a4-b7cbf9769595",
+      "client_msg_id": "59621eee-8155-49f4-86a0-f1b3f5c85ff7"
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "received",
+      "at": "2026-12-15T18:39:50.335Z",
+      "type": "message.new",
+      "id": "4a5564e8-d378-4d1b-bdb1-9aad5da2335b",
+      "ts": "2026-12-15T18:39:50.097169351Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 5,
+      "message_id": "2ff2b060-4e69-44d9-99a4-b7cbf9769595",
+      "sender_id": "223057f5-2c14-4b62-8c59-079b042c84bc",
+      "client_msg_id": "59621eee-8155-49f4-86a0-f1b3f5c85ff7",
+      "bodySha": "7eafd12f83988051eee7537228d366e2853baa4ccba094bc912a81f943d467db"
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:50.335Z",
+      "type": "message.delivered",
+      "id": "b05f14ae-d71f-4196-9e88-0140118ba94c",
+      "ts": "2026-12-15T18:39:50.334Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 5
+    },
+    {
+      "role": "B",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:50.339Z",
+      "type": "message.new",
+      "id": "4a5564e8-d378-4d1b-bdb1-9aad5da2335b",
+      "ts": "2026-12-15T18:39:50.097169351Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 5,
+      "message_id": "2ff2b060-4e69-44d9-99a4-b7cbf9769595",
+      "sender_id": "223057f5-2c14-4b62-8c59-079b042c84bc",
+      "client_msg_id": "59621eee-8155-49f4-86a0-f1b3f5c85ff7",
+      "bodySha": "7eafd12f83988051eee7537228d366e2853baa4ccba094bc912a81f943d467db"
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:50.357Z",
+      "type": "message.read",
+      "id": "a9e5cf99-5273-4516-98fc-8dc1d711c9e7",
+      "ts": "2026-12-15T18:39:50.355Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 5
+    },
+    {
+      "role": "B",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:50.358Z",
+      "type": "message.delivered",
+      "id": "5933e7e2-3cf4-4811-bf20-67f5584954f9",
+      "ts": "2026-12-15T18:39:50.118428749Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 5,
+      "user_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e"
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "received",
+      "at": "2026-12-15T18:39:50.358Z",
+      "type": "message.delivered",
+      "id": "5933e7e2-3cf4-4811-bf20-67f5584954f9",
+      "ts": "2026-12-15T18:39:50.118428749Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 5,
+      "user_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e"
+    },
+    {
+      "role": "B",
+      "generation": 3,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:50.373Z",
+      "type": "message.send",
+      "id": "40235566-3033-4cd7-9e50-6315a615a1c4",
+      "ts": "2026-12-15T18:39:50.371Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "client_msg_id": "59621eee-8155-49f4-86a0-f1b3f5c85ff7",
+      "bodySha": "7eafd12f83988051eee7537228d366e2853baa4ccba094bc912a81f943d467db"
+    },
+    {
+      "role": "A",
+      "generation": 4,
+      "direction": "received",
+      "at": "2026-12-15T18:39:50.381Z",
+      "type": "message.read",
+      "id": "a98bac73-2f4d-4f29-8c05-ee8d0549082f",
+      "ts": "2026-12-15T18:39:50.143955141Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 5,
+      "user_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e"
+    },
+    {
+      "role": "B",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:50.381Z",
+      "type": "message.read",
+      "id": "a98bac73-2f4d-4f29-8c05-ee8d0549082f",
+      "ts": "2026-12-15T18:39:50.143955141Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 5,
+      "user_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e"
+    },
+    {
+      "role": "B",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:50.393Z",
+      "type": "message.ack",
+      "id": "40235566-3033-4cd7-9e50-6315a615a1c4",
+      "ts": "2026-12-15T18:39:50.156422743Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 5,
+      "message_id": "2ff2b060-4e69-44d9-99a4-b7cbf9769595",
+      "client_msg_id": "59621eee-8155-49f4-86a0-f1b3f5c85ff7"
+    },
+    {
+      "role": "A",
+      "generation": 6,
+      "direction": "received",
+      "at": "2026-12-15T18:39:53.430Z",
+      "type": "presence",
+      "id": "52df1fda-e73f-4458-b604-340ad9634db3",
+      "ts": "2026-12-15T18:39:53.191509978Z",
+      "user_id": "223057f5-2c14-4b62-8c59-079b042c84bc",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 6,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:53.434Z",
+      "type": "message.delivered",
+      "id": "d0af4a46-c93e-4a46-9923-f1b99bd7f850",
+      "ts": "2026-12-15T18:39:53.432Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 5
+    },
+    {
+      "role": "B",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:53.453Z",
+      "type": "message.delivered",
+      "id": "d92aa085-a210-41fe-bfbc-11c067da7cbb",
+      "ts": "2026-12-15T18:39:53.216176875Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 5,
+      "user_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e"
+    },
+    {
+      "role": "A",
+      "generation": 6,
+      "direction": "received",
+      "at": "2026-12-15T18:39:53.454Z",
+      "type": "message.delivered",
+      "id": "d92aa085-a210-41fe-bfbc-11c067da7cbb",
+      "ts": "2026-12-15T18:39:53.216176875Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 5,
+      "user_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e"
+    },
+    {
+      "role": "A",
+      "generation": 7,
+      "direction": "received",
+      "at": "2026-12-15T18:39:54.057Z",
+      "type": "presence",
+      "id": "ddd36d75-cb1c-4c44-acff-511d029bee8d",
+      "ts": "2026-12-15T18:39:53.819952709Z",
+      "user_id": "223057f5-2c14-4b62-8c59-079b042c84bc",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 7,
+      "direction": "sent",
+      "at": "2026-12-15T18:39:54.090Z",
+      "type": "message.delivered",
+      "id": "7a0175bb-02a9-4918-ba11-3c0d1384af54",
+      "ts": "2026-12-15T18:39:54.087Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 5
+    },
+    {
+      "role": "A",
+      "generation": 7,
+      "direction": "received",
+      "at": "2026-12-15T18:39:54.108Z",
+      "type": "message.delivered",
+      "id": "94a4e2aa-9ec8-4778-a285-534ac14952d6",
+      "ts": "2026-12-15T18:39:53.870913189Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 5,
+      "user_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e"
+    },
+    {
+      "role": "B",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-15T18:39:54.119Z",
+      "type": "message.delivered",
+      "id": "94a4e2aa-9ec8-4778-a285-534ac14952d6",
+      "ts": "2026-12-15T18:39:53.870913189Z",
+      "chat_id": "df8ab248-bbf9-4c82-8668-78574d5d55bf",
+      "seq": 5,
+      "user_id": "7144e2a5-68eb-43a0-8524-d8f9abb0154e"
+    }
+  ],
+  "layouts": [
+    {
+      "name": "profile-1440",
+      "at": "2026-12-15T18:39:43.946Z",
+      "width": 1440,
+      "height": 810,
+      "docWidth": 1440
+    },
+    {
+      "name": "contacts-1440",
+      "at": "2026-12-15T18:39:44.961Z",
+      "width": 1440,
+      "height": 810,
+      "docWidth": 1440
+    },
+    {
+      "name": "profile-360",
+      "at": "2026-12-15T18:39:45.067Z",
+      "width": 360,
+      "height": 810,
+      "docWidth": 360
+    },
+    {
+      "name": "contacts-360",
+      "at": "2026-12-15T18:39:46.096Z",
+      "width": 360,
+      "height": 810,
+      "docWidth": 360
+    },
+    {
+      "name": "delivered-1440",
+      "at": "2026-12-15T18:39:47.827Z",
+      "width": 1440,
+      "height": 810,
+      "docWidth": 1440
+    },
+    {
+      "name": "read-1440",
+      "at": "2026-12-15T18:39:47.989Z",
+      "width": 1440,
+      "height": 810,
+      "docWidth": 1440
+    },
+    {
+      "name": "typing-1440",
+      "at": "2026-12-15T18:39:48.098Z",
+      "width": 1440,
+      "height": 810,
+      "docWidth": 1440
+    },
+    {
+      "name": "chat-1440",
+      "at": "2026-12-15T18:39:50.607Z",
+      "width": 1440,
+      "height": 810,
+      "docWidth": 1440
+    },
+    {
+      "name": "search-1440",
+      "at": "2026-12-15T18:39:51.540Z",
+      "width": 1440,
+      "height": 810,
+      "docWidth": 1440
+    },
+    {
+      "name": "chat-360",
+      "at": "2026-12-15T18:39:51.620Z",
+      "width": 360,
+      "height": 810,
+      "docWidth": 360
+    },
+    {
+      "name": "search-360",
+      "at": "2026-12-15T18:39:52.538Z",
+      "width": 360,
+      "height": 810,
+      "docWidth": 360
+    },
+    {
+      "name": "scheduled-1440",
+      "at": "2026-12-15T18:39:53.489Z",
+      "width": 1440,
+      "height": 810,
+      "docWidth": 1440
+    },
+    {
+      "name": "empty-360",
+      "at": "2026-12-15T18:39:54.233Z",
+      "width": 360,
+      "height": 810,
+      "docWidth": 360
+    }
+  ],
+  "before": {
+    "run": 49591753558,
+    "job": 152710910903,
+    "at": "2026-12-15T16:39:06Z",
+    "deploymentId": 8574053667,
+    "atChecked": "2026-12-15T18:39:40.794Z",
+    "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+  },
+  "browser": "159.0.8154.59",
+  "assets": {
+    "A": {
+      "/app/index.html": {
+        "sha256": "cb2a320877ef4370298a676215afa6e5dcf27e75e603b744506293d060cc578f",
+        "at": "2026-12-15T18:39:53.811Z"
+      },
+      "/app/assets/index-B2sI1iET.css": {
+        "sha256": "fd73e8c067359166ceed9aa2a70b741c9062744539e766abe2d26f6de8c62d1b",
+        "at": "2026-12-15T18:39:53.893Z"
+      },
+      "/app/assets/index-iSDH0I-W.js": {
+        "sha256": "99d888f9ce5dff93310f6f4db65998e1c7b77ed98d4b6a00b18c49c5e122c48c",
+        "at": "2026-12-15T18:39:53.923Z"
+      }
+    },
+    "B": {
+      "/app/index.html": {
+        "sha256": "cb2a320877ef4370298a676215afa6e5dcf27e75e603b744506293d060cc578f",
+        "at": "2026-12-15T18:39:48.728Z"
+      },
+      "/app/assets/index-B2sI1iET.css": {
+        "sha256": "fd73e8c067359166ceed9aa2a70b741c9062744539e766abe2d26f6de8c62d1b",
+        "at": "2026-12-15T18:39:48.778Z"
+      },
+      "/app/assets/index-iSDH0I-W.js": {
+        "sha256": "99d888f9ce5dff93310f6f4db65998e1c7b77ed98d4b6a00b18c49c5e122c48c",
+        "at": "2026-12-15T18:39:48.872Z"
+      }
+    }
+  },
+  "after": {
+    "run": 49591753558,
+    "job": 152710910903,
+    "at": "2026-12-15T16:39:06Z",
+    "deploymentId": 8574053667,
+    "atChecked": "2026-12-15T18:40:01.597Z",
+    "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+  },
+  "status": "PASS",
+  "handshakes": {
+    "A": [
+      {
+        "at": "2026-12-15T18:39:43.767Z",
+        "status": 101,
+        "requestId": "5Y7Q5VBABGVN4DISCKJQTDJYRE",
+        "protocol": "messenger.v1"
+      },
+      {
+        "at": "2026-12-15T18:39:46.658Z",
+        "status": 101,
+        "requestId": "ZSSF2S3IVA6NH2TPPMU7GFT6L2",
+        "protocol": "messenger.v1"
+      },
+      {
+        "at": "2026-12-15T18:39:47.181Z",
+        "status": 101,
+        "requestId": "PUMX455FXLKP2U6HTBVETEXC47",
+        "protocol": "messenger.v1"
+      },
+      {
+        "at": "2026-12-15T18:39:48.619Z",
+        "status": 101,
+        "requestId": "OP6WAJKQMO4AKOPIMDFDFNBF32",
+        "protocol": "messenger.v1"
+      },
+      {
+        "at": "2026-12-15T18:39:53.124Z",
+        "status": 101,
+        "requestId": "AJJJXTIU2PS3CJ2CB4JEERN2EK",
+        "protocol": "messenger.v1"
+      },
+      {
+        "at": "2026-12-15T18:39:53.411Z",
+        "status": 101,
+        "requestId": "OCLDLK3IR33MNFBR664NEPAO3N",
+        "protocol": "messenger.v1"
+      },
+      {
+        "at": "2026-12-15T18:39:54.040Z",
+        "status": 101,
+        "requestId": "6QXNVEJQPYWC75APFUWJT7TC2U",
+        "protocol": "messenger.v1"
+      }
+    ],
+    "B": [
+      {
+        "at": "2026-12-15T18:39:43.768Z",
+        "status": 101,
+        "requestId": "HGP2WAWRXK4L3L75NEJFFUO47L",
+        "protocol": "messenger.v1"
+      },
+      {
+        "at": "2026-12-15T18:39:48.982Z",
+        "status": 101,
+        "requestId": "GT6PI5X3CHZHP53LXC76VRJU62",
+        "protocol": "messenger.v1"
+      },
+      {
+        "at": "2026-12-15T18:39:50.119Z",
+        "status": 101,
+        "requestId": "Q3ISIDX6LWKLURRTR6K3H4LEX2",
+        "protocol": "messenger.v1"
+      }
+    ]
+  },
+  "finished": "2026-12-15T18:40:01.765Z"
+}

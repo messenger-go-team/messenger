@@ -1,0 +1,446 @@
+{
+  "id": "REL-11",
+  "stage": "Финальная проверка staging",
+  "origin": "https://staging.tidingm.ru",
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "started": "2026-12-17T19:49:32.396Z",
+  "platform": "Windows 11",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "timeZone": "Europe/Moscow",
+  "serviceWorkers": "blocked",
+  "browser": "Chrome 159.0.8154.59",
+  "artifactId": 17151193375,
+  "artifactDigest": "550b1d6861e41d09809fe78723add05128b7860967c4eb86993cefaeed038dd8",
+  "source": "Browser UI and first-party HTTP API, synthetic test sessions",
+  "checks": [
+    {
+      "index": 0,
+      "variant": "open",
+      "started": "2026-12-17T19:49:38.772Z",
+      "message": "M1",
+      "result": "PASS",
+      "proof": [
+        {
+          "file": "open-pick.png",
+          "at": "2026-12-17T19:49:39.101Z",
+          "sha256": "2a894bc1534a5b921eb2db32a2be8ba9cbabc4beacfad7e17aba68b4808bdd2b"
+        },
+        {
+          "file": "open-before.png",
+          "at": "2026-12-17T19:49:39.737Z",
+          "sha256": "449f7f625a7c21e86080b688cbc3afbc3e790618176f8b142e40f167ed636be3"
+        },
+        {
+          "file": "open-due.png",
+          "at": "2026-12-17T19:51:00.597Z",
+          "sha256": "13e24cb79a378ff90884e0da019043d3a14b31c72ee0683a99e5fb5461dd53d5"
+        },
+        {
+          "file": "open-context.png",
+          "at": "2026-12-17T19:51:00.936Z",
+          "sha256": "b9a8763da72f4d9c04a02da88dc5ae8d1f5083ece2dd1f9474defab69f72fd2d"
+        },
+        {
+          "file": "open-empty.png",
+          "at": "2026-12-17T19:51:01.512Z",
+          "sha256": "c6011cc9be47eb975ffdc133d797daa9c719e08c82bc6d9e3c706b71b4596173"
+        }
+      ],
+      "listReads": [
+        {
+          "requested": "2026-12-17T19:49:39.537Z",
+          "received": "2026-12-17T19:49:39.555Z",
+          "status": 200,
+          "serverTime": "2026-12-17T19:49:39.172288Z",
+          "entries": 1,
+          "sameEntry": true,
+          "group": "scheduled",
+          "due": "2026-12-17T19:51:00Z"
+        },
+        {
+          "requested": "2026-12-17T19:50:09.059Z",
+          "received": "2026-12-17T19:50:09.081Z",
+          "status": 200,
+          "serverTime": "2026-12-17T19:50:08.692986Z",
+          "entries": 1,
+          "sameEntry": true,
+          "group": "scheduled",
+          "due": "2026-12-17T19:51:00Z"
+        },
+        {
+          "requested": "2026-12-17T19:50:38.596Z",
+          "received": "2026-12-17T19:50:38.622Z",
+          "status": 200,
+          "serverTime": "2026-12-17T19:50:38.230865Z",
+          "entries": 1,
+          "sameEntry": true,
+          "group": "scheduled",
+          "due": "2026-12-17T19:51:00Z"
+        },
+        {
+          "requested": "2026-12-17T19:51:00.407Z",
+          "received": "2026-12-17T19:51:00.430Z",
+          "status": 200,
+          "serverTime": "2026-12-17T19:51:00.043169Z",
+          "entries": 1,
+          "sameEntry": true,
+          "group": "due",
+          "due": "2026-12-17T19:51:00Z"
+        },
+        {
+          "requested": "2026-12-17T19:51:01.365Z",
+          "received": "2026-12-17T19:51:01.382Z",
+          "status": 200,
+          "serverTime": "2026-12-17T19:51:00.995888Z",
+          "entries": 0,
+          "sameEntry": false,
+          "group": null,
+          "due": null
+        }
+      ],
+      "selected": {
+        "at": "2026-12-17T19:49:38.917Z",
+        "dateLabel": "Сегодня",
+        "local": "2026-12-17T22:51:00+03:00",
+        "utc": "2026-12-17T19:51:00.000Z",
+        "via": "Вернуться позже → Выбрать время → Выбрать"
+      },
+      "save": {
+        "http": 201,
+        "at": "2026-12-17T19:49:39.155Z",
+        "serverTime": "2026-12-17T19:49:38.768836Z",
+        "requestedDue": "2026-12-17T19:51:00.000Z",
+        "receivedDue": "2026-12-17T19:51:00Z",
+        "status": "scheduled",
+        "originalMatches": true
+      },
+      "before": {
+        "at": "2026-12-17T19:49:39.636Z",
+        "reload": 200,
+        "rows": 1,
+        "group": "Отложено",
+        "displayed": "17.12.26 в 22:51",
+        "dateTime": "2026-12-17T19:51:00Z",
+        "toast": false
+      },
+      "initialAssets": {
+        "/app/index.html": {
+          "sha256": "1790df284aff412889d1bf543a0b9f41830df6f16426e0990046edf60d6d93b5",
+          "at": "2026-12-17T19:49:39.279Z"
+        },
+        "/app/assets/index-CX2uOUIU.css": {
+          "sha256": "2aa6308438731a1b76ded2e3aad134d04f77faee3b3ff96d3aabdc8926ed36d5",
+          "at": "2026-12-17T19:49:39.369Z"
+        },
+        "/app/assets/index-DvFLUyFX.js": {
+          "sha256": "9ed829ef661fdf2e7503c80c90520f0bdbd9c03aa3c55097ae0bf7961a846ba6",
+          "at": "2026-12-17T19:49:39.490Z"
+        }
+      },
+      "openTab": {
+        "at": "2026-12-17T19:49:39.739Z",
+        "visible": true,
+        "automatic": true,
+        "visibleAfter": true
+      },
+      "reminder": {
+        "at": "2026-12-17T19:51:00.527Z",
+        "label": "Напоминание",
+        "dateTime": "2026-12-17T19:51:00Z",
+        "visible": true,
+        "bodyMatch": true,
+        "lagMs": 527
+      },
+      "dueList": {
+        "group": "Пора вернуться",
+        "matchingRows": 1,
+        "at": "2026-12-17T19:51:00.607Z",
+        "dueRead": "2026-12-17T19:51:00.430Z"
+      },
+      "context": {
+        "at": "2026-12-17T19:51:00.863Z",
+        "status": 200,
+        "matchedChatAndTarget": true,
+        "matchingBodyInView": true,
+        "originalRowsInContext": 1,
+        "uiRows": 1,
+        "seq": 1
+      },
+      "done": {
+        "at": "2026-12-17T19:51:01.114Z",
+        "http": 204,
+        "bodyBytes": 0
+      },
+      "afterReload": {
+        "at": "2026-12-17T19:51:01.413Z",
+        "http": 200,
+        "activeRows": 0,
+        "uiEmpty": true,
+        "toast": false
+      },
+      "finalAssets": {
+        "/app/index.html": {
+          "sha256": "1790df284aff412889d1bf543a0b9f41830df6f16426e0990046edf60d6d93b5",
+          "at": "2026-12-17T19:51:01.151Z"
+        },
+        "/app/assets/index-CX2uOUIU.css": {
+          "sha256": "2aa6308438731a1b76ded2e3aad134d04f77faee3b3ff96d3aabdc8926ed36d5",
+          "at": "2026-12-17T19:51:01.220Z"
+        },
+        "/app/assets/index-DvFLUyFX.js": {
+          "sha256": "9ed829ef661fdf2e7503c80c90520f0bdbd9c03aa3c55097ae0bf7961a846ba6",
+          "at": "2026-12-17T19:51:01.321Z"
+        }
+      },
+      "finished": "2026-12-17T19:51:01.512Z"
+    },
+    {
+      "index": 1,
+      "variant": "reopen",
+      "started": "2026-12-17T19:51:01.513Z",
+      "message": "M2",
+      "result": "PASS",
+      "proof": [
+        {
+          "file": "reopen-pick.png",
+          "at": "2026-12-17T19:51:02.037Z",
+          "sha256": "47f9175ea47f5f2fd7b262db7621584cb313262a375d383ee0ddde4fefe7c5ad"
+        },
+        {
+          "file": "reopen-before.png",
+          "at": "2026-12-17T19:51:02.658Z",
+          "sha256": "391f9e0ff030052605a8363c95b701c8b1e8a9704d735021e0e59e4789e77d2a"
+        },
+        {
+          "file": "reopen-due.png",
+          "at": "2026-12-17T19:52:03.210Z",
+          "sha256": "670dffe6b273185fe825cad4370fb2ef53f1e2e4bc15aa42e7f43edd768432be"
+        },
+        {
+          "file": "reopen-context.png",
+          "at": "2026-12-17T19:52:03.386Z",
+          "sha256": "c41471fc4880320b96beb3224d51e0331263323ba4175b48eeace3a8f4b1820b"
+        },
+        {
+          "file": "reopen-empty.png",
+          "at": "2026-12-17T19:52:03.957Z",
+          "sha256": "c6011cc9be47eb975ffdc133d797daa9c719e08c82bc6d9e3c706b71b4596173"
+        }
+      ],
+      "listReads": [
+        {
+          "requested": "2026-12-17T19:51:02.474Z",
+          "received": "2026-12-17T19:51:02.495Z",
+          "status": 200,
+          "serverTime": "2026-12-17T19:51:02.105327Z",
+          "entries": 1,
+          "sameEntry": true,
+          "group": "scheduled",
+          "due": "2026-12-17T19:52:00Z"
+        },
+        {
+          "requested": "2026-12-17T19:52:03.041Z",
+          "received": "2026-12-17T19:52:03.062Z",
+          "status": 200,
+          "serverTime": "2026-12-17T19:52:02.672156Z",
+          "entries": 1,
+          "sameEntry": true,
+          "group": "due",
+          "due": "2026-12-17T19:52:00Z"
+        },
+        {
+          "requested": "2026-12-17T19:52:03.818Z",
+          "received": "2026-12-17T19:52:03.837Z",
+          "status": 200,
+          "serverTime": "2026-12-17T19:52:03.447392Z",
+          "entries": 0,
+          "sameEntry": false,
+          "group": null,
+          "due": null
+        }
+      ],
+      "selected": {
+        "at": "2026-12-17T19:51:01.956Z",
+        "dateLabel": "Сегодня",
+        "local": "2026-12-17T22:52:00+03:00",
+        "utc": "2026-12-17T19:52:00.000Z",
+        "via": "Вернуться позже → Выбрать время → Выбрать"
+      },
+      "save": {
+        "http": 201,
+        "at": "2026-12-17T19:51:02.120Z",
+        "serverTime": "2026-12-17T19:51:01.72698Z",
+        "requestedDue": "2026-12-17T19:52:00.000Z",
+        "receivedDue": "2026-12-17T19:52:00Z",
+        "status": "scheduled",
+        "originalMatches": true
+      },
+      "before": {
+        "at": "2026-12-17T19:51:02.576Z",
+        "reload": 200,
+        "rows": 1,
+        "group": "Отложено",
+        "displayed": "17.12.26 в 22:52",
+        "dateTime": "2026-12-17T19:52:00Z",
+        "toast": false
+      },
+      "initialAssets": {
+        "/app/index.html": {
+          "sha256": "1790df284aff412889d1bf543a0b9f41830df6f16426e0990046edf60d6d93b5",
+          "at": "2026-12-17T19:51:02.250Z"
+        },
+        "/app/assets/index-CX2uOUIU.css": {
+          "sha256": "2aa6308438731a1b76ded2e3aad134d04f77faee3b3ff96d3aabdc8926ed36d5",
+          "at": "2026-12-17T19:51:02.297Z"
+        },
+        "/app/assets/index-DvFLUyFX.js": {
+          "sha256": "9ed829ef661fdf2e7503c80c90520f0bdbd9c03aa3c55097ae0bf7961a846ba6",
+          "at": "2026-12-17T19:51:02.423Z"
+        }
+      },
+      "closed": {
+        "at": "2026-12-17T19:51:02.660Z",
+        "closedEvent": true,
+        "tabClosed": true,
+        "pages": 0,
+        "serviceWorkers": 0,
+        "confirmedAt": "2026-12-17T19:51:02.668Z",
+        "wsCloseEventAt": null,
+        "verificationAfterDeadline": {
+          "at": "2026-12-17T19:52:02.509Z",
+          "pages": 0,
+          "openedBetween": 0,
+          "serviceWorkers": 0
+        }
+      },
+      "reopen": {
+        "started": "2026-12-17T19:52:02.509Z",
+        "sameContext": true,
+        "me": 200,
+        "sameProfile": true,
+        "status": 200,
+        "refresh": 200,
+        "loadedAt": "2026-12-17T19:52:03.071Z"
+      },
+      "reminder": {
+        "at": "2026-12-17T19:52:03.128Z",
+        "label": "Напоминание",
+        "dateTime": "2026-12-17T19:52:00Z",
+        "visible": true,
+        "bodyMatch": true,
+        "lagMs": 3128
+      },
+      "dueList": {
+        "group": "Пора вернуться",
+        "matchingRows": 1,
+        "at": "2026-12-17T19:52:03.224Z",
+        "dueRead": "2026-12-17T19:52:03.062Z"
+      },
+      "context": {
+        "at": "2026-12-17T19:52:03.337Z",
+        "status": 200,
+        "matchedChatAndTarget": true,
+        "matchingBodyInView": true,
+        "originalRowsInContext": 1,
+        "uiRows": 1,
+        "seq": 2
+      },
+      "done": {
+        "at": "2026-12-17T19:52:03.559Z",
+        "http": 204,
+        "bodyBytes": 0
+      },
+      "afterReload": {
+        "at": "2026-12-17T19:52:03.862Z",
+        "http": 200,
+        "activeRows": 0,
+        "uiEmpty": true,
+        "toast": false
+      },
+      "finalAssets": {
+        "/app/index.html": {
+          "sha256": "1790df284aff412889d1bf543a0b9f41830df6f16426e0990046edf60d6d93b5",
+          "at": "2026-12-17T19:52:03.598Z"
+        },
+        "/app/assets/index-CX2uOUIU.css": {
+          "sha256": "2aa6308438731a1b76ded2e3aad134d04f77faee3b3ff96d3aabdc8926ed36d5",
+          "at": "2026-12-17T19:52:03.650Z"
+        },
+        "/app/assets/index-DvFLUyFX.js": {
+          "sha256": "9ed829ef661fdf2e7503c80c90520f0bdbd9c03aa3c55097ae0bf7961a846ba6",
+          "at": "2026-12-17T19:52:03.770Z"
+        }
+      },
+      "finished": "2026-12-17T19:52:03.958Z"
+    }
+  ],
+  "before": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:49:34.409Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "profiles": {
+    "A": {
+      "login": {
+        "profile": "A",
+        "at": "2026-12-17T19:49:37.225Z",
+        "status": 200,
+        "me": 200,
+        "ownProfile": true,
+        "wss": 101,
+        "filesMatch": 3
+      }
+    },
+    "B": {
+      "login": {
+        "profile": "B",
+        "at": "2026-12-17T19:49:36.256Z",
+        "status": 200,
+        "me": 200,
+        "ownProfile": true,
+        "wss": 101,
+        "filesMatch": 3
+      }
+    }
+  },
+  "preparation": {
+    "messages": [
+      {
+        "alias": "M1",
+        "seq": 1,
+        "bodySha256": "4f3f3076b9a21d5812377be38479efd421e54cd8862ab413d1430b6fcb3c777e",
+        "ackB": "2026-12-17T19:49:37.951Z",
+        "newA": "2026-12-17T19:49:37.952Z",
+        "correlated": true
+      },
+      {
+        "alias": "M2",
+        "seq": 2,
+        "bodySha256": "10fec7bf9ed8a596c0a99725faafd66125f6aaa439e2280f54b9f3ef7c1d9f6b",
+        "ackB": "2026-12-17T19:49:38.467Z",
+        "newA": "2026-12-17T19:49:38.470Z",
+        "correlated": true
+      }
+    ],
+    "Bout": {
+      "status": 204,
+      "at": "2026-12-17T19:49:38.740Z"
+    }
+  },
+  "result": "PASS",
+  "after": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:52:13.551Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "finished": "2026-12-17T19:52:13.551Z"
+}

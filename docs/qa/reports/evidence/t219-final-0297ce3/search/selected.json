@@ -1,0 +1,364 @@
+{
+  "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+  "scope": "Evidence for REL-13. Separate QA fixtures per series. Not a single T216 run.",
+  "series": [
+    {
+      "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+      "origin": "https://staging.tidingm.ru",
+      "started": "2026-12-15T18:40:18.040Z",
+      "browser": "159.0.8154.59",
+      "releaseStart": {
+        "run": 49591753558,
+        "job": 152710910903,
+        "at": "2026-12-15T16:39:06Z",
+        "deploymentId": 8574053667,
+        "atChecked": "2026-12-15T18:40:20.259Z",
+        "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+      },
+      "fixture": {
+        "actors": [
+          "b778220c-20c9-43e5-b185-1833e5e6a2a8",
+          "cd30a3c2-71ef-4c04-bf52-7d8ae601e78b",
+          "1ed8ffdf-9455-4430-95d5-ae452be694c3"
+        ],
+        "chat": "4e5742b6-894a-4435-b21b-90172a860821",
+        "count": 103,
+        "first": {
+          "id": "3eb0f3c3-8f37-4245-8a37-b946e6972471",
+          "seq": 1
+        },
+        "last": {
+          "id": "d34ad608-3cf8-45b1-8418-294acbffa91a",
+          "seq": 103
+        }
+      },
+      "releaseEnd": {
+        "run": 49591753558,
+        "job": 152710910903,
+        "at": "2026-12-15T16:39:06Z",
+        "deploymentId": 8574053667,
+        "atChecked": "2026-12-15T18:42:03.435Z",
+        "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+      },
+      "ended": "2026-12-15T18:42:03.597Z",
+      "checks": [
+        {
+          "id": "SEARCH-10",
+          "started": "2026-12-15T18:41:58.821Z",
+          "fact": {
+            "simulatedClockAdvanceSeconds": 841,
+            "realRefresh": 200,
+            "refreshCookieRotated": true,
+            "realRepeat": 200,
+            "newAccessUsed": true,
+            "target": "3eb0f3c3-8f37-4245-8a37-b946e6972471",
+            "queryPreserved": true,
+            "refreshRequestId": "IEO7GRTUATHHCURJ4IBN2RJGQ3"
+          },
+          "status": "PASS",
+          "ended": "2026-12-15T18:42:00.323Z"
+        }
+      ],
+      "note": "Selected successful scheduled rotation. Initial switch fetch timed out. The first return-to-latest assertion assumed a single page. Both retried separately."
+    },
+    {
+      "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+      "origin": "https://staging.tidingm.ru",
+      "started": "2026-12-15T18:45:12.851Z",
+      "browser": "159.0.8154.59",
+      "releaseStart": {
+        "run": 49591753558,
+        "job": 152710910903,
+        "at": "2026-12-15T16:39:06Z",
+        "deploymentId": 8574053667,
+        "atChecked": "2026-12-15T18:45:20.051Z",
+        "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+      },
+      "fixture": {
+        "actors": [
+          "d4b2d085-f902-4863-a4b8-088660af59b0",
+          "0916f06f-342f-418e-87f7-1911320c442d",
+          "59e3cd05-df82-4e19-959e-5ea0b0e0b794"
+        ],
+        "chat": "ea0f93a7-a27a-405b-ba52-1ea6dda9047e",
+        "count": 103,
+        "first": {
+          "id": "2bf31f61-1057-49b1-8311-686587ae32b0",
+          "seq": 1
+        },
+        "last": {
+          "id": "7789fc53-adc1-46ca-ae9f-7ce4dd52b200",
+          "seq": 103
+        }
+      },
+      "checks": [
+        {
+          "id": "SEARCH-01",
+          "started": "2026-12-15T18:47:02.697Z",
+          "fact": [
+            {
+              "width": 360,
+              "min": 54,
+              "target": {
+                "id": "2bf31f61-1057-49b1-8311-686587ae32b0",
+                "seq": 1
+              },
+              "resultIds": [
+                "2bf31f61-1057-49b1-8311-686587ae32b0"
+              ],
+              "contextIds": [
+                "2bf31f61-1057-49b1-8311-686587ae32b0",
+                "a9c04555-cf76-4734-a8b7-a89411fbc9fe",
+                "789bd05c-3a4d-4a21-960b-707532bc584c",
+                "f85ae494-bc60-42c3-a5a3-71836d5069f1",
+                "709b27ff-626c-4912-b47c-a344d811fa0f",
+                "bda53902-e401-4dc1-a8b9-3da60faa8efd",
+                "2cc19418-9e80-4b1d-802e-89e2516f59a0",
+                "8d167383-b1af-4300-bf1d-b374534b7538",
+                "a7b06dbf-9558-44bc-95c2-a71a36d06f21",
+                "798b2bee-9cec-41d0-b43e-90a9cd9e575e",
+                "7793ba1d-f59a-4358-8eaa-fee9ab84b5f7",
+                "cc0a3332-fe41-4aff-9741-e9e9e1d2a6de",
+                "9f9af96d-75e0-4cad-902a-359a3ad07d82",
+                "8fddb96d-0671-4395-a7ed-c6273ea87d70",
+                "3bc19be3-f6dd-4d18-91a1-4929fb0f0795",
+                "25c0d969-0f0f-4ddb-9ff7-d412cc95d22b",
+                "9da15254-ff10-4698-bcf6-22df60f125aa",
+                "112beaad-83ac-4299-8d5e-5efe5026b7a2",
+                "db3d1e76-159c-4483-a526-6ade854a4d99",
+                "441b5ed2-1345-4dbc-b4ea-fc3b32f3879c",
+                "e0a5b9e0-0760-47a7-96aa-0ed4e9738493",
+                "3e27c71d-a4db-4028-9a1f-1d5affda1dc2",
+                "f4ecf41c-7d44-41c0-9ad3-054e9328e44f",
+                "68f6604b-61e9-4924-9a25-d34a23ce8004",
+                "804df985-c955-4ef3-917b-431de1d00e8f",
+                "91c0efec-d6e4-4db4-8b5f-503ec593815b"
+              ],
+              "lastContextSeq": 26,
+              "requestId": "ELDFM7EK7HP6O3WVAVNZX3D2AB"
+            },
+            {
+              "width": 1440,
+              "min": 54,
+              "target": {
+                "id": "2bf31f61-1057-49b1-8311-686587ae32b0",
+                "seq": 1
+              },
+              "resultIds": [
+                "2bf31f61-1057-49b1-8311-686587ae32b0"
+              ],
+              "contextIds": [
+                "2bf31f61-1057-49b1-8311-686587ae32b0",
+                "a9c04555-cf76-4734-a8b7-a89411fbc9fe",
+                "789bd05c-3a4d-4a21-960b-707532bc584c",
+                "f85ae494-bc60-42c3-a5a3-71836d5069f1",
+                "709b27ff-626c-4912-b47c-a344d811fa0f",
+                "bda53902-e401-4dc1-a8b9-3da60faa8efd",
+                "2cc19418-9e80-4b1d-802e-89e2516f59a0",
+                "8d167383-b1af-4300-bf1d-b374534b7538",
+                "a7b06dbf-9558-44bc-95c2-a71a36d06f21",
+                "798b2bee-9cec-41d0-b43e-90a9cd9e575e",
+                "7793ba1d-f59a-4358-8eaa-fee9ab84b5f7",
+                "cc0a3332-fe41-4aff-9741-e9e9e1d2a6de",
+                "9f9af96d-75e0-4cad-902a-359a3ad07d82",
+                "8fddb96d-0671-4395-a7ed-c6273ea87d70",
+                "3bc19be3-f6dd-4d18-91a1-4929fb0f0795",
+                "25c0d969-0f0f-4ddb-9ff7-d412cc95d22b",
+                "9da15254-ff10-4698-bcf6-22df60f125aa",
+                "112beaad-83ac-4299-8d5e-5efe5026b7a2",
+                "db3d1e76-159c-4483-a526-6ade854a4d99",
+                "441b5ed2-1345-4dbc-b4ea-fc3b32f3879c",
+                "e0a5b9e0-0760-47a7-96aa-0ed4e9738493",
+                "3e27c71d-a4db-4028-9a1f-1d5affda1dc2",
+                "f4ecf41c-7d44-41c0-9ad3-054e9328e44f",
+                "68f6604b-61e9-4924-9a25-d34a23ce8004",
+                "804df985-c955-4ef3-917b-431de1d00e8f",
+                "91c0efec-d6e4-4db4-8b5f-503ec593815b"
+              ],
+              "lastContextSeq": 26,
+              "requestId": "CTYQZVKWFAZJNMU7TBVD4NZEIW"
+            }
+          ],
+          "status": "PASS",
+          "ended": "2026-12-15T18:47:04.741Z"
+        },
+        {
+          "id": "SEARCH-02",
+          "started": "2026-12-15T18:47:04.743Z",
+          "fact": {
+            "pages": [
+              {
+                "after": 26,
+                "first": 27,
+                "last": 76,
+                "count": 50,
+                "hasMore": true
+              },
+              {
+                "after": 76,
+                "first": 77,
+                "last": 103,
+                "count": 27,
+                "hasMore": false
+              }
+            ],
+            "oldTargetRowsInContext": 1,
+            "returnedToLatest": {
+              "id": "7789fc53-adc1-46ca-ae9f-7ce4dd52b200",
+              "seq": 103
+            },
+            "expectedCursor": 26,
+            "afterSeq": 26,
+            "firstContinuedSeq": 27
+          },
+          "status": "PASS",
+          "ended": "2026-12-15T18:47:05.147Z"
+        },
+        {
+          "id": "SEARCH-03/04/05",
+          "started": "2026-12-15T18:47:05.148Z",
+          "fact": {
+            "caseInsensitiveTarget": "2bf31f61-1057-49b1-8311-686587ae32b0",
+            "empty": true
+          },
+          "status": "PASS",
+          "ended": "2026-12-15T18:47:07.143Z"
+        },
+        {
+          "id": "SEARCH-06",
+          "started": "2026-12-15T18:47:07.144Z",
+          "fact": {
+            "count": 103,
+            "nextCursors": [
+              100
+            ],
+            "unique": true
+          },
+          "status": "PASS",
+          "ended": "2026-12-15T18:47:08.379Z"
+        },
+        {
+          "id": "SEARCH-07",
+          "started": "2026-12-15T18:47:08.385Z",
+          "fact": {
+            "Bprofile": "200, correct target",
+            "members": [
+              200,
+              200
+            ],
+            "outsiderSearch": 403,
+            "outsiderContext": 404,
+            "outsiderCannotList": true
+          },
+          "status": "PASS",
+          "ended": "2026-12-15T18:47:11.229Z"
+        },
+        {
+          "id": "SEARCH-09",
+          "started": "2026-12-15T18:47:11.231Z",
+          "fact": {
+            "newSeq": 104,
+            "unreadBefore": 1,
+            "unreadAfter": 1,
+            "readSeq": [],
+            "windowStart": "2026-12-15T18:47:12.123Z",
+            "windowEnd": "2026-12-15T18:47:12.792Z"
+          },
+          "status": "PASS",
+          "ended": "2026-12-15T18:47:12.792Z"
+        },
+        {
+          "id": "SEARCH-11",
+          "started": "2026-12-15T18:47:12.793Z",
+          "fact": {
+            "intentionalBrowserFaults": 1,
+            "uiError": "2026-12-15T18:47:13.595Z",
+            "errorText": "Ошибка поиска. Обновите страницу",
+            "recovered": "2bf31f61-1057-49b1-8311-686587ae32b0",
+            "status": 200,
+            "count": "1/1"
+          },
+          "status": "PASS",
+          "ended": "2026-12-15T18:47:14.313Z"
+        },
+        {
+          "id": "SEARCH-12",
+          "started": "2026-12-15T18:47:14.314Z",
+          "fact": {
+            "invalidStatuses": [
+              422,
+              422,
+              422
+            ],
+            "literalMatch": "61457c78-692b-4f7f-b9ad-d626a395b2b3",
+            "maxInput": 256
+          },
+          "status": "PASS",
+          "ended": "2026-12-15T18:47:15.534Z"
+        }
+      ],
+      "note": "Completed checks before browser closure on additional refresh probe. Initial mobile switch selector was hidden in search mode. Separate switch proof follows."
+    },
+    {
+      "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+      "origin": "https://staging.tidingm.ru",
+      "started": "2026-12-15T18:47:34.222Z",
+      "browser": "159.0.8154.59",
+      "releaseStart": {
+        "run": 49591753558,
+        "job": 152710910903,
+        "at": "2026-12-15T16:39:06Z",
+        "deploymentId": 8574053667,
+        "atChecked": "2026-12-15T18:47:37.498Z",
+        "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+      },
+      "fixture": {
+        "actors": [
+          "6e438eda-737f-4bf4-b2ba-cf5ccc725161",
+          "7e632f0b-8e16-4bcf-b094-cdbdc03ebb84",
+          "51d22d27-b06c-48dc-bcb5-2a8eea6c5949"
+        ],
+        "chat": "8c79eb48-5991-4cdf-8d85-f8a31b2274cb",
+        "count": 4,
+        "first": {
+          "id": "80e5afa6-ce26-44de-8279-40a7d66d2065",
+          "seq": 1
+        },
+        "last": {
+          "id": "082cbe14-f6e3-4295-b059-2c6000b89cda",
+          "seq": 4
+        }
+      },
+      "releaseEnd": {
+        "run": 49591753558,
+        "job": 152710910903,
+        "at": "2026-12-15T16:39:06Z",
+        "deploymentId": 8574053667,
+        "atChecked": "2026-12-15T18:48:03.020Z",
+        "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+      },
+      "ended": "2026-12-15T18:48:03.192Z",
+      "checks": [
+        {
+          "id": "SEARCH-08",
+          "started": "2026-12-15T18:47:42.078Z",
+          "fact": [
+            [
+              360,
+              "PASS",
+              "app-cancelled"
+            ],
+            [
+              1440,
+              "PASS",
+              "app-cancelled"
+            ]
+          ],
+          "status": "PASS",
+          "ended": "2026-12-15T18:47:56.157Z"
+        }
+      ],
+      "note": "Mobile closes the search panel to return to the list. Desktop switches directly. A real first reply was held until the second chat was active."
+    }
+  ]
+}
