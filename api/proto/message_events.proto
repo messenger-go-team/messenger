@@ -1,0 +1,87 @@
+syntax = "proto3";
+
+package messenger.history.v1;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "history.proto";
+
+option go_package = "github.com/messenger-go-team/messenger/api/gen/history/v1;historyv1";
+
+// Internal Chat -> History contract, not registered until the mutation rollout.
+// See docs/message-events.md for authorization, deduplication and recovery.
+service MessageEventService {
+  // Commit before OK. Check current membership before the dedup key; revoked
+  // membership returns PERMISSION_DENIED with no result. A current member's
+  // exact retry returns the original permitted operation reference, no content.
+  rpc MutateMessage(MutateMessageRequest) returns (MutateMessageResponse);
+  // Project a committed notification at read time for one current recipient;
+  // never replay content from a log. NOT_FOUND for an invisible or superseded
+  // notification. This is not a delivery grant: the final nonblocking transport
+  // handoff must be ordered with visibility-changing commits for that recipient.
+  rpc GetMessageEvent(GetMessageEventRequest) returns (GetMessageEventResponse);
+}
+
+enum MessageEventKind {
+  MESSAGE_EVENT_KIND_UNSPECIFIED = 0;
+  MESSAGE_EVENT_KIND_NEW = 1;
+  MESSAGE_EVENT_KIND_EDITED = 2;
+  MESSAGE_EVENT_KIND_HIDDEN = 3;
+  MESSAGE_EVENT_KIND_DELETED = 4;
+}
+
+// Identifies one operation, not a stored copy of the message.
+message MessageEvent {
+  string chat_id = 1;
+  int64 seq = 2;
+  string message_id = 3;
+  // Original creation position. Equal to seq only for NEW.
+  int64 message_seq = 4;
+  MessageEventKind kind = 5;
+}
+
+message MutateMessageRequest {
+  string chat_id = 1;
+  // Only from the verified JWT, never from a WS payload.
+  string actor_id = 2;
+  string message_id = 3;
+  // Stable UUID v4 across attempts, independent of the WS envelope ID.
+  string command_id = 4;
+  // Exactly one. Keep any attachments; only the author can edit or delete.
+  oneof action {
+    string edit_body = 5;
+    google.protobuf.Empty hide = 6;
+    google.protobuf.Empty delete_for_all = 7;
+  }
+}
+
+message MutateMessageResponse {
+  MessageEvent event = 1;
+  // No second publication or increment on a duplicate.
+  bool duplicate = 2;
+}
+
+message GetMessageEventRequest {
+  string chat_id = 1;
+  int64 seq = 2;
+  // Recipient of this delivery, from the recipient connection's JWT.
+  string requester_id = 3;
+}
+
+message GetMessageEventResponse {
+  MessageEvent event = 1;
+  // Present only for a NEW that is visible and unmodified at read time.
+  // Not part of the journal, Redis notification or mutation ack. Drop pending
+  // data if the writer cannot prove it is still authorized at handoff.
+  NewMessageProjection created = 2;
+}
+
+message NewMessageProjection {
+  string sender_id = 1;
+  string client_msg_id = 2;
+  string body = 3;
+  google.protobuf.Timestamp created_at = 4;
+  repeated Attachment attachments = 5;
+  // Absent/false until the reply capability is enabled.
+  bool has_reply = 6;
+}

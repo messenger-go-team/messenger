@@ -1,0 +1,105 @@
+{
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "begin": "2026-12-17T21:26:47.206Z",
+  "chat_id": "b32b9b79-6f6b-4e64-b214-a2bfc3bf049b",
+  "frames": [
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-17T21:26:52.728Z",
+      "type": "message.send",
+      "id": "5c60a4f1-a6b4-4564-908a-a3b7e5150525",
+      "ts": "2026-12-17T21:26:52.727Z",
+      "chat_id": "b32b9b79-6f6b-4e64-b214-a2bfc3bf049b",
+      "client_msg_id": "31f3c993-d872-443e-a395-ccaa64e4cb03",
+      "bodySha": "ad0fec2f4531ba8cf933a63b30348a278dfe5a5a9728790b3f7569b883f961af"
+    },
+    {
+      "role": "A",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-17T21:26:52.755Z",
+      "type": "message.ack",
+      "id": "5c60a4f1-a6b4-4564-908a-a3b7e5150525",
+      "ts": "2026-12-17T21:26:52.149942549Z",
+      "chat_id": "b32b9b79-6f6b-4e64-b214-a2bfc3bf049b",
+      "seq": 2,
+      "message_id": "9d9c8897-f59d-467a-9916-747b702aaab1",
+      "client_msg_id": "31f3c993-d872-443e-a395-ccaa64e4cb03"
+    }
+  ],
+  "mark": "T219-32F72FD0",
+  "result": "ORIGINAL_VERIFIED",
+  "deploy": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T21:26:50.060Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "source": {
+    "width": 1600,
+    "height": 1200,
+    "sha256": "8f26bb84e972318104a0dc1e29bc1be4e182f82f87565d47bbcb959b7df054fd",
+    "file": "test-T219-32F72FD0.jpg",
+    "size": 68324,
+    "mime": "image/jpeg"
+  },
+  "clickUtc": "2026-12-17T21:26:52.641Z",
+  "sendLogout": {
+    "status": 204,
+    "at": "2026-12-17T21:26:53.095Z"
+  },
+  "message_id": "9d9c8897-f59d-467a-9916-747b702aaab1",
+  "seq": 2,
+  "attachment_id": "476cc5bd-a6ea-481d-98df-1a7f7d409e0e",
+  "created_at": "2026-12-17T21:26:52.143858Z",
+  "historyAt": "2026-12-17T21:26:53.203Z",
+  "exactMatches": 1,
+  "attachment": {
+    "id": "476cc5bd-a6ea-481d-98df-1a7f7d409e0e",
+    "file_name": "test-T219-32F72FD0.jpg",
+    "media_type": "image/jpeg",
+    "size_bytes": 68324,
+    "has_thumbnail": true
+  },
+  "thumb": {
+    "at": "2026-12-17T21:26:53.205Z",
+    "elapsedMs": 11339,
+    "status": 200,
+    "mime": "image/jpeg",
+    "cache": "no-store",
+    "requestId": "7HA3UTGXAC22NIYAGNCY6EBYXH",
+    "size": 14319,
+    "sha256": "e3246257398e9f7e3d85ddab7a1d137ac26882cd3235a5f1e860a18a0157c29f",
+    "dimensions": [
+      512,
+      384
+    ]
+  },
+  "finalMatches": 1,
+  "original": {
+    "at": "2026-12-17T21:34:27.975Z",
+    "elapsedMs": 11302,
+    "status": 200,
+    "mime": "application/octet-stream",
+    "cache": "no-store",
+    "requestId": "SU2GOI3JUJIRCRMJ3BTIT7XJ6H",
+    "size": 68324,
+    "sha256": "8f26bb84e972318104a0dc1e29bc1be4e182f82f87565d47bbcb959b7df054fd",
+    "dimensions": [
+      1600,
+      1200
+    ]
+  },
+  "firstToolCheck": {
+    "result": "FAIL",
+    "originalHTTPExpectedByTool": "image/jpeg",
+    "actual": "application/octet-stream",
+    "correction": "Compare the original download against api/openapi/history.yaml 200 content application/octet-stream. JPEG applies to attachment metadata, decoded image and thumbnail. Rechecked the same recorded response without resending the image."
+  },
+  "rawStateBeforeCorrection": "THUMBNAIL_READY",
+  "validatedOffline": "2026-12-17T21:36:20.971Z"
+}

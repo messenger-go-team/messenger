@@ -1,0 +1,34 @@
+{
+  "completed_at": "2026-12-17T19:09:02Z",
+  "conclusion": "success",
+  "head_sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "html_url": "https://github.com/messenger-go-team/messenger/actions/runs/50134325036/job/154589833638",
+  "id": 154589833638,
+  "status": "completed",
+  "steps": [
+    {
+      "conclusion": "success",
+      "name": "Set up job"
+    },
+    {
+      "conclusion": "success",
+      "name": "Checkout staging selectors"
+    },
+    {
+      "conclusion": "success",
+      "name": "Run the restricted staging deploy command"
+    },
+    {
+      "conclusion": "success",
+      "name": "Record the confirmed staging deployment"
+    },
+    {
+      "conclusion": "success",
+      "name": "Post Checkout staging selectors"
+    },
+    {
+      "conclusion": "success",
+      "name": "Complete job"
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "started": "2026-12-17T20:01:59.306Z",
+  "result": "INCOMPLETE",
+  "provider": "chrome",
+  "steps": [
+    {
+      "at": "2026-12-17T20:02:04.097Z",
+      "what": "initial"
+    }
+  ],
+  "network": [
+    {
+      "at": "2026-12-17T20:02:04.041Z",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "at": "2026-12-17T20:02:08.006Z",
+      "method": "PUT",
+      "status": 204
+    },
+    {
+      "at": "2026-12-17T20:02:08.038Z",
+      "method": "GET",
+      "status": 200
+    }
+  ],
+  "release": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T20:02:01.873Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "browser": "159.0.8154.59",
+  "initial": {
+    "permission": "granted",
+    "active": "activated",
+    "controlled": true,
+    "subscription": false,
+    "notifications": 0,
+    "at": "2026-12-17T20:02:04.097Z",
+    "enabled": true,
+    "registrations": 0
+  },
+  "error": [
+    "Error",
+    "push.cjs:45",
+    "locator.check: Clicking the checkbox did not change its state"
+  ],
+  "logout": "failed",
+  "endRelease": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T20:02:36.980Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "end": "2026-12-17T20:02:36.980Z"
+}

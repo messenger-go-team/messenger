@@ -1,0 +1,23 @@
+{
+  "source": "Disk snapshots. Compared only assets of the app shell. Four other public icons in web.zip are not in this worker precache.",
+  "before": {
+    "at": "2026-12-17T19:50:02.577620+00:00",
+    "shell": "tiding-shell-96618f0a082a",
+    "entries": 22
+  },
+  "after": {
+    "at": "2026-12-17T19:52:47.456105+00:00",
+    "shell": "tiding-shell-2addf3d82b0b",
+    "zipAssets": 27,
+    "precacheAssets": 23,
+    "cachedAssets": 23,
+    "allPrecachedHashesMatch": true
+  },
+  "notPrecached": [
+    "apple-touch-icon-v3.png",
+    "icon-192.png",
+    "icon-512-maskable.png",
+    "icon-512.png"
+  ],
+  "note": "Running Windows offline and session tests used the separate Edge installation."
+}

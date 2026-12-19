@@ -1,0 +1,91 @@
+{
+  "head": "190c50509364d8e2089e5da8bf0f78f6c1b53168",
+  "checks": [
+    {
+      "conclusion": "skipped",
+      "html_url": "https://github.com/messenger-go-team/messenger/actions/runs/49614065118/job/152791011550",
+      "name": "Publish staging backend bundle",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "html_url": "https://github.com/messenger-go-team/messenger/actions/runs/49614065118/job/152791009909",
+      "name": "Docker build (chat)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "html_url": "https://github.com/messenger-go-team/messenger/actions/runs/49614065118/job/152791009815",
+      "name": "Docker build (auth)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "html_url": "https://github.com/messenger-go-team/messenger/actions/runs/49614065118/job/152791009792",
+      "name": "Docker build (history)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "failure",
+      "html_url": "https://github.com/messenger-go-team/messenger/actions/runs/49614065118/job/152791009665",
+      "name": "Staging deploy regression",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "html_url": "https://github.com/messenger-go-team/messenger/actions/runs/49614065118/job/152791009605",
+      "name": "Migration integration",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "html_url": "https://github.com/messenger-go-team/messenger/actions/runs/49614065118/job/152791009405",
+      "name": "Production configuration",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "html_url": "https://github.com/messenger-go-team/messenger/actions/runs/49614065118/job/152791009399",
+      "name": "Go test",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "html_url": "https://github.com/messenger-go-team/messenger/actions/runs/49614065118/job/152791009394",
+      "name": "Go lint",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "html_url": "https://github.com/messenger-go-team/messenger/actions/runs/49614065118/job/152791008949",
+      "name": "Protobuf generation",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "html_url": "https://github.com/messenger-go-team/messenger/actions/runs/49614065057/job/152791008833",
+      "name": "Build and verify QA bundle",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "html_url": "https://github.com/messenger-go-team/messenger/actions/runs/49614064963/job/152791008695",
+      "name": "Auth and History OpenAPI (Bruno)",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "html_url": "https://github.com/messenger-go-team/messenger/actions/runs/49614064958/job/152791008526",
+      "name": "Browser scenarios against isolated Compose",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "html_url": "https://github.com/messenger-go-team/messenger/actions/runs/49614064927/job/152791008483",
+      "name": "Frontend checks",
+      "status": "completed"
+    }
+  ],
+  "reviewedAsOfUTC": "2026-12-15T18:52:08Z",
+  "statusAtCheck": "open, behind main"
+}

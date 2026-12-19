@@ -1,0 +1,69 @@
+{
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "start": "2026-12-17T20:11:39.068Z",
+  "cases": [
+    {
+      "kind": "message",
+      "at": "2026-12-17T20:11:43.881Z",
+      "input": "keyboard.insertText",
+      "expectedCodePoints": 4095,
+      "expectedUTF16": 4096,
+      "outputCodePoints": 4095,
+      "outputUTF16": 4096,
+      "maxlength": "4096",
+      "markerVisible": true,
+      "match": true,
+      "sendEnabled": true
+    },
+    {
+      "kind": "message",
+      "at": "2026-12-17T20:11:43.905Z",
+      "input": "keyboard.insertText",
+      "expectedCodePoints": 4096,
+      "expectedUTF16": 4097,
+      "outputCodePoints": 4095,
+      "outputUTF16": 4096,
+      "maxlength": "4096",
+      "markerVisible": false,
+      "match": false,
+      "sendEnabled": true
+    },
+    {
+      "kind": "caption",
+      "at": "2026-12-17T20:11:44.510Z",
+      "input": "keyboard.insertText",
+      "expectedCodePoints": 4095,
+      "expectedUTF16": 4096,
+      "outputCodePoints": 4095,
+      "outputUTF16": 4096,
+      "maxlength": "4096",
+      "markerVisible": true,
+      "match": true,
+      "sendEnabled": true
+    },
+    {
+      "kind": "caption",
+      "at": "2026-12-17T20:11:44.534Z",
+      "input": "keyboard.insertText",
+      "expectedCodePoints": 4096,
+      "expectedUTF16": 4097,
+      "outputCodePoints": 4095,
+      "outputUTF16": 4096,
+      "maxlength": "4096",
+      "markerVisible": false,
+      "match": false,
+      "sendEnabled": true
+    }
+  ],
+  "deploy": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T20:11:41.457Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "browser": "159.0.8154.59",
+  "result": "FAIL",
+  "end": "2026-12-17T20:11:44.546Z"
+}

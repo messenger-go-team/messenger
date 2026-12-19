@@ -1,0 +1,61 @@
+{
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "origin": "https://staging.tidingm.ru",
+  "tag": "r219s449ace0e",
+  "started": "2026-12-17T19:54:18.749Z",
+  "browser": "159.0.8154.59",
+  "checks": [
+    {
+      "id": "SEARCH-08",
+      "started": "2026-12-17T19:54:30.833Z",
+      "fact": [
+        [
+          360,
+          "PASS",
+          "app-cancelled"
+        ],
+        [
+          1440,
+          "PASS",
+          "app-cancelled"
+        ]
+      ],
+      "status": "PASS",
+      "ended": "2026-12-17T19:54:45.072Z"
+    }
+  ],
+  "releaseStart": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:54:26.167Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "fixture": {
+    "actors": [
+      "16f876d4-df20-4ac5-871e-e8824e1b175f",
+      "fcbb445f-707a-475a-85bb-f440f1129884",
+      "48d3229e-6e6a-4669-9867-546473b45a52"
+    ],
+    "chat": "8b6e24fb-1169-4d3d-8caf-929719531e46",
+    "count": 4,
+    "first": {
+      "id": "ddeca9dc-8370-4efb-bf45-359070cc6dd0",
+      "seq": 1
+    },
+    "last": {
+      "id": "92215ad0-f7ba-44f2-babc-6f602ee0f5a9",
+      "seq": 4
+    }
+  },
+  "releaseEnd": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:54:47.072Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "ended": "2026-12-17T19:54:47.237Z"
+}

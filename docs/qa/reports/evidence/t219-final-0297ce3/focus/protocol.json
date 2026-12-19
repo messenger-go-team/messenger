@@ -1,0 +1,394 @@
+{
+  "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+  "started": "2026-12-15T18:45:21.213Z",
+  "cases": [
+    {
+      "id": "login-two",
+      "utc": "2026-12-15T18:45:24.399Z",
+      "http": [
+        200,
+        200
+      ],
+      "ownProfiles": true,
+      "wss": [
+        101,
+        101
+      ],
+      "status": "PASS",
+      "end": "2026-12-15T18:45:26.258Z"
+    },
+    {
+      "id": "low-window",
+      "utc": "2026-12-15T18:45:26.322Z",
+      "clientMock503": 2,
+      "observations": [
+        {
+          "height": 350,
+          "visible": true,
+          "button": [
+            201,
+            233
+          ],
+          "card": [
+            96,
+            254
+          ],
+          "viewport": [
+            72,
+            278
+          ],
+          "scrollTop": 0,
+          "scrollHeight": 206
+        },
+        {
+          "height": 450,
+          "visible": true,
+          "button": [
+            251,
+            283
+          ],
+          "card": [
+            146,
+            304
+          ],
+          "viewport": [
+            72,
+            378
+          ],
+          "scrollTop": 0,
+          "scrollHeight": 306
+        },
+        {
+          "height": 900,
+          "visible": true,
+          "button": [
+            476,
+            508
+          ],
+          "card": [
+            371,
+            529
+          ],
+          "viewport": [
+            72,
+            828
+          ],
+          "scrollTop": 0,
+          "scrollHeight": 756
+        },
+        {
+          "height": 350,
+          "visible": true,
+          "button": [
+            201,
+            233
+          ],
+          "card": [
+            96,
+            254
+          ],
+          "viewport": [
+            72,
+            278
+          ],
+          "scrollTop": 0,
+          "scrollHeight": 206
+        }
+      ],
+      "retry": {
+        "x": 744,
+        "y": 96,
+        "width": 344,
+        "height": 158
+      },
+      "field": {
+        "x": 457,
+        "y": 295,
+        "width": 906,
+        "height": 38
+      },
+      "hit": true,
+      "gap": 41,
+      "afterWheel": {
+        "visible": true,
+        "button": [
+          201,
+          233
+        ]
+      },
+      "retryHTTP": 200,
+      "status": "PASS",
+      "end": "2026-12-15T18:45:27.643Z"
+    },
+    {
+      "id": "initial-remind",
+      "utc": "2026-12-15T18:45:28.045Z",
+      "date": "18.12.2026",
+      "focus": {
+        "forced": true,
+        "active": true,
+        "focusVisible": true,
+        "parentMatch": true,
+        "width": "2px",
+        "style": "solid",
+        "offset": "1px",
+        "color": "rgb(55, 0, 110)",
+        "background": "rgb(255, 255, 255)"
+      },
+      "normal": {
+        "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(15, 23, 42, 0.16) 0px 2px 6px 0px",
+        "border": "rgb(148, 163, 184)"
+      },
+      "status": "PASS",
+      "end": "2026-12-15T18:45:28.944Z"
+    },
+    {
+      "id": "choose-date-360",
+      "utc": "2026-12-15T18:45:29.380Z",
+      "date": "18.12.2026",
+      "focus": {
+        "forced": true,
+        "active": true,
+        "focusVisible": true,
+        "parentMatch": true,
+        "width": "2px",
+        "style": "solid",
+        "offset": "1px",
+        "color": "rgb(55, 0, 110)",
+        "background": "rgb(255, 255, 255)"
+      },
+      "normal": {
+        "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(15, 23, 42, 0.16) 0px 2px 6px 0px",
+        "border": "rgb(148, 163, 184)"
+      },
+      "status": "PASS",
+      "end": "2026-12-15T18:45:29.883Z"
+    },
+    {
+      "id": "choose-date-768",
+      "utc": "2026-12-15T18:45:29.884Z",
+      "date": "19.12.2026",
+      "focus": {
+        "forced": true,
+        "active": true,
+        "focusVisible": true,
+        "parentMatch": true,
+        "width": "2px",
+        "style": "solid",
+        "offset": "1px",
+        "color": "rgb(55, 0, 110)",
+        "background": "rgb(255, 255, 255)"
+      },
+      "normal": {
+        "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(15, 23, 42, 0.16) 0px 2px 6px 0px",
+        "border": "rgb(148, 163, 184)"
+      },
+      "status": "PASS",
+      "end": "2026-12-15T18:45:30.344Z"
+    },
+    {
+      "id": "choose-date-1440",
+      "utc": "2026-12-15T18:45:30.345Z",
+      "date": "20.12.2026",
+      "focus": {
+        "forced": true,
+        "active": true,
+        "focusVisible": true,
+        "parentMatch": true,
+        "width": "2px",
+        "style": "solid",
+        "offset": "1px",
+        "color": "rgb(55, 0, 110)",
+        "background": "rgb(255, 255, 255)"
+      },
+      "normal": {
+        "shadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(15, 23, 42, 0.16) 0px 2px 6px 0px",
+        "border": "rgb(148, 163, 184)"
+      },
+      "status": "PASS",
+      "end": "2026-12-15T18:45:30.921Z"
+    },
+    {
+      "id": "logout",
+      "utc": "2026-12-15T18:45:30.922Z",
+      "logouts": 2,
+      "status": "PASS",
+      "end": "2026-12-15T18:45:31.500Z"
+    }
+  ],
+  "shots": [
+    {
+      "file": "1440-history-350-1.png",
+      "width": 1440,
+      "height": 350,
+      "at": "2026-12-15T18:45:26.905Z",
+      "sha256": "8148f75cac46b7e22f6e71825ba1851e12b2067b28dcf887d23d9c41ea600918"
+    },
+    {
+      "file": "1440-history-450-2.png",
+      "width": 1440,
+      "height": 450,
+      "at": "2026-12-15T18:45:27.014Z",
+      "sha256": "0334a84eeca8a7e5ec48d88e123a79e49009cd5de59c55907a9b0777ade53bbe"
+    },
+    {
+      "file": "1440-history-900-3.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:45:27.134Z",
+      "sha256": "e541f87e43a88c22bd73b709b9bf2aff08cab844f7fecde14b019c8d9b16222d"
+    },
+    {
+      "file": "1440-history-350-4.png",
+      "width": 1440,
+      "height": 350,
+      "at": "2026-12-15T18:45:27.232Z",
+      "sha256": "6822fe57b1e54ee6fa6f74afd51d6d9199dd38d58c1f0c3328f0689ae7c3de5a"
+    },
+    {
+      "file": "1440-low-350-error.png",
+      "width": 1440,
+      "height": 350,
+      "at": "2026-12-15T18:45:27.417Z",
+      "sha256": "f88de59a8c58ee31b270e550998e7ce1b248ab63cdadc418f0bbbaaa027f000f"
+    },
+    {
+      "file": "1440-remind.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:45:28.801Z",
+      "sha256": "befda2930cb1689b6489c65c0807e22da2f9f8394ab1d401718806147f4dfb9c"
+    },
+    {
+      "file": "1440-remind-normal.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:45:28.924Z",
+      "sha256": "ddad18ca46433ce8b0ba73feceb092e17c724151457735531b88c96cf127b0a2"
+    },
+    {
+      "file": "360-date-selected.png",
+      "width": 360,
+      "height": 800,
+      "at": "2026-12-15T18:45:29.791Z",
+      "sha256": "6a6d545aafa2a28b7c4dfc64d8507ea7f2d467d1316af058f93489ce029a78a3"
+    },
+    {
+      "file": "360-date-selected-normal.png",
+      "width": 360,
+      "height": 800,
+      "at": "2026-12-15T18:45:29.870Z",
+      "sha256": "1fd891c897238fcdb44d86940da56e47a1acb273f835073976df328a2feedefb"
+    },
+    {
+      "file": "768-date-selected.png",
+      "width": 768,
+      "height": 1024,
+      "at": "2026-12-15T18:45:30.241Z",
+      "sha256": "6de6da86582c0330f4b6230091994a43144e4ef948a2e25b81708c678715f42d"
+    },
+    {
+      "file": "768-date-selected-normal.png",
+      "width": 768,
+      "height": 1024,
+      "at": "2026-12-15T18:45:30.328Z",
+      "sha256": "dd188ba75a351a522594c96e6789c40d5d302cc486667b5543126940b30b84ba"
+    },
+    {
+      "file": "1440-date-selected.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:45:30.830Z",
+      "sha256": "8f5579a79ac2b631cec4fc0ca3b39a3b6a422e838ef2f1a37944dc6ca28b59c6"
+    },
+    {
+      "file": "1440-date-selected-normal.png",
+      "width": 1440,
+      "height": 900,
+      "at": "2026-12-15T18:45:30.909Z",
+      "sha256": "1d4edcadc493d59c6442a685fdb80f7fc2286d82bcbd893b8db49a2b3f2f58bc"
+    }
+  ],
+  "assets": {
+    "/app/index.html": {
+      "hash": "cb2a320877ef4370298a676215afa6e5dcf27e75e603b744506293d060cc578f",
+      "status": 200,
+      "mime": "text/html",
+      "match": true
+    },
+    "/app/assets/index-B2sI1iET.css": {
+      "hash": "fd73e8c067359166ceed9aa2a70b741c9062744539e766abe2d26f6de8c62d1b",
+      "status": 200,
+      "mime": "text/css",
+      "match": true
+    },
+    "/app/assets/index-iSDH0I-W.js": {
+      "hash": "99d888f9ce5dff93310f6f4db65998e1c7b77ed98d4b6a00b18c49c5e122c48c",
+      "status": 200,
+      "mime": "application/javascript",
+      "match": true
+    }
+  },
+  "sockets": [
+    {
+      "label": "A",
+      "at": "2026-12-15T18:45:25.613Z",
+      "status": 101
+    },
+    {
+      "label": "B",
+      "at": "2026-12-15T18:45:26.249Z",
+      "status": 101
+    },
+    {
+      "label": "A",
+      "at": "2026-12-15T18:45:26.697Z",
+      "status": 101
+    },
+    {
+      "label": "A",
+      "at": "2026-12-15T18:45:27.859Z",
+      "status": 101
+    },
+    {
+      "label": "A",
+      "at": "2026-12-15T18:45:29.137Z",
+      "status": 101
+    },
+    {
+      "label": "A",
+      "at": "2026-12-15T18:45:29.518Z",
+      "status": 101
+    },
+    {
+      "label": "A",
+      "at": "2026-12-15T18:45:31.110Z",
+      "status": 101
+    },
+    {
+      "label": "B",
+      "at": "2026-12-15T18:45:31.388Z",
+      "status": 101
+    }
+  ],
+  "mode": "calendar",
+  "deploy": {
+    "run": 49591753558,
+    "job": 152710910903,
+    "at": "2026-12-15T16:39:06Z",
+    "deploymentId": 8574053667,
+    "atChecked": "2026-12-15T18:45:23.253Z",
+    "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+  },
+  "chrome": "159.0.8154.59",
+  "cleanup": 204,
+  "finish": "2026-12-15T18:45:31.770Z",
+  "endDeploy": {
+    "run": 49591753558,
+    "job": 152710910903,
+    "at": "2026-12-15T16:39:06Z",
+    "deploymentId": 8574053667,
+    "atChecked": "2026-12-15T18:45:33.646Z",
+    "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+  }
+}

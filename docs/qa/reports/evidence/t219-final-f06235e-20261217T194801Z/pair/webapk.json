@@ -1,0 +1,11 @@
+{
+  "at": "2026-12-17T20:24:58.9264056Z",
+  "target": "ru.tidingm.staging",
+  "targetPathPresent": false,
+  "webApp": "org.chromium.webapk.[redacted]",
+  "domainConfirmed": true,
+  "details": [
+    "versionCode=1 minSdk=24 targetSdk=33",
+    "versionName=1"
+  ]
+}
