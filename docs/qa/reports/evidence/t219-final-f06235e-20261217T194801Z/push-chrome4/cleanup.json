@@ -1,0 +1,51 @@
+{
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "started": "2026-12-17T20:10:43.306Z",
+  "attempts": [
+    {
+      "profile": 1,
+      "at": "2026-12-17T20:10:45.643Z",
+      "net": [],
+      "error": "expect(locator).toBeVisible() failed",
+      "line": "clear-push.cjs:17"
+    },
+    {
+      "profile": 2,
+      "at": "2026-12-17T20:11:11.434Z",
+      "net": [],
+      "error": "expect(locator).toBeVisible() failed",
+      "line": "clear-push.cjs:17"
+    },
+    {
+      "profile": 3,
+      "at": "2026-12-17T20:11:37.191Z",
+      "net": [],
+      "error": "expect(locator).toBeVisible() failed",
+      "line": "clear-push.cjs:17"
+    },
+    {
+      "profile": 4,
+      "at": "2026-12-17T20:12:02.968Z",
+      "net": [],
+      "error": "expect(locator).toBeVisible() failed",
+      "line": "clear-push.cjs:17"
+    }
+  ],
+  "release": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T20:10:45.641Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "end": "2026-12-17T20:12:28.711Z",
+  "endRelease": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T20:12:30.817Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  }
+}

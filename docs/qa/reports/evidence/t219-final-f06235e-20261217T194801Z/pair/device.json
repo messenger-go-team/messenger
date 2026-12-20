@@ -1,0 +1,97 @@
+{
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "observedUTC": "2026-12-17T20:21:35.9505063Z",
+  "deviceModel": "CPH2801",
+  "android": "16",
+  "browser": "versionName=159.0.8154.81",
+  "packageExpected": "ru.tidingm.staging",
+  "pmPathExit": 1,
+  "present": false,
+  "version": null,
+  "message_id": "9be19593-6fd8-4f20-a4d5-192a3ca075f3",
+  "attachment_id": "6360d8de-bf77-4ad5-ba8c-4073110b0a5f",
+  "chat_id": "b32b9b79-6f6b-4e64-b214-a2bfc3bf049b",
+  "seq": 1,
+  "marker": "F06235E-D0175",
+  "sourceSHA256": "b2a3c9f3127178cbcb887e40e842656c6ffb5ba78a1045f127c967779a309df6",
+  "thumbnailSHA256": "c2254f0612cee7c2fe5426a0b960cc81fe434c7c7877b34136d3a57ee89e6b33",
+  "mapping": "One test message, unique marker and peer in B. IDs and byte digests from History and independent API control. No per-client mobile traffic captured.",
+  "cropped": "Status and navigation bars omitted, app content unchanged. Original file names do not establish screenshot order.",
+  "evidence": [
+    {
+      "publishedFile": "chrome-chat.png",
+      "sourceDigest": "e9d80ecea17fdbc8aa73126840b5158be1fb81e78fe7f7a53697ee122eaa0ee3",
+      "sourcePixels": [
+        583,
+        1280
+      ],
+      "crop": [
+        0,
+        65,
+        583,
+        1144
+      ],
+      "sha256": "f10e5de5d2a3b5d0f3ef5a1e35a93b11583924b9197edcb1e5206305ebedd9c9"
+    },
+    {
+      "publishedFile": "chrome-viewer.png",
+      "sourceDigest": "7656d6b1e85ee1cbeebdf5393cc406348cabeb70c5fc69955afeef56bdf26e2d",
+      "sourcePixels": [
+        583,
+        1280
+      ],
+      "crop": [
+        0,
+        65,
+        583,
+        1144
+      ],
+      "sha256": "30a094ff666d30aa6491bb55341e27797164dfb37c19d9855611e2538daba5cd"
+    },
+    {
+      "publishedFile": "chrome-keyboard.png",
+      "sourceDigest": "89fa93219a6d2ba741aa3fd150d99bf38c9ebb3d178df7613cb39e678051f49a",
+      "sourcePixels": [
+        583,
+        1280
+      ],
+      "crop": [
+        0,
+        65,
+        583,
+        1144
+      ],
+      "sha256": "4e640ebf63e9f848cfdb684168af3b636e06dc74ff4e14010b36c50b7660f7f1"
+    },
+    {
+      "publishedFile": "standalone-chat.png",
+      "sourceDigest": "e4198989a7b640c4567a38135a557f09b3ba9803ebb5f83bb8ad15f5313bcc60",
+      "sourcePixels": [
+        583,
+        1280
+      ],
+      "crop": [
+        0,
+        65,
+        583,
+        1144
+      ],
+      "sha256": "475235488f5c391720c5a1d54f8cb446ce992c6eeb51d259fedda8b431beaa68"
+    },
+    {
+      "publishedFile": "standalone-viewer.png",
+      "sourceDigest": "9038c1c3b0bae484314d96d586b34d90b2005978499c4410aa2b6b0f470b5302",
+      "sourcePixels": [
+        583,
+        1280
+      ],
+      "crop": [
+        0,
+        65,
+        583,
+        1144
+      ],
+      "sha256": "3d034d007844da90c18ccb74f22bff460cbeabd99f8c3f44e982befe44120528"
+    }
+  ]
+}

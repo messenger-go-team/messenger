@@ -1,0 +1,76 @@
+{
+  "model": "CPH2801",
+  "android": "16",
+  "chrome": {
+    "open": "manual, Android Chrome",
+    "restart": "manual, operator confirmed",
+    "originalOpen": "manual, operator confirmed"
+  },
+  "launchBy": "Android MAIN / LAUNCHER",
+  "apkFirst": {
+    "utc": "2026-12-17T21:25:13.8535103Z",
+    "activity": "ru.tidingm.staging/.TidingLauncherActivity",
+    "state": "COLD",
+    "totalMs": 246
+  },
+  "apkRestart": {
+    "utc": "2026-12-17T21:33:27.4070690Z",
+    "target": "ru.tidingm.staging/.TidingLauncherActivity",
+    "status": [
+      "Status: ok",
+      "LaunchState: COLD",
+      "Activity: ru.tidingm.staging/.TidingLauncherActivity",
+      "TotalTime: 212"
+    ]
+  },
+  "firstDocumentUTC": {
+    "chrome": "2026-12-17T21:30:02.495Z",
+    "apk": "2026-12-17T21:25:15.231Z"
+  },
+  "restartedDocumentUTC": {
+    "chrome": "2026-12-17T21:32:58.944Z",
+    "apk": "2026-12-17T21:33:27.735Z"
+  },
+  "serverChecks": {
+    "check01": {
+      "utc": "2026-12-17T21:31:29Z",
+      "frontend": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+      "history-1": {
+        "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+        "status": "Up 2 hours"
+      },
+      "chat-2": {
+        "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+        "status": "Up 2 hours (healthy)"
+      },
+      "auth-1": {
+        "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+        "status": "Up 2 hours"
+      },
+      "chat-1": {
+        "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+        "status": "Up 2 hours (healthy)"
+      }
+    },
+    "check02": {
+      "utc": "2026-12-17T21:34:24Z",
+      "frontend": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+      "history-1": {
+        "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+        "status": "Up 2 hours"
+      },
+      "chat-2": {
+        "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+        "status": "Up 2 hours (healthy)"
+      },
+      "auth-1": {
+        "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+        "status": "Up 2 hours"
+      },
+      "chat-1": {
+        "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+        "status": "Up 2 hours (healthy)"
+      }
+    }
+  }
+}

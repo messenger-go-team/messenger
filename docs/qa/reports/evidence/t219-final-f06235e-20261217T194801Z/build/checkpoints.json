@@ -1,0 +1,42 @@
+[
+  {
+    "utc": "2026-12-17T19:48:01Z",
+    "observed": [
+      "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+      "messenger36-stage-history-1 | f06235eeefd3c7a688791493f9a6d9d954b6ef33 | Up 39 minutes",
+      "messenger36-stage-chat-2 | f06235eeefd3c7a688791493f9a6d9d954b6ef33 | Up 39 minutes (healthy)",
+      "messenger36-stage-auth-1 | f06235eeefd3c7a688791493f9a6d9d954b6ef33 | Up 39 minutes",
+      "messenger36-stage-chat-1 | f06235eeefd3c7a688791493f9a6d9d954b6ef33 | Up 39 minutes (healthy)"
+    ]
+  },
+  {
+    "utc": "2026-12-17T19:55:38Z",
+    "observed": [
+      "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+      "messenger36-stage-history-1 | f06235eeefd3c7a688791493f9a6d9d954b6ef33 | Up 46 minutes",
+      "messenger36-stage-chat-2 | f06235eeefd3c7a688791493f9a6d9d954b6ef33 | Up 46 minutes (healthy)",
+      "messenger36-stage-auth-1 | f06235eeefd3c7a688791493f9a6d9d954b6ef33 | Up 46 minutes",
+      "messenger36-stage-chat-1 | f06235eeefd3c7a688791493f9a6d9d954b6ef33 | Up 46 minutes (healthy)"
+    ]
+  },
+  {
+    "utc": "2026-12-17T20:09:24Z",
+    "observed": [
+      "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+      "messenger36-stage-history-1 | f06235eeefd3c7a688791493f9a6d9d954b6ef33 | Up About an hour",
+      "messenger36-stage-chat-2 | f06235eeefd3c7a688791493f9a6d9d954b6ef33 | Up About an hour (healthy)",
+      "messenger36-stage-auth-1 | f06235eeefd3c7a688791493f9a6d9d954b6ef33 | Up About an hour",
+      "messenger36-stage-chat-1 | f06235eeefd3c7a688791493f9a6d9d954b6ef33 | Up About an hour (healthy)"
+    ]
+  },
+  {
+    "utc": "2026-12-17T20:19:43Z",
+    "observed": [
+      "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+      "messenger36-stage-history-1 | f06235eeefd3c7a688791493f9a6d9d954b6ef33 | Up About an hour",
+      "messenger36-stage-chat-2 | f06235eeefd3c7a688791493f9a6d9d954b6ef33 | Up About an hour (healthy)",
+      "messenger36-stage-auth-1 | f06235eeefd3c7a688791493f9a6d9d954b6ef33 | Up About an hour",
+      "messenger36-stage-chat-1 | f06235eeefd3c7a688791493f9a6d9d954b6ef33 | Up About an hour (healthy)"
+    ]
+  }
+]

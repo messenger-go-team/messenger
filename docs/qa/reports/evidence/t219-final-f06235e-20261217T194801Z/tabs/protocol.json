@@ -1,0 +1,257 @@
+{
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "origin": "https://staging.tidingm.ru",
+  "start": "2026-12-17T19:49:24.063Z",
+  "frames": [
+    {
+      "role": "B2",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-17T19:49:34.194Z",
+      "type": "presence",
+      "id": "261ab327-49a8-41a1-8ffa-6fbb0303c913",
+      "ts": "2026-12-17T19:49:33.804149413Z",
+      "user_id": "026a884e-5575-4bc4-b368-c6d580cf93c3",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-17T19:49:38.786Z",
+      "type": "presence",
+      "id": "caef3807-d32b-41a7-98e8-9130198e79da",
+      "ts": "2026-12-17T19:49:38.403481888Z",
+      "user_id": "23a6419a-5c80-447a-af59-7ef9ba1d17ed",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "B2",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-17T19:49:39.167Z",
+      "type": "typing",
+      "id": "a8f08218-d77e-4c11-962b-a3e8c05ed585",
+      "ts": "2026-12-17T19:49:39.161Z",
+      "chat_id": "14722f55-a263-4e6e-82a1-daf8097aeafc",
+      "is_typing": true
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-17T19:49:39.184Z",
+      "type": "typing",
+      "id": "c4de1f82-7d2d-4516-9634-312e01f37298",
+      "ts": "2026-12-17T19:49:38.798700Z",
+      "chat_id": "14722f55-a263-4e6e-82a1-daf8097aeafc",
+      "user_id": "23a6419a-5c80-447a-af59-7ef9ba1d17ed",
+      "is_typing": true,
+      "expires_at": "2026-12-17T19:49:43.797000Z"
+    },
+    {
+      "role": "B2",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-17T19:49:39.364Z",
+      "type": "typing",
+      "id": "e1868e29-7400-4628-9ea2-ad5236150d32",
+      "ts": "2026-12-17T19:49:39.360Z",
+      "chat_id": "14722f55-a263-4e6e-82a1-daf8097aeafc",
+      "is_typing": false
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-17T19:49:39.409Z",
+      "type": "typing",
+      "id": "86ba2c1b-ee81-4793-a869-eaa04f93b770",
+      "ts": "2026-12-17T19:49:38.998926Z",
+      "chat_id": "14722f55-a263-4e6e-82a1-daf8097aeafc",
+      "user_id": "23a6419a-5c80-447a-af59-7ef9ba1d17ed",
+      "is_typing": false,
+      "expires_at": "2026-12-17T19:49:38.998926Z"
+    },
+    {
+      "role": "B1",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-17T19:49:39.482Z",
+      "type": "typing",
+      "id": "85caec89-84fa-491c-8a13-9460531f9900",
+      "ts": "2026-12-17T19:49:39.476Z",
+      "chat_id": "14722f55-a263-4e6e-82a1-daf8097aeafc",
+      "is_typing": true
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-17T19:49:39.495Z",
+      "type": "typing",
+      "id": "8db13c69-f128-4de5-8e0b-5a53f3fc6936",
+      "ts": "2026-12-17T19:49:39.111099Z",
+      "chat_id": "14722f55-a263-4e6e-82a1-daf8097aeafc",
+      "user_id": "23a6419a-5c80-447a-af59-7ef9ba1d17ed",
+      "is_typing": true,
+      "expires_at": "2026-12-17T19:49:44.109000Z"
+    },
+    {
+      "role": "B1",
+      "generation": 2,
+      "direction": "sent",
+      "at": "2026-12-17T19:49:39.539Z",
+      "type": "typing",
+      "id": "31209fd6-fc82-4ad2-91ad-86961c3eef1e",
+      "ts": "2026-12-17T19:49:39.535Z",
+      "chat_id": "14722f55-a263-4e6e-82a1-daf8097aeafc",
+      "is_typing": false
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-17T19:49:39.555Z",
+      "type": "typing",
+      "id": "d9813955-d013-4c7f-850a-c3e6649363bc",
+      "ts": "2026-12-17T19:49:39.171823Z",
+      "chat_id": "14722f55-a263-4e6e-82a1-daf8097aeafc",
+      "user_id": "23a6419a-5c80-447a-af59-7ef9ba1d17ed",
+      "is_typing": false,
+      "expires_at": "2026-12-17T19:49:39.171823Z"
+    },
+    {
+      "role": "B1",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-17T19:49:39.735Z",
+      "type": "presence",
+      "id": "168debfe-9a7d-4b94-b5ad-934a2f4b491b",
+      "ts": "2026-12-17T19:49:39.350928252Z",
+      "user_id": "026a884e-5575-4bc4-b368-c6d580cf93c3",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "A",
+      "generation": 2,
+      "direction": "received",
+      "at": "2026-12-17T19:49:45.686Z",
+      "type": "presence",
+      "id": "eac35504-4301-45ef-b2bb-bfa30b6a4997",
+      "ts": "2026-12-17T19:49:45.302867051Z",
+      "user_id": "23a6419a-5c80-447a-af59-7ef9ba1d17ed",
+      "status": "offline",
+      "last_seen_at": "2026-12-17T19:49:39.167Z"
+    }
+  ],
+  "events": [
+    {
+      "at": "2026-12-17T19:49:39.146Z",
+      "what": "two B tabs online"
+    },
+    {
+      "at": "2026-12-17T19:49:39.210Z",
+      "what": "typing from B2"
+    },
+    {
+      "at": "2026-12-17T19:49:39.446Z",
+      "what": "cleared"
+    },
+    {
+      "at": "2026-12-17T19:49:39.458Z",
+      "what": "B2 page closed",
+      "remainingContextPages": 1
+    },
+    {
+      "at": "2026-12-17T19:49:39.581Z",
+      "what": "B1 stays active alone"
+    },
+    {
+      "at": "2026-12-17T19:49:45.856Z",
+      "what": "last tab logout, A sees offline"
+    }
+  ],
+  "status": "PASS",
+  "deploy": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:49:27.300Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "browser": "159.0.8154.59",
+  "assets": {
+    "/app/index.html": {
+      "sha256": "1790df284aff412889d1bf543a0b9f41830df6f16426e0990046edf60d6d93b5",
+      "at": "2026-12-17T19:49:32.919Z"
+    },
+    "/app/assets/index-CX2uOUIU.css": {
+      "sha256": "2aa6308438731a1b76ded2e3aad134d04f77faee3b3ff96d3aabdc8926ed36d5",
+      "at": "2026-12-17T19:49:32.987Z"
+    },
+    "/app/assets/index-DvFLUyFX.js": {
+      "sha256": "9ed829ef661fdf2e7503c80c90520f0bdbd9c03aa3c55097ae0bf7961a846ba6",
+      "at": "2026-12-17T19:49:33.234Z"
+    }
+  },
+  "handshakes": [
+    [
+      {
+        "at": "2026-12-17T19:49:30.104Z",
+        "status": 101,
+        "requestId": "GNRALGJLNYODIGIZOJHMJ7RSKX",
+        "protocol": "messenger.v1"
+      },
+      {
+        "at": "2026-12-17T19:49:33.358Z",
+        "status": 101,
+        "requestId": "WAZIKJIM3N5JWZYHODGKIFAX32",
+        "protocol": "messenger.v1"
+      }
+    ],
+    [
+      {
+        "at": "2026-12-17T19:49:32.847Z",
+        "status": 101,
+        "requestId": "5EKZC7O4TRIEU5UKB4M6JEXM6B",
+        "protocol": "messenger.v1"
+      },
+      {
+        "at": "2026-12-17T19:49:33.787Z",
+        "status": 101,
+        "requestId": "I43WPZ5FN4V23KESHMGCS2V6WC",
+        "protocol": "messenger.v1"
+      }
+    ],
+    [
+      {
+        "at": "2026-12-17T19:49:34.169Z",
+        "status": 101,
+        "requestId": "GULQB2XLWOKB6DTMMBVISLOWHX",
+        "protocol": "messenger.v1"
+      }
+    ]
+  ],
+  "exitB": {
+    "status": 204,
+    "at": "2026-12-17T19:49:39.892Z"
+  },
+  "exitA": {
+    "status": 204,
+    "at": "2026-12-17T19:49:46.104Z"
+  },
+  "endDeploy": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:49:48.518Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "end": "2026-12-17T19:49:48.688Z"
+}

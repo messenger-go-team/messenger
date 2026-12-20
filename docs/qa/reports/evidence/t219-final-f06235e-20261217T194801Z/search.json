@@ -1,0 +1,158 @@
+{
+  "started": "2026-12-17T19:57:55.280Z",
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "fixture": "existing synthetic QA pair, no message creation",
+  "checks": [
+    {
+      "id": "search-pages",
+      "start": "2026-12-17T19:57:59.520Z",
+      "byLimit": {
+        "25": [
+          {
+            "limit": 25,
+            "after": 0,
+            "status": 200,
+            "ms": 62,
+            "first": 2,
+            "last": 26,
+            "count": 25,
+            "next": 26,
+            "more": true
+          },
+          {
+            "limit": 25,
+            "after": 26,
+            "status": 200,
+            "ms": 70,
+            "first": 27,
+            "last": 51,
+            "count": 25,
+            "next": 51,
+            "more": true
+          },
+          {
+            "limit": 25,
+            "after": 51,
+            "status": 200,
+            "ms": 58,
+            "first": 52,
+            "last": 76,
+            "count": 25,
+            "next": 76,
+            "more": false
+          }
+        ],
+        "100": [
+          {
+            "limit": 100,
+            "after": 0,
+            "status": 200,
+            "ms": 80,
+            "first": 2,
+            "last": 76,
+            "count": 75,
+            "next": 76,
+            "more": false
+          }
+        ]
+      },
+      "total": 75,
+      "sortAndUniqueness": true,
+      "maxPageAvailable": 75,
+      "limit101": 422,
+      "result": "PASS",
+      "end": "2026-12-17T19:57:59.852Z"
+    },
+    {
+      "id": "other-user",
+      "start": "2026-12-17T19:57:59.855Z",
+      "search": 403,
+      "context": 404,
+      "result": "PASS",
+      "end": "2026-12-17T19:58:00.250Z"
+    },
+    {
+      "id": "old-search-360",
+      "start": "2026-12-17T19:58:00.251Z",
+      "initial": [
+        27,
+        76
+      ],
+      "found": 1,
+      "context": {
+        "status": 200,
+        "seq": 1,
+        "first": 1,
+        "last": 26,
+        "matched": true,
+        "visible": true
+      },
+      "pages": [
+        {
+          "after": 26,
+          "from": 27,
+          "to": 76
+        }
+      ],
+      "latest": 76,
+      "lastVisible": true,
+      "result": "PASS",
+      "end": "2026-12-17T19:58:01.378Z"
+    },
+    {
+      "id": "old-search-1440",
+      "start": "2026-12-17T19:58:01.380Z",
+      "initial": [
+        27,
+        76
+      ],
+      "result": "INCOMPLETE",
+      "error": "TimeoutError",
+      "at": "existing.cjs:25",
+      "end": "2026-12-17T19:58:21.711Z"
+    },
+    {
+      "id": "old-later",
+      "start": "2026-12-17T19:58:21.713Z",
+      "initial": [
+        27,
+        76
+      ],
+      "save": 201,
+      "context": {
+        "status": 200,
+        "seq": 1,
+        "first": 1,
+        "last": 26,
+        "matched": true,
+        "visible": true
+      },
+      "result": "PASS",
+      "end": "2026-12-17T19:58:22.232Z"
+    }
+  ],
+  "begin": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:57:57.515Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "available": {
+    "count": 76,
+    "min": 1,
+    "max": 76,
+    "target": 1
+  },
+  "done": 204,
+  "finish": "2026-12-17T19:58:22.721Z",
+  "endRelease": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:58:24.653Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  }
+}

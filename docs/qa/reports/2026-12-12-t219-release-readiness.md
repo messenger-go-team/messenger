@@ -1,4 +1,191 @@
-# T219. Ведомость готовности релизной сборки
+# T219. Финальная приёмка кандидата `f06235e` на staging
+
+**17 декабря 2026 · [Задача #219](https://github.com/messenger-go-team/messenger/issues/219) · [Начало серии](https://github.com/messenger-go-team/messenger/issues/219#issuecomment-7818689630) · [Стенд](https://staging.tidingm.ru/app/)**
+
+**Рекомендация QA — отложить выпуск.** На [согласованном SHA](https://github.com/messenger-go-team/messenger/commit/f06235eeefd3c7a688791493f9a6d9d954b6ef33) основной сценарий двух пользователей пройден. Из 20 строк полностью выполнено 18. **18 PASS, 0 FAIL, 2 BLOCKED, 0 NOT RUN**. В REL-15 не доказана смена активного Service Worker в той же установленной PWA Windows. REL-19 остаётся неподтверждённым.
+
+Вне 20 REL подтверждена потеря последнего символа при вводе сообщения и подписи с эмодзи — [#417, Medium](https://github.com/messenger-go-team/messenger/issues/417). **Android Chrome и подписанный APK 0.1.4 — PASS** в [отдельном ретесте](evidence/t219-final-f06235e-20261217T212417Z/README.md). **iPhone — PASS** по [подтверждению тестировщика](evidence/t219-final-f06235e-20261217T194801Z/README.md#iphone). Оба перехода из Web Push подтверждены вручную. Задача открыта.
+
+[Протоколы и границы](evidence/t219-final-f06235e-20261217T194801Z/README.md) · [Все доказательства](evidence/t219-final-f06235e-20261217T194801Z/) · [Контрольные суммы](evidence/t219-final-f06235e-20261217T194801Z/SHA256SUMS) · [Изменения с 0297ce3](https://github.com/messenger-go-team/messenger/compare/0297ce36f6ee537adfd15a16a715a4e107f342c6...f06235eeefd3c7a688791493f9a6d9d954b6ef33)
+
+## Кандидат, флаги и время
+
+**R = `f06235eeefd3c7a688791493f9a6d9d954b6ef33`**. Сценарии проекта взяты из R. Ветка PR содержит документацию и доказательства. Веб проверен по `REVISION` и ответам браузера, контейнеры по `org.opencontainers.image.revision`. Время UTC.
+
+| Контроль | [Перед прогоном](evidence/t219-final-f06235e-20261217T194801Z/build/start.json) | [После прогона](evidence/t219-final-f06235e-20261217T194801Z/build/end.json) |
+|---|---|---|
+| Серверный снимок | 19:48:01 | 20:27:26 |
+| Frontend | R | R |
+| Auth | R · Up | R · Up |
+| History | R · Up | R · Up |
+| Chat-1 | R · healthy | R · healthy |
+| Chat-2 | R · healthy | R · healthy |
+| HTTPS / WSS | 200 / 101 · messenger.v1 | 200 / 101 · messenger.v1 |
+| GET /attachments/limits | 19:48:25.270 · 200 · uploads_enabled=true | 20:27:45.876 · 200 · uploads_enabled=true |
+| Файлы / байт на файл / байт на сообщение | 3 / 10 485 760 / 31 457 280 | 3 / 10 485 760 / 31 457 280 |
+| GET /notifications/push | 19:48:25.296 · 200 · enabled=true | 20:27:45.899 · 200 · enabled=true |
+| Браузер контрольной сессии | worker активен, разрешение default, подписки нет | worker активен, разрешение default, подписки нет |
+
+Разрешены `image/jpeg`, `image/png`, `image/webp`, `application/pdf`, `text/plain` в обоих замерах. Проверка доставок шла в выделенных профилях. [Промежуточные сверки](evidence/t219-final-f06235e-20261217T194801Z/build/checkpoints.json) совпали. Подтверждены [выкат](https://github.com/messenger-go-team/messenger/actions/runs/50134325036/job/154589833638) в 19:08:58, [STAGING_RESULT deployed](evidence/t219-final-f06235e-20261217T194801Z/build/deploy.txt), [CI кандидата](evidence/t219-final-f06235e-20261217T194801Z/build/ci.json) и [финальные хеши](evidence/t219-final-f06235e-20261217T194801Z/build/final-check.json). В выборке CI приложения 14 успешных и 2 пропущенных задания. Состояние CI PR учитывается отдельно.
+
+- [Артефакт веба](https://github.com/messenger-go-team/messenger/actions/runs/50132184085/artifacts/17151193375) · SHA-256 архива `550b1d6861e41d09809fe78723add05128b7860967c4eb86993cefaeed038dd8`.
+- [Эталон](evidence/t219-final-f06235e-20261217T194801Z/build/frontend-reference.json) · SHA-256 `/app/assets/index-DvFLUyFX.js` в архиве и браузере `9ed829ef661fdf2e7503c80c90520f0bdbd9c03aa3c55097ae0bf7961a846ba6`.
+
+## Ведомость REL на f06235e
+
+Сценарии основаны на приёмках #50, #140, #157, #216, #212, #253 и #283. Результаты ниже получены в этой серии. Браузерные проверки автоматизированы, исходные снимки OPPO сняты вручную. При ретесте Chrome и APK на том же OPPO оператор работал в обычной вкладке Chrome. Снимки и данные отображаемых файлов собраны через USB. Для управляемых ошибок и обрыва менялись только условия конкретного клиента. Тестовые учётные записи изолированы. Время на устройствах между собой не вычиталось.
+
+| ID | Приоритет | Статус | Фактический результат и источник |
+|---|---|---|---|
+| REL-01 | P0 | PASS | Два изолированных профиля. У каждого регистрация 201, вход и собственный /me 200, WSS 101. [Начало диалога](evidence/t219-final-f06235e-20261217T194801Z/dialog/journey.json) |
+| REL-02 | P0 | PASS | После ротации 200 прежний refresh вернул 401. После logout 204 аналогичный повтор вернул 401. [Оба отказа](evidence/t219-final-f06235e-20261217T194801Z/session/auth/protocol.json) |
+| REL-03 | P1 | PASS | Поиск, добавление и удаление контакта. Чат сохранён. [Контакты](evidence/t219-final-f06235e-20261217T194801Z/dialog/contacts-360.png) · [События](evidence/t219-final-f06235e-20261217T194801Z/dialog/journey.json) |
+| REL-04 | P0 | PASS | «Написать» открыл личный чат. Создание 201, повтор 200 с тем же ID. [contact-flow](evidence/t219-final-f06235e-20261217T194801Z/dialog/journey.json) |
+| REL-05 | P0 | PASS | У трёх сообщений онлайн ACK и событие собеседника совпали по ID и seq. [Кадры](evidence/t219-final-f06235e-20261217T194801Z/dialog/journey.json) · [Подсчёт](evidence/t219-final-f06235e-20261217T194801Z/dialog/metrics.json). Потеря символа при вводе до WS учтена отдельно ниже. |
+| REL-06 | P0 | PASS | Оба клиента после reload видят исходные сообщения в нужном порядке. В конце по 5 уникальных записей. [История](evidence/t219-final-f06235e-20261217T194801Z/dialog/journey.json) |
+| REL-07 | P0 | PASS | Повтор клиентского ключа вернул прежние ID и seq=5, шестой записи нет. [Повтор](evidence/t219-final-f06235e-20261217T194801Z/dialog/metrics.json) |
+| REL-08 | P1 | PASS | До открытия [доставлено](evidence/t219-final-f06235e-20261217T194801Z/dialog/delivered-1440.png), после открытия [прочитано](evidence/t219-final-f06235e-20261217T194801Z/dialog/read-1440.png). |
+| REL-09 | P1 | PASS | У B две вкладки. Индикатор набора исчез. При закрытии одной вкладки B онлайн, после выхода из последней A видит offline. [Три сокета](evidence/t219-final-f06235e-20261217T194801Z/tabs/protocol.json) |
+| REL-10 | P0 | PASS | Обрыв только у B. При закрытом чате первый after_seq=2 вернул 3–4. [Протокол](evidence/t219-final-f06235e-20261217T194801Z/dialog/journey.json) · [Отдельный замер](evidence/t219-final-f06235e-20261217T194801Z/dialog/recovery-unread.json) |
+| REL-11 | P0 | PASS | [Напоминания](evidence/t219-final-f06235e-20261217T194801Z/session/later/protocol.json) через 527 и 3 128 мс от срока в открытом приложении и после запуска. [Старая цель](evidence/t219-final-f06235e-20261217T194801Z/search.json) seq=1 вне 27–76 доступна. «Готово» 204, после reload пусто. |
+| REL-12 | P1 | PASS | У B нет активной записи A. При смене пользователя чужое содержимое отсутствует. [Диалог](evidence/t219-final-f06235e-20261217T194801Z/dialog/journey.json) · [Смена](evidence/t219-final-f06235e-20261217T194801Z/windows2/installed-pwa.json) |
+| REL-13 | P1 | PASS | [Поиск и права](evidence/t219-final-f06235e-20261217T194801Z/search.json), [возврат на 1440](evidence/t219-final-f06235e-20261217T194801Z/search-1440-confirm.json), [смена чата](evidence/t219-final-f06235e-20261217T194801Z/switch/switch.json) и [unread 1 → 1](evidence/t219-final-f06235e-20261217T194801Z/dialog/recovery-unread.json). |
+| REL-14 | P1 | PASS | [OPPO Android 16](evidence/t219-final-f06235e-20261217T194801Z/android2/check.json). Запуск PWA с ярлыка без сети, смена активной оболочки с 22 на 23 ресурса, возврат сети и смена аккаунта. |
+| REL-15 | P1 | BLOCKED | В Windows [снимки Chrome](evidence/t219-final-f06235e-20261217T194801Z/pwa/cache-diff.json) подтверждают только смену файлов на диске. Проверка [установленной PWA Edge](evidence/t219-final-f06235e-20261217T194801Z/windows2/installed-pwa.json) покрывает отдельный профиль, офлайн-запуск, возврат сети и смену аккаунта. Переход старого активного worker на новый в одной установке не записан. [Замечание P2](https://github.com/messenger-go-team/messenger/pull/271#pullrequestreview-6399887431) |
+| REL-16 | P1 | PASS | Из второй сессии изменён срок той же записи. Свежий GET 200 и новый срок в [Android](evidence/t219-final-f06235e-20261217T194801Z/android2/restored.png) и [Windows](evidence/t219-final-f06235e-20261217T194801Z/windows2/installed-later.png). В проверенных Cache Storage только публичные ресурсы. |
+| REL-17 | P1 | PASS | [Варианты a–e](evidence/t219-final-f06235e-20261217T194801Z/avatars/avatar.json). Инициалы, загрузка, замена, просмотр у собеседника, границы и отказ, поздний ответ при смене профиля на 360/1440. |
+| REL-18 | P1 | PASS | [25 шагов](evidence/t219-final-f06235e-20261217T194801Z/layout/protocol.json), включая пустые разделы, ошибку и восстановление, дату на 360/375/768/1440. [Ориентации](evidence/t219-final-f06235e-20261217T194801Z/layout/orientations.json) и [клавиатура OPPO](evidence/t219-final-f06235e-20261217T194801Z/pair/chrome-keyboard.png). Только вёрстка R, без #409. |
+| REL-19 | P0 | BLOCKED | NFR-1 **НЕ ПОДТВЕРЖДЕНО**. Новая нагрузка исключена. [История T156](https://github.com/messenger-go-team/messenger/blob/f06235eeefd3c7a688791493f9a6d9d954b6ef33/docs/load-report.md) и [#241](https://github.com/messenger-go-team/messenger/issues/241). |
+| REL-20 | P0 | PASS | [Состав и начало](evidence/t219-final-f06235e-20261217T194801Z/build/start.json), [выкат](evidence/t219-final-f06235e-20261217T194801Z/build/job.json), [финальная сверка](evidence/t219-final-f06235e-20261217T194801Z/build/end.json) и решение QA зафиксированы. Статус относится к сверке. |
+
+## Изменения и обязательные проверки вне счётчика REL
+
+| Проверка | Статус | Основание |
+|---|---|---|
+| Новый логотип | PASS | [SVG из артефакта и координаты](evidence/t219-final-f06235e-20261217T194801Z/layout/brand.json). На 375, 768, 1080 и 1440 px позиции логотипа, формы и заголовка совпали с #277. |
+| Иконки PWA | PASS | Три PNG из manifest и apple-touch-icon 180 px получены с HTTP 200, размеры и SHA-256 совпали с архивом. Тестировщик подтвердил корректное отображение иконки на экране «Домой» iPhone. |
+| Текст и подпись с эмодзи | **FAIL** · [#417](https://github.com/messenger-go-team/messenger/issues/417) | Оба поля теряют допустимый последний символ. [Ввод и WS](evidence/t219-final-f06235e-20261217T194801Z/limits/protocol.json) · [независимое воспроизведение](evidence/t219-final-f06235e-20261217T194801Z/limits/ui-confirm.json) |
+| Вложения FILES-01–05 | PASS | [Два теста из #263](evidence/t219-final-f06235e-20261217T194801Z/files01-05.json) с проверкой хеша JS. 3 × 10 МиБ, контроль превышения и отказа для C, повтор одной прерванной загрузки, порядок и целостность после reload. |
+| Серверные миниатюры | PASS | Три JPEG на стороне получателя, ориентация и пропорции сохранены. У C по 404 для оригинала и миниатюры. [Контроль доступа](evidence/t219-final-f06235e-20261217T194801Z/pair/identity.json) · [Время и размеры](evidence/t219-final-f06235e-20261217T194801Z/gallery/measurements.json) |
+| Просмотр фото | PASS | [Два отдельных кадра](evidence/t219-final-f06235e-20261217T194801Z/gallery/gallery.json), подпись, переходы в обе стороны, масштаб 1 → 5 в Chrome с сенсорной эмуляцией, Escape и скачивание. |
+| Android Chrome | PASS | [Фиолетовое фото T219-32F72FD0](evidence/t219-final-f06235e-20261217T212417Z/chrome-first.png) видно сразу и [после перезапуска](evidence/t219-final-f06235e-20261217T212417Z/chrome-restart.png). [Оригинал](evidence/t219-final-f06235e-20261217T212417Z/chrome-viewer.png) открыт после четырёх снимков обеих лент. В [первой серии](evidence/t219-final-f06235e-20261217T194801Z/pair/device.json) для другого фото хронология не доказана. |
+| Android APK 0.1.4 и сравнение с Chrome | PASS | [Сверка на OPPO](evidence/t219-final-f06235e-20261217T212417Z/README.md) 17 декабря, 21:24–21:35 UTC, R до и после. [Подписанный пакет](evidence/t219-final-f06235e-20261217T212417Z/package.json), TWA без адресной строки. Одна отправка, совпали ID сообщения, ID вложения и SHA-256 миниатюры и оригинала в обоих клиентах. Первые снимки [WebAPK](evidence/t219-final-f06235e-20261217T194801Z/pair/webapk.json) сохранены отдельно. |
+| iPhone, Apple «Фото» | PASS | Тестировщик подтвердил сохранение оригинала в «Фото» с правильной ориентацией и размером, отмену системного меню и скачивание файла. [Ручная проверка](evidence/t219-final-f06235e-20261217T194801Z/README.md#iphone) |
+| Фоновая доставка Web Push | PASS на стороне браузера | [Серия 1](evidence/t219-final-f06235e-20261217T194801Z/push-chrome4/push.json) и [серия 2](evidence/t219-final-f06235e-20261217T194801Z/push-chrome5/push.json). Chrome зарегистрировал 2/2 входящих и 2/2 напоминания. Текст переписки отсутствовал. |
+| Системное уведомление и переход по нажатию | PASS вручную | [Подтверждение оператора](evidence/t219-final-f06235e-20261217T194801Z/push-chrome5/manual.json). Нажаты оба уведомления, открылись нужный чат и исходное сообщение. В автоматическом журнале переходы не зафиксированы. |
+| Перенос, «Готово», выход и смена аккаунта | PASS | Ранее нового срока напоминание не обнаружено. [Контроль отмены](evidence/t219-final-f06235e-20261217T194801Z/push-chrome4/recovery.json) без уведомления после Done. У следующего аккаунта 0 подписок и 0 уведомлений. |
+
+### Дефект ввода · [#417](https://github.com/messenger-go-team/messenger/issues/417) · severity:medium
+
+1. В Chrome 159 на Windows открыть чат. Ввести эмодзи 🙂, 4 094 буквы «Ж» и завершающую «Ω» одной вставкой. Повторить в подписи к выбранному фото.
+2. [Контракт](https://github.com/messenger-go-team/messenger/blob/f06235eeefd3c7a688791493f9a6d9d954b6ef33/api/ws/events.md#L115) допускает все 4 096 кодовых точек. Фактически остаётся 4 095, «Ω» исчезает, кнопка отправки доступна. Контроль на один символ короче сохраняется целиком.
+3. Наблюдение повторено двумя способами ввода. В [композере](https://github.com/messenger-go-team/messenger/blob/f06235eeefd3c7a688791493f9a6d9d954b6ef33/web/src/features/chats/ChatThread.tsx#L1523) и [подписи](https://github.com/messenger-go-team/messenger/blob/f06235eeefd3c7a688791493f9a6d9d954b6ef33/web/src/features/attachments/AttachmentPicker.tsx#L355) браузер ограничивает 4 096 единиц UTF-16. Через WS полные строки дошли до обоих пользователей без изменений. Потеря происходит до отправки. Для ретеста нужны оба поля, BMP и эмодзи, 4 095 / 4 096 / 4 097 кодовых точек и сравнение с History.
+
+### Сводка для #281 и решения #220
+
+- **Production**. Приёмка кандидата R остаётся открытой. QA не выполнял выкат и не изменял конфигурацию. До решения о выпуске нужно завершить REL-15 в одной установленной PWA Windows. По [#417](https://github.com/messenger-go-team/messenger/issues/417) нужно проверить исправление либо получить явное решение владельца о принятии риска. При смене SHA согласовать повторяемый объём.
+- **Файлы и уведомления**. Обе функции включены на staging. Файлы в production включаются отдельно по #254 с учётом #253. Для Web Push нужны отдельное решение о включении и контроль доставки после него. Разрешение на staging не распространяется на production.
+- **Производительность**. Только T156 на `90d347b`, одна реплика. Пройдено 250 WSS, 50 сообщений/с, 90 с, p95 30 мс. Максимум испытан на 500 WSS, 100 сообщений/с, 120 с, p95 905,05 мс, STOPPED. Сверено 18 420 уникальных сообщений без потерь и дублей. Две реплики в этой серии не проверялись. 2 000 WSS на реплику, около 200 сообщений/с суммарно и p95 ≤300 мс остаются неподтверждёнными. Перенос в #241 требует отдельного решения владельца о риске.
+- **Наблюдение и откат**. При выпуске следить за доступностью HTTPS/WSS, 5xx, p95 ACK, расхождениями History, загрузками, push и сменой пользователя. При утечке, потере подтверждённого сообщения, устойчивой недоступности или массовых ошибках остановить выкат и передать оператору решение об отключении проблемной функции или откате. После отката проверить онлайн-запуск, свежий кеш и повторный офлайн-старт PWA из-за [#239](https://github.com/messenger-go-team/messenger/issues/239). Этот сценарий на staging не воспроизводился.
+
+---
+
+## История проверок до утверждения f06235e
+
+Ниже сохранены прежние результаты и решения на даты тех проверок. В итог текущего кандидата они не включены.
+
+<details>
+<summary>Предварительная регрессия на 0297ce3 и ранние серии</summary>
+
+## T219. Предварительная регрессия на staging `0297ce3`
+
+## Результаты предварительного прогона
+
+**15 декабря 2026 · [#219](https://github.com/messenger-go-team/messenger/issues/219) · @make-smart-products · [стенд](https://staging.tidingm.ru/app/)**
+
+**Статус T219.** Сборка [0297ce3](https://github.com/messenger-go-team/messenger/commit/0297ce36f6ee537adfd15a16a715a4e107f342c6) не утверждена как кандидат на релиз. Команда завершает изменения и готовит staging. Финальная приёмка остаётся открытой. После фиксации состава релиза и выката согласованной сборки администратор сообщит полный SHA и подтвердит, что можно начинать финальный прогон.
+
+**Предварительная регрессия на `0297ce3` — 19 PASS из 20.** В проверенном объёме блокирующих функциональных дефектов не выявлено. REL-19 остаётся неподтверждённым. Данных о поддержке 2 000 WSS на реплику с p95 ≤ 300 мс при ≈200 сообщениях/с суммарно нет. Рекомендацию о готовности к выпуску QA даст по итогам финального прогона.
+
+**Вложения [#253](https://github.com/messenger-go-team/messenger/issues/253) — отдельно 7/7 PASS.** Пять сценариев на опубликованной сборке, два на сниженных лимитах в изоляции. [Протокол и границы](evidence/t219-final-0297ce3/files/README.md). После обновления [PR #263](https://github.com/messenger-go-team/messenger/pull/263/checks) до 7698d71 браузерные тесты совпали побайтно, а [изолированные проверки](evidence/t219-final-0297ce3/files/linux-head.json) прошли повторно. Счётчики FILES и REL не складываются.
+
+### Сборка и границы проверки
+
+На старте предварительной регрессии версия staging `0297ce36f6ee537adfd15a16a715a4e107f342c6` совпадала с `origin/main`. Ранее в #219 фигурировали [003c27e](https://github.com/messenger-go-team/messenger/issues/219#issuecomment-7675592553) и [13f4b18 с аватарами](https://github.com/messenger-go-team/messenger/issues/219#issuecomment-7681452325). [Разница с 13f4b18](https://github.com/messenger-go-team/messenger/compare/13f4b18fc53c2127b5138ebf29d82034e6b6aa87...0297ce36f6ee537adfd15a16a715a4e107f342c6) учтена.
+
+Исходные протоколы, снимки и контрольные суммы сохранены в каталоге `t219-final-0297ce3`. Название каталога и подписи в исходных материалах относятся к предварительной серии 15 декабря.
+
+| Наблюдение, UTC 15.12 | Что подтверждено |
+|---|---|
+| [Выкат](https://github.com/messenger-go-team/messenger/actions/runs/49591753558/job/152710910903) 16:39:06 | Deployment `8574053667`, успешный Release to staging. [Frontend CI](https://github.com/messenger-go-team/messenger/actions/runs/49589443563), [артефакт 16904846391](https://github.com/messenger-go-team/messenger/actions/runs/49589443563/artifacts/16904846391) и [эталон](evidence/t219-final-0297ce3/build/frontend-reference.json). |
+| [Старт](evidence/t219-final-0297ce3/build/start.json) 18:34:07–10 и [финиш](evidence/t219-final-0297ce3/build/end.json) 18:58:46–54 | HTTPS 200. SHA-256 документа, JS, CSS и `sw.js` совпали с CI в обеих точках. Входной JS проверен до создания профилей FILES. |
+| [Прямые наблюдения](evidence/t219-final-0297ce3/build/service-revisions.json) 18:39:10, 18:43:53 и 18:59:06 | Frontend REVISION, метки Auth, History, Chat-1 и Chat-2 во всех трёх снимках равны `0297ce36f6ee537adfd15a16a715a4e107f342c6`. Auth и History запущены, обе Chat healthy. Первый снимок меток получен после FILES-01–05, перед основной серией REL. Для начала FILES есть выкат и хеши веба. |
+| [Сессии A/B](evidence/t219-final-0297ce3/auth.json) с 18:39:31 и [выходная проверка](evidence/t219-final-0297ce3/build/last-client.json) до 18:58:44 | В начале и конце клиентской серии WSS 101. На выходе согласован `messenger.v1`, logout 204. Смены выката за время серии не обнаружено. |
+
+Использованы [#50, 91/91 в принятом объёме](2026-11-29-t50-later-21/mvp-report.md), [#140 на f453fb9](2026-12-09-t140-staging-f453fb9.md) и [#157 на 4bba838](2026-12-12-t157-reliability-regression.md). По ним выбраны проверки переписки, сессий, статусов, нескольких вкладок, восстановления и приватности. Отложенную в #157 смену версии на Android проверили здесь. Учтены поиск #214/#215, PWA, фото #211/#212, финальная вёрстка #205 и вложения. Дополнительно проверены [PNG-превью после #269](evidence/t219-final-0297ce3/preview/proof.json) и сохранение двух настроек звука после reload. Нативный APK, реальная доставка фоновых push, субъективная слышимость и production в эти 20 проверок не входят.
+
+### Результаты REL предварительной регрессии на `0297ce3`
+
+Все строки, кроме REL-19, относятся к полному SHA выше. Стенд реальный, аккаунты синтетические. Основной клиент — Chrome 159.0.8154.59, Windows. Браузерные проверки автоматизированы, снимки сопоставлены визуально. Подстановки ошибок ограничены отдельными клиентами. Часы браузера для REL-11 не ускорялись.
+
+| ID | Приоритет | Что должно произойти | Результат и свидетельство |
+|---|---|---|---|
+| REL-01 | P0 | Два профиля регистрируются и получают собственные данные | PASS · [A и B](evidence/t219-final-0297ce3/journey/journey.json) в отдельных контекстах. По два ответа 201, 200 на вход, 200 на `/me` и 101. |
+| REL-02 | P0 | Ротация восстанавливает вход, старый refresh и токен вышедшего пользователя отклоняются | PASS · [Две независимые сессии](evidence/t219-final-0297ce3/auth.json). У A 200 с заменой, повтор 401. У B logout 204, повтор с сохранённым значением 401. |
+| REL-03 | P1 | Поиск, добавление и удаление контакта сохраняют диалог | PASS · [Контакт](evidence/t219-final-0297ce3/journey/contacts-1440.png) найден по точному имени, добавление и удаление 204. Чат доступен. |
+| REL-04 | P0 | «Написать» и повторное открытие дают один личный чат | PASS · [contact-flow](evidence/t219-final-0297ce3/journey/journey.json) — 201 и 200 с тем же ID. |
+| REL-05 | P0 | ACK отправителя и new другой стороны совпадают | PASS · [Кадры](evidence/t219-final-0297ce3/journey/journey.json) в обе стороны. Для seq 1 у обоих `7a17589f-61f1-4ac1-954e-72624a86652b`, ответ B имеет seq 2. |
+| REL-06 | P0 | После reload у обоих правильные порядок и история | PASS · [Перезагрузка](evidence/t219-final-0297ce3/journey/journey.json) восстановила 1 и 2, затем сверены пять ID, по одной строке. |
+| REL-07 | P0 | Повтор с исходным `client_msg_id` безопасен | PASS · [idempotent-repeat](evidence/t219-final-0297ce3/journey/journey.json). Повторный ACK содержит прежние ID и seq 5. По пять строк с обеих сторон, без дублей. |
+| REL-08 | P1 | Доставка раньше прочтения | PASS · До открытия [«Доставлено»](evidence/t219-final-0297ce3/journey/delivered-1440.png), после открытия [«Просмотрено»](evidence/t219-final-0297ce3/journey/read-1440.png). Статусы сверены с WS. |
+| REL-09 | P1 | Набор и присутствие зависят от открытых вкладок | PASS · [Три сокета](evidence/t219-final-0297ce3/tabs/protocol.json). B2 печатает и очищает ввод. После закрытия B2 работает ввод B1. После выхода B1 у A [offline](evidence/t219-final-0297ce3/tabs/offline.png). |
+| REL-10 | P0 | После обрыва пропущенные сообщения приходят автоматически | PASS · [reconnect](evidence/t219-final-0297ce3/journey/journey.json). При S=2 до открытия чата получены 3 и 4, повторов нет. |
+| REL-11 | P0 | Назначение срока, оба напоминания, переход к цели, «Готово» и reload | PASS · [Сроки из UI](evidence/t219-final-0297ce3/later/protocol.json). В открытом приложении напоминание замечено через 0,413 с после срока, при повторном запуске через 3,166 с после срока. Дважды контекст 200, одна цель, 204 и пустой список. [Старая цель](evidence/t219-final-0297ce3/earlier/protocol.json) seq 1 вне страницы 7–56 открылась один раз. |
+| REL-12 | P1 | Активная запись A и события приватны при смене пользователя | PASS · [B сразу после Save и перед Done](evidence/t219-final-0297ce3/earlier/protocol.json) видит 0 записей, нет событий Later или ID записи. [После смены аккаунта](evidence/t219-final-0297ce3/windows/installed-pwa.json) у B 0 до и после reload и перезапуска, у A 1. |
+| REL-13 | P1 | Поиск работает в старой истории, не смешивает чаты, права и unread | PASS · [Поиск](evidence/t219-final-0297ce3/search/selected.json) вернул seq 1 при первой загруженной 54. Догрузка 27–76 и 77–103 без пропусков, [последняя строка видна](evidence/t219-final-0297ce3/search/latest.png). У C 403/404, unread 1 → 1. При [смене чата](evidence/t219-final-0297ce3/search/switch.json) на 360/1440 браузер отменил предыдущий запрос, чужих результатов нет. |
+| REL-14 | P1 | Установленная PWA Android обновляется, работает без сети и разделяет сессии | PASS · OPPO CPH2801, Chrome 158.0.8127.107. [Смена оболочки](evidence/t219-final-0297ce3/android/transition.json) с 78970be на 0297ce3. [Самостоятельное окно, запуск без сети, восстановление, B и logout](evidence/t219-final-0297ce3/android/check.json). |
+| REL-15 | P1 | Установленная PWA Windows обновляется, открывается офлайн из «Пуска», возвращается в сеть | PASS · [Кеш Chrome](evidence/t219-final-0297ce3/windows/transition.json) изменился с 19 на 22 ресурса. [В Edge 159.0.4402.55](evidence/t219-final-0297ce3/windows/installed-pwa.json) штатно установлена PWA во временный профиль. Ярлык «Пуска» открыл standalone под управлением worker, передано 0 байт из сети. Смена A → B успешна. |
+| REL-16 | P1 | После восстановления виден новый срок той же записи без приватного кеша | PASS · Во время офлайна другая сессия изменила срок. После «Повторить» свежий GET 200 и дата в интерфейсе совпали на [телефоне](evidence/t219-final-0297ce3/android/restored.png) и [Windows](evidence/t219-final-0297ce3/windows/installed-later.png). На каждой платформе 22 публичных ресурса, без личных данных. |
+| REL-17 | P1 | Инициалы, замена фото, границы, безопасная обработка ошибок и смены аккаунта | PASS · [Все пять вариантов](evidence/t219-final-0297ce3/avatars/avatar.json) проверены через внешний HTTPS и интерфейс. Границы ниже. |
+| REL-18 | P1 | Четыре раздела, панели, ошибки, пустые состояния и перенос срока соответствуют требованиям #205 | PASS · [23 проверки](evidence/t219-final-0297ce3/layout/protocol.json) и [7 дополнительных](evidence/t219-final-0297ce3/focus/protocol.json). Панели и центры четырёх иконок неподвижны. На 1440 оба заголовка на y=17. Дата видна целиком, поля выровнены. |
+| REL-19 | P0 | 2 000 WSS на реплику при ≈200 сообщениях/с, p95 ≤300 мс | **НЕ ПОДТВЕРЖДЕНО** · Только [историческое измерение T156](../../load-report.md) на `90d347b89d1070a9921d9d67355e4fc9b0357b52`. Ниже указан фактический предел. |
+| REL-20 | P0 | Сопоставлены состав, развёртывание, версии, CI и решение QA | PASS · [CI приложения](evidence/t219-final-0297ce3/build/main-ci.json), [снимки версий](evidence/t219-final-0297ce3/build/service-revisions.json), риски и вывод QA относятся к предварительной серии на `0297ce3`. Для финальной приёмки потребуется повторная сверка на согласованном SHA. |
+
+### Проверки границ и восстановления
+
+| Сценарий | Принято | Испытанный предел и результат |
+|---|---|---|
+| REL-17a | Инициалы, PNG и замена JPEG 96 × 96 | После reload совпали хеши фото на стороне [A](evidence/t219-final-0297ce3/avatars/A-blue.png) и [B](evidence/t219-final-0297ce3/avatars/B-chat-blue.png). У B новое фото также видно в [контактах](evidence/t219-final-0297ce3/avatars/B-contacts-blue.png). |
+| REL-17b | 2 097 152 байта → 200 | 2 097 153 → 413, GIF → 415. Сверены версия и хеш после каждого отказа. |
+| REL-17c | 2 048 × 128 и 1 024 × 1 024 → 200 | 2 049 × 128 и 1 025 × 1 024 → 422. Раздельно проверены сторона и площадь. |
+| REL-17d | Повтор PUT успешен, новое фото у обоих | При [обрыве](evidence/t219-final-0297ce3/avatars/A-interrupted.png) только этого запроса [прежнее фото](evidence/t219-final-0297ce3/avatars/B-unchanged.png) и версия сохранились. |
+| REL-17e | Обычная смена и задержанный ответ 200 после выхода A | На [360](evidence/t219-final-0297ce3/avatars/isolation-360.png) и [1440](evidence/t219-final-0297ce3/avatars/isolation-1440.png) у B свои имя и инициалы. Наблюдатель DOM не зарегистрировал подмены фото при получении ответа A. |
+| Превью PNG | [524 288 байт автоматически](evidence/t219-final-0297ce3/preview/initial.png) | 524 289 и 10 485 760 [по кнопке](evidence/t219-final-0297ce3/preview/manual.png). Декодированы все три изображения. |
+| REL-19 · только T156 на одной реплике | 250 WSS, 50 сообщений/с, 90 с, p95 30 мс | 500 WSS, 100 сообщений/с, 120 с, p95 905,05 мс, **STOPPED**. Всего сверено 18 420 сообщений с History, потерь и дублей 0. |
+
+**REL-18.** Использованы [критерии #205](https://github.com/messenger-go-team/messenger/issues/205), сверка выбранных фреймов Figma от 13 декабря и [уточнение для 503 в #262](https://github.com/messenger-go-team/messenger/pull/262#issuecomment-7714262964). Ниже свежие снимки Chrome. Проверены состояния, текст, геометрия и взаимодействие. Попиксельная сверка всей Figma не проводилась.
+
+| Окно | Чаты | Контакты | «Требует внимания» | Профиль | Перенос |
+|---|---|---|---|---|---|
+| 360 × 800 | [Чаты](evidence/t219-final-0297ce3/layout/360-chats.png) · [загрузка](evidence/t219-final-0297ce3/layout/360-loading-chats.png) | [Список](evidence/t219-final-0297ce3/layout/360-contacts.png) · [503](evidence/t219-final-0297ce3/layout/360-error-contacts.png) | [До](evidence/t219-final-0297ce3/layout/360-empty-before.png) · [после Done](evidence/t219-final-0297ce3/layout/360-empty-after.png) | [Профиль](evidence/t219-final-0297ce3/layout/360-profile.png) | [Диалог](evidence/t219-final-0297ce3/layout/360-reschedule.png) |
+| 768 × 1024 | [Чаты](evidence/t219-final-0297ce3/layout/768-chats.png) · [загрузка](evidence/t219-final-0297ce3/layout/768-loading-chats.png) | [Список](evidence/t219-final-0297ce3/layout/768-contacts.png) · [503](evidence/t219-final-0297ce3/layout/768-error-contacts.png) | [До](evidence/t219-final-0297ce3/layout/768-empty-before.png) · [после Done](evidence/t219-final-0297ce3/layout/768-empty-after.png) | [Профиль](evidence/t219-final-0297ce3/layout/768-profile.png) | [Диалог](evidence/t219-final-0297ce3/layout/768-reschedule.png) |
+| 1440 × 900 | [Чаты](evidence/t219-final-0297ce3/layout/1440-chats.png) · [загрузка](evidence/t219-final-0297ce3/layout/1440-loading-chats.png) | [Список](evidence/t219-final-0297ce3/layout/1440-contacts.png) · [503](evidence/t219-final-0297ce3/layout/1440-error-contacts.png) | [До](evidence/t219-final-0297ce3/layout/1440-empty-before.png) · [после Done](evidence/t219-final-0297ce3/layout/1440-empty-after.png) | [Профиль](evidence/t219-final-0297ce3/layout/1440-profile.png) | [Диалог](evidence/t219-final-0297ce3/layout/1440-reschedule.png) |
+
+При [высоте окна 350 px](evidence/t219-final-0297ce3/focus/1440-low-350-error.png) «Повторить» видна сразу, повтор истории вернул 200, ввод доступен. На 360 карточка ошибки контактов над нижней панелью. Ответ 503 подставлялся в браузере. Подсказка соответствует решению #262. У нового пользователя в чатах есть иконка и пояснение, а [в макете](https://www.figma.com/design/EFuhVfzVCm1GHqmkD5t9Aj/messenger-team?node-id=415-8266) список уже заполнен. Эти состояния различаются. Сопоставлялись также [контакты](https://www.figma.com/design/EFuhVfzVCm1GHqmkD5t9Aj/messenger-team?node-id=1619-113139), [профиль](https://www.figma.com/design/EFuhVfzVCm1GHqmkD5t9Aj/messenger-team?node-id=1175-124306) и [пустой Later](https://www.figma.com/design/EFuhVfzVCm1GHqmkD5t9Aj/messenger-team?node-id=1619-108785).
+
+### Ограничения и решение по рискам
+
+- Владелец [перенёс больший профиль](https://github.com/messenger-go-team/messenger/issues/219#issuecomment-7675592553) в [#241](https://github.com/messenger-go-team/messenger/issues/241). Новых нагрузочных испытаний не было. Показатели другой сборки не прогнозируют пропускную способность текущей.
+- [#239](https://github.com/messenger-go-team/messenger/issues/239) остаётся открытым ограничением Low по принятому ранее решению. Откат не воспроизводился. На OPPO на этапе активации одновременно наблюдались две оболочки. После перехода осталась одна, все семь проверок подтвердили активный worker и совпадение 22/22 ресурсов. В Windows наблюдение обновления установленного Chrome по кешу отделено от активного контроллера и запуска без сети через временный ярлык Edge. Прошлое содержимое Chrome соотнесено с 288495a только по имени кеша и числу элементов. Все 22 новых файла сравнены побайтно.
+- После двух проверок REL-11 не ответил GitHub, повторены оба варианта до успешной сверки. В поиске исправлено ожидание одной страницы и выбор скрытой ссылки. В REL-17 исправлены селекторы и выход из профиля. После таймаута завершающего выхода дополнительная проверка превью повторена полностью. В [указателе](evidence/t219-final-0297ce3/README.md) приведены границы серий.
+- В открытых задачах при сверке не выявлено дефектов с пометкой Critical или High. Новых блокирующих дефектов в выполненных функциональных проверках нет. Проверки и ревью [#263](https://github.com/messenger-go-team/messenger/pull/263) ведутся отдельно. Ранний отказ шага rollback на 190c505 не относится к CI версии `0297ce3`. Решение о выпуске и демонстрация находятся за пределами этой проверки.
+
+## История до 15 декабря
+
+Ниже сохранены прежние выводы и статусы на дату соответствующих прогонов. Актуальные результаты приведены выше.
+
+<details>
+<summary>Предварительные серии, прежняя матрица и методика</summary>
 
 **На релизной сборке (RC) выполнено 0 из 20 проверок.** В матрице 14 NOT RUN и 6 BLOCKED. Для [#219](https://github.com/messenger-go-team/messenger/issues/219) владелец ещё не утвердил состав и SHA кандидата. Решение о готовности релиза остаётся за QA после прогона на этом SHA. Зависимость [#157](https://github.com/messenger-go-team/messenger/issues/157) закрыта. На staging `5188aaf` REL-02 и REL-11 прошли отдельно от исходного прогона.
 
@@ -160,3 +347,7 @@
 3. Сохранить статусы, псевдонимы, хеши, время, снимки и версии до и после. При смене версии разделить серии и повторить затронутые шаги. [Playwright в Compose](../../../qa/e2e/) учитывается отдельно.
 4. Для [демо #218](https://github.com/messenger-go-team/messenger/issues/218) подготовить A и B с контрольными сообщениями. Показать M1 и статусы, ответ M2, восстановление M3/M4 и напоминание по REL-11. Поиск и фото включить после приёмки на выбранной версии. Зафиксировать роли и резервную запись при недоступности сети в [#222](https://github.com/messenger-go-team/messenger/issues/222). Учитывать [#221](https://github.com/messenger-go-team/messenger/issues/221). Эта проверка ограничена staging.
 5. Сверить все применимые P0/P1, исправления и ретесты, отсутствие открытых Critical/High и решения по рискам. Только на этой основе зафиксировать обоснованное решение QA по проверенному RC. Задача #219 остаётся открытой до прогона на утверждённой сборке и решения QA.
+
+</details>
+
+</details>
