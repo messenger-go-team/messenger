@@ -1,7 +1,8 @@
 # Пилот групп: членство, история и список (#318)
 
-Статус: **контракт для реализации**, не описание работающих маршрутов.
-Точки входа и DTO: [проект History OpenAPI](../api/openapi/history-groups.yaml);
+Статус: **создание и список групп реализованы в #351**. Управление составом,
+ссылки, групповая переписка и остальные операции остаются отдельными задачами.
+Точки входа и DTO: [History OpenAPI для групп](../api/openapi/history-groups.yaml);
 контракт личных чатов остаётся в [History OpenAPI](../api/openapi/history.yaml).
 Основание: [#297](https://github.com/messenger-go-team/messenger/issues/297),
 [FR-CHAT-8](SPEC.md#чат-chat) и [схема History](db/schema.md#historymessages).
@@ -39,7 +40,7 @@ White_Space, в том числе U+0085, но не U+FEFF). Длина посл
 допускается. В выдаче название уже нормализовано.
 
 Статусы, коды и примеры ошибок перечислены для каждого действия в
-[проекте History OpenAPI](../api/openapi/history-groups.yaml). Активный
+[History OpenAPI для групп](../api/openapi/history-groups.yaml). Активный
 не-владелец получает `403 group_owner_required` на действие владельца;
 запрет не зависит от того, существует ли чужой период. Отсутствие нужной
 группы или периода в доступной области даёт `404 group_not_found`. Если
@@ -138,9 +139,11 @@ joined_after_seq < message.seq <= left_through_seq
 `npm run check` в `docs/qa/api-tests` валидирует ответы проекта и вектор
 повторного вступления, а также проверяет ошибки управления, нормализацию названия и совместимость
 личного формата списка.
-Векторы - проверка описанных правил, не интеграция с ещё не созданными
-групповыми маршрутами. Обе контрактные модели проверяются без включения
-новых путей в набор действующих Bruno-маршрутов.
+Статические векторы не выполняют HTTP-запросов. Для работающих
+`POST /chats/groups` и `GET /chats/groups` Go-проверки History
+`TestGroupCreationAndLegacyListIntegration` и
+`TestGroupListVisibilityAndOrderIntegration` работают через HTTP и PostgreSQL.
+Набор действующих маршрутов Bruno для личных чатов остаётся без изменений.
 
 После реализации, в [#365](https://github.com/messenger-go-team/messenger/issues/365):
 установить старую PWA **до** выката, не чистить данные и не переустанавливать,
