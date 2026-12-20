@@ -18,6 +18,7 @@ import (
 	"github.com/messenger-go-team/messenger/services/history/internal/attachments"
 	"github.com/messenger-go-team/messenger/services/history/internal/authclient"
 	"github.com/messenger-go-team/messenger/services/history/internal/chats"
+	"github.com/messenger-go-team/messenger/services/history/internal/groups"
 	"github.com/messenger-go-team/messenger/services/history/internal/later"
 	"github.com/messenger-go-team/messenger/services/history/internal/messages"
 	"github.com/messenger-go-team/messenger/services/history/internal/postgres"
@@ -102,6 +103,7 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		)
 	}
 	routes := chatRoutes(service, c.JWTVerifier, &reading.Service{Repo: repo, Users: service.Users}, &later.Service{Repo: savedRepo})
+	groupRoutes(routes, groups.Service{Repo: repo}, c.JWTVerifier)
 	pushRoutes(routes.handle, pushes, c.JWTVerifier, c.WebPush.PublicKey)
 	if repo.WebPush {
 		check, stop := context.WithTimeout(ctx, 3*time.Second)
