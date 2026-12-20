@@ -1,0 +1,219 @@
+{
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "begin": "2026-12-17T20:15:35.530Z",
+  "status": "INCOMPLETE",
+  "auth": [
+    {
+      "width": 375,
+      "height": 900,
+      "documentWidth": 375,
+      "headingCardLogoTopAndWidth": [
+        266,
+        338,
+        58,
+        160
+      ],
+      "expected": [
+        266,
+        338,
+        58,
+        160
+      ]
+    },
+    {
+      "width": 768,
+      "height": 900,
+      "documentWidth": 768,
+      "headingCardLogoTopAndWidth": [
+        282,
+        354,
+        107,
+        196
+      ],
+      "expected": [
+        282,
+        354,
+        107,
+        196
+      ]
+    },
+    {
+      "width": 1080,
+      "height": 900,
+      "documentWidth": 1080,
+      "headingCardLogoTopAndWidth": [
+        298,
+        370,
+        70,
+        222
+      ],
+      "expected": [
+        298,
+        370,
+        70,
+        222
+      ]
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "documentWidth": 1440,
+      "headingCardLogoTopAndWidth": [
+        298,
+        370,
+        70,
+        222
+      ],
+      "expected": [
+        298,
+        370,
+        70,
+        222
+      ]
+    },
+    {
+      "width": 360,
+      "height": 800,
+      "documentWidth": 360,
+      "headingCardLogoTopAndWidth": [
+        266,
+        338,
+        58,
+        160
+      ],
+      "expected": []
+    },
+    {
+      "width": 375,
+      "height": 480,
+      "documentWidth": 375,
+      "headingCardLogoTopAndWidth": [
+        266,
+        338,
+        58,
+        160
+      ],
+      "expected": [],
+      "tabToPassword": true,
+      "form": [
+        322,
+        true
+      ]
+    },
+    {
+      "width": 812,
+      "height": 375,
+      "documentWidth": 812,
+      "headingCardLogoTopAndWidth": [
+        -40,
+        32,
+        -215,
+        196
+      ],
+      "expected": [],
+      "tabToPassword": true,
+      "form": [
+        322,
+        true
+      ]
+    }
+  ],
+  "icons": [
+    {
+      "asset": "/app/icons/icon-192-v2.png",
+      "purpose": "any",
+      "code": 200,
+      "type": "image/png",
+      "dims": [
+        192,
+        192
+      ],
+      "hash": "dc447d058a5f5c995ff7a5bf60a196b943e2829e504e97d5d0f9ba7316c71b72",
+      "expected": "dc447d058a5f5c995ff7a5bf60a196b943e2829e504e97d5d0f9ba7316c71b72",
+      "declared": "192x192"
+    },
+    {
+      "asset": "/app/icons/icon-512-v2.png",
+      "purpose": "any",
+      "code": 200,
+      "type": "image/png",
+      "dims": [
+        512,
+        512
+      ],
+      "hash": "3148a7f6bbfc62bac5a4361e0a472cb2346fbd476de79dd831be5eb6afdc0129",
+      "expected": "3148a7f6bbfc62bac5a4361e0a472cb2346fbd476de79dd831be5eb6afdc0129",
+      "declared": "512x512"
+    },
+    {
+      "asset": "/app/icons/icon-512-maskable-v2.png",
+      "purpose": "maskable",
+      "code": 200,
+      "type": "image/png",
+      "dims": [
+        512,
+        512
+      ],
+      "hash": "3148a7f6bbfc62bac5a4361e0a472cb2346fbd476de79dd831be5eb6afdc0129",
+      "expected": "3148a7f6bbfc62bac5a4361e0a472cb2346fbd476de79dd831be5eb6afdc0129",
+      "declared": "512x512"
+    },
+    {
+      "asset": "/app/icons/apple-touch-icon-v3.png",
+      "purpose": "apple",
+      "code": 200,
+      "type": "image/png",
+      "dims": [
+        180,
+        180
+      ],
+      "hash": "83db505ec2b6c7b8b7c5e54a811d9c7d0d93d5d6c1716b956f2c07a8a56aca4e",
+      "expected": "83db505ec2b6c7b8b7c5e54a811d9c7d0d93d5d6c1716b956f2c07a8a56aca4e",
+      "declared": "180x180"
+    }
+  ],
+  "sections": [
+    {
+      "ui": "chats",
+      "width": 375,
+      "height": 812,
+      "documentWidth": 375,
+      "navInViewport": true
+    },
+    {
+      "ui": "contacts",
+      "width": 375,
+      "height": 812,
+      "documentWidth": 375,
+      "navInViewport": true
+    }
+  ],
+  "release": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T20:15:37.949Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "browser": "159.0.8154.59",
+  "logo": {
+    "media": {
+      "/app/assets/tiding-wordmark-OJ390rhJ.svg": {
+        "sha256": "5575c0b7c497ef59b970b584a7fb302b3b77c7621de8110e1862742efe0830f7",
+        "status": 200
+      }
+    },
+    "asset": "/app/assets/tiding-wordmark-OJ390rhJ.svg"
+  },
+  "links": {
+    "manifest": "/app/manifest.webmanifest",
+    "apple-touch-icon": "/app/icons/apple-touch-icon-v3.png"
+  },
+  "display": "standalone",
+  "error": {
+    "line": "brand.cjs:57",
+    "what": "expect(locator).toBeVisible() failed\n\nLocator: getByRole('navigation', { name: 'Основная навигация' }).getByRole('link', { name: 'Профи"
+  },
+  "end": "2026-12-17T20:15:55.242Z"
+}

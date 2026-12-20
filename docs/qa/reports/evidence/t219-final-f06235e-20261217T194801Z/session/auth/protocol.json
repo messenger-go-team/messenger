@@ -1,0 +1,145 @@
+{
+  "id": "REL-02",
+  "stage": "Финальная проверка staging",
+  "origin": "https://staging.tidingm.ru",
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "started": "2026-12-17T19:49:23.091Z",
+  "platform": "Windows 11",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "timeZone": "Europe/Moscow",
+  "serviceWorkers": "blocked",
+  "browser": "Chrome 159.0.8154.59",
+  "artifactId": 17151193375,
+  "artifactDigest": "550b1d6861e41d09809fe78723add05128b7860967c4eb86993cefaeed038dd8",
+  "source": "Browser UI and first-party HTTP API, synthetic test sessions",
+  "checks": [
+    {
+      "variant": "rotation",
+      "requirement": "FR-AUTH-3",
+      "started": "2026-12-17T19:49:25.854Z",
+      "result": "PASS",
+      "login": {
+        "profile": "A",
+        "at": "2026-12-17T19:49:27.656Z",
+        "status": 200,
+        "me": 200,
+        "ownProfile": true,
+        "wss": 101,
+        "filesMatch": 3
+      },
+      "first": {
+        "method": "POST",
+        "route": "/auth/refresh",
+        "source": "A current before rotation",
+        "trigger": "browser navigation to /app/",
+        "requestAt": "2026-12-17T19:49:27.979Z",
+        "responseAt": "2026-12-17T19:49:28.015Z",
+        "status": 200,
+        "replaced": true,
+        "me": 200,
+        "sameProfile": true,
+        "restoredUI": true,
+        "submittedMatchesHeld": true
+      },
+      "recheck": {
+        "method": "POST",
+        "route": "/auth/refresh",
+        "sessionSource": "A current before rotation",
+        "explicitPreviousRefresh": true,
+        "requestAt": "2026-12-17T19:49:28.073Z",
+        "status": 401,
+        "responseAt": "2026-12-17T19:49:28.150Z"
+      },
+      "browserAssets": {
+        "/app/index.html": {
+          "sha256": "1790df284aff412889d1bf543a0b9f41830df6f16426e0990046edf60d6d93b5",
+          "at": "2026-12-17T19:49:27.693Z"
+        },
+        "/app/assets/index-CX2uOUIU.css": {
+          "sha256": "2aa6308438731a1b76ded2e3aad134d04f77faee3b3ff96d3aabdc8926ed36d5",
+          "at": "2026-12-17T19:49:27.849Z"
+        },
+        "/app/assets/index-DvFLUyFX.js": {
+          "sha256": "9ed829ef661fdf2e7503c80c90520f0bdbd9c03aa3c55097ae0bf7961a846ba6",
+          "at": "2026-12-17T19:49:27.978Z"
+        }
+      },
+      "finished": "2026-12-17T19:49:28.150Z"
+    },
+    {
+      "variant": "logout",
+      "requirement": "FR-AUTH-4",
+      "started": "2026-12-17T19:49:28.576Z",
+      "result": "PASS",
+      "login": {
+        "profile": "B",
+        "at": "2026-12-17T19:49:30.088Z",
+        "status": 200,
+        "me": 200,
+        "ownProfile": true,
+        "wss": 101,
+        "filesMatch": 3
+      },
+      "first": {
+        "method": "POST",
+        "route": "/auth/logout",
+        "source": "B current before logout",
+        "trigger": "logout confirmation in UI",
+        "requestAt": "2026-12-17T19:49:30.265Z",
+        "responseAt": "2026-12-17T19:49:30.294Z",
+        "status": 204,
+        "empty204": true,
+        "jarCleared": true,
+        "closedWSAt": "2026-12-17T19:49:30.282Z",
+        "loginScreen": true,
+        "location": "/app/login",
+        "submittedMatchesHeld": true
+      },
+      "recheck": {
+        "method": "POST",
+        "route": "/auth/refresh",
+        "sessionSource": "B current before logout",
+        "explicitPreviousRefresh": true,
+        "requestAt": "2026-12-17T19:49:30.303Z",
+        "status": 401,
+        "responseAt": "2026-12-17T19:49:30.356Z"
+      },
+      "browserAssets": {
+        "/app/index.html": {
+          "sha256": "1790df284aff412889d1bf543a0b9f41830df6f16426e0990046edf60d6d93b5",
+          "at": "2026-12-17T19:49:28.821Z"
+        },
+        "/app/assets/index-CX2uOUIU.css": {
+          "sha256": "2aa6308438731a1b76ded2e3aad134d04f77faee3b3ff96d3aabdc8926ed36d5",
+          "at": "2026-12-17T19:49:29.089Z"
+        },
+        "/app/assets/index-DvFLUyFX.js": {
+          "sha256": "9ed829ef661fdf2e7503c80c90520f0bdbd9c03aa3c55097ae0bf7961a846ba6",
+          "at": "2026-12-17T19:49:29.288Z"
+        }
+      },
+      "finished": "2026-12-17T19:49:30.356Z"
+    }
+  ],
+  "before": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:49:25.558Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "result": "PASS",
+  "after": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:49:32.393Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "finished": "2026-12-17T19:49:32.393Z"
+}

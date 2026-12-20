@@ -1,0 +1,129 @@
+{
+  "observedUTC": "2026-12-17T19:52:47.456105+00:00",
+  "method": "Chrome Default on disk. Only cache index for staging and byte matches for known public CI assets. Not proof of runtime controller.",
+  "caches": [
+    {
+      "name": "tiding-shell-2addf3d82b0b",
+      "entries": [
+        {
+          "asset": "/app/assets/android-tiding-wordmark-DV4Avbbt.png",
+          "byteMatch": true,
+          "sha256": "e9defb3732f253a8eb54d47bff445a03ecd312651dacb49980248a49be93b51d"
+        },
+        {
+          "asset": "/app/assets/napominanie-DYPsNx2_.mp3",
+          "byteMatch": true,
+          "sha256": "dc8875eebf64b1d638546152a5159de85d5b9e305430b45c0285cbcfb5a9688f"
+        },
+        {
+          "asset": "/app/assets/index-DvFLUyFX.js",
+          "byteMatch": true,
+          "sha256": "9ed829ef661fdf2e7503c80c90520f0bdbd9c03aa3c55097ae0bf7961a846ba6"
+        },
+        {
+          "asset": "/app/assets/inter-cyrillic-wght-normal-DqGufNeO.woff2",
+          "byteMatch": true,
+          "sha256": "71d5ee93cc1e9f1d520a3a8b66456de18c7879d8df09d57fcd2eaff75fef0075"
+        },
+        {
+          "asset": "/app/assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2",
+          "byteMatch": true,
+          "sha256": "5c66f9e07e90c6d4ac4922cc68d60de26c17b1858e677fb5e603fce3952b3ff2"
+        },
+        {
+          "asset": "/app/assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2",
+          "byteMatch": true,
+          "sha256": "8fa40e5d248247735eb97a0bd593b8852440430600d6ba01364c31fe0abc1fe1"
+        },
+        {
+          "asset": "/app/assets/index-CX2uOUIU.css",
+          "byteMatch": true,
+          "sha256": "2aa6308438731a1b76ded2e3aad134d04f77faee3b3ff96d3aabdc8926ed36d5"
+        },
+        {
+          "asset": "/app/icons/icon-512-v2.png",
+          "byteMatch": true,
+          "sha256": "3148a7f6bbfc62bac5a4361e0a472cb2346fbd476de79dd831be5eb6afdc0129"
+        },
+        {
+          "asset": "/app/assets/inter-latin-wght-normal-Dx4kXJAl.woff2",
+          "byteMatch": true,
+          "sha256": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62"
+        },
+        {
+          "asset": "/app/icons/icon-512-maskable-v2.png",
+          "byteMatch": true,
+          "sha256": "3148a7f6bbfc62bac5a4361e0a472cb2346fbd476de79dd831be5eb6afdc0129"
+        },
+        {
+          "asset": "/app/manifest.webmanifest",
+          "byteMatch": true,
+          "sha256": "8ba9be768ad55629cb72f0023b15889e2f883a3acf9713f3d211f69334a067ad"
+        },
+        {
+          "asset": "/app/assets/inter-greek-ext-wght-normal-DlzME5K_.woff2",
+          "byteMatch": true,
+          "sha256": "6e9e020a25f9b56d418f2c085b1d3c09725a4da23fe693a5b463064606732190"
+        },
+        {
+          "asset": "/app/assets/tiding-wordmark-OJ390rhJ.svg",
+          "byteMatch": true,
+          "sha256": "5575c0b7c497ef59b970b584a7fb302b3b77c7621de8110e1862742efe0830f7"
+        },
+        {
+          "asset": "/app/assets/geist-latin-wght-normal-BgDaEnEv.woff2",
+          "byteMatch": true,
+          "sha256": "19f9c92546aa300c312235e3125af1b81394d8db9a4bc4a425cd5b641d2d54e1"
+        },
+        {
+          "asset": "/app/assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2",
+          "byteMatch": true,
+          "sha256": "34b9c504cab7a73e37b746343a449132e56cf7b5481af2cb81dc74dcff25c956"
+        },
+        {
+          "asset": "/app/assets/sms-DW047lHm.mp3",
+          "byteMatch": true,
+          "sha256": "749d72c6f79258bf6b34044c84a6166c29ca0f29e6a5b01cc36567b197205eb7"
+        },
+        {
+          "asset": "/app/assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2",
+          "byteMatch": true,
+          "sha256": "ca157063339ac4ad418f214f3abfed119b0798ab4d377386ce5c9e5a7a435ebd"
+        },
+        {
+          "asset": "/app/assets/inter-greek-wght-normal-CkhJZR-_.woff2",
+          "byteMatch": true,
+          "sha256": "1be3448e292fbf05ffe176fe1e43f135013d50b1e7d324ad1a558f623d3bb6f6"
+        },
+        {
+          "asset": "/app/icons/icon-192-v2.png",
+          "byteMatch": true,
+          "sha256": "dc447d058a5f5c995ff7a5bf60a196b943e2829e504e97d5d0f9ba7316c71b72"
+        },
+        {
+          "asset": "/app/index.html",
+          "byteMatch": true,
+          "sha256": "1790df284aff412889d1bf543a0b9f41830df6f16426e0990046edf60d6d93b5"
+        },
+        {
+          "asset": "/app/assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2",
+          "byteMatch": true,
+          "sha256": "2317fa4bb293c9c0b110e18315d529235c47a0ddd3338cea3d8c7955e927899e"
+        },
+        {
+          "asset": "/app/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2",
+          "byteMatch": true,
+          "sha256": "824f485b5d26e2f2da3c2b236132ece1bc8e4e43373452950bb0e40548b4313f"
+        },
+        {
+          "asset": "/app/assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2",
+          "byteMatch": true,
+          "sha256": "6894439694946a589d157ece003086960a6a4013d74a813dab7602efdb3d8c09"
+        }
+      ],
+      "matched": 23,
+      "expected": 27,
+      "noUnexpectedFiles": false
+    }
+  ]
+}

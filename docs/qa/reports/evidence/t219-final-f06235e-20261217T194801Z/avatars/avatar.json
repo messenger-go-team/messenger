@@ -1,0 +1,482 @@
+{
+  "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "server": "public staging",
+  "at": "2026-12-17T19:52:27.943Z",
+  "cases": [
+    {
+      "name": "limits",
+      "w": 1440,
+      "at": "2026-12-17T19:52:31.614Z",
+      "result": "PASS",
+      "user": "be9f27a5-e440-46b2-a01f-ef0ae9fb5536",
+      "boundaries": [
+        {
+          "at": "2026-12-17T19:52:45.464Z",
+          "elapsedMs": 360,
+          "file": "bytes-2097152.png",
+          "bytes": 2097152,
+          "w": 96,
+          "h": 96,
+          "pixels": 9216,
+          "type": "image/png",
+          "hash": "3a862f3db0e87cc5ce0b8aa4b28b5e0491d173b815ade07e6fa61b2622c0fc20",
+          "before": "e2da2123-43bc-4fc7-85ba-5142128dbe80",
+          "contentType": "application/json",
+          "status": 200,
+          "expected": 200,
+          "requestId": "ALGGIC2VQCNN25P6XE623EANU4",
+          "after": "7d0c3e82-66af-4259-84ec-cbe43cb080e1",
+          "previousDigest": "5f8562789108a8296bdfa55232033e23c4f2601d2a0c065e4320885af051d7ba",
+          "photoDigest": "769b43a4567af0f1e2071af7cc42d11a5fb6b9e4a41a7935dbfbbd4e38ca988d",
+          "preserved": false,
+          "image": [
+            96,
+            96
+          ]
+        },
+        {
+          "at": "2026-12-17T19:52:45.728Z",
+          "elapsedMs": 23,
+          "file": "bytes-2097153.png",
+          "bytes": 2097153,
+          "w": 96,
+          "h": 96,
+          "pixels": 9216,
+          "type": "image/png",
+          "hash": "c147edb15c41c61b9af13aec108aebfec052b5fbd183f5a770a6675af5e16483",
+          "before": "7d0c3e82-66af-4259-84ec-cbe43cb080e1",
+          "contentType": "text/html",
+          "status": 413,
+          "expected": 413,
+          "after": "7d0c3e82-66af-4259-84ec-cbe43cb080e1",
+          "previousDigest": "769b43a4567af0f1e2071af7cc42d11a5fb6b9e4a41a7935dbfbbd4e38ca988d",
+          "photoDigest": "769b43a4567af0f1e2071af7cc42d11a5fb6b9e4a41a7935dbfbbd4e38ca988d",
+          "preserved": true,
+          "image": [
+            96,
+            96
+          ]
+        },
+        {
+          "at": "2026-12-17T19:52:57.798Z",
+          "elapsedMs": 21,
+          "file": "unsupported.gif",
+          "bytes": 2396,
+          "w": 96,
+          "h": 96,
+          "pixels": 9216,
+          "type": "image/gif",
+          "hash": "ab397bb5940caae46c29f62d83c9e556fc7ccea94473b4e8024e76c1b0e99040",
+          "before": "7d0c3e82-66af-4259-84ec-cbe43cb080e1",
+          "contentType": "application/json",
+          "code": "unsupported_media_type",
+          "status": 415,
+          "expected": 415,
+          "requestId": "NPR6I52XUYP73KVUGXUP3ROBXG",
+          "after": "7d0c3e82-66af-4259-84ec-cbe43cb080e1",
+          "previousDigest": "769b43a4567af0f1e2071af7cc42d11a5fb6b9e4a41a7935dbfbbd4e38ca988d",
+          "photoDigest": "769b43a4567af0f1e2071af7cc42d11a5fb6b9e4a41a7935dbfbbd4e38ca988d",
+          "preserved": true,
+          "image": [
+            96,
+            96
+          ]
+        },
+        {
+          "at": "2026-12-17T19:52:58.051Z",
+          "elapsedMs": 36,
+          "file": "side-2048.png",
+          "bytes": 1152,
+          "w": 2048,
+          "h": 128,
+          "pixels": 262144,
+          "type": "image/png",
+          "hash": "e01ee49a5e8705d8de37bfef07a23f5649ff81297f8ce5aa158a3ec62b3eeb2c",
+          "before": "7d0c3e82-66af-4259-84ec-cbe43cb080e1",
+          "contentType": "application/json",
+          "status": 200,
+          "expected": 200,
+          "requestId": "OBTK2NRGFZZBNU27CKPROEK44L",
+          "after": "7ea383ac-457f-4643-85e9-da2499b8819b",
+          "previousDigest": "769b43a4567af0f1e2071af7cc42d11a5fb6b9e4a41a7935dbfbbd4e38ca988d",
+          "photoDigest": "7be412c8ee671ebf2351bf29169176c8695436871bb0a233ef32739f63be73da",
+          "preserved": false,
+          "image": [
+            2048,
+            128
+          ]
+        },
+        {
+          "at": "2026-12-17T19:52:58.286Z",
+          "elapsedMs": 19,
+          "file": "side-2049.png",
+          "bytes": 1152,
+          "w": 2049,
+          "h": 128,
+          "pixels": 262272,
+          "type": "image/png",
+          "hash": "757df486d8758efdeae5bf8896905a854febb1a8013389cb86b0c8fd3f61fdb9",
+          "before": "7ea383ac-457f-4643-85e9-da2499b8819b",
+          "contentType": "application/json",
+          "code": "validation_error",
+          "status": 422,
+          "expected": 422,
+          "requestId": "SJR7RYD27I6AINDVHYJFZR5X7O",
+          "after": "7ea383ac-457f-4643-85e9-da2499b8819b",
+          "previousDigest": "7be412c8ee671ebf2351bf29169176c8695436871bb0a233ef32739f63be73da",
+          "photoDigest": "7be412c8ee671ebf2351bf29169176c8695436871bb0a233ef32739f63be73da",
+          "preserved": true,
+          "image": [
+            2048,
+            128
+          ]
+        },
+        {
+          "at": "2026-12-17T19:52:58.555Z",
+          "elapsedMs": 40,
+          "file": "area-1048576.png",
+          "bytes": 5344,
+          "w": 1024,
+          "h": 1024,
+          "pixels": 1048576,
+          "type": "image/png",
+          "hash": "6a72cf40c769ad88dca2a34561d5654f27431bc466381cdc41fb3448a78b09d6",
+          "before": "7ea383ac-457f-4643-85e9-da2499b8819b",
+          "contentType": "application/json",
+          "status": 200,
+          "expected": 200,
+          "requestId": "AMIPKQU24PV5KUZEZQGA6G6PJQ",
+          "after": "93bbfcd6-f2b7-4fac-a459-b89115040173",
+          "previousDigest": "7be412c8ee671ebf2351bf29169176c8695436871bb0a233ef32739f63be73da",
+          "photoDigest": "1e0a514cce0049873b95afaa0f047d24c09e0b4000750a2bfb12c45bfca80706",
+          "preserved": false,
+          "image": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "at": "2026-12-17T19:52:58.815Z",
+          "elapsedMs": 22,
+          "file": "area-1049600.png",
+          "bytes": 5344,
+          "w": 1025,
+          "h": 1024,
+          "pixels": 1049600,
+          "type": "image/png",
+          "hash": "9a643c769299a0e10d8a375d19b768e2df9a704e0e830315ea8d7b8ce75fb09e",
+          "before": "93bbfcd6-f2b7-4fac-a459-b89115040173",
+          "contentType": "application/json",
+          "code": "validation_error",
+          "status": 422,
+          "expected": 422,
+          "requestId": "QCRDZ326YXPIG3JNCVGQ5PB7FG",
+          "after": "93bbfcd6-f2b7-4fac-a459-b89115040173",
+          "previousDigest": "1e0a514cce0049873b95afaa0f047d24c09e0b4000750a2bfb12c45bfca80706",
+          "photoDigest": "1e0a514cce0049873b95afaa0f047d24c09e0b4000750a2bfb12c45bfca80706",
+          "preserved": true,
+          "image": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "end": "2026-12-17T19:52:59.201Z"
+    },
+    {
+      "name": "both",
+      "w": 1440,
+      "at": "2026-12-17T19:52:59.342Z",
+      "result": "PASS",
+      "user": "3ed83162-a23e-4420-a492-50f6a796aa74",
+      "peer": "5bbd6350-bb2d-4f12-803a-08b52c4c70b3",
+      "steps": [
+        {
+          "label": "A initials",
+          "initial": true,
+          "version": null,
+          "at": "2026-12-17T19:53:24.368Z"
+        },
+        {
+          "label": "B initial",
+          "images": [],
+          "initial": true,
+          "at": "2026-12-17T19:53:24.731Z"
+        },
+        {
+          "label": "A red",
+          "code": 200,
+          "version": "0b5c00ab-e32c-44d1-ae84-1055786b2432",
+          "images": [
+            [
+              96,
+              96,
+              "red"
+            ]
+          ],
+          "file": "avatar-red.png",
+          "bytes": 218,
+          "hash": "769b43a4567af0f1e2071af7cc42d11a5fb6b9e4a41a7935dbfbbd4e38ca988d",
+          "at": "2026-12-17T19:53:25.159Z"
+        },
+        {
+          "label": "B contacts-red",
+          "images": [
+            [
+              96,
+              96,
+              "red"
+            ]
+          ],
+          "initial": false,
+          "at": "2026-12-17T19:53:25.507Z"
+        },
+        {
+          "label": "B chat-red",
+          "images": [
+            [
+              96,
+              96,
+              "red"
+            ],
+            [
+              96,
+              96,
+              "red"
+            ]
+          ],
+          "initial": false,
+          "at": "2026-12-17T19:53:25.765Z"
+        },
+        {
+          "label": "B full-screen red",
+          "color": "red",
+          "visible": true,
+          "closed": true,
+          "at": "2026-12-17T19:53:26.177Z"
+        },
+        {
+          "label": "B verified bytes red",
+          "version": "0b5c00ab-e32c-44d1-ae84-1055786b2432",
+          "hash": "769b43a4567af0f1e2071af7cc42d11a5fb6b9e4a41a7935dbfbbd4e38ca988d",
+          "at": "2026-12-17T19:53:26.199Z"
+        },
+        {
+          "label": "A blue",
+          "code": 200,
+          "version": "8f474ce4-980e-4c85-9261-275d62f0f252",
+          "images": [
+            [
+              96,
+              96,
+              "blue"
+            ]
+          ],
+          "file": "avatar-blue.jpg",
+          "bytes": 740,
+          "hash": "5f8562789108a8296bdfa55232033e23c4f2601d2a0c065e4320885af051d7ba",
+          "at": "2026-12-17T19:53:26.639Z"
+        },
+        {
+          "label": "B contacts-blue",
+          "images": [
+            [
+              96,
+              96,
+              "blue"
+            ]
+          ],
+          "initial": false,
+          "at": "2026-12-17T19:53:26.864Z"
+        },
+        {
+          "label": "B chat-blue",
+          "images": [
+            [
+              96,
+              96,
+              "blue"
+            ],
+            [
+              96,
+              96,
+              "blue"
+            ]
+          ],
+          "initial": false,
+          "at": "2026-12-17T19:53:27.104Z"
+        },
+        {
+          "label": "B full-screen blue",
+          "color": "blue",
+          "visible": true,
+          "closed": true,
+          "at": "2026-12-17T19:53:27.345Z"
+        },
+        {
+          "label": "B verified bytes blue",
+          "version": "8f474ce4-980e-4c85-9261-275d62f0f252",
+          "hash": "5f8562789108a8296bdfa55232033e23c4f2601d2a0c065e4320885af051d7ba",
+          "at": "2026-12-17T19:53:27.367Z"
+        },
+        {
+          "label": "interruption",
+          "clientAbort": 1,
+          "alert": "Ошибка загрузки\n\nЗагрузка фотографии не удалась. Попробуйте еще раз",
+          "at": "2026-12-17T19:53:27.588Z"
+        },
+        {
+          "label": "B unchanged",
+          "images": [
+            [
+              96,
+              96,
+              "blue"
+            ],
+            [
+              96,
+              96,
+              "blue"
+            ]
+          ],
+          "initial": false,
+          "at": "2026-12-17T19:53:28.103Z"
+        },
+        {
+          "label": "old version stable",
+          "version": "8f474ce4-980e-4c85-9261-275d62f0f252",
+          "at": "2026-12-17T19:53:28.179Z"
+        },
+        {
+          "label": "A retry",
+          "code": 200,
+          "version": "299ff6ea-d1e1-4120-9cb6-e9926f776036",
+          "images": [
+            [
+              96,
+              96,
+              "red"
+            ]
+          ],
+          "file": "avatar-red.png",
+          "bytes": 218,
+          "hash": "769b43a4567af0f1e2071af7cc42d11a5fb6b9e4a41a7935dbfbbd4e38ca988d",
+          "at": "2026-12-17T19:53:29.162Z"
+        },
+        {
+          "label": "B contacts-retry",
+          "images": [
+            [
+              96,
+              96,
+              "red"
+            ]
+          ],
+          "initial": false,
+          "at": "2026-12-17T19:53:29.398Z"
+        },
+        {
+          "label": "B chat-retry",
+          "images": [
+            [
+              96,
+              96,
+              "red"
+            ],
+            [
+              96,
+              96,
+              "red"
+            ]
+          ],
+          "initial": false,
+          "at": "2026-12-17T19:53:29.759Z"
+        },
+        {
+          "label": "B full-screen retry",
+          "color": "red",
+          "visible": true,
+          "closed": true,
+          "at": "2026-12-17T19:53:29.998Z"
+        },
+        {
+          "label": "B verified bytes retry",
+          "version": "299ff6ea-d1e1-4120-9cb6-e9926f776036",
+          "hash": "769b43a4567af0f1e2071af7cc42d11a5fb6b9e4a41a7935dbfbbd4e38ca988d",
+          "at": "2026-12-17T19:53:30.020Z"
+        },
+        {
+          "label": "normal switch",
+          "version": null,
+          "initial": true,
+          "at": "2026-12-17T19:53:30.843Z"
+        }
+      ],
+      "end": "2026-12-17T19:53:30.992Z"
+    },
+    {
+      "name": "switchMobile",
+      "w": 360,
+      "at": "2026-12-17T19:53:31.142Z",
+      "result": "PASS",
+      "user": "c07e6d75-a1bc-451a-a160-49f71dd8691c",
+      "aServer": 200,
+      "logout": 204,
+      "bBefore": true,
+      "delivered": 200,
+      "after": {
+        "image": null,
+        "disabled": false,
+        "initial": true,
+        "dialog": false,
+        "loading": false,
+        "alert": null
+      },
+      "bAfter": true,
+      "peer": "04b1141e-f34e-40a0-87f2-cdddf81f95a3",
+      "flashes": false,
+      "end": "2026-12-17T19:53:45.547Z"
+    },
+    {
+      "name": "switchDesktop",
+      "w": 1440,
+      "at": "2026-12-17T19:53:45.738Z",
+      "result": "PASS",
+      "user": "48643c00-ced4-4ff8-88c0-342089ff4d7a",
+      "aServer": 200,
+      "logout": 204,
+      "bBefore": true,
+      "delivered": 200,
+      "after": {
+        "image": null,
+        "disabled": false,
+        "initial": true,
+        "dialog": false,
+        "loading": false,
+        "alert": null
+      },
+      "bAfter": true,
+      "peer": "d287e11d-e2a2-49b8-83b3-366ebbca9e0e",
+      "flashes": false,
+      "end": "2026-12-17T19:53:59.656Z"
+    }
+  ],
+  "cd": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:52:31.113Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "browser": "159.0.8154.59",
+  "finished": "2026-12-17T19:53:59.821Z",
+  "endDeploy": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:54:18.272Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  }
+}

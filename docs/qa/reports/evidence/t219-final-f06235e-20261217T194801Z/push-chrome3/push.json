@@ -1,0 +1,81 @@
+{
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "started": "2026-12-17T20:03:28.838Z",
+  "result": "INCOMPLETE",
+  "provider": "chrome",
+  "steps": [
+    {
+      "at": "2026-12-17T20:03:33.360Z",
+      "what": "initial"
+    },
+    {
+      "at": "2026-12-17T20:03:37.591Z",
+      "what": "registration"
+    }
+  ],
+  "network": [
+    {
+      "at": "2026-12-17T20:03:33.295Z",
+      "method": "GET",
+      "status": 200
+    },
+    {
+      "at": "2026-12-17T20:03:37.258Z",
+      "method": "PUT",
+      "status": 204
+    },
+    {
+      "at": "2026-12-17T20:03:37.282Z",
+      "method": "GET",
+      "status": 200
+    }
+  ],
+  "release": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T20:03:31.153Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "browser": "159.0.8154.59",
+  "initial": {
+    "permission": "granted",
+    "active": "activated",
+    "controlled": true,
+    "subscription": false,
+    "notifications": 0,
+    "at": "2026-12-17T20:03:33.360Z",
+    "enabled": true,
+    "registrations": 0
+  },
+  "register": {
+    "permission": "granted",
+    "active": "activated",
+    "controlled": true,
+    "subscription": true,
+    "notifications": 0,
+    "at": "2026-12-17T20:03:37.404Z",
+    "enabled": true,
+    "registrations": 1
+  },
+  "feedback": [
+    "Звук фоновых уведомлений задаёт система."
+  ],
+  "chat": "e02b1dae-32e7-4833-b6d5-f16680b52a08",
+  "error": [
+    "Error",
+    "push.cjs:58",
+    "background"
+  ],
+  "logout": "failed",
+  "endRelease": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T20:04:19.715Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "end": "2026-12-17T20:04:19.715Z"
+}

@@ -1,0 +1,20 @@
+{
+  "utc": "2026-12-17T21:23:19.7967996Z",
+  "model": "CPH2801",
+  "android": "16",
+  "versionName": "0.1.4",
+  "apkLength": 3680799,
+  "fileSHA256": "bbe0a613043d680e9bf91f1be76d47dd5770ff7159ae63fe7e0f659da2648d0b",
+  "installedSHA256": "bbe0a613043d680e9bf91f1be76d47dd5770ff7159ae63fe7e0f659da2648d0b",
+  "assetlinks": "https://staging.tidingm.ru/.well-known/assetlinks.json",
+  "matched": true,
+  "verificationTool": "Google apksig 8.8.2",
+  "signer": {
+    "verified": true,
+    "scheme2": true,
+    "scheme3": true,
+    "packageName": "ru.tidingm.staging",
+    "versionCode": 5,
+    "certificateSHA256": "A2:7A:AF:CE:C6:E9:D3:83:D8:CA:B9:25:5D:7F:01:89:C4:9A:A5:EE:45:1D:94:30:8F:90:61:9E:BC:D6:3B:A5"
+  }
+}

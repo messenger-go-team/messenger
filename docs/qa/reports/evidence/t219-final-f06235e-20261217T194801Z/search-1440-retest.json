@@ -1,0 +1,37 @@
+{
+  "started": "2026-12-17T19:58:36.403Z",
+  "revision": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "fixture": "existing synthetic QA pair, no message creation",
+  "checks": [
+    {
+      "id": "old-search-1440",
+      "start": "2026-12-17T19:58:41.278Z",
+      "result": "INCOMPLETE",
+      "error": "Error",
+      "end": "2026-12-17T19:58:41.337Z"
+    }
+  ],
+  "begin": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:58:39.323Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  },
+  "available": {
+    "count": 76,
+    "min": 1,
+    "max": 76,
+    "target": 1
+  },
+  "finish": "2026-12-17T19:58:42.022Z",
+  "endRelease": {
+    "run": 50134325036,
+    "job": 154589833638,
+    "at": "2026-12-17T19:08:58Z",
+    "deploymentId": 8642699889,
+    "atChecked": "2026-12-17T19:58:44.720Z",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33"
+  }
+}

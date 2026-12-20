@@ -1,0 +1,145 @@
+{
+  "revision": "0297ce36f6ee537adfd15a16a715a4e107f342c6",
+  "origin": "https://staging.tidingm.ru",
+  "at": "2026-12-15T18:56:20.834Z",
+  "observations": [
+    {
+      "step": "one message",
+      "at": "2026-12-15T18:56:35.395Z",
+      "id": "468e173b-215b-42c1-a92f-8db89d72cc68",
+      "sizes": [
+        524288,
+        524289,
+        10485760
+      ],
+      "files": [
+        {
+          "name": "preview-524288.png",
+          "sha256": "8448d1641507fd13bd9442af63d821edbf7ae2404bdb80b0253c96f624efffb0"
+        },
+        {
+          "name": "preview-524289.png",
+          "sha256": "967f9b4417dc9cd51efc2cf630eca4a93a37c51d3515801c5805511b5cda9252"
+        },
+        {
+          "name": "preview-10485760.png",
+          "sha256": "d8c1f39434b20eeb736e7cd1c6bd0a922435cd41f3e4805511e457fc4bc236b5"
+        }
+      ]
+    },
+    {
+      "step": "automatic",
+      "at": "2026-12-15T18:56:35.945Z",
+      "bytes": 524288,
+      "buttons": 2,
+      "downloads": 2
+    },
+    {
+      "step": "manual",
+      "at": "2026-12-15T18:56:36.082Z",
+      "size": 524289,
+      "loaded": 2
+    },
+    {
+      "step": "manual",
+      "at": "2026-12-15T18:56:37.457Z",
+      "size": 10485760,
+      "loaded": 3
+    },
+    {
+      "step": "decoded",
+      "at": "2026-12-15T18:56:37.532Z",
+      "sizes": [
+        [
+          96,
+          96
+        ],
+        [
+          96,
+          96
+        ],
+        [
+          96,
+          96
+        ]
+      ]
+    },
+    {
+      "step": "notification sound switches persisted",
+      "at": "2026-12-15T18:56:37.994Z",
+      "initial": [
+        true,
+        true
+      ],
+      "afterReload": [
+        false,
+        false
+      ]
+    },
+    {
+      "step": "logout",
+      "at": "2026-12-15T18:56:38.366Z",
+      "A": 204,
+      "B": 204
+    }
+  ],
+  "responses": [
+    {
+      "at": "2026-12-15T18:56:35.236Z",
+      "path": "/chats/623c60cc-e971-4b51-90ba-1c603a565628/attachments/e36c6384-2e1f-480e-9408-53f5f2d2d00e",
+      "status": 200,
+      "type": "application/octet-stream"
+    },
+    {
+      "at": "2026-12-15T18:56:35.696Z",
+      "path": "/chats/623c60cc-e971-4b51-90ba-1c603a565628/attachments/e36c6384-2e1f-480e-9408-53f5f2d2d00e",
+      "status": 200,
+      "type": "application/octet-stream"
+    },
+    {
+      "at": "2026-12-15T18:56:36.008Z",
+      "path": "/chats/623c60cc-e971-4b51-90ba-1c603a565628/attachments/8461f82c-4703-4061-8620-60e81a64360d",
+      "status": 200,
+      "type": "application/octet-stream"
+    },
+    {
+      "at": "2026-12-15T18:56:36.148Z",
+      "path": "/chats/623c60cc-e971-4b51-90ba-1c603a565628/attachments/86f11160-936a-484f-9fcc-ed0d3c667e26",
+      "status": 200,
+      "type": "application/octet-stream"
+    }
+  ],
+  "result": "PASS",
+  "deploy": {
+    "run": 49591753558,
+    "job": 152710910903,
+    "at": "2026-12-15T16:39:06Z",
+    "deploymentId": 8574053667,
+    "atChecked": "2026-12-15T18:56:28.289Z",
+    "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+  },
+  "browser": "159.0.8154.59",
+  "assets": {
+    "/app/index.html": {
+      "sha256": "cb2a320877ef4370298a676215afa6e5dcf27e75e603b744506293d060cc578f",
+      "at": "2026-12-15T18:56:31.450Z"
+    },
+    "/app/assets/index-B2sI1iET.css": {
+      "sha256": "fd73e8c067359166ceed9aa2a70b741c9062744539e766abe2d26f6de8c62d1b",
+      "at": "2026-12-15T18:56:31.451Z"
+    },
+    "/app/assets/index-iSDH0I-W.js": {
+      "sha256": "99d888f9ce5dff93310f6f4db65998e1c7b77ed98d4b6a00b18c49c5e122c48c",
+      "at": "2026-12-15T18:56:31.486Z"
+    }
+  },
+  "until": "2026-12-15T18:56:38.580Z",
+  "endDeploy": {
+    "run": 49591753558,
+    "job": 152710910903,
+    "at": "2026-12-15T16:39:06Z",
+    "deploymentId": 8574053667,
+    "atChecked": "2026-12-15T18:56:40.342Z",
+    "sha": "0297ce36f6ee537adfd15a16a715a4e107f342c6"
+  }
+}
