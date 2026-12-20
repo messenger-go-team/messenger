@@ -1,0 +1,73 @@
+{
+  "target": "T253",
+  "environment": "Compik Windows staging",
+  "started_utc": "2026-12-19T00:56:45.441Z",
+  "revision": "0bb01db2306223b0479f33ef9502f599d989fdff",
+  "revision_evidence": "Frontend byte match with CI artifact 17230996281",
+  "status": "PASS",
+  "checks": {
+    "registration": [
+      201,
+      201
+    ],
+    "login": [
+      {
+        "auth": 200,
+        "me": 200,
+        "ms": 1217.64
+      },
+      {
+        "auth": 200,
+        "me": 200,
+        "ms": 288.16
+      }
+    ],
+    "attachments_limits_http": 200,
+    "personal_chat": [
+      201,
+      200
+    ],
+    "text_ack_new": {
+      "visible_ms": 129.4,
+      "matching_ack_seq": true,
+      "wss_pair": true
+    },
+    "upload": {
+      "status": 201,
+      "bytes": 2171,
+      "sha256": "f004c2e277b0d10f4816894581cbd26f04892e30a1e687cdfe3fa359f1e8576c",
+      "ms": 567.39
+    },
+    "receiving_thumbnail": {
+      "visible_ms": 841.66,
+      "decoded": true
+    },
+    "reload_history": {
+      "status": 200,
+      "text_count": 1,
+      "photo_count": 1,
+      "ms": 248.27
+    },
+    "viewer": {
+      "status": 200,
+      "original_hash_matches": true,
+      "ms": 107.5
+    },
+    "download": {
+      "filename_ok": true,
+      "bytes": 2171,
+      "sha256": "f004c2e277b0d10f4816894581cbd26f04892e30a1e687cdfe3fa359f1e8576c",
+      "ms": 334.57
+    }
+  },
+  "frontend_before": {
+    "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+    "ms": 11706.01
+  },
+  "browser": "159.0.8154.108",
+  "frontend_after": {
+    "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+    "ms": 277.93
+  },
+  "finished_utc": "2026-12-19T00:57:08.429Z"
+}

@@ -1,0 +1,49 @@
+{
+  "begin": "2026-12-20T17:58:41.606Z",
+  "end": "2026-12-20T17:58:44.585Z",
+  "stage": "https://staging.tidingm.ru",
+  "revision": "f6edc84306ed4f7dd7fd29b08bfda9e5b31b9b1c",
+  "deploymentId": 8706126536,
+  "deploymentAt": "2026-12-20T14:36:13Z",
+  "deploymentLog": "https://github.com/messenger-go-team/messenger/actions/runs/50638240309",
+  "status": "success",
+  "artifact": 17370851674,
+  "archiveSha256": "94307a4fa88863bc04b05da6e22253f4e4d281025db415ba269d54ab3cab2434",
+  "checks": [
+    {
+      "path": "/app/",
+      "status": 200,
+      "bytes": 584,
+      "sha256": "c3b322016b9f04cca1b8ee23fa8c120530c2ca8595f07fac8b55cb43c4779a63",
+      "utc": "2026-12-20T17:58:44.083Z"
+    },
+    {
+      "path": "/app/sw.js",
+      "status": 200,
+      "bytes": 9598,
+      "sha256": "68ac4f7123378fb0a4cfed4b5de4a14a5a6b238ab6125a87480b07f16b8a5c49",
+      "utc": "2026-12-20T17:58:44.168Z"
+    },
+    {
+      "path": "/app/manifest.webmanifest",
+      "status": 200,
+      "bytes": 651,
+      "sha256": "8ba9be768ad55629cb72f0023b15889e2f883a3acf9713f3d211f69334a067ad",
+      "utc": "2026-12-20T17:58:44.235Z"
+    },
+    {
+      "path": "/app/assets/index-DDNiSj2X.js",
+      "status": 200,
+      "bytes": 747235,
+      "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+      "utc": "2026-12-20T17:58:44.439Z"
+    },
+    {
+      "path": "/app/assets/index-HahPu4Kn.css",
+      "status": 200,
+      "bytes": 121006,
+      "sha256": "f708a37e1410c5943ec26141c7955e7e83370fe90f5b1566b098d61b86dfba32",
+      "utc": "2026-12-20T17:58:44.585Z"
+    }
+  ]
+}

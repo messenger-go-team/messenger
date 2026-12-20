@@ -1,0 +1,41 @@
+{
+  "scope": "Compik / Windows, physical WLAN. Events limited to the test time; interface/network IDs omitted.",
+  "events": [
+    {
+      "Id": 10001,
+      "ProviderName": "Microsoft-Windows-NetworkProfile",
+      "utc": "2026-12-18T14:50:59.6694192Z"
+    },
+    {
+      "Id": 8003,
+      "ProviderName": "Microsoft-Windows-WLAN-AutoConfig",
+      "utc": "2026-12-18T14:51:00.1990184Z"
+    },
+    {
+      "Id": 8001,
+      "ProviderName": "Microsoft-Windows-WLAN-AutoConfig",
+      "utc": "2026-12-18T14:52:09.8420487Z"
+    },
+    {
+      "Id": 10000,
+      "ProviderName": "Microsoft-Windows-NetworkProfile",
+      "utc": "2026-12-18T14:52:09.8783727Z"
+    }
+  ],
+  "wifiDisconnectedSeconds": 69.643,
+  "operator": {
+    "method": "Manual launch from the existing Windows Start shortcut with Wi-Fi off",
+    "observation": "Открылась Tiding с сообщением об отсутствии сети",
+    "source": "Operator confirmation in QA session",
+    "explicitlyTimedLaunch": false
+  },
+  "network": {
+    "testChromeProcessOnly": true,
+    "scope": "staging.tidingm.ru",
+    "mode": "Transparent local TCP relay in online mode. Browser TLS end-to-end. No HTTP payload inspection.",
+    "closedByTestDuringPhysicalOutage": false,
+    "localConnectEventsDuringWlanOutage": 12,
+    "notes": "TCP events do not establish successful TLS or HTTP. No network byte count or navigation timing claimed."
+  },
+  "freshCheck": "The registration and 23 cached file hashes were checked on both sides of this interval."
+}

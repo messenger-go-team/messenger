@@ -1,0 +1,32 @@
+{
+  "t0": "2026-12-18T15:12:10.303Z",
+  "t1": "2026-12-18T15:12:10.572Z",
+  "phase": "direct-connection",
+  "appId": "cdiohopijjblmeepjafkbcnjgenefjmg",
+  "profile": "Default",
+  "registration": {
+    "registrationId": 13,
+    "scope": "https://staging.tidingm.ru/app/",
+    "scriptURL": "https://staging.tidingm.ru/app/sw.js",
+    "versionId": 41,
+    "isActive": true,
+    "resourceId": 91,
+    "scriptResourceSize": 9598,
+    "registrationSHA256": "68ac4f7123378fb0a4cfed4b5de4a14a5a6b238ab6125a87480b07f16b8a5c49"
+  },
+  "cache": "tiding-shell-d4bd901da570",
+  "cacheCount": 1,
+  "precacheCount": 23,
+  "entries": 23,
+  "size": 1308479,
+  "listingSHA256": "a3354a81624283057d3a312bd4509b4a8b6ba674c78d8f7dc77470d1d804a1f3",
+  "registrationMatchesSW": true,
+  "doubleRead": true,
+  "artifact": 17230996281,
+  "archiveSHA256": "8d979bcb739ae1558b254ebb977438ff22bd7c747582502a013f1a93960a2e94",
+  "build": "0bb01db2306223b0479f33ef9502f599d989fdff",
+  "workerMatchesArchive": true,
+  "allEntriesMatchArchive": true,
+  "privateEndpoints": [],
+  "indexBytes": 584
+}

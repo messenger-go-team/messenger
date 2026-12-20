@@ -1,0 +1,10 @@
+{
+  "startedUtc": "2026-12-18T15:02:10.3508819Z",
+  "endUtc": "2026-12-18T15:02:10.5695296Z",
+  "method": "GET",
+  "path": "/app/sw.js",
+  "source": "Separate TLS probe via the same local TCP relay after Wi-Fi restore",
+  "status": 200,
+  "sha256": "68ac4f7123378fb0a4cfed4b5de4a14a5a6b238ab6125a87480b07f16b8a5c49",
+  "matchesCI": true
+}
