@@ -351,10 +351,12 @@ for (const op of groupLinkOps) {
   assert.ok(op.responses[404]);
   assert.ok(op.responses[503]);
   for (const [status, value] of Object.entries(op.responses)) {
-    if (!status.startsWith("2")) continue;
+    assert.match(status, /^[245][0-9][0-9]$/);
     const response = value.$ref ? resolveReference(planned, value.$ref) : value;
     const cache = response.headers["Cache-Control"];
-    assert.equal(resolveReference(planned, cache.$ref).schema.const, "private, no-store");
+    const policy = resolveReference(planned, cache.$ref);
+    assert.equal(policy.required, true);
+    assert.equal(policy.schema.const, "private, no-store");
     if (response.content["application/json"]) {
       ajv.compile(absoluteRefs(response.content["application/json"].schema, planned));
     }
@@ -450,4 +452,48 @@ for (const [input, expected] of [
   [{ currentLink: false, acceptedPeriod: "first", activePeriod: "first" }, [404, false]],
 ]) assert.deepEqual(joinGroup(input), expected);
 
+
+function transitionLink(state, action) {
+  switch (action.kind) {
+    case "open":
+      return { user: state.user, pending: state.user ? null : action.token,
+        view: state.user ? { token: action.token, owner: state.user, generation: action.generation } : null,
+        data: false };
+    case "login":
+      return { user: action.user, pending: null,
+        view: !state.user && state.pending
+          ? { token: state.pending, owner: action.user, generation: action.generation }
+          : state.user === action.user ? state.view : null,
+        data: state.user === action.user && state.data };
+    case "logout":
+    case "cancel":
+      return { user: null, pending: null, view: null, data: false };
+    case "response":
+      return state.view && action.generation === state.view.generation && action.user === state.view.owner
+        ? { ...state, data: true } : state;
+    default:
+      throw new Error("Unexpected link transition");
+  }
+}
+const noLink = { user: null, pending: null, view: null, data: false };
+const guest = transitionLink(noLink, { kind: "open", token, generation: 1 });
+assert.equal(guest.pending, token);
+assert.equal(guest.view, null, "no group request before initial login");
+assert.deepEqual(transitionLink(guest, { kind: "cancel" }), noLink);
+const accountA = transitionLink(guest, { kind: "login", user: actor, generation: 2 });
+assert.deepEqual(accountA.view, { token, owner: actor, generation: 2 });
+assert.equal(accountA.pending, null, "consume pending link only on initial guest login");
+const activeA = transitionLink(accountA, { kind: "response", user: actor, generation: 2 });
+assert.equal(activeA.data, true);
+const loggedOut = transitionLink(activeA, { kind: "logout" });
+assert.deepEqual(loggedOut, noLink);
+for (const previous of [activeA, loggedOut]) {
+  const accountB = transitionLink(previous, { kind: "login", user: other, generation: 3 });
+  assert.deepEqual(accountB, { user: other, pending: null, view: null, data: false });
+  assert.deepEqual(transitionLink(accountB, { kind: "response", user: actor, generation: 2 }), accountB);
+  const reopened = transitionLink(accountB, { kind: "open", token, generation: 4 });
+  assert.deepEqual(reopened.view, { token, owner: other, generation: 4 });
+  assert.equal(transitionLink(reopened, { kind: "response", user: actor, generation: 2 }).data, false);
+  assert.equal(transitionLink(reopened, { kind: "response", user: other, generation: 4 }).data, true);
+}
 console.log("Planned group-link authorization, revocation and schema controls passed (fixtures only)");

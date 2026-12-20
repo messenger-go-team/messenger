@@ -231,11 +231,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/OpenGroupPreview'
         '401':
-          $ref: './history.yaml#/components/responses/Unauthorized'
+          $ref: '#/components/responses/GroupLinkUnauthorized'
         '404':
-          $ref: '#/components/responses/GroupNotFound'
+          $ref: '#/components/responses/GroupLinkNotFound'
         '503':
-          $ref: './history.yaml#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/GroupLinkUnavailable'
 
   /chats/groups/{chat_id}/link:
     parameters:
@@ -254,17 +254,17 @@ paths:
         '200':
           $ref: '#/components/responses/CurrentGroupLink'
         '401':
-          $ref: './history.yaml#/components/responses/Unauthorized'
+          $ref: '#/components/responses/GroupLinkUnauthorized'
         '403':
-          $ref: '#/components/responses/GroupOwnerRequired'
+          $ref: '#/components/responses/GroupLinkOwnerRequired'
         '404':
-          $ref: '#/components/responses/GroupNotFound'
+          $ref: '#/components/responses/GroupLinkNotFound'
         '409':
           $ref: '#/components/responses/GroupLinkTypeConflict'
         '422':
-          $ref: '#/components/responses/InvalidGroupId'
+          $ref: '#/components/responses/GroupLinkInvalidGroupId'
         '503':
-          $ref: './history.yaml#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/GroupLinkUnavailable'
     post:
       operationId: rotateOpenGroupLink
       tags: [GroupLinks]
@@ -294,17 +294,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/GroupLinkState'
         '401':
-          $ref: './history.yaml#/components/responses/Unauthorized'
+          $ref: '#/components/responses/GroupLinkUnauthorized'
         '403':
-          $ref: '#/components/responses/GroupOwnerRequired'
+          $ref: '#/components/responses/GroupLinkOwnerRequired'
         '404':
-          $ref: '#/components/responses/GroupNotFound'
+          $ref: '#/components/responses/GroupLinkNotFound'
         '409':
           $ref: '#/components/responses/RotateGroupLinkConflict'
         '422':
           $ref: '#/components/responses/GroupLinkValidation'
         '503':
-          $ref: './history.yaml#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/GroupLinkUnavailable'
 
   /chats/groups/{chat_id}/join:
     post:
@@ -330,15 +330,15 @@ paths:
         '201':
           $ref: '#/components/responses/GroupJoinResult'
         '401':
-          $ref: './history.yaml#/components/responses/Unauthorized'
+          $ref: '#/components/responses/GroupLinkUnauthorized'
         '404':
-          $ref: '#/components/responses/GroupNotFound'
+          $ref: '#/components/responses/GroupLinkNotFound'
         '409':
           $ref: '#/components/responses/GroupJoinConflict'
         '422':
           $ref: '#/components/responses/GroupJoinValidation'
         '503':
-          $ref: './history.yaml#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/GroupLinkUnavailable'
 
   /chats/groups/{chat_id}/messages:
     get:
@@ -370,13 +370,13 @@ paths:
               schema:
                 $ref: './history.yaml#/components/schemas/MessagePage'
         '401':
-          $ref: './history.yaml#/components/responses/Unauthorized'
+          $ref: '#/components/responses/GroupLinkUnauthorized'
         '404':
-          $ref: '#/components/responses/GroupNotFound'
+          $ref: '#/components/responses/GroupLinkNotFound'
         '422':
-          $ref: './history.yaml#/components/responses/ValidationError'
+          $ref: '#/components/responses/GroupLinkReadValidation'
         '503':
-          $ref: './history.yaml#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/GroupLinkUnavailable'
 
   /chats/groups/{chat_id}/messages/search:
     get:
@@ -412,13 +412,13 @@ paths:
               schema:
                 $ref: './history.yaml#/components/schemas/SearchPage'
         '401':
-          $ref: './history.yaml#/components/responses/Unauthorized'
+          $ref: '#/components/responses/GroupLinkUnauthorized'
         '404':
-          $ref: '#/components/responses/GroupNotFound'
+          $ref: '#/components/responses/GroupLinkNotFound'
         '422':
-          $ref: './history.yaml#/components/responses/ValidationError'
+          $ref: '#/components/responses/GroupLinkReadValidation'
         '503':
-          $ref: './history.yaml#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/GroupLinkUnavailable'
 
   /chats/groups/{chat_id}/attachments/{attachment_id}:
     get:
@@ -440,13 +440,13 @@ paths:
         '200':
           $ref: '#/components/responses/GroupAttachmentBytes'
         '401':
-          $ref: './history.yaml#/components/responses/Unauthorized'
+          $ref: '#/components/responses/GroupLinkUnauthorized'
         '404':
           $ref: '#/components/responses/GroupAttachmentNotFound'
         '422':
-          $ref: './history.yaml#/components/responses/ValidationError'
+          $ref: '#/components/responses/GroupLinkAttachmentValidation'
         '503':
-          $ref: './history.yaml#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/GroupLinkUnavailable'
 
   /chats/groups/{chat_id}/attachments/{attachment_id}/thumbnail:
     get:
@@ -466,13 +466,13 @@ paths:
         '200':
           $ref: '#/components/responses/GroupThumbnailBytes'
         '401':
-          $ref: './history.yaml#/components/responses/Unauthorized'
+          $ref: '#/components/responses/GroupLinkUnauthorized'
         '404':
           $ref: '#/components/responses/GroupAttachmentNotFound'
         '422':
-          $ref: './history.yaml#/components/responses/ValidationError'
+          $ref: '#/components/responses/GroupLinkAttachmentValidation'
         '503':
-          $ref: './history.yaml#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/GroupLinkUnavailable'
 components:
   securitySchemes:
     accessToken:
@@ -713,6 +713,125 @@ components:
               value:
                 code: invalid_membership_id
                 message: Передайте корректный идентификатор периода.
+    GroupLinkUnauthorized:
+      description: Отсутствует действующий access JWT.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: unauthorized
+          example:
+            code: unauthorized
+            message: Требуется действующий access-токен.
+    GroupLinkUnavailable:
+      description: History не может проверить актуальные права или получить данные.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: service_unavailable
+          example:
+            code: service_unavailable
+            message: Сервис временно недоступен.
+    GroupLinkNotFound:
+      description: Нет доступной группы или действующей ссылки.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: group_not_found
+          example:
+            code: group_not_found
+            message: Группа не найдена.
+    GroupLinkOwnerRequired:
+      description: Действующий участник не является владельцем доступной группы.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: group_owner_required
+          example:
+            code: group_owner_required
+            message: Действие доступно только владельцу группы.
+    GroupLinkInvalidGroupId:
+      description: Параметр chat_id не является UUID.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: invalid_group_id
+          example:
+            code: invalid_group_id
+            message: Передайте корректный идентификатор группы.
+    GroupLinkReadValidation:
+      description: Параметры запроса истории или поиска некорректны либо несовместимы.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: invalid_pagination
+          example:
+            code: invalid_pagination
+            message: Проверьте параметры запроса.
+    GroupLinkAttachmentValidation:
+      description: Параметр chat_id или attachment_id не является UUID.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: invalid_attachment_path
+          example:
+            code: invalid_attachment_path
+            message: Некорректный идентификатор чата или вложения.
     CurrentGroupLink:
       description: Текущая ссылка либо null, если её ещё не выпустили.
       headers:
@@ -780,6 +899,9 @@ components:
             format: binary
     GroupLinkTypeConflict:
       description: Владелец запросил ссылку для закрытой группы.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
       content:
         application/json:
           schema:
@@ -794,6 +916,9 @@ components:
             message: Ссылка недоступна для закрытой группы.
     RotateGroupLinkConflict:
       description: Закрытый тип группы или несовпадение ожидаемой ревизии.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
       content:
         application/json:
           schema:
@@ -814,6 +939,9 @@ components:
                 message: Ссылка уже изменилась.
     GroupLinkValidation:
       description: Некорректный UUID группы или тело команды.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
       content:
         application/json:
           schema:
@@ -834,6 +962,9 @@ components:
                 message: Некорректный запрос на перевыпуск ссылки.
     GroupJoinValidation:
       description: Некорректный UUID группы или ключ команды.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
       content:
         application/json:
           schema:
@@ -854,6 +985,9 @@ components:
                 message: Некорректный ключ команды.
     GroupJoinConflict:
       description: Принятая команда вступления относится к уже завершённому периоду.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
       content:
         application/json:
           schema:
@@ -868,6 +1002,9 @@ components:
             message: Операция вступления устарела.
     GroupAttachmentNotFound:
       description: Группа недоступна либо файл не найден в доступной группе.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
       content:
         application/json:
           schema:
