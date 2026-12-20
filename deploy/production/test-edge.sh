@@ -94,8 +94,13 @@ for mode in maintenance route; do
         printf "%s\n" "$missing_asset" | grep -q "HTTP/1.1 404"
         check_hsts "$missing_asset"
         for path in /me /me/avatar /chats/test/attachments; do
-          scheme=$(https_request "https://tidingm.ru$path")
+          scheme=$(https_request --fail "https://tidingm.ru$path")
           test "$scheme" = https
+          scheme=$(https_request --fail -H "X-Forwarded-Proto: http" "https://tidingm.ru$path")
+          if [ "$scheme" != https ]; then
+            printf "expected overwritten X-Forwarded-Proto on %s; got: %s\n" "$path" "$scheme" >&2
+            exit 1
+          fi
         done
       fi
       printf "PASS: HTTP/ACME, HTTPS and HSTS (HTTP status %s)\n" "$EXPECTED_STATUS"
