@@ -153,4 +153,26 @@ describe('AttachmentPicker', () => {
     await user.click(screen.getByRole('button', { name: 'Закрыть' }))
     expect(props.onClose).toHaveBeenCalledTimes(1)
   })
+
+  it('keeps a 4096 code-point caption with an emoji and clips 4097 code points (#417)', () => {
+    const props = { ...options(), maxCaptionLength: 4096 }
+    const caption4096 = `🙂${'Ж'.repeat(4094)}Ω`
+    const caption4097 = `🙂${'Ж'.repeat(4095)}Ω`
+    render(
+      <AttachmentPicker
+        {...props}
+        kind="file"
+        files={[{ ...failed, status: 'selected', error: null }]}
+        canSend
+      />,
+    )
+    const caption = screen.getByRole('textbox', { name: 'Добавить подпись' }) as HTMLInputElement
+
+    fireEvent.change(caption, { target: { value: caption4096 } })
+    expect(caption.maxLength).toBe(-1)
+    expect(props.onCaptionChange).toHaveBeenLastCalledWith(caption4096)
+
+    fireEvent.change(caption, { target: { value: caption4097 } })
+    expect(props.onCaptionChange).toHaveBeenLastCalledWith(`🙂${'Ж'.repeat(4095)}`)
+  })
 })

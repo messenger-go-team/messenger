@@ -45,6 +45,7 @@ import { ThreadPlaceholder } from '@/components/ScreenPlaceholders'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { clipToCodePoints, codePointLength } from '@/lib/codePoints'
 import { AttachmentPicker } from '@/features/attachments/AttachmentPicker'
 import { MessageAttachments } from '@/features/attachments/MessageAttachments'
 import {
@@ -1120,7 +1121,9 @@ export function ChatThread({
     ) {
       return 'Нет доступа к отправке сообщения'
     }
-    if (body.length > MAX_BODY_LENGTH) return `Сообщение не длиннее ${MAX_BODY_LENGTH} символов`
+    if (codePointLength(body) > MAX_BODY_LENGTH) {
+      return `Сообщение не длиннее ${MAX_BODY_LENGTH} символов`
+    }
     const transport = client.getSnapshot().transport
     if (transport === 'auth_failed' || transport === 'stopped') return 'Нет соединения для отправки'
     try {
@@ -1934,8 +1937,9 @@ export function ChatThread({
             onRetry={(key) => void attachmentDraft.retryFile(key)}
             onRetryLimits={() => void attachmentDraft.loadLimits()}
             onCaptionChange={(caption) => {
+              const next = clipToCodePoints(caption, MAX_BODY_LENGTH)
               setPickerState((current) =>
-                current ? { ...current, caption, sendError: null } : null,
+                current ? { ...current, caption: next, sendError: null } : null,
               )
             }}
             onSend={() => void sendAttachments()}
@@ -1945,14 +1949,13 @@ export function ChatThread({
             id={composerId}
             value={draft}
             onChange={(event) => {
-              const value = event.target.value
+              const value = clipToCodePoints(event.target.value, MAX_BODY_LENGTH)
               setDraft(value)
               setSendError(null)
               if (!accessBlocked) client?.setTyping(chatId, Boolean(value.trim()))
             }}
             onBlur={() => client?.setTyping(chatId, false)}
             placeholder="Сообщение"
-            maxLength={MAX_BODY_LENGTH}
             autoComplete="off"
             className={cn(
               'h-full min-h-0 min-w-0 flex-1 border-0 bg-transparent py-0 pr-3 pl-1 shadow-none focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent',
