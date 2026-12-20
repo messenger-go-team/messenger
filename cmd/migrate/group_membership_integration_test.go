@@ -173,8 +173,8 @@ func testHistoryGroupMembershipLockContention(t *testing.T) {
 				if err := migrateService("history", directionUp, 1, cfg); err != nil {
 					t.Fatal("migration did not succeed after reader committed:", err)
 				}
-				assertMigrationTestInt(t, db, "SELECT version FROM history_schema_migrations WHERE NOT dirty", 10)
-				if err := migrateService("history", directionDown, 1, cfg); err != nil {
+				assertMigrationTestInt(t, db, "SELECT version FROM history_schema_migrations WHERE NOT dirty", migrationTestVersion("history"))
+				if err := migrateService("history", directionDown, migrationTestVersion("history")-9, cfg); err != nil {
 					t.Fatal(err)
 				}
 			} else if err := migrateService("history", directionDown, 1, cfg); err != nil {
@@ -190,7 +190,7 @@ func applyHistoryV9ForGroupTest(t *testing.T, cfg databaseConfig) {
 	if err := migrateService("history", directionUp, 1, cfg); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrateService("history", directionDown, 1, cfg); err != nil {
+	if err := migrateService("history", directionDown, migrationTestVersion("history")-9, cfg); err != nil {
 		t.Fatal(err)
 	}
 }

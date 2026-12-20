@@ -527,6 +527,63 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /internal/users:
+    get:
+      operationId: findUserByUsernameInternal
+      tags: [Internal]
+      summary: Получить аккаунт по точному username
+      description: >-
+        Только для History по служебному credential, внешним Nginx не
+        публикуется. Поиск по ASCII lowercase, без префиксов и шаблонов.
+        Отсутствие результата подтверждает только JSON 404 user_not_found.
+        Некорректный параметр также даёт 404. Ответы не кешируются.
+      servers:
+        - url: http://auth:8080
+      security:
+        - internalServiceToken: []
+      parameters:
+        - name: username
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_]{3,32}$'
+      responses:
+        '200':
+          description: ID и исходное написание имени аккаунта.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, username]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  username:
+                    type: string
+                    pattern: '^[A-Za-z0-9_]{3,32}$'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Аккаунт не найден или указан некорректный параметр.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiError'
+                  - type: object
+                    properties:
+                      code:
+                        const: user_not_found
+        '500':
+          description: Поиск не завершился из-за внутренней ошибки.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+
 components:
   securitySchemes:
     accessToken:

@@ -48,6 +48,11 @@ func TestInternalLookupIntegration(t *testing.T) {
 		{"/internal/users/" + strings.ToUpper(user.ID), internalSecret, 200, true},
 		{"/internal/users/00000000-0000-0000-0000-000000000000", internalSecret, 404, false},
 		{"/internal/users/not-a-uuid", internalSecret, 404, false},
+		{"/internal/users?username=INTERNAL_1", internalSecret, 200, true},
+		{"/internal/users?username=internal_", internalSecret, 404, false},
+		{"/internal/users?username=INTERNAL_1&username=internal_1", internalSecret, 404, false},
+		{"/internal/users?username=INTERNAL_1", userJWT, 401, false},
+		{"/internal/users?username=INTERNAL_1", "", 401, false},
 		{"/me", internalSecret, 401, false},
 		{"/me", userJWT, 200, false},
 	} {
