@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/messenger-go-team/messenger/services/history/internal/chats"
+	"golang.org/x/sync/errgroup"
 )
 
 var (
@@ -51,19 +52,41 @@ func (s MembershipService) List(ctx context.Context, viewer, chat string) (Membe
 	if err != nil {
 		return Members{}, err
 	}
-	out := Members{Members: make([]Member, 0, len(periods))}
+	out := Members{Members: make([]Member, len(periods))}
 	for _, period := range periods {
-		user, err := s.Users.Lookup(ctx, period.UserID)
-		if err != nil {
-			return Members{}, err
-		}
 		if period.Role == "owner" {
 			out.OwnerID = period.UserID
+			break
 		}
-		out.Members = append(out.Members, Member{MembershipID: period.MembershipID, User: user})
 	}
 	if out.OwnerID == "" {
 		return Members{}, errors.New("active group lacks an owner")
+	}
+
+	// Limit in-flight profile calls and retain the UUID order of the SQL
+	// snapshot. If any call fails, cancel the rest and return no partial list.
+	lookups, lookupCtx := errgroup.WithContext(ctx)
+	lookups.SetLimit(4)
+	for i, period := range periods {
+		if lookupCtx.Err() != nil {
+			break
+		}
+		lookups.Go(func() error {
+			if err := lookupCtx.Err(); err != nil {
+				return err
+			}
+			user, err := s.Users.Lookup(lookupCtx, period.UserID)
+			if err == nil {
+				out.Members[i] = Member{MembershipID: period.MembershipID, User: user}
+			}
+			return err
+		})
+	}
+	if err := lookups.Wait(); err != nil {
+		return Members{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return Members{}, err
 	}
 	return out, nil
 }

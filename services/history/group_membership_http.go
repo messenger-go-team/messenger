@@ -15,12 +15,17 @@ import (
 	"github.com/messenger-go-team/messenger/services/history/internal/groups"
 )
 
+const (
+	groupMembersPath      = "/chats/groups/{chat_id}/members"
+	groupMemberPeriodPath = groupMembersPath + "/{membership_id}"
+)
+
 var inviteKeyPattern = regexp.MustCompile(`^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$`)
 var inviteUsernamePattern = regexp.MustCompile(`^[A-Za-z0-9_]{3,32}$`)
 
 func groupMembershipRoutes(routes *historyHTTPRoutes, service groups.MembershipService, verifier *jwtauth.Verifier) {
 	handle := func(pattern string, action func(context.Context, http.ResponseWriter, *http.Request, string, string)) {
-		routes.handle(pattern, verifier.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		routes.handleMembership(pattern, verifier.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			chat, err := chats.NormalizeID(r.PathValue("chat_id"))
 			if err != nil {
 				writeGroupError(w, 422, "invalid_group_id", "Передайте корректный идентификатор группы.")
@@ -33,7 +38,7 @@ func groupMembershipRoutes(routes *historyHTTPRoutes, service groups.MembershipS
 		})))
 	}
 
-	handle("GET /chats/groups/{chat_id}/members", func(ctx context.Context, w http.ResponseWriter, r *http.Request, viewer, chat string) {
+	handle("GET "+groupMembersPath, func(ctx context.Context, w http.ResponseWriter, r *http.Request, viewer, chat string) {
 		members, err := service.List(ctx, viewer, chat)
 		if err != nil {
 			writeMembershipResult(w, r, err)
@@ -41,7 +46,7 @@ func groupMembershipRoutes(routes *historyHTTPRoutes, service groups.MembershipS
 		}
 		writeChatJSON(w, http.StatusOK, members)
 	})
-	handle("POST /chats/groups/{chat_id}/members", func(ctx context.Context, w http.ResponseWriter, r *http.Request, viewer, chat string) {
+	handle("POST "+groupMembersPath, func(ctx context.Context, w http.ResponseWriter, r *http.Request, viewer, chat string) {
 		keys := r.Header.Values("Idempotency-Key")
 		if len(keys) != 1 || !inviteKeyPattern.MatchString(keys[0]) {
 			writeGroupError(w, 422, "invalid_idempotency_key", "Передайте один ключ UUID v4.")
@@ -64,7 +69,7 @@ func groupMembershipRoutes(routes *historyHTTPRoutes, service groups.MembershipS
 		err = service.Add(ctx, viewer, chat, strings.ToLower(keys[0]), strings.ToLower(*req.Username))
 		writeMembershipResult(w, r, err)
 	})
-	handle("DELETE /chats/groups/{chat_id}/members/{membership_id}", func(ctx context.Context, w http.ResponseWriter, r *http.Request, viewer, chat string) {
+	handle("DELETE "+groupMemberPeriodPath, func(ctx context.Context, w http.ResponseWriter, r *http.Request, viewer, chat string) {
 		membership, err := chats.NormalizeID(r.PathValue("membership_id"))
 		if err != nil {
 			writeGroupError(w, 422, "invalid_membership_id", "Передайте корректный идентификатор периода.")
