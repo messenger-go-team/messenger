@@ -48,7 +48,7 @@ func (r *Repository) ListGroups(ctx context.Context, user string) ([]groups.Item
     (SELECT count(*) FROM history.messages x
       WHERE x.chat_id=c.id AND x.seq>mine.last_read_seq AND x.sender_id<>mine.user_id AND `+visible+`)
     FROM history.group_member_state mine
-    JOIN history.chats c ON c.id=mine.chat_id AND c.group_kind IS NOT NULL
+    JOIN history.chats c ON c.id=mine.chat_id AND c.group_kind IS NOT NULL AND c.group_closed_at IS NULL
     JOIN history.group_member_state owner ON owner.chat_id=c.id AND owner.role='owner'
     LEFT JOIN LATERAL (
       SELECT x.id,x.chat_id,x.seq,x.sender_id,x.body,x.created_at,x.reply_to_message_id

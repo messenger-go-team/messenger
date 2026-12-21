@@ -29,7 +29,7 @@ REPO = Path.cwd()
 SERVICES = ("auth", "chat", "history")
 # Pre-v3 staging release (deployment 8012113499), including the old Nginx routes.
 HISTORY_V2_SHA = "bf1c63770832eff9f8a6fa561957ecc4596af78b"
-HISTORY_CURRENT_VERSION = 11
+HISTORY_CURRENT_VERSION = 12
 HISTORY_UPGRADE_FIXTURE_VERSION = 5
 A, B, C, D = (char * 40 for char in "abcd")
 RELEASES = (HISTORY_V2_SHA, A, B, C, D)

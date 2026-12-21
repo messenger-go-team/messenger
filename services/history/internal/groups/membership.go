@@ -9,12 +9,11 @@ import (
 )
 
 var (
-	ErrNotFound         = errors.New("group or membership not found")
-	ErrOwnerRequired    = errors.New("group owner required")
-	ErrTypeConflict     = errors.New("not a closed group")
-	ErrKeyConflict      = errors.New("accepted invitation key belongs to a different username")
-	ErrUserNotFound     = errors.New("invited username not found")
-	ErrOwnerExitPending = errors.New("owner exit requires the owner transfer operation")
+	ErrNotFound      = errors.New("group or membership not found")
+	ErrOwnerRequired = errors.New("group owner required")
+	ErrTypeConflict  = errors.New("not a closed group")
+	ErrKeyConflict   = errors.New("accepted invitation key belongs to a different username")
+	ErrUserNotFound  = errors.New("invited username not found")
 )
 
 type MemberPeriod struct {

@@ -94,8 +94,6 @@ func writeMembershipResult(w http.ResponseWriter, r *http.Request, err error) {
 		writeGroupError(w, 409, "idempotency_conflict", "Ключ уже использован для другой команды.")
 	case errors.Is(err, groups.ErrUserNotFound):
 		writeGroupError(w, 422, "group_user_not_found", "Пользователь не найден.")
-	case errors.Is(err, groups.ErrOwnerExitPending):
-		writeGroupError(w, 503, "service_unavailable", "Выход владельца пока недоступен.")
 	default:
 		groupUnavailable(w, r)
 	}

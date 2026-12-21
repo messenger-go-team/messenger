@@ -103,7 +103,7 @@ func (r *Repository) Members(ctx context.Context, chat, requester string) ([]str
 }
 func (r *Repository) Ready(ctx context.Context) error {
 	for _, q := range []string{
-		`SELECT id,type,created_at,last_seq,group_kind,title FROM history.chats LIMIT 0`,
+		`SELECT id,type,created_at,last_seq,group_kind,title,group_closed_at FROM history.chats LIMIT 0`,
 		`SELECT chat_id,user_id,role,last_read_seq,last_delivered_seq FROM history.chat_members LIMIT 0`,
 		`SELECT user_low_id,user_high_id,chat_id FROM history.personal_chat_pairs LIMIT 0`,
 		`SELECT id,chat_id,seq,sender_id,client_msg_id,body,created_at,reply_to_message_id FROM history.messages LIMIT 0`,

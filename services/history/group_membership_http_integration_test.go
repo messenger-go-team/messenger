@@ -15,19 +15,25 @@ import (
 
 	"github.com/messenger-go-team/messenger/pkg/jwtauth"
 	"github.com/messenger-go-team/messenger/services/history/internal/authclient"
+	"github.com/messenger-go-team/messenger/services/history/internal/chats"
 	"github.com/messenger-go-team/messenger/services/history/internal/groups"
+	"github.com/messenger-go-team/messenger/services/history/internal/later"
 	"github.com/messenger-go-team/messenger/services/history/internal/postgres"
+	"github.com/messenger-go-team/messenger/services/history/internal/reading"
 )
 
 func newMembershipFixture(t *testing.T, db, runtime *sql.DB, service groups.MembershipService) groupsFixture {
 	t.Helper()
-	routes := newHistoryHTTPRoutes()
 	verifier, err := jwtauth.New(testSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
-	groupRoutes(routes, groups.Service{Repo: &postgres.Repository{DB: runtime}}, verifier)
+	repo := &postgres.Repository{DB: runtime}
+	users := testGroupUsers{}
+	routes := chatRoutes(&chats.Service{Repo: repo, Users: users}, verifier, &reading.Service{Repo: repo, Users: users}, &later.Service{Repo: &postgres.LaterRepository{DB: runtime}})
+	groupRoutes(routes, groups.Service{Repo: repo}, verifier)
 	groupMembershipRoutes(routes, service, verifier)
+	attachmentRoutes(routes.handle, nil, attachmentLimits{}, verifier)
 	web := httptest.NewServer(newServiceHandlerWithReadiness(&atomic.Bool{}, newLogger(io.Discard, "history", 0), routes, nil))
 	t.Cleanup(web.Close)
 	return groupsFixture{db: db, web: web}
@@ -152,7 +158,6 @@ func TestGroupMembershipManagementHTTPIntegration(t *testing.T) {
 	f.call(t, "DELETE", path+"/"+missing, userB, "", 403, "group_owner_required")
 	f.call(t, "DELETE", path+"/"+group.MembershipID, userB, "", 403, "group_owner_required")
 	f.call(t, "DELETE", path+"/"+missing, userA, "", 404, "group_not_found")
-	f.call(t, "DELETE", path+"/"+group.MembershipID, userA, "", 503, "service_unavailable")
 	f.call(t, "DELETE", openPath+"/"+first, userA, "", 404, "group_not_found")
 	if lookups.Load() != calls {
 		t.Fatal("member invitation bypassed role check")
@@ -218,7 +223,7 @@ func TestGroupInviteRechecksRoleAfterLookupIntegration(t *testing.T) {
 	db := historyDatabase(t)
 	runtime, _ := groupRuntime(t, db)
 	group := groupCreate(t, db, "closed", 0)
-	groupStart(t, db, group, userA, "owner")
+	owner := groupStart(t, db, group, userA, "owner")
 	groupStart(t, db, group, userC, "member")
 	repo := &postgres.Repository{DB: runtime}
 	entered, resume := make(chan struct{}), make(chan struct{})
@@ -242,29 +247,14 @@ func TestGroupInviteRechecksRoleAfterLookupIntegration(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("invite did not start Auth lookup")
 	}
-	// Simulate the future owner-transfer transaction, acquiring the same
-	// chat lock. It must not be blocked by the in-flight dependency call.
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `SELECT id FROM history.chats WHERE id=$1 FOR UPDATE`, group); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE history.group_member_state SET role='member' WHERE chat_id=$1 AND user_id=$2`, group, userA); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE history.group_member_state SET role='owner' WHERE chat_id=$1 AND user_id=$2`, group, userC); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Commit(); err != nil {
+	// The real owner exit must not wait for the in-flight dependency call.
+	if err := repo.EndGroupMembership(ctx, userA, group, owner); err != nil {
 		t.Fatal(err)
 	}
 	close(resume)
 	select {
 	case err := <-done:
-		if !errors.Is(err, groups.ErrOwnerRequired) {
+		if !errors.Is(err, groups.ErrNotFound) {
 			t.Fatalf("invite used stale owner permission: %v", err)
 		}
 	case <-ctx.Done():

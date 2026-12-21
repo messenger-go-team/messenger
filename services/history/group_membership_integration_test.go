@@ -165,14 +165,15 @@ func TestGroupMembershipStorageIntegration(t *testing.T) {
 	groupBounds(t, db, p1, 1, sql.NullInt64{Int64: 3, Valid: true})
 	groupBounds(t, db, p2, 5, sql.NullInt64{})
 	groupSend(t, db, group, userB, "incoming during second period")
-	_, err = db.ExecContext(t.Context(), `SELECT history.end_group_membership($1,$2,$3)`, group, userB, owner)
-	groupPGCode(t, err, "23514")
+	groupEnd(t, db, group, userB, owner, true)
+	groupBounds(t, db, owner, 0, sql.NullInt64{Int64: 6, Valid: true})
 	assertMessageCounts(t, db, group, 6, 6)
 	var activeOwner string
 	if err := db.QueryRowContext(t.Context(), `SELECT current_membership_id FROM history.group_member_state
-		WHERE chat_id=$1 AND user_id=$2 AND role='owner'`, group, userB).Scan(&activeOwner); err != nil || activeOwner != owner {
-		t.Fatalf("owner veto changed state: %q, %v", activeOwner, err)
+		WHERE chat_id=$1 AND user_id=$2 AND role='owner'`, group, userA).Scan(&activeOwner); err != nil || activeOwner != p2 {
+		t.Fatalf("owner transfer changed the successor's period: %q, %v", activeOwner, err)
 	}
+	assertCurrent(sql.NullString{String: p2, Valid: true}, 1, 2)
 
 	var author, body string
 	var seq int64
@@ -288,8 +289,8 @@ func TestGroupMembershipSerializesWithMessageSequence(t *testing.T) {
 	groupBounds(t, db, period, 1, sql.NullInt64{Int64: 2, Valid: true})
 }
 
-// Taking the chat lock does not refresh a REPEATABLE READ snapshot when
-// leaving only locked (but did not update) the chat row.
+// Membership state must not be used by a transaction whose REPEATABLE READ
+// snapshot predates an exit or rejoin.
 func TestGroupMembershipRejectsStaleRepeatableRead(t *testing.T) {
 	db := historyDatabase(t)
 	run := func(t *testing.T, rejoin bool, operation func(context.Context, *sql.Tx, string, string) error) {
