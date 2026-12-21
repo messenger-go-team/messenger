@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,6 +20,9 @@ import (
 	"github.com/messenger-go-team/messenger/pkg/jwtauth"
 	"github.com/messenger-go-team/messenger/services/history/internal/attachments"
 	"github.com/messenger-go-team/messenger/services/history/internal/postgres"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
 func attachmentTestConfig(t *testing.T, db *sql.DB) *pgx.ConnConfig {
@@ -152,10 +156,63 @@ func TestHistoryAttachmentReadinessRuntimeRole(t *testing.T) {
 	applyHistoryMigration(t, owner, "000009_group_membership")
 	check(http.StatusServiceUnavailable, "v9 does not have reply column")
 	applyHistoryMigration(t, owner, "000010_message_replies")
-	if err := grpcCheck(t.Context()); err != nil {
-		t.Fatalf("gRPC readiness with v10 and message attachment grants: %v", err)
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
 	}
-	check(http.StatusOK, "v10 and required attachment grants available")
+	rpcServer := grpc.NewServer()
+	healthpb.RegisterHealthServer(rpcServer, &historyHealth{ready: &ready, check: grpcCheck})
+	t.Cleanup(rpcServer.Stop)
+	go func() { _ = rpcServer.Serve(listener) }()
+	grpcConn, err := grpc.NewClient(listener.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = grpcConn.Close() })
+	rpc := healthpb.NewHealthClient(grpcConn)
+	checkHealth := func(wantReady bool, reason string) {
+		t.Helper()
+		wantHTTP, wantRPC := http.StatusServiceUnavailable, healthpb.HealthCheckResponse_NOT_SERVING
+		if wantReady {
+			wantHTTP, wantRPC = http.StatusOK, healthpb.HealthCheckResponse_SERVING
+		}
+		check(wantHTTP, reason)
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		response, err := rpc.Check(ctx, &healthpb.HealthCheckRequest{})
+		if err != nil || response.GetStatus() != wantRPC {
+			t.Fatalf("%s: gRPC health = %v, %v; want %s", reason, response, err, wantRPC)
+		}
+	}
+
+	// Grant v9 first so the v11 checks cannot pass because another grant is missing.
+	membershipPrivileges := []string{
+		"SELECT ON history.group_member_state",
+		"SELECT ON history.group_membership_periods",
+		"EXECUTE ON FUNCTION history.start_group_membership(uuid,uuid,text)",
+		"EXECUTE ON FUNCTION history.end_group_membership(uuid,uuid,uuid)",
+	}
+	for _, privilege := range membershipPrivileges {
+		exec("GRANT " + privilege + " TO " + role)
+	}
+	checkHealth(false, "v11 invitation table missing")
+	applyHistoryMigration(t, owner, "000011_group_invite_commands")
+	checkHealth(false, "invitation table has no grants")
+	exec("GRANT SELECT, INSERT ON history.group_invite_commands TO " + role)
+	checkHealth(false, "v12 closure column missing")
+	applyHistoryMigration(t, owner, "000012_group_owner_exit")
+	checkHealth(true, "membership privileges and owner exit migration available")
+	for _, privilege := range append(membershipPrivileges,
+		"SELECT ON history.group_invite_commands",
+		"INSERT ON history.group_invite_commands",
+	) {
+		exec("REVOKE " + privilege + " FROM " + role)
+		checkHealth(false, privilege+" revoked")
+		exec("GRANT " + privilege + " TO " + role)
+		checkHealth(true, privilege+" restored")
+		t.Logf("%s: HTTP and gRPC rejected revocation and recovered after grant", privilege)
+	}
 	exec("REVOKE UPDATE(reserved_bytes) ON history.attachments FROM " + role)
 	check(http.StatusServiceUnavailable, "required column grant missing")
 	exec("GRANT UPDATE(reserved_bytes) ON history.attachments TO " + role)

@@ -29,6 +29,8 @@ REPO = Path.cwd()
 SERVICES = ("auth", "chat", "history")
 # Pre-v3 staging release (deployment 8012113499), including the old Nginx routes.
 HISTORY_V2_SHA = "bf1c63770832eff9f8a6fa561957ecc4596af78b"
+HISTORY_CURRENT_VERSION = 12
+HISTORY_UPGRADE_FIXTURE_VERSION = 5
 A, B, C, D = (char * 40 for char in "abcd")
 RELEASES = (HISTORY_V2_SHA, A, B, C, D)
 
@@ -490,7 +492,7 @@ http {{
             assert "applying migrations before switching services (1:false,2:false)" in a_log
             assert "saved DB dump" in a_log
             assert "HTTPS /chats/00000000-0000-4000-8000-000000000001/receipts -> 401" in a_log
-            assert sql("SELECT version,dirty FROM public.history_schema_migrations;") == "10|f"
+            assert sql("SELECT version,dirty FROM public.history_schema_migrations;") == f"{HISTORY_CURRENT_VERSION}|f"
             history_container = out(*compose, "ps", "-q", "history")
             mounts = json.loads(out("docker", "inspect", "--format", "{{json .Mounts}}", history_container))
             assert any(m["Destination"] == "/var/lib/messenger/attachments" and
@@ -639,7 +641,7 @@ http {{
 
             def assert_migrated_data():
                 assert out(*compose, "ps", "-q", "postgres") == db_container
-                assert sql("SELECT version,dirty FROM public.history_schema_migrations") == "10|f"
+                assert sql("SELECT version,dirty FROM public.history_schema_migrations") == f"{HISTORY_CURRENT_VERSION}|f"
                 assert sql(f"SELECT count(*) FROM history.chat_participants WHERE chat_id='{chat_id}'") == "2"
                 assert sql("""
                     SELECT has_function_privilege('messenger36_history', 'history.start_group_membership(uuid,uuid,text)', 'EXECUTE'),
@@ -666,7 +668,7 @@ http {{
                 with error:
                     assert error.code == 404, error
             assert_migrated_data()
-            print("PASS: rollback to v2 binaries preserves readiness, v8 schema and public cursors", flush=True)
+            print(f"PASS: rollback to v2 binaries preserves readiness, v{HISTORY_CURRENT_VERSION} schema and public cursors", flush=True)
 
             # Model a saved snapshot from the old CD: its hash has no replica-count
             # file. A failed first dual release must keep this marker usable.
@@ -714,13 +716,16 @@ os.execv(probe, [probe, *sys.argv[1:]])
                 "-e", "POSTGRES_DB=messenger_stage", "-e", "POSTGRES_HOST=postgres", "-e", "POSTGRES_PORT=5432",
                 "-e", "POSTGRES_USER=postgres", "-e", "POSTGRES_PASSWORD=lab-owner", "-e", "POSTGRES_SSLMODE=disable",
                 "-v", f"{a}:/release:ro", "-w", "/release", "--entrypoint", "/release/migrate",
-                "postgres:18-alpine", "-service=history", "-direction=down", "-steps=5")
-            assert sql("SELECT version,dirty FROM public.history_schema_migrations") == "5|f"
+                "postgres:18-alpine", "-service=history", "-direction=down",
+                f"-steps={HISTORY_CURRENT_VERSION - HISTORY_UPGRADE_FIXTURE_VERSION}")
+            assert sql("SELECT version,dirty FROM public.history_schema_migrations") == f"{HISTORY_UPGRADE_FIXTURE_VERSION}|f"
             v5_output = deploy(A, a, 0)
-            assert "applying migrations before switching services (3:false,5:false)" in v5_output
+            assert ("applying migrations before switching services "
+                    f"(3:false,{HISTORY_UPGRADE_FIXTURE_VERSION}:false)") in v5_output
             assert_migrated_data()
             assert_receipts(public_cursors)
-            print("PASS: existing clean History v5 upgrades to v10", flush=True)
+            print(f"PASS: existing clean History v{HISTORY_UPGRADE_FIXTURE_VERSION} "
+                  f"upgrades to v{HISTORY_CURRENT_VERSION}", flush=True)
             assets_a = captured_assets()
             previous_activation = (state / "current").read_text()
             previous_web = os.readlink(web / "current")
@@ -1014,7 +1019,8 @@ fi
                                                        "STAGING_CHAT_E2E_PROJECT": project,
                                                        "STAGING_CHAT_E2E_JWT_SECRET": jwt})
             print("PASS: changed backend bundle at the same SHA, idempotent retry, and rollback")
-            print("PASS: v2→v8, authenticated HTTPS receipts, A → B → duplicate B → failed Nginx, JS MIME and WSS → B → manual rollback A")
+            print(f"PASS: v2→v{HISTORY_CURRENT_VERSION}, authenticated HTTPS receipts, "
+                  "A → B → duplicate B → failed Nginx, JS MIME and WSS → B → manual rollback A")
         finally:
             subprocess.run(["docker", "rm", "-f", outer], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             subprocess.run([*compose, "down", "-v"], check=False, stdout=subprocess.DEVNULL)

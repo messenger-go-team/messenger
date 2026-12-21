@@ -164,6 +164,7 @@ func TestAuthRouting(t *testing.T) {
 	request(http.MethodGet, edge, "/me", secret, nil, http.StatusUnauthorized)
 	for _, path := range []string{
 		"/internal", internal, "/internal%2Fusers%2F" + contactID,
+		"/internal/users?username=" + contactName, "/internal%2Fusers?username=" + contactName,
 		"/contacts/x%2F..%2F..%2Finternal%2Fusers%2F" + contactID,
 		"/auth/%2e%2e/internal/users/" + contactID,
 		"/contacts/%2e%2e/internal/users/" + contactID,

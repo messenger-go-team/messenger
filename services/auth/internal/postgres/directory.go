@@ -25,6 +25,19 @@ func (r *Repository) GetUser(ctx context.Context, id string) (auth.User, error) 
 	return user, nil
 }
 
+func (r *Repository) GetUserByUsername(ctx context.Context, normalized string) (auth.UserSummary, error) {
+	var user auth.UserSummary
+	err := r.db.QueryRowContext(ctx, `SELECT id,username FROM auth.users WHERE username_normalized=$1`,
+		normalized).Scan(&user.ID, &user.Username)
+	if errors.Is(err, sql.ErrNoRows) {
+		return auth.UserSummary{}, auth.ErrUserNotFound
+	}
+	if err != nil {
+		return auth.UserSummary{}, errors.New("read exact username failed")
+	}
+	return user, nil
+}
+
 func (r *Repository) SearchUsers(ctx context.Context, prefix string) ([]auth.UserSummary, error) {
 	// '_' is valid in a username and must be literal, not a LIKE wildcard.
 	pattern := strings.ReplaceAll(prefix, "_", "!_") + "%"

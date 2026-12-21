@@ -79,9 +79,14 @@ for (const [api, spec] of Object.entries(specs))
               : method === "delete" && route === "/me/avatar"
                 ? { 500: "TestAvatarUploadIntegration" }[status]
                 : undefined);
-        if (goAvatarFailure) {
+        const goInternalFailure =
+          api === "auth" && method === "get" && route === "/internal/users" && status === "500"
+            ? "TestInternalUsernameLookupFailure"
+            : undefined;
+        const goFailure = goAvatarFailure || goInternalFailure;
+        if (goFailure) {
           const { validate } = responseSchema(api, route, method, status);
-          assert.ok(validate, "missing response schema for " + goAvatarFailure);
+          assert.ok(validate, "missing response schema for " + goFailure);
           continue;
         }
         assert.ok(
