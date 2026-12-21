@@ -52,6 +52,22 @@ function HistoryCursorProbe() {
   )
 }
 
+async function checkFullFieldEdits(field: HTMLInputElement, original: string) {
+  const user = userEvent.setup()
+  await user.click(field)
+  field.setSelectionRange(2048, 2048)
+  await user.keyboard('X')
+  expect(field).toHaveValue(original)
+
+  field.setSelectionRange(2048, 2049)
+  await user.paste('XY')
+  expect(field).toHaveValue(original)
+
+  field.setSelectionRange(2048, 2049)
+  await user.paste('🚀')
+  expect(field).toHaveValue(original.slice(0, 2048) + '🚀' + original.slice(2049))
+}
+
 function renderThread(
   auth: AuthContextValue,
   mockWs: MockWebSocketServer,
@@ -2324,6 +2340,8 @@ describe('ChatThread', () => {
     fireEvent.change(composer, { target: { value: body } })
     expect(composer).toHaveValue(body)
     expect([...(composer as HTMLInputElement).value].at(-1)).toBe('Ω')
+    await checkFullFieldEdits(composer as HTMLInputElement, body)
+    fireEvent.change(composer, { target: { value: body } })
 
     await userEvent.click(screen.getByRole('button', { name: 'Отправить' }))
     await waitFor(() => expect(mockWs.received).toHaveLength(1))
@@ -2383,6 +2401,8 @@ describe('ChatThread', () => {
     fireEvent.change(captionField, { target: { value: caption } })
     expect(captionField).toHaveValue(caption)
     expect([...(captionField as HTMLInputElement).value].at(-1)).toBe('Ω')
+    await checkFullFieldEdits(captionField as HTMLInputElement, caption)
+    fireEvent.change(captionField, { target: { value: caption } })
 
     await user.click(dialog.getByRole('button', { name: 'Отправить вложения' }))
     await waitFor(() => expect(mockWs.received).toHaveLength(1))

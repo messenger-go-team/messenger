@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react'
 import { formatAttachmentSize } from '@/api/attachments'
-import { clipToCodePoints } from '@/lib/codePoints'
+import { limitTextEdit } from '@/lib/codePoints'
 import type { AttachmentDraftFile } from './useAttachmentDraft'
 import './attachments.css'
 
@@ -355,7 +355,9 @@ export function AttachmentPicker({
                     value={caption}
                     disabled={sending}
                     onChange={(event) =>
-                      onCaptionChange(clipToCodePoints(event.currentTarget.value, maxCaptionLength))
+                      onCaptionChange(
+                        limitTextEdit(caption, event.currentTarget.value, maxCaptionLength),
+                      )
                     }
                     onKeyDown={(event) => {
                       if (event.key !== 'Enter' || event.nativeEvent.isComposing) return

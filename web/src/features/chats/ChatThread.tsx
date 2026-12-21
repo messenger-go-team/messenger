@@ -45,7 +45,7 @@ import { ThreadPlaceholder } from '@/components/ScreenPlaceholders'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { clipToCodePoints, codePointLength } from '@/lib/codePoints'
+import { codePointLength, limitTextEdit } from '@/lib/codePoints'
 import { AttachmentPicker } from '@/features/attachments/AttachmentPicker'
 import { MessageAttachments } from '@/features/attachments/MessageAttachments'
 import {
@@ -1937,9 +1937,8 @@ export function ChatThread({
             onRetry={(key) => void attachmentDraft.retryFile(key)}
             onRetryLimits={() => void attachmentDraft.loadLimits()}
             onCaptionChange={(caption) => {
-              const next = clipToCodePoints(caption, MAX_BODY_LENGTH)
               setPickerState((current) =>
-                current ? { ...current, caption: next, sendError: null } : null,
+                current ? { ...current, caption, sendError: null } : null,
               )
             }}
             onSend={() => void sendAttachments()}
@@ -1949,7 +1948,7 @@ export function ChatThread({
             id={composerId}
             value={draft}
             onChange={(event) => {
-              const value = clipToCodePoints(event.target.value, MAX_BODY_LENGTH)
+              const value = limitTextEdit(draft, event.target.value, MAX_BODY_LENGTH)
               setDraft(value)
               setSendError(null)
               if (!accessBlocked) client?.setTyping(chatId, Boolean(value.trim()))
