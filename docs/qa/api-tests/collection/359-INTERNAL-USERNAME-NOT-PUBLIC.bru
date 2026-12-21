@@ -1,0 +1,25 @@
+meta {
+  name: INTERNAL-USERNAME-NOT-PUBLIC
+  type: http
+  seq: 359
+}
+
+get {
+  url: {{baseUrl}}/internal/users?username=QA49_A
+  body: none
+  auth: none
+}
+
+settings {
+  followRedirects: false
+}
+
+script:pre-request {
+  const { prepare } = require("./support.cjs");
+  await prepare("INTERNAL-USERNAME-NOT-PUBLIC", bru, req);
+}
+
+tests {
+  const { verify } = require("./support.cjs");
+  verify("INTERNAL-USERNAME-NOT-PUBLIC", bru, req, res, test, expect);
+}

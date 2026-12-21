@@ -69,6 +69,12 @@ func (f groupsFixture) call(t *testing.T, method, path, user, body string, want 
 	if err != nil {
 		t.Fatal(err)
 	}
+	if want == http.StatusNoContent {
+		if res.StatusCode != want || len(data) != 0 || res.Header.Get("Cache-Control") != "no-store" {
+			t.Fatalf("group mutation response = %d %v %s; want 204 and no-store", res.StatusCode, res.Header, data)
+		}
+		return data
+	}
 	assertGroupHTTP(t, res.StatusCode, res.Header, data, want, code)
 	return data
 }
@@ -133,7 +139,8 @@ func groupRuntime(t *testing.T, db *sql.DB) (*sql.DB, string) {
 		"; GRANT SELECT, INSERT ON history.chats,history.chat_members,history.personal_chat_pairs TO "+quoted+
 		"; GRANT SELECT ON history.group_member_state,history.group_membership_periods,history.messages,history.attachments TO "+quoted+
 		"; GRANT UPDATE(last_seq) ON history.chats TO "+quoted+
-		"; GRANT EXECUTE ON FUNCTION history.start_group_membership(uuid,uuid,text) TO "+quoted)
+		"; GRANT SELECT, INSERT ON history.group_invite_commands TO "+quoted+
+		"; GRANT EXECUTE ON FUNCTION history.start_group_membership(uuid,uuid,text),history.end_group_membership(uuid,uuid,uuid) TO "+quoted)
 	return runtime, quoted
 }
 

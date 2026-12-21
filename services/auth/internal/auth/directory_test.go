@@ -15,6 +15,9 @@ type directoryStub struct {
 	remove func(context.Context, string, string) error
 }
 
+func (r directoryStub) GetUserByUsername(context.Context, string) (UserSummary, error) {
+	return UserSummary{}, ErrUserNotFound
+}
 func (r directoryStub) GetUser(c context.Context, id string) (User, error) { return r.get(c, id) }
 func (r directoryStub) SearchUsers(c context.Context, p string) ([]UserSummary, error) {
 	return r.search(c, p)

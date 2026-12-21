@@ -1,0 +1,25 @@
+meta {
+  name: INTERNAL-USERNAME-404
+  type: http
+  seq: 358
+}
+
+get {
+  url: {{internalUrl}}/internal/users?username=qa49_
+  body: none
+  auth: none
+}
+
+settings {
+  followRedirects: false
+}
+
+script:pre-request {
+  const { prepare } = require("./support.cjs");
+  await prepare("INTERNAL-USERNAME-404", bru, req);
+}
+
+tests {
+  const { verify } = require("./support.cjs");
+  verify("INTERNAL-USERNAME-404", bru, req, res, test, expect);
+}

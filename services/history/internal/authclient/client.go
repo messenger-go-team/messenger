@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/messenger-go-team/messenger/services/history/internal/chats"
+	"github.com/messenger-go-team/messenger/services/history/internal/groups"
 )
 
 type Client struct {
@@ -52,12 +53,33 @@ func decodeJSON(data []byte, v any) bool {
 	return dec.Decode(v) == nil && dec.Decode(new(any)) == io.EOF
 }
 func (c *Client) Lookup(ctx context.Context, id string) (chats.User, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/internal/users/"+url.PathEscape(id), nil)
+	return c.lookup(ctx, "/internal/users/"+url.PathEscape(id), true, func(user chats.User) bool {
+		return user.ID == id
+	})
+}
+
+// ResolveUsername accepts only a confirmed exact match, not a prefix result
+// or an untyped 404 such as a proxy error or older Auth deployment.
+func (c *Client) ResolveUsername(ctx context.Context, normalized string) (string, error) {
+	q := url.Values{"username": {normalized}}
+	user, err := c.lookup(ctx, "/internal/users?"+q.Encode(), false, func(user chats.User) bool {
+		return chats.ValidRPCID(user.ID) && strings.ToLower(user.Username) == normalized
+	})
+	if err == chats.ErrNotFound {
+		err = groups.ErrUserNotFound
+	}
+	return user.ID, err
+}
+
+func (c *Client) lookup(ctx context.Context, path string, avatar bool, match func(chats.User) bool) (chats.User, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
 	if err != nil {
 		return chats.User{}, chats.ErrUnavailable
 	}
 	req.Header.Set("Authorization", "Bearer "+c.secret)
-	req.Header.Set("X-Include-Avatar-Version", "true")
+	if avatar {
+		req.Header.Set("X-Include-Avatar-Version", "true")
+	}
 	res, err := c.http.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -91,7 +113,7 @@ func (c *Client) Lookup(ctx context.Context, id string) (chats.User, error) {
 		return chats.User{}, chats.ErrNotFound
 	}
 	var user chats.User
-	if !decodeJSON(data, &user) || user.ID != id || !username.MatchString(user.Username) {
+	if !decodeJSON(data, &user) || !username.MatchString(user.Username) || !match(user) {
 		return chats.User{}, chats.ErrUnavailable
 	}
 	if user.AvatarVersion != nil && !chats.ValidRPCID(*user.AvatarVersion) {

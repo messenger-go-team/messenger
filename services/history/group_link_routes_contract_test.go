@@ -23,6 +23,7 @@ func groupLinkContractRoutes(t *testing.T) *historyHTTPRoutes {
 	}
 	routes := chatRoutes(nil, verifier, nil, nil)
 	groupRoutes(routes, groups.Service{}, verifier)
+	groupMembershipRoutes(routes, groups.MembershipService{}, verifier)
 	pushRoutes(routes.handle, nil, verifier, "")
 	attachmentRoutes(routes.handle, nil, attachmentLimits{}, verifier)
 	return routes
