@@ -228,7 +228,7 @@ paths:
         - $ref: '#/components/parameters/RequiredGroupLink'
       responses:
         '200':
-          description: Карточка и текущая роль пользователя из JWT.
+          description: Карточка группы и актуальная роль по данным History; JWT идентифицирует пользователя.
           headers:
             Cache-Control:
               $ref: '#/components/headers/GroupLinkNoStore'
