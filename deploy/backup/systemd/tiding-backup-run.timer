@@ -1,0 +1,13 @@
+# Example on the source, only after an isolated recovery drill and approval.
+# Install a reviewed tiding-backup-run.service first; it is not supplied here.
+[Unit]
+Description=Tiding backup source schedule (example)
+
+[Timer]
+OnCalendar=*-*-* 00,12:00:00 UTC
+AccuracySec=30s
+Persistent=true
+Unit=tiding-backup-run.service
+
+[Install]
+WantedBy=timers.target

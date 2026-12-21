@@ -1,0 +1,21 @@
+# Example only. Set the site-specific owner/path; the owner-private status
+# directory is maintained by a trusted finalizer, not the upload SSH account.
+# Route nonzero exit/journal JSON to both operators via an independent monitor
+# (or tested OnFailure drop-in); missing unit heartbeats need an off-host check.
+[Unit]
+Description=Check Tiding restore-point freshness (example)
+
+[Service]
+Type=oneshot
+User=tiding-backup-state
+Group=tiding-backup-state
+ExecStart=/usr/bin/python3 -B /opt/tiding-backup/freshness.py check --state-dir /var/lib/tiding-backup/freshness
+TimeoutStartSec=20s
+UMask=0077
+NoNewPrivileges=true
+PrivateNetwork=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+StandardOutput=journal
+StandardError=journal
