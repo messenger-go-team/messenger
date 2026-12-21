@@ -45,6 +45,7 @@ func historyDatabase(t *testing.T) *sql.DB {
 	applyHistoryMigration(t, db, "000009_group_membership")
 	applyHistoryMigration(t, db, "000010_message_replies")
 	applyHistoryMigration(t, db, "000011_group_invite_commands")
+	applyHistoryMigration(t, db, "000012_group_owner_exit")
 	return db
 }
 

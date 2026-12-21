@@ -15,7 +15,7 @@ func (r *Repository) GroupMembers(ctx context.Context, viewer, chat string) ([]g
 	  FROM history.chats c
 	  JOIN history.group_member_state mine ON mine.chat_id=c.id AND mine.user_id=$1
 	  JOIN history.group_member_state p ON p.chat_id=c.id AND p.current_membership_id IS NOT NULL
-	  WHERE c.id=$2 AND c.group_kind IS NOT NULL AND mine.current_membership_id IS NOT NULL
+	  WHERE c.id=$2 AND c.group_kind IS NOT NULL AND c.group_closed_at IS NULL AND mine.current_membership_id IS NOT NULL
 	  ORDER BY p.user_id`, viewer, chat)
 	if err != nil {
 		return nil, err
@@ -41,9 +41,9 @@ func (r *Repository) GroupMembers(ctx context.Context, viewer, chat string) ([]g
 // Membership writers acquire the same chat row lock as the sequence allocator.
 // Read role/key/period in a later statement at READ COMMITTED, not in the lock
 // statement's potentially older snapshot.
-func lockGroup(ctx context.Context, tx *sql.Tx, chat string) (kind string, err error) {
-	err = tx.QueryRowContext(ctx, `SELECT group_kind FROM history.chats
-	  WHERE id=$1 AND group_kind IS NOT NULL FOR UPDATE`, chat).Scan(&kind)
+func lockGroup(ctx context.Context, tx *sql.Tx, chat string) (kind string, closed bool, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT group_kind,group_closed_at IS NOT NULL FROM history.chats
+	  WHERE id=$1 AND group_kind IS NOT NULL FOR UPDATE`, chat).Scan(&kind, &closed)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = groups.ErrNotFound
 	}
@@ -60,9 +60,12 @@ func activeGroupRole(ctx context.Context, tx *sql.Tx, chat, viewer string) (role
 }
 
 func acceptedClosedInvite(ctx context.Context, tx *sql.Tx, viewer, chat, key, username string) (bool, error) {
-	kind, err := lockGroup(ctx, tx, chat)
+	kind, closed, err := lockGroup(ctx, tx, chat)
 	if err != nil {
 		return false, err
+	}
+	if closed {
+		return false, groups.ErrNotFound
 	}
 	role, err := activeGroupRole(ctx, tx, chat, viewer)
 	if err != nil {
@@ -138,7 +141,7 @@ func (r *Repository) EndGroupMembership(ctx context.Context, viewer, chat, membe
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := lockGroup(ctx, tx, chat); err != nil {
+	if _, _, err := lockGroup(ctx, tx, chat); err != nil {
 		return err
 	}
 	role, err := activeGroupRole(ctx, tx, chat, viewer)
@@ -167,10 +170,9 @@ func (r *Repository) EndGroupMembership(ctx context.Context, viewer, chat, membe
 	if ended {
 		return nil
 	}
-	if target == viewer && role == "owner" {
-		// #353 owns transfer/closure. Do not remove the only owner before it lands.
-		return groups.ErrOwnerExitPending
-	}
+	// The v12 storage function closes the period and atomically promotes the
+	// next owner or marks the group closed. A former owner can replay only
+	// their own ended period; the authorization above is not skipped.
 	var endedNow bool
 	if err := tx.QueryRowContext(ctx, `SELECT history.end_group_membership($1,$2,$3)`,
 		chat, target, membership).Scan(&endedNow); err != nil {

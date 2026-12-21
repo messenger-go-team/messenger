@@ -130,6 +130,8 @@ func TestHistoryAttachmentHealthScope(t *testing.T) {
 	applyHistoryMigration(t, db, "000010_message_replies")
 	check(http.StatusServiceUnavailable, healthpb.HealthCheckResponse_NOT_SERVING, "invitation schema missing")
 	applyHistoryMigration(t, db, "000011_group_invite_commands")
+	check(http.StatusServiceUnavailable, healthpb.HealthCheckResponse_NOT_SERVING, "group closure schema missing")
+	applyHistoryMigration(t, db, "000012_group_owner_exit")
 	check(http.StatusOK, healthpb.HealthCheckResponse_SERVING, "current schema and directory available")
 
 	// Replace the configured directory with a regular file, even though its
