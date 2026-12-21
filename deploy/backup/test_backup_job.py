@@ -149,7 +149,7 @@ class BackupJobTest(unittest.TestCase):
         self.assertEqual(self.accepted, [result.point.fields()])
         self.assertFalse(self.pending.exists())
         self.assertEqual(list(self.paths.staging.iterdir()), [])
-        self.assertEqual(len(list(self.paths.outbox.iterdir())), 1)
+        self.assertEqual(list(self.paths.outbox.iterdir()), [])
 
     def test_real_private_freshness_admission_only_after_receipt(self):
         import freshness
@@ -241,11 +241,15 @@ class BackupJobTest(unittest.TestCase):
         self.assertEqual(self.accepted, [])
         self.events.clear()
         self.lose_receipt = False
-        self.assertEqual(self.run_it().point.backup_id, ID)
+        def exact_replay(sealed):
+            self.assertEqual(retained.stat().st_ino, inode)
+            self.assertEqual(retained.read_bytes(), data)
+            return self.transmit(sealed)
+
+        self.assertEqual(self.run_it(replace(self.hooks, transmit=exact_replay)).point.backup_id, ID)
         self.assertEqual(self.events, ["reopen", "release", "transmit", "release", "publish"])
         self.assertEqual(self.states, ["started", "failed", "started", "succeeded"])
-        self.assertEqual(retained.stat().st_ino, inode)
-        self.assertEqual(retained.read_bytes(), data)
+        self.assertFalse(retained.exists())
 
     def test_modified_retained_ciphertext_fails_closed(self):
         self.lose_receipt = True
@@ -258,6 +262,184 @@ class BackupJobTest(unittest.TestCase):
         self.assertEqual(self.events, ["reopen"])
         self.assertTrue(self.pending.exists())
         self.assertEqual(self.accepted, [])
+
+    def test_old_failed_replay_is_retired_without_changing_original_ciphertext(self):
+        import freshness
+
+        self.lose_receipt = True
+        now = "2026-12-21T20:01:00Z"
+        new_id = "20261221T200100Z-fedcba9876543210"
+        old_file = self.paths.outbox / (ID + ".tar.age")
+        pending_hooks = replace(
+            self.hooks, publish_usable=partial(freshness.publish_usable, self.paths.state),
+            record_attempt=partial(freshness.record_attempt, self.paths.state),
+        )
+        with self.assertRaisesRegex(JobError, "receipt lost"):
+            self.run_it(pending_hooks)
+        inode, cipher = old_file.stat().st_ino, old_file.read_bytes()
+        old_journal = self.pending.read_bytes()
+
+        def send(ciphertext):
+            if ciphertext.backup_id == ID:
+                self.events.append("old retry fails")
+                raise JobError("receiver cannot accept previous point")
+            self.assertFalse((self.paths.state / freshness.ACCEPTED).exists())
+            self.assertEqual((old_file.stat().st_ino, old_file.read_bytes()), (inode, cipher))
+            return self.transmit(ciphertext)
+
+        self.lose_receipt = False
+        hooks = replace(pending_hooks, transmit=send,
+                        capture=lambda: replace(self.capture(), backup_id=new_id, snapshot_at=now))
+        result = run_job(self.paths, hooks, now=lambda: now)
+        self.assertIn("old retry fails", self.events)
+        self.assertEqual(result.retired_backup_id, ID)
+        self.assertEqual(result.point.backup_id, new_id)
+        archived, = self.paths.state.glob(f"backup-retired-{ID}-*.json")
+        self.assertEqual(archived.read_bytes(), old_journal)
+        self.assertEqual(archived.stat().st_mode & 0o777, 0o600)
+        self.assertFalse(old_file.exists())
+        self.assertFalse(self.pending.exists())
+        self.assertEqual(json.loads((self.paths.state / freshness.ACCEPTED).read_text())["backup_id"],
+                         new_id)
+
+    def test_missing_ciphertext_can_be_replaced_without_waiting(self):
+        self.lose_receipt = True
+        with self.assertRaises(JobError):
+            self.run_it()
+        next(self.paths.outbox.iterdir()).unlink()
+        now = "2026-12-21T14:05:00Z"
+        new_id = "20261221T140500Z-fedcba9876543210"
+        hooks = replace(self.hooks,
+                        capture=lambda: replace(self.capture(), backup_id=new_id, snapshot_at=now))
+        self.lose_receipt = False
+        result = run_job(self.paths, hooks, now=lambda: now)
+        self.assertEqual(result.retired_backup_id, ID)
+        self.assertEqual(result.point.backup_id, new_id)
+        self.assertEqual(len(list(self.paths.state.glob(f"backup-retired-{ID}-*.json"))), 1)
+        self.assertEqual(self.accepted, [result.point.fields()])
+
+    def test_retirement_keeps_evidence_when_replacement_also_fails(self):
+        self.lose_receipt = True
+        with self.assertRaises(JobError):
+            self.run_it()
+        old_journal = self.pending.read_bytes()
+        self.release = False
+
+        def failed_capture():
+            self.assertFalse(self.pending.exists())
+            raise JobError("replacement capture failed")
+
+        hooks = replace(self.hooks, capture=failed_capture)
+        with self.assertRaisesRegex(JobError, "replacement capture failed"):
+            run_job(self.paths, hooks, now=lambda: "2026-12-21T21:00:00Z")
+        archived, = self.paths.state.glob(f"backup-retired-{ID}-*.json")
+        self.assertEqual(archived.read_bytes(), old_journal)
+        self.assertTrue((self.paths.outbox / (ID + ".tar.age")).exists())
+        self.assertFalse(self.pending.exists())
+        self.assertEqual(self.accepted, [])
+        self.assertEqual(self.states[-1], "failed")
+
+    def test_next_run_cleans_only_its_abandoned_plaintext(self):
+        stage = self.paths.staging
+        abandoned = stage / "backup-job-a1b2c3d4"
+        abandoned.mkdir(mode=0o700)
+        (abandoned / "plain.tar").write_bytes(b"fixture plaintext")
+        unrelated = stage / "manual"
+        unrelated.mkdir(mode=0o700)
+        sentinel = unrelated / "keep"
+        sentinel.write_bytes(b"untouched")
+        (abandoned / "link").symlink_to(unrelated, target_is_directory=True)
+        self.run_it()
+        self.assertFalse(abandoned.exists())
+        self.assertEqual(sentinel.read_bytes(), b"untouched")
+
+    def test_old_successful_retry_does_not_skip_current_scheduled_capture(self):
+        self.lose_receipt = True
+        with self.assertRaisesRegex(JobError, "receipt lost"):
+            self.run_it()
+        self.lose_receipt = False
+        now = "2026-12-22T02:00:00Z"
+        new_id = "20261222T020000Z-fedcba9876543210"
+        hooks = replace(self.hooks,
+                        capture=lambda: replace(self.capture(), backup_id=new_id, snapshot_at=now))
+        result = run_job(self.paths, hooks, now=lambda: now)
+        self.assertEqual([x["backup_id"] for x in self.accepted], [ID, new_id])
+        self.assertEqual(result.point.backup_id, new_id)
+        self.assertIsNone(result.retired_backup_id)
+        self.assertEqual(list(self.paths.outbox.iterdir()), [])
+
+    def test_cleanup_reaps_only_owned_orphans_and_prioritizes_active_replay(self):
+        self.lose_receipt = True
+        with self.assertRaisesRegex(JobError, "receipt lost"):
+            self.run_it()
+        active = self.paths.outbox / (ID + ".tar.age")
+        inode = active.stat().st_ino
+        orphan = self.paths.outbox / "20261220T140000Z-0123456789abcdef.tar.age"
+        cipher_part = self.paths.outbox / (".delivery-" + "c" * 32 + ".part")
+        journal_part = self.paths.state / (".backup-job-" + "a" * 32 + ".part")
+        unrelated = self.paths.outbox / "manual-note.txt"
+        for path in (orphan, cipher_part, journal_part, unrelated):
+            path.touch(mode=0o600)
+        self.lose_receipt = False
+
+        def verify_cleanup(sealed):
+            self.assertEqual(active.stat().st_ino, inode)
+            self.assertFalse(any(path.exists() for path in (orphan, cipher_part, journal_part)))
+            self.assertTrue(unrelated.exists())
+            return self.transmit(sealed)
+
+        self.run_it(replace(self.hooks, transmit=verify_cleanup))
+        self.assertFalse(active.exists())
+        self.assertEqual(list(self.paths.outbox.iterdir()), [unrelated])
+
+    def test_pre_migration_intent_survives_regular_retry(self):
+        self.lose_receipt = True
+        with self.assertRaises(JobError):
+            run_job(self.paths, self.hooks, now=lambda: NOW, pre_migration=True)
+        self.assertIs(json.loads(self.pending.read_text())["pre_migration"], True)
+        self.lose_receipt = False
+        result = self.run_it()
+        self.assertIs(result.point.pre_migration, True)
+        self.assertIs(self.accepted[0]["pre_migration"], True)
+
+    def test_legacy_journal_does_not_inherit_new_pre_migration_intent(self):
+        self.lose_receipt = True
+        with self.assertRaises(JobError):
+            self.run_it()
+        legacy = json.loads(self.pending.read_text())
+        legacy["version"] = 1
+        del legacy["pre_migration"]
+        self.pending.write_text(json.dumps(legacy))
+        self.lose_receipt = False
+        now = "2026-12-21T14:05:00Z"
+        new_id = "20261221T140500Z-fedcba9876543210"
+        hooks = replace(self.hooks,
+                        capture=lambda: replace(self.capture(), backup_id=new_id, snapshot_at=now))
+        result = run_job(self.paths, hooks, now=lambda: now, pre_migration=True)
+        self.assertNotIn("pre_migration", self.accepted[0])
+        self.assertEqual(self.accepted[0]["backup_id"], ID)
+        self.assertTrue(result.point.pre_migration)
+        self.assertEqual(result.point.backup_id, new_id)
+
+    def test_capture_cleanup_runs_under_lock_on_success_and_metadata_failure(self):
+        cleaned = []
+
+        def clean(pair):
+            with (self.paths.state / JOB_LOCK).open("rb") as lock:
+                with self.assertRaises(BlockingIOError):
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            cleaned.append(pair.backup_id)
+
+        def metadata_failure(_pair):
+            raise JobError("bad capture metadata")
+
+        hooks = replace(self.hooks, metadata=metadata_failure, cleanup_capture=clean)
+        with self.assertRaisesRegex(JobError, "bad capture metadata"):
+            self.run_it(hooks)
+        self.assertEqual(cleaned, [ID])
+        self.assertFalse(self.pending.exists())
+        self.run_it(replace(self.hooks, cleanup_capture=clean))
+        self.assertEqual(cleaned, [ID, ID])
 
     def test_wrong_receipt_never_advances_usable_snapshot(self):
         def bad(ciphertext):

@@ -1,0 +1,241 @@
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from capture_coordinator import CaptureError, CapturePlan, read_journal_entry
+from production_adapter import parse_container_inspect
+from runtime_capture import (
+    CaptureRuntimeError, Docker, INVENTORY, NS, SETTLED, clear_recovered_stage,
+    prune_recovered_stages, take_snapshot,
+)
+
+
+IDENTIFIER = "20261221T140000Z-0123456789abcdef"
+BOOT = "12345678-0000-0000-0000-123456789abc"
+APP = "b" * 40
+IMAGE = "sha256:" + "f" * 64
+
+
+@dataclass(frozen=True)
+class Container:
+    id: str
+    service: str
+    image: str = IMAGE
+    status: str = "running"
+    project: str = "tiding-backup-lab-review"
+
+
+class Lifecycle:
+    def __init__(self):
+        self.rows = {name: tuple(Container(f"{idx:064x}", name) for idx in
+                                range(index * 3 + 1, index * 3 + n + 1))
+                     for index, (name, n) in enumerate(INVENTORY.items())}
+        self.events = []
+        self.max_capture_bytes = 16384
+        self.exited = False
+        self.settle_stop = True
+        self.settle_capture = True
+        self.valid_capture = True
+        self.break_peer = None
+
+    def inventory(self, deadline):
+        self.events.append("inventory")
+        return self.rows
+
+    def verify_resources(self, rows, deadline):
+        self.events.append("volumes")
+
+    def read(self, *args, deadline):
+        assert args[:2] == ("image", "inspect")
+        return APP
+
+    def pg(self, postgres, query, deadline):
+        if "pg_stat_activity" in query:
+            return "0"
+        return "tiding_lab_review|18.7|3|f|12|f"
+
+    def prove_ready(self, writers, ingress, deadline):
+        assert not self.exited and len(writers) == 4
+        self.events.append("all-four-ready")
+        return time.monotonic_ns()
+
+    def stop(self, rows, *, grace, deadline):
+        self.exited = True
+        self.events.append("stop")
+        if self.break_peer is not None:
+            self.break_peer.close()
+        return self.settle_stop
+
+    def inspect(self, ids, deadline):
+        assert self.exited
+        return tuple(Container(row.id, row.service, status="exited") for entries in self.rows.values()
+                     for row in entries if row.id in ids)
+
+    def capture(self, postgres, stage, plan, cutoff, settle_deadline, peer, fault):
+        self.events.append("capture")
+        return self.settle_capture, self.valid_capture
+
+    def start(self, rows, *, deadline):
+        self.events.append("start")
+        self.exited = False
+        return True
+
+
+class TestStandaloneCapture(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.state = self.root / "state"
+        self.snap = self.root / "captures"
+        self.state.mkdir(mode=0o700)
+        self.snap.mkdir(mode=0o700)
+        self.plan = CapturePlan(IDENTIFIER, BOOT, "tiding-backup-lab-review", "tiding_lab_review",
+                                "tiding-backup-lab-review_attachments_data", self.state,
+                                self.root / "deploy.lock", self.snap / IDENTIFIER, 2, 20 * NS, 5 * NS)
+        self.wh = Lifecycle()
+        self.expected_schemas = {"auth": 3, "history": 12}
+
+    def capture(self, peer=None):
+        with patch("runtime_capture.subprocess.run", return_value=subprocess.CompletedProcess(
+            [], 0, stdout=b"pg_restore (PostgreSQL) 18.7\n",
+        )):
+            return take_snapshot(
+                self.wh, self.plan, lambda: ({"app_sha": APP}, self.expected_schemas),
+                {name: IMAGE for name in INVENTORY},
+                min_free=1, grace=1, peer=peer, preflight_release=lambda: True,
+                deadline_notice=lambda: None, restore_tool=Path("/bin/false"),
+            )
+
+    def phase(self):
+        name = self.state / f"{IDENTIFIER}.json"
+        directory = os.open(self.state, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            return read_journal_entry(directory, name)["phase"]
+        finally:
+            os.close(directory)
+
+    def test_resource_scope_consumes_real_docker_inspect_mount_shape(self):
+        project = "tiding-backup-lab-review"
+        volume = project + "_attachments_data"
+        d = Docker("/bin/false", self.root / "socket", project, "tiding_lab_review",
+                   project + "_default", volume, "172.20.0.0/24", 32)
+        rows = {}
+        for service, entries in self.wh.rows.items():
+            facts = []
+            for entry in entries:
+                fields = [entry.id, project, service, entry.image, "running", None]
+                if service == "history":
+                    fields.extend(("volume", volume, "/var/lib/messenger/attachments", True))
+                line = " ".join(json.dumps(value) for value in fields)
+                facts.extend(parse_container_inspect(line, (entry.id,)))
+            rows[service] = tuple(facts)
+        history_id = rows["history"][0].id
+        peers = {row.id: {} for service, entries in rows.items() if service != "redis" for row in entries}
+        replies = [" ".join(json.dumps(v) for v in (volume, project, "attachments_data")),
+                   history_id, "{}", json.dumps(peers)]
+        with patch.object(d, "read", side_effect=replies) as read:
+            self.assertIsNone(d.verify_resources(rows, time.monotonic_ns() + NS))
+        self.assertEqual(read.call_count, 4)
+
+    def test_post_rollback_newer_schema_cannot_use_old_grants(self):
+        self.expected_schemas = {"auth": 3, "history": 11}
+        with self.assertRaisesRegex(CaptureError, "running migration versions differ"):
+            self.capture()
+        self.assertNotIn("stop", self.wh.events)
+
+    def test_normal_resumes_before_authorizing(self):
+        result = self.capture()
+        self.assertEqual(self.wh.events,
+                         ["inventory", "volumes", "all-four-ready", "stop", "capture", "start", "all-four-ready"])
+        self.assertEqual("confirmed", self.phase())
+        self.assertEqual(18, int(result.metadata["runtime"]["postgres_version"].split(".")[0]))
+        self.assertTrue(valid_stage(self.plan))
+        clear_recovered_stage(self.snap, self.state, IDENTIFIER)
+        self.assertFalse(self.plan.staging_dir.exists())
+
+    def test_peer_disappears_during_stop_no_capture_and_all_ready(self):
+        caller, owner = socket.socketpair()
+        with caller, owner:
+            self.wh.break_peer = caller
+            with self.assertRaises(CaptureRuntimeError):
+                self.capture(peer=owner)
+        self.assertEqual("watchdog_restored", self.phase())
+        self.assertFalse(self.wh.exited)
+        self.assertNotIn("capture", self.wh.events)
+        self.assertFalse(self.plan.staging_dir.exists())
+
+    def test_failed_but_positively_settled_capture_resumes(self):
+        self.wh.valid_capture = False
+        with self.assertRaises(CaptureError):
+            self.capture()
+        self.assertEqual("watchdog_restored", self.phase())
+        self.assertFalse(self.wh.exited)
+
+    def test_lost_stop_reply_fences_start(self):
+        self.wh.settle_stop = False
+        with self.assertRaises(CaptureError):
+            self.capture()
+        self.assertEqual("stopping", self.phase())
+        self.assertNotIn("start", self.wh.events)
+
+    def test_lost_reader_reply_fences_start(self):
+        self.wh.settle_capture = False
+        with self.assertRaises(CaptureError):
+            self.capture()
+        self.assertEqual("capturing", self.phase())
+        self.assertNotIn("start", self.wh.events)
+
+    def test_empty_orphan_stage_does_not_block_next_backup(self):
+        self.plan.staging_dir.mkdir(mode=0o700)
+        prune_recovered_stages(self.snap, self.state)
+        self.assertFalse(self.plan.staging_dir.exists())
+        self.capture()
+
+    def test_nonempty_orphan_stage_requires_reconciliation(self):
+        self.plan.staging_dir.mkdir(mode=0o700)
+        secret = self.plan.staging_dir / "postgres.dump"
+        secret.touch(mode=0o600)
+        with self.assertRaises(CaptureError):
+            prune_recovered_stages(self.snap, self.state)
+        self.assertTrue(secret.exists())
+
+    def test_readers_prove_completion_even_after_output_size_or_enospc(self):
+        script = self.root / "capture_cli.py"
+        script.write_text("import sys\nsys.stdout.buffer.write(b'x' * 262144)\n"
+                          f"sys.stderr.buffer.write({SETTLED!r})\n")
+        d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
+                   "unused", "unused", "172.20.0.0/24", 32)
+        d.tool = (sys.executable, str(script))
+        pg = self.wh.rows["postgres"][0]
+        self.plan.staging_dir.mkdir(mode=0o700)
+        now = time.monotonic_ns()
+        self.assertEqual((True, False),
+                         d.capture(pg, self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS, None))
+        os.unlink(self.plan.staging_dir / "postgres.dump")
+        os.unlink(self.plan.staging_dir / "attachments.tar.gz")
+        d.max_capture_bytes = 1024 * 1024
+        with patch("runtime_capture.new_output", side_effect=lambda _p: open("/dev/full", "wb", buffering=0)):
+            self.assertEqual((True, False),
+                             d.capture(pg, self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS, None))
+        with patch("runtime_capture.new_output", side_effect=OSError("ENOSPC before launch")):
+            with patch("runtime_capture.subprocess.Popen") as popen:
+                self.assertEqual((True, False),
+                                 d.capture(pg, self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS, None))
+                popen.assert_not_called()
+
+
+def valid_stage(plan):
+    return plan.staging_dir.is_dir()
+
+
+if __name__ == "__main__":
+    unittest.main()

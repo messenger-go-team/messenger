@@ -1,0 +1,23 @@
+# Separate cgroup: stopping or SIGKILLing tiding-backup-run does not kill
+# this watchdog or its Docker commands, and it retains the maintenance lock.
+[Unit]
+Description=Independent Tiding capture and recovery supervisor
+After=network-online.target
+
+[Service]
+Type=exec
+User=messenger-production
+Group=messenger-production
+UMask=0077
+StandardInput=socket
+ExecStart=/usr/bin/python3 -B /opt/tiding-backup/backup_runtime.py socket-connection
+# Beyond the monotonic 120s SLA plus bounded emergency recovery and alert.
+RuntimeMaxSec=15min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/tiding-backup/source
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+StandardOutput=journal
+StandardError=journal

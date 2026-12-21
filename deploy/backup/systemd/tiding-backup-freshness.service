@@ -1,21 +1,23 @@
-# Example only. Set the site-specific owner/path; the owner-private status
-# directory is maintained by a trusted finalizer, not the upload SSH account.
-# Route nonzero exit/journal JSON to both operators via an independent monitor
-# (or tested OnFailure drop-in); missing unit heartbeats need an off-host check.
+# Install on the independent receiver only after configuring both destinations.
+# Keep the config root-owned; the credential can contain private webhook URLs.
 [Unit]
-Description=Check Tiding restore-point freshness (example)
+Description=Check Tiding external backup and source availability
+Wants=network-online.target
+After=network-online.target
 
 [Service]
 Type=oneshot
-User=tiding-backup-state
-Group=tiding-backup-state
-ExecStart=/usr/bin/python3 -B /opt/tiding-backup/freshness.py check --state-dir /var/lib/tiding-backup/freshness
-TimeoutStartSec=20s
+User=tiding-backup-store
+Group=tiding-backup-readers
+LoadCredential=monitor.json:/etc/tiding-backup/monitor.json
+ExecStart=/usr/bin/python3 -B /opt/tiding-backup/receiver_monitor.py --config %d/monitor.json --directory /srv/tiding-backup/archives --release-dir /srv/tiding-backup/releases --state-dir /var/lib/tiding-backup/receiver-state --delivery-state-dir /var/lib/tiding-backup/monitor-state
+TimeoutStartSec=45s
 UMask=0077
 NoNewPrivileges=true
-PrivateNetwork=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/tiding-backup/monitor-state
 StandardOutput=journal
 StandardError=journal

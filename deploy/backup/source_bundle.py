@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Build a private, deterministic plaintext #287 bundle for subsequent age encryption.
 
-Capturing a consistent pair, pg_restore validation, release provisioning, encryption
-and upload are separate operations. Never send this plaintext output to a receiver.
+Capturing a consistent pair, release provisioning, encryption and upload are
+separate operations. Validate the entire PostgreSQL archive without connecting
+to a database. Never send this plaintext output to a receiver.
 """
 
 import argparse
@@ -11,17 +12,20 @@ import datetime
 import gzip
 import hashlib
 import json
+import math
 import os
 from pathlib import Path, PurePosixPath
 import re
 import secrets
 import stat
+import subprocess
 import sys
 import tarfile
 import zlib
 
 CHUNK = 1024 * 1024
 META_LIMIT = 64 * 1024
+PG_RESTORE_TIMEOUT = 1800
 # USTAR cannot represent individual payloads of 8 GiB or more.
 OUTER_ARCHIVE_FORMAT = tarfile.PAX_FORMAT
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -194,7 +198,31 @@ def payload(archive, name, f, initial):
     return {"size_bytes": initial[0], "sha256": reader.sha256.hexdigest()}
 
 
-def build(metadata, dump, attachments, output):
+def validate_dump(db, *, pg_restore, timeout_seconds):
+    require(type(timeout_seconds) in (int, float) and math.isfinite(timeout_seconds)
+            and timeout_seconds > 0, "invalid pg_restore deadline")
+    require(db.read(5) == b"PGDMP", "missing PostgreSQL custom-format header")
+    fd = db.fileno()
+    # Open the pinned inode but use an independent offset. --list only checks
+    # the TOC, not compressed table data. Generate the complete SQL script to
+    # /dev/null without a database connection or writing plaintext elsewhere.
+    # Do not log pg_restore errors that could include private object names.
+    try:
+        result = subprocess.run(
+            [pg_restore, "--exit-on-error", "--file=/dev/null", f"/proc/self/fd/{fd}"],
+            pass_fds=(fd,), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, timeout=timeout_seconds, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise BundleError("PostgreSQL dump validation exceeded its deadline") from None
+    except OSError:
+        raise BundleError("PostgreSQL pg_restore could not be started") from None
+    require(result.returncode == 0, "PostgreSQL custom-format archive could not be read completely")
+    db.seek(0)
+
+
+def build(metadata, dump, attachments, output, *, pg_restore="pg_restore",
+          validation_timeout_seconds=PG_RESTORE_TIMEOUT):
     import io
 
     output = Path(output)
@@ -203,8 +231,8 @@ def build(metadata, dump, attachments, output):
         db = stack.enter_context(regular_file(dump))
         files = stack.enter_context(regular_file(attachments))
         db_pre, files_pre = fingerprint(db), fingerprint(files)
-        require(db_pre[0] > 5 and db.read(5) == b"PGDMP", "missing PostgreSQL custom-format header")
-        db.seek(0)
+        validate_dump(db, pg_restore=pg_restore, timeout_seconds=validation_timeout_seconds)
+        require(fingerprint(db) == db_pre, "database input changed during validation")
         validate_attachments(files)
         require(fingerprint(files) == files_pre, "attachment input changed during validation")
 
@@ -240,9 +268,12 @@ def main():
     parser.add_argument("--dump", required=True, help="Private PostgreSQL custom-format dump.")
     parser.add_argument("--attachments", required=True, help="Private gzip tar of the attachment volume.")
     parser.add_argument("--output", required=True, help="New plaintext tar path in a private directory.")
+    parser.add_argument("--pg-restore", default="pg_restore", help="Trusted local pg_restore executable.")
+    parser.add_argument("--validation-timeout-seconds", type=float, default=PG_RESTORE_TIMEOUT)
     args = parser.parse_args()
     try:
-        build(args.metadata, args.dump, args.attachments, args.output)
+        build(args.metadata, args.dump, args.attachments, args.output, pg_restore=args.pg_restore,
+              validation_timeout_seconds=args.validation_timeout_seconds)
     except (BundleError, OSError, tarfile.TarError) as exc:
         print(f"source bundle rejected: {exc if isinstance(exc, BundleError) else type(exc).__name__}",
               file=sys.stderr)

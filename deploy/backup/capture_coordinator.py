@@ -236,7 +236,7 @@ def shared_lock(path):
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise CaptureError("capture conflicts with deploy, rollback or migration lock") from None
-            yield
+            yield fd
         finally:
             os.close(fd)
 

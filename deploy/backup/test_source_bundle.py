@@ -2,7 +2,9 @@ import gzip
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -17,6 +19,14 @@ class SourceBundleTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
+        self.pg_restore = self.root / "fixture-pg-restore"
+        self.pg_restore.write_text(
+            "#!/usr/bin/env python3\n"
+            "import pathlib, sys\n"
+            "assert sys.argv[1:3] == ['--exit-on-error', '--file=/dev/null']\n"
+            "assert pathlib.Path(sys.argv[3]).read_bytes() == b'PGDMP synthetic-data-only'\n"
+        )
+        self.pg_restore.chmod(0o700)
         self.dump = self.root / "source.dump"
         self.write_private(self.dump, b"PGDMP synthetic-data-only")
         self.attachments = self.root / "files.tar.gz"
@@ -71,7 +81,8 @@ class SourceBundleTest(unittest.TestCase):
         self.write_private(self.meta, json.dumps(self.metadata).encode())
 
     def build(self, output=None):
-        return source_bundle.build(self.meta, self.dump, self.attachments, output or self.out)
+        return source_bundle.build(self.meta, self.dump, self.attachments, output or self.out,
+                                   pg_restore=self.pg_restore)
 
     def test_exact_manifest_contents_hashes_permissions_and_determinism(self):
         m = self.build()
@@ -139,6 +150,57 @@ class SourceBundleTest(unittest.TestCase):
         with self.assertRaises(source_bundle.BundleError):
             self.build()
         self.assertFalse(self.out.exists())
+
+    def test_dump_validation_tool_failure_and_timeout_fail_closed(self):
+        for content, pattern, deadline in (
+            ("raise SystemExit(1)", "read completely", 5),
+            ("import time; time.sleep(20)", "exceeded its deadline", 0.1),
+        ):
+            with self.subTest(pattern=pattern):
+                self.pg_restore.write_text("#!/usr/bin/env python3\n" + content + "\n")
+                with self.assertRaisesRegex(source_bundle.BundleError, pattern):
+                    source_bundle.build(self.meta, self.dump, self.attachments, self.out,
+                                        pg_restore=self.pg_restore,
+                                        validation_timeout_seconds=deadline)
+                self.assertFalse(self.out.exists())
+        with self.assertRaisesRegex(source_bundle.BundleError, "could not be started"):
+            source_bundle.build(self.meta, self.dump, self.attachments, self.out,
+                                pg_restore=self.root / "missing")
+        self.assertFalse(self.out.exists())
+
+    def test_real_postgres_rejects_truncated_data_despite_readable_toc(self):
+        if os.geteuid() == 0 or shutil.which("pg_config") is None:
+            self.skipTest("an unprivileged user and PostgreSQL toolchain are required")
+        bin_dir = Path(subprocess.check_output(["pg_config", "--bindir"], text=True).strip())
+        if not all((bin_dir / name).is_file()
+                   for name in ("initdb", "pg_ctl", "psql", "pg_dump", "pg_restore")):
+            self.skipTest("PostgreSQL server and client binaries are required")
+        data = self.root / "pg"
+        log = self.root / "postgres.log"
+
+        def run(*argv, **kw):
+            return subprocess.run([bin_dir / argv[0], *argv[1:]], timeout=30, **kw)
+
+        run("initdb", "-D", data, "--auth=trust", "--no-locale", check=True, capture_output=True)
+        run("pg_ctl", "-D", data, "-l", log, "-o", f"-h '' -k '{self.root}'", "-w", "start",
+            check=True, capture_output=True)
+        self.addCleanup(run, "pg_ctl", "-D", data, "-m", "fast", "-w", "stop",
+                        check=True, capture_output=True)
+        conn = ("-h", self.root, "-d", "postgres")
+        run("psql", *conn, "-v", "ON_ERROR_STOP=1", "-qc",
+            "CREATE TABLE witness AS SELECT md5(i::text) AS t FROM generate_series(1,10000) i",
+            check=True, capture_output=True)
+        run("pg_dump", *conn, "--format=custom", "--file", self.dump, check=True, capture_output=True)
+        real_restore = bin_dir / "pg_restore"
+        source_bundle.build(self.meta, self.dump, self.attachments, self.out, pg_restore=real_restore)
+        self.assertTrue(self.out.is_file())
+        raw = self.dump.read_bytes()
+        self.dump.write_bytes(raw[:len(raw) // 2])
+        run("pg_restore", "--list", self.dump, check=True, capture_output=True)
+        bad = self.root / "corrupt.tar"
+        with self.assertRaisesRegex(source_bundle.BundleError, "read completely"):
+            source_bundle.build(self.meta, self.dump, self.attachments, bad, pg_restore=real_restore)
+        self.assertFalse(bad.exists())
 
     def test_invalid_deflate_does_not_publish(self):
         # gzip header, reserved DEFLATE block type, placeholder trailer.
@@ -240,7 +302,8 @@ class SourceBundleTest(unittest.TestCase):
         project = Path(source_bundle.__file__).parent
         p = subprocess.run(
             [sys.executable, "-B", str(project / "source_bundle.py"), "--metadata", str(self.meta),
-             "--dump", str(self.dump), "--attachments", str(self.attachments), "--output", str(self.out)],
+             "--dump", str(self.dump), "--attachments", str(self.attachments), "--output", str(self.out),
+             "--pg-restore", str(self.pg_restore)],
             capture_output=True, check=True, text=True,
         )
         self.assertIn("encrypt before transfer", p.stdout)

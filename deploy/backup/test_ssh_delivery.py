@@ -8,7 +8,7 @@ import time
 import unittest
 
 from source_delivery import AGE_PREFIX, DeliveryError
-from ssh_delivery import SSH_KEY_BLOB_HEAD, deliver, load_retained_ciphertext, ssh_argv
+from ssh_delivery import FINALIZE, SSH_KEY_BLOB_HEAD, control, deliver, load_retained_ciphertext, ssh_argv
 
 
 BACKUP_ID = "20261221T140000Z-0000000000000001"
@@ -125,6 +125,24 @@ class SshDeliveryTest(unittest.TestCase):
                 self.configure_fake("import json, sys\nheader = json.loads(sys.stdin.buffer.readline())\nsys.stdin.buffer.read()\n" + bad + "\n")
                 with self.assertRaises(DeliveryError):
                     self.send()
+
+    def test_control_uses_pinned_transport_and_strict_response(self):
+        for response, expected in (('{"ok": true}', True), ('{"ok": false}', False),
+                                   ('{"ok": 1}', None), ('{"ok": true, "ok": false}', None)):
+            self.configure_fake(
+                "import json, sys\n"
+                "assert sys.argv[-2:] == ['backup.example.test', 'tiding-backup-finalize-v1']\n"
+                "assert json.load(sys.stdin) == {'backup_id': 'example'}\n"
+                f"print({response!r})\n"
+            )
+            if expected is None:
+                with self.assertRaisesRegex(DeliveryError, "control response"):
+                    control(FINALIZE, {"backup_id": "example"}, **self.target(), timeout_seconds=5)
+            else:
+                self.assertIs(control(FINALIZE, {"backup_id": "example"}, **self.target(), timeout_seconds=5),
+                              expected)
+        with self.assertRaisesRegex(DeliveryError, "invalid receiver control"):
+            control("unapproved-operation", {}, **self.target(), timeout_seconds=5)
 
     def test_blocked_pipe_and_early_remote_exit_do_not_hang(self):
         self.configure_fake("import time\ntime.sleep(10)\n")

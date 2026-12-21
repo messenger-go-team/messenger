@@ -1,0 +1,20 @@
+# Receiver-admin unit only, never a permitted sender SSH operation.
+# Run the CLI without --apply and audit the result before enabling this unit.
+[Unit]
+Description=Expire eligible Tiding external backup archives
+
+[Service]
+Type=oneshot
+User=tiding-backup-store
+Group=tiding-backup-readers
+ExecStart=/usr/bin/python3 -B /opt/tiding-backup/receiver_state.py --directory /srv/tiding-backup/archives --release-dir /srv/tiding-backup/releases --state-dir /var/lib/tiding-backup/receiver-state --apply
+TimeoutStartSec=15min
+UMask=0077
+NoNewPrivileges=true
+PrivateNetwork=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/tiding-backup/archives /var/lib/tiding-backup/receiver-state
+StandardOutput=journal
+StandardError=journal

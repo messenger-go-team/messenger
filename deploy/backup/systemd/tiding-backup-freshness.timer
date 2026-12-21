@@ -1,6 +1,6 @@
 # Example on the independent receiver, not the source VPS.
 [Unit]
-Description=Check Tiding usable restore-point age (example)
+Description=Check Tiding usable restore-point age and source every five minutes
 
 [Timer]
 OnCalendar=*-*-* *:0/5:00 UTC

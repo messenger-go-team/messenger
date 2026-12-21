@@ -10,6 +10,7 @@ import argparse
 import base64
 import hashlib
 import ipaddress
+import json
 import math
 import os
 import re
@@ -25,6 +26,11 @@ from source_delivery import AGE_PREFIX, BLOCK, RECEIPT_LIMIT, Ciphertext, Delive
 
 
 REMOTE_MARKER = "tiding-backup-receive-v1"
+VERIFY_RELEASE = "tiding-backup-verify-release-v1"
+FINALIZE = "tiding-backup-finalize-v1"
+ATTEMPT = "tiding-backup-attempt-v1"
+SUPERSEDED = "tiding-backup-is-superseded-v1"
+CONTROL_OPERATIONS = frozenset({VERIFY_RELEASE, FINALIZE, ATTEMPT, SUPERSEDED})
 SAFE_PATH = re.compile(r"/[A-Za-z0-9._/-]+")
 SSH_USER = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 DNS_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
@@ -61,7 +67,10 @@ def _configuration_file(path, *, private):
     return path
 
 
-def ssh_argv(*, host, user, port, identity, known_hosts, connect_timeout=10, executable="ssh"):
+def ssh_argv(*, host, user, port, identity, known_hosts, connect_timeout=10, executable="ssh",
+             operation=REMOTE_MARKER):
+    if operation != REMOTE_MARKER and operation not in CONTROL_OPERATIONS:
+        raise DeliveryError("unsupported fixed SSH operation")
     host = _target_host(host)
     if not isinstance(user, str) or not SSH_USER.fullmatch(user):
         raise DeliveryError("invalid SSH user")
@@ -117,7 +126,7 @@ def ssh_argv(*, host, user, port, identity, known_hosts, connect_timeout=10, exe
         "-o", f"ConnectTimeout={connect_timeout}",
         "-o", "ServerAliveInterval=10",
         "-o", "ServerAliveCountMax=2",
-        host, REMOTE_MARKER,
+        host, operation,
     ]
 
 
@@ -186,17 +195,9 @@ def _close_failed(process):
         pass
 
 
-def deliver(
-    archive: Ciphertext, *, host, user, port, identity, known_hosts, timeout_seconds,
-    connect_timeout=10, executable="ssh",
-) -> bytes:
-    """Deliver one frame over SSH and require the exact verified receiver receipt."""
+def _exchange(frame, command, timeout_seconds):
     if type(timeout_seconds) not in (int, float) or not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
-        raise DeliveryError("invalid transfer deadline")
-    command = ssh_argv(
-        host=host, user=user, port=port, identity=identity, known_hosts=known_hosts,
-        connect_timeout=connect_timeout, executable=executable,
-    )
+        raise DeliveryError("invalid SSH deadline")
     deadline = time.monotonic() + timeout_seconds
     environment = dict(os.environ)
     environment.pop("SSH_AUTH_SOCK", None)
@@ -206,7 +207,6 @@ def deliver(
         command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         env=environment, start_new_session=True, bufsize=0,
     )
-    frame = archive.frame()
     try:
         receipt = bytearray()
         pending = memoryview(b"")
@@ -257,15 +257,50 @@ def deliver(
             raise DeliveryError("SSH transfer deadline exceeded; keep the exact ciphertext for retry") from None
         if status != 0:
             raise DeliveryError("SSH transfer failed; keep the exact ciphertext for retry")
-        archive.confirm(bytes(receipt))
         return bytes(receipt)
     except BaseException:
         _close_failed(process)
         raise
     finally:
-        frame.close()
         process.stdin.close()
         process.stdout.close()
+
+
+def deliver(
+    archive: Ciphertext, *, host, user, port, identity, known_hosts, timeout_seconds,
+    connect_timeout=10, executable="ssh",
+) -> bytes:
+    """Deliver one frame over SSH and require the exact verified receiver receipt."""
+    command = ssh_argv(host=host, user=user, port=port, identity=identity, known_hosts=known_hosts,
+                       connect_timeout=connect_timeout, executable=executable)
+    frame = archive.frame()
+    try:
+        receipt = _exchange(frame, command, timeout_seconds)
+        archive.confirm(receipt)
+        return receipt
+    finally:
+        frame.close()
+
+
+def control(operation, payload, *, host, user, port, identity, known_hosts, timeout_seconds,
+            connect_timeout=10, executable="ssh") -> bool:
+    """Perform a bounded control operation over the same pinned SSH transport."""
+    if operation not in CONTROL_OPERATIONS or type(payload) is not dict:
+        raise DeliveryError("invalid receiver control request")
+    try:
+        frame = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii") + b"\n"
+    except (ValueError, TypeError, RecursionError):
+        raise DeliveryError("invalid receiver control request") from None
+    if len(frame) > 4096:
+        raise DeliveryError("receiver control request is too large")
+    command = ssh_argv(host=host, user=user, port=port, identity=identity, known_hosts=known_hosts,
+                       connect_timeout=connect_timeout, executable=executable, operation=operation)
+    reply = _exchange(iter((frame,)), command, timeout_seconds)
+    if reply == b'{"ok": true}\n':
+        return True
+    if reply == b'{"ok": false}\n':
+        return False
+    raise DeliveryError("unexpected receiver control response")
 
 
 def main():

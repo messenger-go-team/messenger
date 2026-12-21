@@ -26,6 +26,7 @@ CLOCK_TOLERANCE = timedelta(minutes=5)
 MAX_RECORD_BYTES = 4096
 ACCEPTED = "last-usable.json"
 ATTEMPT = "last-attempt.json"
+FAILURE = "last-failed-attempt.json"
 LOCK = ".freshness.lock"
 BACKUP_ID = re.compile(r"[0-9]{8}T[0-9]{6}Z-[0-9a-f]{16}")
 RELEASE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
@@ -289,6 +290,10 @@ def record_attempt(state_dir, *, state, started_at, updated_at):
                     same_second_retry = state == "started" and started == updated == previous_update
                     if not same_second_retry:
                         return False
+        if state == "failed":
+            # The independent timer can report a failed attempt even if a
+            # subsequent retry succeeds before its next poll.
+            store_state(directory, FAILURE, record)
         store_state(directory, ATTEMPT, record)
     return True
 
@@ -347,10 +352,25 @@ def evaluate(usable, attempt, *, now, attempt_limit=DEFAULT_ATTEMPT_LIMIT):
     }
 
 
-def check(state_dir, *, now, attempt_limit=DEFAULT_ATTEMPT_LIMIT):
+def read_monitor_status(state_dir):
     with private_dir(state_dir) as directory, read_lock(directory):
         usable = load_state(directory, ACCEPTED, validate_accepted)
         attempt = load_state(directory, ATTEMPT, validate_attempt)
+        failure = load_state(directory, FAILURE, validate_attempt)
+        if failure is not None and failure["state"] != "failed":
+            raise StateError("invalid failure journal")
+    return usable, attempt, failure
+
+
+def read_status(state_dir):
+    with private_dir(state_dir) as directory, read_lock(directory):
+        usable = load_state(directory, ACCEPTED, validate_accepted)
+        attempt = load_state(directory, ATTEMPT, validate_attempt)
+    return usable, attempt
+
+
+def check(state_dir, *, now, attempt_limit=DEFAULT_ATTEMPT_LIMIT):
+    usable, attempt = read_status(state_dir)
     return evaluate(usable, attempt, now=now, attempt_limit=attempt_limit)
 
 

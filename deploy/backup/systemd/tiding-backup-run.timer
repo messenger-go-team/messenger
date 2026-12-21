@@ -1,10 +1,9 @@
-# Example on the source, only after an isolated recovery drill and approval.
-# Install a reviewed tiding-backup-run.service first; it is not supplied here.
+# Enable only after an isolated recovery drill and operator approval.
 [Unit]
-Description=Tiding backup source schedule (example)
+Description=Tiding backup source schedule
 
 [Timer]
-OnCalendar=*-*-* 00,12:00:00 UTC
+OnCalendar=*-*-* 00,06,12,18:00:00 UTC
 AccuracySec=30s
 Persistent=true
 Unit=tiding-backup-run.service

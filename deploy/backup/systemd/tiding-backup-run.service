@@ -1,0 +1,22 @@
+# Install only after isolated acceptance and after source.json is pinned.
+[Unit]
+Description=Tiding encrypted external backup job
+Requires=tiding-backup-capture.socket
+After=tiding-backup-capture.socket network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=messenger-production
+Group=messenger-production
+UMask=0077
+ExecStart=/usr/bin/python3 -B /opt/tiding-backup/backup_runtime.py run
+TimeoutStartSec=5h30m
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/tiding-backup/source
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+StandardOutput=journal
+StandardError=journal
