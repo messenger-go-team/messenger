@@ -108,6 +108,7 @@ func (r *Repository) Ready(ctx context.Context) error {
 		`SELECT user_low_id,user_high_id,chat_id FROM history.personal_chat_pairs LIMIT 0`,
 		`SELECT id,chat_id,seq,sender_id,client_msg_id,body,created_at,reply_to_message_id FROM history.messages LIMIT 0`,
 		`SELECT id,chat_id,uploader_id,state,expires_at,message_id,position,filename,content_type,size_bytes,thumbnail_data FROM history.attachments LIMIT 0`,
+		`SELECT chat_id,inviter_id,command_key,username FROM history.group_invite_commands LIMIT 0`,
 	} {
 		rows, err := r.DB.QueryContext(ctx, q)
 		if err != nil {
@@ -118,7 +119,10 @@ func (r *Repository) Ready(ctx context.Context) error {
 		}
 	}
 	var allowed bool
-	err := r.DB.QueryRowContext(ctx, `SELECT bool_and(has_table_privilege(t,p)) FROM unnest(ARRAY['history.chats','history.chat_members','history.personal_chat_pairs','history.messages']) t CROSS JOIN unnest(ARRAY['SELECT','INSERT']) p`).Scan(&allowed)
+	err := r.DB.QueryRowContext(ctx, `SELECT bool_and(has_table_privilege(t,p))
+		FROM unnest(ARRAY['history.chats','history.chat_members','history.personal_chat_pairs',
+			'history.messages','history.group_invite_commands']) t
+		CROSS JOIN unnest(ARRAY['SELECT','INSERT']) p`).Scan(&allowed)
 	if err != nil {
 		return err
 	}

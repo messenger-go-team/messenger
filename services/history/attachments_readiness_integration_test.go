@@ -19,6 +19,7 @@ import (
 	"github.com/messenger-go-team/messenger/pkg/jwtauth"
 	"github.com/messenger-go-team/messenger/services/history/internal/attachments"
 	"github.com/messenger-go-team/messenger/services/history/internal/postgres"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
 func attachmentTestConfig(t *testing.T, db *sql.DB) *pgx.ConnConfig {
@@ -152,10 +153,33 @@ func TestHistoryAttachmentReadinessRuntimeRole(t *testing.T) {
 	applyHistoryMigration(t, owner, "000009_group_membership")
 	check(http.StatusServiceUnavailable, "v9 does not have reply column")
 	applyHistoryMigration(t, owner, "000010_message_replies")
-	if err := grpcCheck(t.Context()); err != nil {
-		t.Fatalf("gRPC readiness with v10 and message attachment grants: %v", err)
+
+	// Both health protocols must reject a missing v11 table or either missing grant.
+	rpc := &historyHealth{ready: &ready, check: grpcCheck}
+	checkInvites := func(wantReady bool, reason string) {
+		t.Helper()
+		wantHTTP, wantRPC := http.StatusServiceUnavailable, healthpb.HealthCheckResponse_NOT_SERVING
+		if wantReady {
+			wantHTTP, wantRPC = http.StatusOK, healthpb.HealthCheckResponse_SERVING
+		}
+		check(wantHTTP, reason)
+		response, err := rpc.Check(t.Context(), &healthpb.HealthCheckRequest{})
+		if err != nil || response.GetStatus() != wantRPC {
+			t.Fatalf("%s: gRPC health = %v, %v; want %s", reason, response, err, wantRPC)
+		}
 	}
-	check(http.StatusOK, "v10 and required attachment grants available")
+
+	checkInvites(false, "v11 invitation table missing")
+	applyHistoryMigration(t, owner, "000011_group_invite_commands")
+	checkInvites(false, "invitation table has no grants")
+	exec("GRANT SELECT ON history.group_invite_commands TO " + role)
+	checkInvites(false, "invitation INSERT grant missing")
+	exec("GRANT INSERT ON history.group_invite_commands TO " + role)
+	checkInvites(true, "both invitation grants available")
+	exec("REVOKE SELECT ON history.group_invite_commands FROM " + role)
+	checkInvites(false, "invitation SELECT grant missing")
+	exec("GRANT SELECT ON history.group_invite_commands TO " + role)
+	checkInvites(true, "invitation SELECT grant restored")
 	exec("REVOKE UPDATE(reserved_bytes) ON history.attachments FROM " + role)
 	check(http.StatusServiceUnavailable, "required column grant missing")
 	exec("GRANT UPDATE(reserved_bytes) ON history.attachments TO " + role)
