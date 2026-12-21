@@ -7,8 +7,10 @@ info:
     Остальные операции этого документа запланированы, но не реализованы.
     Действующие личные чаты описаны в history.yaml; их формы и поведение
     не меняются. Маршруты доступа и вступления по ссылке открытой группы
-    описаны ниже как план #319. Все операции требуют access JWT, ответы не
-    кешируются. Для маршрутов #319 Cache-Control: private, no-store на всех
+    описаны ниже как план #319 и используют префикс /groups/, отдельный
+    от личных маршрутов и операций состава #318. Все операции требуют
+    access JWT, ответы не кешируются. Для маршрутов #319
+    Cache-Control: private, no-store на всех
     ответах, включая ошибки. Идентификатор действующего пользователя всегда
     берётся из токена. Недействительный или отсутствующий JWT даёт 401
     до валидации запроса и до обращения к данным. После валидации состав,
@@ -206,7 +208,7 @@ paths:
         '503':
           $ref: './history.yaml#/components/responses/ServiceUnavailable'
 
-  /chats/groups/link:
+  /groups/link:
     get:
       operationId: resolveOpenGroupLink
       tags: [GroupLinks]
@@ -237,7 +239,7 @@ paths:
         '503':
           $ref: '#/components/responses/GroupLinkUnavailable'
 
-  /chats/groups/{chat_id}/link:
+  /groups/{chat_id}/link:
     parameters:
       - $ref: '#/components/parameters/GroupId'
     get:
@@ -306,7 +308,7 @@ paths:
         '503':
           $ref: '#/components/responses/GroupLinkUnavailable'
 
-  /chats/groups/{chat_id}/join:
+  /groups/{chat_id}/join:
     post:
       operationId: joinOpenGroupByLink
       tags: [GroupLinks]
@@ -340,7 +342,7 @@ paths:
         '503':
           $ref: '#/components/responses/GroupLinkUnavailable'
 
-  /chats/groups/{chat_id}/messages:
+  /groups/{chat_id}/messages:
     get:
       operationId: getGroupMessageHistory
       tags: [Groups]
@@ -378,7 +380,7 @@ paths:
         '503':
           $ref: '#/components/responses/GroupLinkUnavailable'
 
-  /chats/groups/{chat_id}/messages/search:
+  /groups/{chat_id}/messages/search:
     get:
       operationId: searchGroupMessages
       tags: [Groups]
@@ -420,13 +422,13 @@ paths:
         '503':
           $ref: '#/components/responses/GroupLinkUnavailable'
 
-  /chats/groups/{chat_id}/attachments/{attachment_id}:
+  /groups/{chat_id}/attachments/{attachment_id}:
     get:
       operationId: downloadGroupAttachment
       tags: [Groups]
       summary: Скачать оригинал вложения видимого сообщения группы
       description: >-
-        Доступ к группе как у GET /chats/groups/{chat_id}/messages.
+        Доступ к группе как у GET /groups/{chat_id}/messages.
         Вложение должно быть прикреплено к доступному не удалённому сообщению
         этой группы. Ссылка, ID и ранее выданный URL не отменяют проверку.
         Отказ по группе даёт group_not_found, а отсутствующий или недоступный
@@ -448,7 +450,7 @@ paths:
         '503':
           $ref: '#/components/responses/GroupLinkUnavailable'
 
-  /chats/groups/{chat_id}/attachments/{attachment_id}/thumbnail:
+  /groups/{chat_id}/attachments/{attachment_id}/thumbnail:
     get:
       operationId: getGroupAttachmentThumbnail
       tags: [Groups]

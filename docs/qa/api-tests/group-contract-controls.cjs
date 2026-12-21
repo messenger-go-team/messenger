@@ -323,14 +323,28 @@ assert.throws(() => checkLegacy({
 }), /OpenAPI response mismatch/);
 console.log("Planned group contract and legacy personal-list controls passed (fixtures only)");
 
+// #319 uses the same planned patterns as the in-process Go ServeMux test.
+const plannedRoutes = require("./group-link-routes.json");
+const membershipPaths = new Set([
+  "/chats/groups",
+  "/chats/groups/{chat_id}/members",
+  "/chats/groups/{chat_id}/members/{membership_id}",
+]);
+const plannedOpenAPI = Object.fromEntries(Object.entries(groups.paths)
+  .filter(([route]) => !membershipPaths.has(route))
+  .flatMap(([route, pathItem]) => Object.entries(pathItem)
+    .filter(([, operation]) => operation?.operationId)
+    .map(([method, operation]) => [method.toUpperCase() + " " + route, operation.operationId])));
+assert.deepEqual(plannedOpenAPI, plannedRoutes, "History router fixture matches all #319 operations");
+
 // #319 models document policy boundaries; no server or credential traffic.
-const linkOps = groups.paths["/chats/groups/link"].get;
-const ownerOps = groups.paths["/chats/groups/{chat_id}/link"];
-const joinOp = groups.paths["/chats/groups/{chat_id}/join"].post;
-const groupHistory = groups.paths["/chats/groups/{chat_id}/messages"].get;
-const groupSearch = groups.paths["/chats/groups/{chat_id}/messages/search"].get;
-const groupOriginal = groups.paths["/chats/groups/{chat_id}/attachments/{attachment_id}"].get;
-const groupThumbnail = groups.paths["/chats/groups/{chat_id}/attachments/{attachment_id}/thumbnail"].get;
+const linkOps = groups.paths["/groups/link"].get;
+const ownerOps = groups.paths["/groups/{chat_id}/link"];
+const joinOp = groups.paths["/groups/{chat_id}/join"].post;
+const groupHistory = groups.paths["/groups/{chat_id}/messages"].get;
+const groupSearch = groups.paths["/groups/{chat_id}/messages/search"].get;
+const groupOriginal = groups.paths["/groups/{chat_id}/attachments/{attachment_id}"].get;
+const groupThumbnail = groups.paths["/groups/{chat_id}/attachments/{attachment_id}/thumbnail"].get;
 const groupLinkOps = [linkOps, ownerOps.get, ownerOps.post, joinOp, groupHistory,
   groupSearch, groupOriginal, groupThumbnail];
 const groupLinkRequired = "#/components/parameters/RequiredGroupLink";
@@ -468,6 +482,9 @@ function transitionLink(state, action) {
     case "logout":
     case "cancel":
       return { user: null, pending: null, view: null, data: false };
+    case "access-denied":
+      return state.view && action.generation === state.view.generation && action.user === state.view.owner
+        ? { ...state, pending: null, view: null, data: false } : state;
     case "response":
       return state.view && action.generation === state.view.generation && action.user === state.view.owner
         ? { ...state, data: true } : state;
@@ -485,6 +502,13 @@ assert.deepEqual(accountA.view, { token, owner: actor, generation: 2 });
 assert.equal(accountA.pending, null, "consume pending link only on initial guest login");
 const activeA = transitionLink(accountA, { kind: "response", user: actor, generation: 2 });
 assert.equal(activeA.data, true);
+const revokedA = transitionLink(activeA, { kind: "access-denied", user: actor, generation: 2 });
+assert.deepEqual(revokedA, { user: actor, pending: null, view: null, data: false });
+assert.deepEqual(transitionLink(revokedA, { kind: "response", user: actor, generation: 2 }),
+  revokedA, "late 200 cannot reopen the revoked view in the same account");
+const reopenedA = transitionLink(revokedA, { kind: "open", token, generation: 5 });
+assert.deepEqual(transitionLink(reopenedA, { kind: "response", user: actor, generation: 2 }),
+  reopenedA, "late 200 cannot populate a new view in the same account");
 const loggedOut = transitionLink(activeA, { kind: "logout" });
 assert.deepEqual(loggedOut, noLink);
 for (const previous of [activeA, loggedOut]) {
