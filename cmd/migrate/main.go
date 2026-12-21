@@ -333,6 +333,15 @@ func (d *checkedDownDriver) check() error {
 				return errors.New("saved replies prevent History v10 downgrade")
 			}
 		}
+		if d.service == "history" && version == 11 {
+			var exists bool
+			if err := d.database.QueryRow(`SELECT EXISTS (SELECT FROM history.group_invite_commands)`).Scan(&exists); err != nil {
+				return fmt.Errorf("check accepted invitations before rollback: %w", err)
+			}
+			if exists {
+				return errors.New("accepted group invitations prevent History v11 downgrade")
+			}
+		}
 		body, _, err := d.source.ReadDown(uint(version))
 		if err != nil {
 			return fmt.Errorf("read rollback migration %d: %w", version, err)
@@ -363,6 +372,8 @@ func (d *historyUpDriver) Run(body io.Reader) error {
 		return restoreVetoedVersion(d.Driver, err, 9, 8)
 	case "P0254":
 		return restoreVetoedVersion(d.Driver, err, 10, 9)
+	case "P0257":
+		return restoreVetoedVersion(d.Driver, err, 11, 10)
 	}
 	return err
 }
@@ -385,6 +396,8 @@ func (d *checkedDownDriver) Run(body io.Reader) error {
 		vetoedVersion = 9
 	case "P0255", "P0256":
 		vetoedVersion = 10
+	case "P0258", "P0259":
+		vetoedVersion = 11
 	default:
 		return err
 	}

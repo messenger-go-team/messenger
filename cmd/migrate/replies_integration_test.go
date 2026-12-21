@@ -8,6 +8,16 @@ import (
 	"time"
 )
 
+func applyHistoryV10ForReplyTest(t *testing.T, cfg databaseConfig) {
+	t.Helper()
+	if err := migrateService("history", directionUp, 1, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateService("history", directionDown, migrationTestVersion("history")-10, cfg); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func testHistoryReplySchemaRollback(t *testing.T) {
 	cfg, db := newMigrationTestDatabase(t)
 	applyHistoryV9ForGroupTest(t, cfg)
@@ -20,18 +30,14 @@ INSERT INTO history.chat_members(chat_id,user_id,role) VALUES ('11111111-1111-41
 INSERT INTO history.messages(id,chat_id,seq,sender_id,client_msg_id,body) VALUES (
 '33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111',1,
 '22222222-2222-4222-8222-222222222222',gen_random_uuid(),'old message')`)
-	if err := migrateService("history", directionUp, 1, cfg); err != nil {
-		t.Fatal(err)
-	}
+	applyHistoryV10ForReplyTest(t, cfg)
 	assertMigrationTestInt(t, db, "SELECT count(*) FROM history.messages WHERE reply_to_message_id IS NULL", 1)
 	if err := migrateService("history", directionDown, 1, cfg); err != nil {
 		t.Fatal(err)
 	}
 	assertMigrationTestInt(t, db, "SELECT version FROM history_schema_migrations WHERE NOT dirty", 9)
 	assertMigrationTestInt(t, db, "SELECT count(*) FROM history.messages WHERE body='old message'", 1)
-	if err := migrateService("history", directionUp, 1, cfg); err != nil {
-		t.Fatal(err)
-	}
+	applyHistoryV10ForReplyTest(t, cfg)
 
 	// Simulate the last successful reply commit just after preflight but
 	// before the migration can acquire ACCESS EXCLUSIVE.
@@ -107,7 +113,9 @@ func testHistoryReplySchemaLockContention(t *testing.T) {
 			if err := tx.Commit(); err != nil {
 				t.Fatal(err)
 			}
-			if err := migrateService("history", tc.direction, 1, cfg); err != nil {
+			if tc.direction == directionUp {
+				applyHistoryV10ForReplyTest(t, cfg)
+			} else if err := migrateService("history", directionDown, 1, cfg); err != nil {
 				t.Fatal(err)
 			}
 			assertMigrationTestInt(t, db, "SELECT version FROM history_schema_migrations WHERE NOT dirty", tc.after)

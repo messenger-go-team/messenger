@@ -1159,4 +1159,29 @@ h("HISTORY-SEARCH-RECOVERED", search, "get", searchOldest + "&after_seq=1", 200,
   },
 });
 
+const exactUsername = "/internal/users";
+a("INTERNAL-USERNAME", exactUsername, "get", exactUsername + "?username=QA49_A", 200, {
+  internal: true,
+  auth: "service",
+  check: ({ b, e, f, res }) => {
+    e(b.id).equal(f.aID);
+    e(b.username.toLowerCase()).equal("qa49_a");
+    e(Object.keys(b).sort()).deep.equal(["id", "username"]);
+    e(res.headers["cache-control"]).equal("no-store");
+  },
+});
+a("INTERNAL-USERNAME-401", exactUsername, "get", exactUsername + "?username=QA49_A", 401, {
+  internal: true,
+  auth: "a",
+});
+a("INTERNAL-USERNAME-404", exactUsername, "get", exactUsername + "?username=qa49_", 404, {
+  internal: true,
+  auth: "service",
+  check: ({ b, e }) => e(b.code).equal("user_not_found"),
+});
+a("INTERNAL-USERNAME-NOT-PUBLIC", exactUsername, "get", exactUsername + "?username=QA49_A", 404, {
+  auth: "service",
+  transport: true,
+});
+
 module.exports = { cases };
