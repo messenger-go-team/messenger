@@ -402,7 +402,10 @@ assert.ok(!validateRotation({ expected_revision: uuid(30), token }));
 assert.ok(validateRotation({ expected_revision: null }));
 assert.ok(validateRotation({ expected_revision: uuid(30) }));
 const preview = { id: chat, type: "open", title: "Тестовая группа", viewer: "reader" };
-assert.ok(validatePreview(preview));
+for (const viewer of ["reader", "member", "owner"]) {
+  assert.ok(validatePreview({ ...preview, viewer }));
+}
+assert.ok(!validatePreview({ ...preview, viewer: "unknown" }));
 assert.ok(!validatePreview({ ...preview, type: "closed" }));
 for (const extra of [{ token }, { url }, { owner_id: actor }, { members: [] }, { unread_count: 7 }]) {
   assert.ok(!validatePreview({ ...preview, ...extra }), "reader preview has no extra metadata");
@@ -467,57 +470,108 @@ for (const [input, expected] of [
 ]) assert.deepEqual(joinGroup(input), expected);
 
 
+const canUseMemberActions = (viewer) => viewer === "member" || viewer === "owner";
+const canManageLink = (viewer) => viewer === "owner";
+const linkView = (token, user, generation) => ({ token, user, generation, group: null, viewer: null });
+
 function transitionLink(state, action) {
+  const { view } = state;
+  const current = view && action.generation === view.generation && action.user === view.user;
   switch (action.kind) {
     case "open":
-      return { user: state.user, pending: state.user ? null : action.token,
-        view: state.user ? { token: action.token, owner: state.user, generation: action.generation } : null,
-        data: false };
+      return { ...noLink, user: state.user, pending: state.user ? null : action.token,
+        view: state.user ? linkView(action.token, state.user, action.generation) : null };
     case "login":
-      return { user: action.user, pending: null,
-        view: !state.user && state.pending
-          ? { token: state.pending, owner: action.user, generation: action.generation }
-          : state.user === action.user ? state.view : null,
-        data: state.user === action.user && state.data };
+      return state.user === action.user ? state : { ...noLink, user: action.user,
+        view: !state.user && state.pending ? linkView(state.pending, action.user, action.generation) : null };
     case "logout":
     case "cancel":
-      return { user: null, pending: null, view: null, data: false };
+      return noLink;
+    case "recheck":
+      return current && action.nextGeneration > view.generation
+        ? { ...state, search: false, view: { ...view, viewer: null, generation: action.nextGeneration } }
+        : state;
+    case "resolve":
+      return current && !view.viewer && (!view.group || action.preview.id === view.group) &&
+        validatePreview(action.preview)
+        ? { ...state, view: { ...view, group: action.preview.id, viewer: action.preview.viewer } }
+        : state;
     case "access-denied":
-      return state.view && action.generation === state.view.generation && action.user === state.view.owner
-        ? { ...state, pending: null, view: null, data: false } : state;
+      return current ? { ...noLink, user: state.user } : state;
     case "response":
-      return state.view && action.generation === state.view.generation && action.user === state.view.owner
-        ? { ...state, data: true } : state;
+      if (!current || !view.viewer) return state;
+      if (action.surface === "search") {
+        return canUseMemberActions(view.viewer) ? { ...state, search: true } : state;
+      }
+      return { ...state, data: true };
     default:
       throw new Error("Unexpected link transition");
   }
 }
-const noLink = { user: null, pending: null, view: null, data: false };
+const noLink = { user: null, pending: null, view: null, data: false, search: false };
 const guest = transitionLink(noLink, { kind: "open", token, generation: 1 });
 assert.equal(guest.pending, token);
 assert.equal(guest.view, null, "no group request before initial login");
 assert.deepEqual(transitionLink(guest, { kind: "cancel" }), noLink);
 const accountA = transitionLink(guest, { kind: "login", user: actor, generation: 2 });
-assert.deepEqual(accountA.view, { token, owner: actor, generation: 2 });
+assert.deepEqual(accountA.view, linkView(token, actor, 2));
 assert.equal(accountA.pending, null, "consume pending link only on initial guest login");
-const activeA = transitionLink(accountA, { kind: "response", user: actor, generation: 2 });
+const resolve = (state, user, generation, viewer) =>
+  transitionLink(state, { kind: "resolve", user, generation, preview: { ...preview, viewer } });
+const response = (state, user, generation, surface = "history") =>
+  transitionLink(state, { kind: "response", user, generation, surface });
+const recheck = (state, user, generation, nextGeneration) =>
+  transitionLink(state, { kind: "recheck", user, generation, nextGeneration });
+const memberA = resolve(accountA, actor, 2, "member");
+const activeA = response(response(memberA, actor, 2), actor, 2, "search");
 assert.equal(activeA.data, true);
-const revokedA = transitionLink(activeA, { kind: "access-denied", user: actor, generation: 2 });
-assert.deepEqual(revokedA, { user: actor, pending: null, view: null, data: false });
-assert.deepEqual(transitionLink(revokedA, { kind: "response", user: actor, generation: 2 }),
+assert.equal(activeA.search, true);
+
+for (const operation of ["history", "original", "thumbnail"]) {
+  assert.deepEqual(readGroup({ operation, active: true, currentLink: true }), [200, null]);
+  assert.deepEqual(readGroup({ operation, active: false, currentLink: true }), [200, null]);
+  assert.deepEqual(readGroup({ operation, active: false, currentLink: false }), [404, "group_not_found"]);
+}
+const checkingA = recheck(activeA, actor, 2, 3);
+assert.equal(canUseMemberActions(checkingA.view.viewer), false, "no member actions without fresh viewer");
+assert.deepEqual(response(checkingA, actor, 3), checkingA, "200 is not a role confirmation");
+assert.deepEqual(resolve(checkingA, actor, 2, "member"), checkingA, "ignore superseded role check");
+const readerA = resolve(checkingA, actor, 3, "reader");
+assert.equal(readerA.data, true, "valid link preserves authorized history after removal");
+assert.equal(readerA.view.token, token);
+assert.equal(readerA.search, false);
+assert.equal(canUseMemberActions(readerA.view.viewer), false);
+assert.equal(canManageLink(readerA.view.viewer), false);
+assert.deepEqual(response(readerA, actor, 3), readerA, "200 under reader rights does not promote");
+assert.deepEqual(response(readerA, actor, 2, "search"), readerA, "ignore prior member result");
+assert.deepEqual(resolve(readerA, actor, 2, "member"), readerA, "do not re-enable member actions");
+const joinedA = resolve(recheck(readerA, actor, 3, 4), actor, 4, "member");
+assert.equal(canUseMemberActions(joinedA.view.viewer), true, "fresh viewer after explicit join");
+const ownerA = resolve(recheck(joinedA, actor, 4, 5), actor, 5, "owner");
+assert.equal(canManageLink(ownerA.view.viewer), true);
+const formerOwnerA = resolve(recheck(ownerA, actor, 5, 6), actor, 6, "member");
+assert.equal(canUseMemberActions(formerOwnerA.view.viewer), true);
+assert.equal(canManageLink(formerOwnerA.view.viewer), false);
+assert.deepEqual(resolve(formerOwnerA, actor, 5, "owner"), formerOwnerA);
+
+const revokedA = transitionLink(readerA, { kind: "access-denied", user: actor, generation: 3 });
+assert.deepEqual(revokedA, { ...noLink, user: actor });
+assert.deepEqual(response(revokedA, actor, 3),
   revokedA, "late 200 cannot reopen the revoked view in the same account");
-const reopenedA = transitionLink(revokedA, { kind: "open", token, generation: 5 });
-assert.deepEqual(transitionLink(reopenedA, { kind: "response", user: actor, generation: 2 }),
+const reopenedA = transitionLink(revokedA, { kind: "open", token, generation: 7 });
+assert.deepEqual(response(reopenedA, actor, 3),
   reopenedA, "late 200 cannot populate a new view in the same account");
+assert.deepEqual(resolve(reopenedA, actor, 3, "reader"), reopenedA);
 const loggedOut = transitionLink(activeA, { kind: "logout" });
 assert.deepEqual(loggedOut, noLink);
 for (const previous of [activeA, loggedOut]) {
-  const accountB = transitionLink(previous, { kind: "login", user: other, generation: 3 });
-  assert.deepEqual(accountB, { user: other, pending: null, view: null, data: false });
-  assert.deepEqual(transitionLink(accountB, { kind: "response", user: actor, generation: 2 }), accountB);
-  const reopened = transitionLink(accountB, { kind: "open", token, generation: 4 });
-  assert.deepEqual(reopened.view, { token, owner: other, generation: 4 });
-  assert.equal(transitionLink(reopened, { kind: "response", user: actor, generation: 2 }).data, false);
-  assert.equal(transitionLink(reopened, { kind: "response", user: other, generation: 4 }).data, true);
+  const accountB = transitionLink(previous, { kind: "login", user: other, generation: 8 });
+  assert.deepEqual(accountB, { ...noLink, user: other });
+  assert.deepEqual(response(accountB, actor, 2), accountB);
+  const reopened = transitionLink(accountB, { kind: "open", token, generation: 9 });
+  assert.deepEqual(reopened.view, linkView(token, other, 9));
+  assert.deepEqual(resolve(reopened, actor, 9, "member"), reopened, "ignore another account's viewer");
+  assert.equal(response(reopened, actor, 2).data, false);
+  assert.equal(response(resolve(reopened, other, 9, "reader"), other, 9).data, true);
 }
 console.log("Planned group-link authorization, revocation and schema controls passed (fixtures only)");
