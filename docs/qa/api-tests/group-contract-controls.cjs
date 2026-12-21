@@ -322,3 +322,256 @@ assert.throws(() => checkLegacy({
   chats: [{ ...oldResponse.chats[0], members: [oldResponse.chats[0].members[0]] }],
 }), /OpenAPI response mismatch/);
 console.log("Planned group contract and legacy personal-list controls passed (fixtures only)");
+
+// #319 uses the same planned patterns as the in-process Go ServeMux test.
+const plannedRoutes = require("./group-link-routes.json");
+const membershipPaths = new Set([
+  "/chats/groups",
+  "/chats/groups/{chat_id}/members",
+  "/chats/groups/{chat_id}/members/{membership_id}",
+]);
+const plannedOpenAPI = Object.fromEntries(Object.entries(groups.paths)
+  .filter(([route]) => !membershipPaths.has(route))
+  .flatMap(([route, pathItem]) => Object.entries(pathItem)
+    .filter(([, operation]) => operation?.operationId)
+    .map(([method, operation]) => [method.toUpperCase() + " " + route, operation.operationId])));
+assert.deepEqual(plannedOpenAPI, plannedRoutes, "History router fixture matches all #319 operations");
+
+// #319 models document policy boundaries; no server or credential traffic.
+const linkOps = groups.paths["/groups/link"].get;
+const ownerOps = groups.paths["/groups/{chat_id}/link"];
+const joinOp = groups.paths["/groups/{chat_id}/join"].post;
+const groupHistory = groups.paths["/groups/{chat_id}/messages"].get;
+const groupSearch = groups.paths["/groups/{chat_id}/messages/search"].get;
+const groupOriginal = groups.paths["/groups/{chat_id}/attachments/{attachment_id}"].get;
+const groupThumbnail = groups.paths["/groups/{chat_id}/attachments/{attachment_id}/thumbnail"].get;
+const groupLinkOps = [linkOps, ownerOps.get, ownerOps.post, joinOp, groupHistory,
+  groupSearch, groupOriginal, groupThumbnail];
+const groupLinkRequired = "#/components/parameters/RequiredGroupLink";
+const groupLinkOptional = "#/components/parameters/OptionalGroupLink";
+for (const op of [linkOps, joinOp]) {
+  assert.ok(op.parameters.some((p) => p.$ref === groupLinkRequired));
+}
+for (const op of [groupHistory, groupOriginal, groupThumbnail]) {
+  assert.ok(op.parameters.some((p) => p.$ref === groupLinkOptional));
+}
+for (const op of [groupSearch, ownerOps.get, ownerOps.post]) {
+  assert.ok(!op.parameters?.some((p) => [groupLinkRequired, groupLinkOptional].includes(p.$ref)));
+}
+assert.deepEqual(groups.security, [{ accessToken: [] }]);
+for (const op of groupLinkOps) {
+  assert.deepEqual(op.security ?? groups.security, [{ accessToken: [] }]);
+  assert.ok(op.responses[401]);
+  assert.ok(op.responses[404]);
+  assert.ok(op.responses[503]);
+  for (const [status, value] of Object.entries(op.responses)) {
+    assert.match(status, /^[245][0-9][0-9]$/);
+    const response = value.$ref ? resolveReference(planned, value.$ref) : value;
+    const cache = response.headers["Cache-Control"];
+    const policy = resolveReference(planned, cache.$ref);
+    assert.equal(policy.required, true);
+    assert.equal(policy.schema.const, "private, no-store");
+    if (response.content["application/json"]) {
+      ajv.compile(absoluteRefs(response.content["application/json"].schema, planned));
+    }
+  }
+}
+
+const plannedSchema = (name) => ajv.compile({ $ref: id(planned) + "#/components/schemas/" + name });
+const validateLinkToken = plannedSchema("GroupLinkToken");
+const validateLinkState = plannedSchema("GroupLinkState");
+const validateCurrentLink = plannedSchema("CurrentGroupLinkState");
+const validatePreview = plannedSchema("OpenGroupPreview");
+const validateRotation = plannedSchema("RotateGroupLink");
+const token = Buffer.alloc(32, 71).toString("base64url");
+const url = "/app/#/g/" + token;
+assert.ok(validateLinkToken(token));
+for (const invalid of ["", token + "=", token + "\n", token + "," + token,
+  token.slice(0, -1), token.slice(0, -1) + "B", token.replace(/^./, "/")]) {
+  assert.ok(!validateLinkToken(invalid), invalid);
+}
+assert.ok(validateLinkState({ link: { url, revision: uuid(30) } }));
+assert.ok(validateCurrentLink({ link: null }));
+assert.ok(!validateLinkState({ link: null }), "a rotate success always returns the issued link");
+for (const invalid of ["https://example.test" + url, "/app/g/" + token, "/app/?link=" + token,
+  url + "?preview=true", url + "\n"]) {
+  assert.ok(!validateLinkState({ link: { url: invalid, revision: uuid(30) } }), invalid);
+}
+assert.ok(!validateRotation({}));
+assert.ok(!validateRotation({ expected_revision: uuid(30), token }));
+assert.ok(validateRotation({ expected_revision: null }));
+assert.ok(validateRotation({ expected_revision: uuid(30) }));
+const preview = { id: chat, type: "open", title: "Тестовая группа", viewer: "reader" };
+for (const viewer of ["reader", "member", "owner"]) {
+  assert.ok(validatePreview({ ...preview, viewer }));
+}
+assert.ok(!validatePreview({ ...preview, viewer: "unknown" }));
+assert.ok(!validatePreview({ ...preview, type: "closed" }));
+for (const extra of [{ token }, { url }, { owner_id: actor }, { members: [] }, { unread_count: 7 }]) {
+  assert.ok(!validatePreview({ ...preview, ...extra }), "reader preview has no extra metadata");
+}
+
+const missingGroup = checkErrorCodes(groupHistory, "404", ["group_not_found"]);
+const missingSearch = checkErrorCodes(groupSearch, "404", ["group_not_found"]);
+const missingOriginal = checkErrorCodes(groupOriginal, "404", ["group_not_found", "attachment_not_found"]);
+const missingThumbnail = checkErrorCodes(groupThumbnail, "404", ["group_not_found", "attachment_not_found"]);
+checkErrorCodes(linkOps, "404", ["group_not_found"]);
+checkErrorCodes(joinOp, "404", ["group_not_found"]);
+checkErrorCodes(joinOp, "409", ["group_join_stale"]);
+checkErrorCodes(joinOp, "422", ["invalid_group_id", "invalid_idempotency_key"]);
+checkErrorCodes(ownerOps.get, "403", ["group_owner_required"]);
+checkErrorCodes(ownerOps.get, "409", ["group_type_conflict"]);
+checkErrorCodes(ownerOps.post, "409", ["group_type_conflict", "group_link_revision_conflict"]);
+checkErrorCodes(ownerOps.post, "422", ["invalid_group_id", "invalid_group_link_request"]);
+
+function readGroup({ operation, jwt = true, live = true, type = "open", active = false,
+  currentLink = false, inPeriod = false, fileVisible = true }) {
+  if (!jwt) return [401, "unauthorized"];
+  if (!live || (!active && !(type === "open" && currentLink && operation !== "search"))) {
+    return [404, "group_not_found"];
+  }
+  if (["original", "thumbnail"].includes(operation) &&
+      (!fileVisible || (type === "closed" && !inPeriod))) {
+    return [404, "attachment_not_found"];
+  }
+  return [200, null];
+}
+const readErrors = { history: missingGroup, search: missingSearch, original: missingOriginal, thumbnail: missingThumbnail };
+for (const operation of Object.keys(readErrors)) {
+  for (const [condition, [status, code]] of [
+    [{ jwt: false, currentLink: true }, [401, "unauthorized"]],
+    [{ currentLink: true }, operation === "search" ? [404, "group_not_found"] : [200, null]],
+    [{ currentLink: false }, [404, "group_not_found"]],
+    [{ currentLink: true, live: false }, [404, "group_not_found"]],
+    [{ currentLink: true, type: "closed" }, [404, "group_not_found"]],
+    [{ currentLink: false, active: true }, [200, null]],
+  ]) {
+    assert.deepEqual(readGroup({ operation, ...condition }), [status, code], operation);
+    if (status === 404) assert.ok(readErrors[operation]({ code, message: "Недоступно." }));
+  }
+}
+for (const operation of ["original", "thumbnail"]) {
+  assert.deepEqual(readGroup({ operation, currentLink: true, fileVisible: false }), [404, "attachment_not_found"]);
+  assert.deepEqual(readGroup({ operation, active: true, type: "closed", inPeriod: false }), [404, "attachment_not_found"]);
+}
+
+function joinGroup({ currentLink, acceptedPeriod = null, activePeriod = null }) {
+  if (!currentLink) return [404, false];
+  if (acceptedPeriod && acceptedPeriod !== activePeriod) return [409, false];
+  return activePeriod ? [200, false] : [201, true];
+}
+for (const [input, expected] of [
+  [{ currentLink: true }, [201, true]],
+  [{ currentLink: true, activePeriod: "first" }, [200, false]],
+  [{ currentLink: true, acceptedPeriod: "first", activePeriod: "first" }, [200, false]],
+  [{ currentLink: true, acceptedPeriod: "first" }, [409, false]],
+  [{ currentLink: true, acceptedPeriod: "first", activePeriod: "second" }, [409, false]],
+  [{ currentLink: false, acceptedPeriod: "first", activePeriod: "first" }, [404, false]],
+]) assert.deepEqual(joinGroup(input), expected);
+
+
+const canUseMemberActions = (viewer) => viewer === "member" || viewer === "owner";
+const canManageLink = (viewer) => viewer === "owner";
+const linkView = (token, user, generation) => ({ token, user, generation, group: null, viewer: null });
+
+function transitionLink(state, action) {
+  const { view } = state;
+  const current = view && action.generation === view.generation && action.user === view.user;
+  switch (action.kind) {
+    case "open":
+      return { ...noLink, user: state.user, pending: state.user ? null : action.token,
+        view: state.user ? linkView(action.token, state.user, action.generation) : null };
+    case "login":
+      return state.user === action.user ? state : { ...noLink, user: action.user,
+        view: !state.user && state.pending ? linkView(state.pending, action.user, action.generation) : null };
+    case "logout":
+    case "cancel":
+      return noLink;
+    case "recheck":
+      return current && action.nextGeneration > view.generation
+        ? { ...state, search: false, view: { ...view, viewer: null, generation: action.nextGeneration } }
+        : state;
+    case "resolve":
+      return current && !view.viewer && (!view.group || action.preview.id === view.group) &&
+        validatePreview(action.preview)
+        ? { ...state, view: { ...view, group: action.preview.id, viewer: action.preview.viewer } }
+        : state;
+    case "access-denied":
+      return current ? { ...noLink, user: state.user } : state;
+    case "response":
+      if (!current || !view.viewer) return state;
+      if (action.surface === "search") {
+        return canUseMemberActions(view.viewer) ? { ...state, search: true } : state;
+      }
+      return { ...state, data: true };
+    default:
+      throw new Error("Unexpected link transition");
+  }
+}
+const noLink = { user: null, pending: null, view: null, data: false, search: false };
+const guest = transitionLink(noLink, { kind: "open", token, generation: 1 });
+assert.equal(guest.pending, token);
+assert.equal(guest.view, null, "no group request before initial login");
+assert.deepEqual(transitionLink(guest, { kind: "cancel" }), noLink);
+const accountA = transitionLink(guest, { kind: "login", user: actor, generation: 2 });
+assert.deepEqual(accountA.view, linkView(token, actor, 2));
+assert.equal(accountA.pending, null, "consume pending link only on initial guest login");
+const resolve = (state, user, generation, viewer) =>
+  transitionLink(state, { kind: "resolve", user, generation, preview: { ...preview, viewer } });
+const response = (state, user, generation, surface = "history") =>
+  transitionLink(state, { kind: "response", user, generation, surface });
+const recheck = (state, user, generation, nextGeneration) =>
+  transitionLink(state, { kind: "recheck", user, generation, nextGeneration });
+const memberA = resolve(accountA, actor, 2, "member");
+const activeA = response(response(memberA, actor, 2), actor, 2, "search");
+assert.equal(activeA.data, true);
+assert.equal(activeA.search, true);
+
+for (const operation of ["history", "original", "thumbnail"]) {
+  assert.deepEqual(readGroup({ operation, active: true, currentLink: true }), [200, null]);
+  assert.deepEqual(readGroup({ operation, active: false, currentLink: true }), [200, null]);
+  assert.deepEqual(readGroup({ operation, active: false, currentLink: false }), [404, "group_not_found"]);
+}
+const checkingA = recheck(activeA, actor, 2, 3);
+assert.equal(canUseMemberActions(checkingA.view.viewer), false, "no member actions without fresh viewer");
+assert.deepEqual(response(checkingA, actor, 3), checkingA, "200 is not a role confirmation");
+assert.deepEqual(resolve(checkingA, actor, 2, "member"), checkingA, "ignore superseded role check");
+const readerA = resolve(checkingA, actor, 3, "reader");
+assert.equal(readerA.data, true, "valid link preserves authorized history after removal");
+assert.equal(readerA.view.token, token);
+assert.equal(readerA.search, false);
+assert.equal(canUseMemberActions(readerA.view.viewer), false);
+assert.equal(canManageLink(readerA.view.viewer), false);
+assert.deepEqual(response(readerA, actor, 3), readerA, "200 under reader rights does not promote");
+assert.deepEqual(response(readerA, actor, 2, "search"), readerA, "ignore prior member result");
+assert.deepEqual(resolve(readerA, actor, 2, "member"), readerA, "do not re-enable member actions");
+const joinedA = resolve(recheck(readerA, actor, 3, 4), actor, 4, "member");
+assert.equal(canUseMemberActions(joinedA.view.viewer), true, "fresh viewer after explicit join");
+const ownerA = resolve(recheck(joinedA, actor, 4, 5), actor, 5, "owner");
+assert.equal(canManageLink(ownerA.view.viewer), true);
+const formerOwnerA = resolve(recheck(ownerA, actor, 5, 6), actor, 6, "member");
+assert.equal(canUseMemberActions(formerOwnerA.view.viewer), true);
+assert.equal(canManageLink(formerOwnerA.view.viewer), false);
+assert.deepEqual(resolve(formerOwnerA, actor, 5, "owner"), formerOwnerA);
+
+const revokedA = transitionLink(readerA, { kind: "access-denied", user: actor, generation: 3 });
+assert.deepEqual(revokedA, { ...noLink, user: actor });
+assert.deepEqual(response(revokedA, actor, 3),
+  revokedA, "late 200 cannot reopen the revoked view in the same account");
+const reopenedA = transitionLink(revokedA, { kind: "open", token, generation: 7 });
+assert.deepEqual(response(reopenedA, actor, 3),
+  reopenedA, "late 200 cannot populate a new view in the same account");
+assert.deepEqual(resolve(reopenedA, actor, 3, "reader"), reopenedA);
+const loggedOut = transitionLink(activeA, { kind: "logout" });
+assert.deepEqual(loggedOut, noLink);
+for (const previous of [activeA, loggedOut]) {
+  const accountB = transitionLink(previous, { kind: "login", user: other, generation: 8 });
+  assert.deepEqual(accountB, { ...noLink, user: other });
+  assert.deepEqual(response(accountB, actor, 2), accountB);
+  const reopened = transitionLink(accountB, { kind: "open", token, generation: 9 });
+  assert.deepEqual(reopened.view, linkView(token, other, 9));
+  assert.deepEqual(resolve(reopened, actor, 9, "member"), reopened, "ignore another account's viewer");
+  assert.equal(response(reopened, actor, 2).data, false);
+  assert.equal(response(resolve(reopened, other, 9, "reader"), other, 9).data, true);
+}
+console.log("Planned group-link authorization, revocation and schema controls passed (fixtures only)");

@@ -3,12 +3,15 @@ info:
   title: Messenger History API - пилот групп
   version: 0.1.0
   description: >-
-    Контракт #318. GET и POST /chats/groups реализованы в #351.
+    Контракты #318 и #319. GET и POST /chats/groups реализованы в #351.
     Остальные операции этого документа запланированы, но не реализованы.
     Действующие личные чаты описаны в history.yaml; их формы и поведение
     не меняются. Маршруты доступа и вступления по ссылке открытой группы
-    описывает #319. Все операции требуют access JWT и возвращают
-    Cache-Control: no-store; идентификатор действующего пользователя всегда
+    описаны ниже как план #319 и используют префикс /groups/, отдельный
+    от личных маршрутов и операций состава #318. Все операции требуют
+    access JWT, ответы не кешируются. Для маршрутов #319
+    Cache-Control: private, no-store на всех
+    ответах, включая ошибки. Идентификатор действующего пользователя всегда
     берётся из токена. Недействительный или отсутствующий JWT даёт 401
     до валидации запроса и до обращения к данным. После валидации состав,
     роли и принадлежность периода проверяются на согласованном снимке.
@@ -22,7 +25,9 @@ security:
   - accessToken: []
 tags:
   - name: Groups
-    description: Создание, персональный список и управление участниками.
+    description: Создание, список, участники и чтение групп.
+  - name: GroupLinks
+    description: Разрешение ссылки, вступление и управление ссылкой открытой группы.
 
 paths:
   /chats/groups:
@@ -203,12 +208,299 @@ paths:
         '503':
           $ref: './history.yaml#/components/responses/ServiceUnavailable'
 
+  /groups/link:
+    get:
+      operationId: resolveOpenGroupLink
+      tags: [GroupLinks]
+      summary: Открыть карточку группы по действующей ссылке
+      description: >-
+        Только после проверки JWT. Ровно одно каноническое значение
+        X-Group-Link указывает действующую ссылку непустой открытой группы.
+        Недействительная, отсутствующая, отозванная или неизвестная ссылка
+        даёт 404 group_not_found, в том числе для участника, открывшего старую
+        ссылку. Участник по-прежнему может открыть группу из своего списка.
+        Операция не меняет членство, курсоры или список групп.
+        Возвращает viewer по актуальному членству и роли на момент проверки:
+        если пользователя исключили, а ссылка действительна, viewer равен
+        reader. Клиент с открытой ссылкой перепроверяет режим этим запросом:
+        200 истории или вложения подтверждает чтение, но не членство.
+      parameters:
+        - $ref: '#/components/parameters/RequiredGroupLink'
+      responses:
+        '200':
+          description: Карточка группы и актуальная роль по данным History; JWT идентифицирует пользователя.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/GroupLinkNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenGroupPreview'
+        '401':
+          $ref: '#/components/responses/GroupLinkUnauthorized'
+        '404':
+          $ref: '#/components/responses/GroupLinkNotFound'
+        '503':
+          $ref: '#/components/responses/GroupLinkUnavailable'
+
+  /groups/{chat_id}/link:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    get:
+      operationId: getOpenGroupLink
+      tags: [GroupLinks]
+      summary: Получить текущую ссылку для копирования
+      description: >-
+        Только текущий владелец непустой открытой группы.
+        Неактивному пользователю, читателю по ссылке и для отсутствующей,
+        завершённой или личной группы возвращается 404. Действующему участнику
+        без роли владельца возвращается 403; владельцу закрытой группы 409.
+        Если ссылка ещё не выпускалась, link равно null. GET не выпускает ссылку.
+      responses:
+        '200':
+          $ref: '#/components/responses/CurrentGroupLink'
+        '401':
+          $ref: '#/components/responses/GroupLinkUnauthorized'
+        '403':
+          $ref: '#/components/responses/GroupLinkOwnerRequired'
+        '404':
+          $ref: '#/components/responses/GroupLinkNotFound'
+        '409':
+          $ref: '#/components/responses/GroupLinkTypeConflict'
+        '422':
+          $ref: '#/components/responses/GroupLinkInvalidGroupId'
+        '503':
+          $ref: '#/components/responses/GroupLinkUnavailable'
+    post:
+      operationId: rotateOpenGroupLink
+      tags: [GroupLinks]
+      summary: Выпустить или перевыпустить ссылку
+      description: >-
+        Те же проверки доступа, что для GET. Сравнить expected_revision
+        с текущей ревизией после проверки текущего владельца и типа. null
+        разрешено только для первого выпуска. При несовпадении вернуть 409
+        group_link_revision_conflict без изменения состояния или раскрытия
+        токена. Ротация атомарно заменяет единственный токен и его ревизию.
+        Предыдущий токен теряет доступ к разрешению ссылки, вступлению,
+        истории, оригиналам и миниатюрам. Членство и права участников не меняются.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RotateGroupLink'
+      responses:
+        '200':
+          description: Ссылка и её новая ревизия. Link никогда не null.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/GroupLinkNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupLinkState'
+        '401':
+          $ref: '#/components/responses/GroupLinkUnauthorized'
+        '403':
+          $ref: '#/components/responses/GroupLinkOwnerRequired'
+        '404':
+          $ref: '#/components/responses/GroupLinkNotFound'
+        '409':
+          $ref: '#/components/responses/RotateGroupLinkConflict'
+        '422':
+          $ref: '#/components/responses/GroupLinkValidation'
+        '503':
+          $ref: '#/components/responses/GroupLinkUnavailable'
+
+  /groups/{chat_id}/join:
+    post:
+      operationId: joinOpenGroupByLink
+      tags: [GroupLinks]
+      summary: Вступить или вернуться в открытую группу по действующей ссылке
+      description: >-
+        Текущий токен обязан относиться к chat_id, даже для активного участника.
+        Иначе, как и для уже закрытой группы, 404 group_not_found.
+        Вступление записывает новый период по #318; активный участник получает
+        200 с прежним membership_id без создания периода. Для принятого ключа
+        операция не активирует новый период: 200 для того же текущего периода,
+        иначе 409 group_join_stale. Ссылка перепроверяется и при повторе.
+        Изменение членства, проверка отзыва, регистрация принятого ключа и
+        проверка закрытия группы в одном согласованном порядке.
+      parameters:
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/RequiredGroupLink'
+        - $ref: '#/components/parameters/GroupJoinKey'
+      responses:
+        '200':
+          $ref: '#/components/responses/GroupJoinResult'
+        '201':
+          $ref: '#/components/responses/GroupJoinResult'
+        '401':
+          $ref: '#/components/responses/GroupLinkUnauthorized'
+        '404':
+          $ref: '#/components/responses/GroupLinkNotFound'
+        '409':
+          $ref: '#/components/responses/GroupJoinConflict'
+        '422':
+          $ref: '#/components/responses/GroupJoinValidation'
+        '503':
+          $ref: '#/components/responses/GroupLinkUnavailable'
+
+  /groups/{chat_id}/messages:
+    get:
+      operationId: getGroupMessageHistory
+      tags: [Groups]
+      summary: Получить страницу видимой истории группы
+      description: >-
+        Действующий участник открытой группы видит всю доступную историю
+        без ссылки, закрытой - только свои периоды по #318. Вошедший
+        неучастник читает всю доступную историю только у непустой открытой
+        группы, передавая текущий X-Group-Link этой группы на каждой странице.
+        Недоступная группа даёт 404, в том числе для пустой страницы.
+        Курсоры и сортировка как в history.yaml; признаки продолжения
+        вычисляются после фильтра видимости. GET не меняет read или delivered.
+      parameters:
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/OptionalGroupLink'
+        - $ref: '#/components/parameters/GroupBeforeSeq'
+        - $ref: '#/components/parameters/GroupAfterSeq'
+        - $ref: '#/components/parameters/GroupMessageLimit'
+      responses:
+        '200':
+          description: Страница только из видимых сообщений.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/GroupLinkNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: './history.yaml#/components/schemas/MessagePage'
+        '401':
+          $ref: '#/components/responses/GroupLinkUnauthorized'
+        '404':
+          $ref: '#/components/responses/GroupLinkNotFound'
+        '422':
+          $ref: '#/components/responses/GroupLinkReadValidation'
+        '503':
+          $ref: '#/components/responses/GroupLinkUnavailable'
+
+  /groups/{chat_id}/messages/search:
+    get:
+      operationId: searchGroupMessages
+      tags: [Groups]
+      summary: Найти сообщения в доступной участнику истории группы
+      description: >-
+        Только действующий участник, независимо от ссылки. Читателю по
+        действующей ссылке, бывшему участнику и для недоступной группы
+        возвращается 404. Для закрытой группы совпадения и курсоры учитывают
+        только собственные видимые периоды участника. Порядок и правила
+        подстроки как в history.yaml.
+      parameters:
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/GroupAfterSeq'
+        - $ref: '#/components/parameters/GroupMessageLimit'
+        - name: q
+          in: query
+          required: true
+          description: Подстрока длиной 1-256 кодовых точек Unicode.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 256
+      responses:
+        '200':
+          description: Страница совпадений только из видимой истории.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/GroupLinkNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: './history.yaml#/components/schemas/SearchPage'
+        '401':
+          $ref: '#/components/responses/GroupLinkUnauthorized'
+        '404':
+          $ref: '#/components/responses/GroupLinkNotFound'
+        '422':
+          $ref: '#/components/responses/GroupLinkReadValidation'
+        '503':
+          $ref: '#/components/responses/GroupLinkUnavailable'
+
+  /groups/{chat_id}/attachments/{attachment_id}:
+    get:
+      operationId: downloadGroupAttachment
+      tags: [Groups]
+      summary: Скачать оригинал вложения видимого сообщения группы
+      description: >-
+        Доступ к группе как у GET /groups/{chat_id}/messages.
+        Вложение должно быть прикреплено к доступному не удалённому сообщению
+        этой группы. Ссылка, ID и ранее выданный URL не отменяют проверку.
+        Отказ по группе даёт group_not_found, а отсутствующий или недоступный
+        файл внутри уже доступной группы - attachment_not_found, оба 404.
+        Не перенаправляет к публичному или подписанному URL.
+      parameters:
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: './history.yaml#/components/parameters/AttachmentId'
+        - $ref: '#/components/parameters/OptionalGroupLink'
+      responses:
+        '200':
+          $ref: '#/components/responses/GroupAttachmentBytes'
+        '401':
+          $ref: '#/components/responses/GroupLinkUnauthorized'
+        '404':
+          $ref: '#/components/responses/GroupAttachmentNotFound'
+        '422':
+          $ref: '#/components/responses/GroupLinkAttachmentValidation'
+        '503':
+          $ref: '#/components/responses/GroupLinkUnavailable'
+
+  /groups/{chat_id}/attachments/{attachment_id}/thumbnail:
+    get:
+      operationId: getGroupAttachmentThumbnail
+      tags: [Groups]
+      summary: Получить миниатюру вложения видимого сообщения группы
+      description: >-
+        Та же обязательная проверка текущего доступа к группе, сообщению и
+        вложению, что для оригинала. Отсутствие миниатюры после проверки прав
+        даёт 404 attachment_not_found; отказ по группе даёт 404 group_not_found.
+        Нет выдачи оригинала вместо миниатюры или публичного перенаправления.
+      parameters:
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: './history.yaml#/components/parameters/AttachmentId'
+        - $ref: '#/components/parameters/OptionalGroupLink'
+      responses:
+        '200':
+          $ref: '#/components/responses/GroupThumbnailBytes'
+        '401':
+          $ref: '#/components/responses/GroupLinkUnauthorized'
+        '404':
+          $ref: '#/components/responses/GroupAttachmentNotFound'
+        '422':
+          $ref: '#/components/responses/GroupLinkAttachmentValidation'
+        '503':
+          $ref: '#/components/responses/GroupLinkUnavailable'
 components:
   securitySchemes:
     accessToken:
       type: http
       scheme: bearer
       bearerFormat: JWT
+  headers:
+    GroupLinkNoStore:
+      required: true
+      schema:
+        type: string
+        const: 'private, no-store'
+    GroupAttachmentLength:
+      required: true
+      schema:
+        type: string
+        pattern: '^[1-9][0-9]*(?![\s\S])'
+    GroupAttachmentNoSniff:
+      required: true
+      schema:
+        type: string
+        const: nosniff
   parameters:
     GroupId:
       name: chat_id
@@ -217,6 +509,64 @@ components:
       schema:
         type: string
         format: uuid
+    RequiredGroupLink:
+      name: X-Group-Link
+      in: header
+      required: true
+      description: >-
+        Только один текущий непрозрачный токен ссылки. Не заменяет access JWT.
+        Повтор заголовка или список значений не допускаются.
+      schema:
+        $ref: '#/components/schemas/GroupLinkToken'
+    OptionalGroupLink:
+      name: X-Group-Link
+      in: header
+      required: false
+      description: >-
+        Для неучастника обязателен один текущий токен именно открытой группы
+        из пути. Для действующего участника проверка членства и видимости
+        не зависит от заголовка. Токен не даёт прав в закрытой группе.
+      schema:
+        $ref: '#/components/schemas/GroupLinkToken'
+    GroupJoinKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >-
+        Одно значение UUID v4. Сравнение по значению UUID. Область - чат и
+        пользователь из JWT. Принятый ключ, включая успешный no-op, связан
+        с конкретным периодом в течение жизни группы. Для осознанного
+        повторного вступления после выхода нужен новый ключ.
+      schema:
+        type: string
+        format: uuid
+        pattern: '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}(?![\s\S])'
+    GroupBeforeSeq:
+      name: before_seq
+      in: query
+      description: Строго меньше указанного seq. Не передавать вместе с after_seq.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        maximum: 9007199254740991
+    GroupAfterSeq:
+      name: after_seq
+      in: query
+      description: Строго больше указанного seq. Не передавать вместе с before_seq.
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+        maximum: 9007199254740991
+    GroupMessageLimit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
   responses:
     GroupNotFound:
       description: >-
@@ -369,7 +719,382 @@ components:
               value:
                 code: invalid_membership_id
                 message: Передайте корректный идентификатор периода.
+    GroupLinkUnauthorized:
+      description: Отсутствует действующий access JWT.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: unauthorized
+          example:
+            code: unauthorized
+            message: Требуется действующий access-токен.
+    GroupLinkUnavailable:
+      description: History не может проверить актуальные права или получить данные.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: service_unavailable
+          example:
+            code: service_unavailable
+            message: Сервис временно недоступен.
+    GroupLinkNotFound:
+      description: Нет доступной группы или действующей ссылки.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: group_not_found
+          example:
+            code: group_not_found
+            message: Группа не найдена.
+    GroupLinkOwnerRequired:
+      description: Действующий участник не является владельцем доступной группы.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: group_owner_required
+          example:
+            code: group_owner_required
+            message: Действие доступно только владельцу группы.
+    GroupLinkInvalidGroupId:
+      description: Параметр chat_id не является UUID.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: invalid_group_id
+          example:
+            code: invalid_group_id
+            message: Передайте корректный идентификатор группы.
+    GroupLinkReadValidation:
+      description: Параметры запроса истории или поиска некорректны либо несовместимы.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: invalid_pagination
+          example:
+            code: invalid_pagination
+            message: Проверьте параметры запроса.
+    GroupLinkAttachmentValidation:
+      description: Параметр chat_id или attachment_id не является UUID.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: invalid_attachment_path
+          example:
+            code: invalid_attachment_path
+            message: Некорректный идентификатор чата или вложения.
+    CurrentGroupLink:
+      description: Текущая ссылка либо null, если её ещё не выпустили.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CurrentGroupLinkState'
+    GroupJoinResult:
+      description: Действующий период членства после вступления или принятого повтора.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/GroupListItem'
+              - type: object
+                properties:
+                  type:
+                    const: open
+    GroupAttachmentBytes:
+      description: Байты оригинала для скачивания.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+        Content-Disposition:
+          required: true
+          description: attachment, безопасное имя в filename и исходное имя в filename*.
+          schema:
+            type: string
+        Content-Length:
+          $ref: '#/components/headers/GroupAttachmentLength'
+        X-Content-Type-Options:
+          $ref: '#/components/headers/GroupAttachmentNoSniff'
+      content:
+        application/octet-stream:
+          schema:
+            type: string
+            format: binary
+    GroupThumbnailBytes:
+      description: Байты подготовленной миниатюры.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+        Content-Disposition:
+          required: true
+          schema:
+            type: string
+            const: inline
+        Content-Length:
+          $ref: '#/components/headers/GroupAttachmentLength'
+        X-Content-Type-Options:
+          $ref: '#/components/headers/GroupAttachmentNoSniff'
+      content:
+        image/jpeg:
+          schema:
+            type: string
+            format: binary
+        image/png:
+          schema:
+            type: string
+            format: binary
+    GroupLinkTypeConflict:
+      description: Владелец запросил ссылку для закрытой группы.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: group_type_conflict
+          example:
+            code: group_type_conflict
+            message: Ссылка недоступна для закрытой группы.
+    RotateGroupLinkConflict:
+      description: Закрытый тип группы или несовпадение ожидаемой ревизии.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    enum: [group_type_conflict, group_link_revision_conflict]
+          examples:
+            group_type_conflict:
+              value:
+                code: group_type_conflict
+                message: Ссылка недоступна для закрытой группы.
+            group_link_revision_conflict:
+              value:
+                code: group_link_revision_conflict
+                message: Ссылка уже изменилась.
+    GroupLinkValidation:
+      description: Некорректный UUID группы или тело команды.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    enum: [invalid_group_id, invalid_group_link_request]
+          examples:
+            invalid_group_id:
+              value:
+                code: invalid_group_id
+                message: Некорректный идентификатор группы.
+            invalid_group_link_request:
+              value:
+                code: invalid_group_link_request
+                message: Некорректный запрос на перевыпуск ссылки.
+    GroupJoinValidation:
+      description: Некорректный UUID группы или ключ команды.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    enum: [invalid_group_id, invalid_idempotency_key]
+          examples:
+            invalid_group_id:
+              value:
+                code: invalid_group_id
+                message: Некорректный идентификатор группы.
+            invalid_idempotency_key:
+              value:
+                code: invalid_idempotency_key
+                message: Некорректный ключ команды.
+    GroupJoinConflict:
+      description: Принятая команда вступления относится к уже завершённому периоду.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: group_join_stale
+          example:
+            code: group_join_stale
+            message: Операция вступления устарела.
+    GroupAttachmentNotFound:
+      description: Группа недоступна либо файл не найден в доступной группе.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/GroupLinkNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: './history.yaml#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    enum: [group_not_found, attachment_not_found]
+          examples:
+            group_not_found:
+              value:
+                code: group_not_found
+                message: Группа не найдена.
+            attachment_not_found:
+              value:
+                code: attachment_not_found
+                message: Вложение не найдено.
   schemas:
+    GroupLinkToken:
+      type: string
+      description: Канонический base64url без padding для 32 случайных байтов.
+      pattern: '^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048](?![\s\S])'
+    GroupLink:
+      type: object
+      additionalProperties: false
+      required: [url, revision]
+      properties:
+        url:
+          type: string
+          description: >-
+            Только относительный путь поставляемого веб-клиента. Секрет
+            целиком во фрагменте. Клиент строит копируемую HTTPS-ссылку на
+            доверенном origin; ревизия не служит полномочием.
+          pattern: '^/app/#/g/[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048](?![\s\S])'
+        revision:
+          type: string
+          format: uuid
+    CurrentGroupLinkState:
+      type: object
+      additionalProperties: false
+      required: [link]
+      properties:
+        link:
+          oneOf:
+            - $ref: '#/components/schemas/GroupLink'
+            - type: 'null'
+    GroupLinkState:
+      type: object
+      additionalProperties: false
+      required: [link]
+      properties:
+        link:
+          $ref: '#/components/schemas/GroupLink'
+    RotateGroupLink:
+      type: object
+      additionalProperties: false
+      required: [expected_revision]
+      properties:
+        expected_revision:
+          type: [string, 'null']
+          format: uuid
+          description: null при первом выпуске, именно текущая ревизия при перевыпуске.
+    OpenGroupPreview:
+      type: object
+      additionalProperties: false
+      required: [id, type, title, viewer]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          const: open
+        title:
+          $ref: '#/components/schemas/GroupTitle'
+        viewer:
+          type: string
+          enum: [reader, member, owner]
+          description: >-
+            Текущий режим по данным History: owner для текущего владельца,
+            member для другого действующего участника, reader для неучастника.
+            Определяет доступные действия в интерфейсе, но не выдаёт разрешений
+            на следующие запросы.
     GroupType:
       type: string
       enum: [open, closed]
