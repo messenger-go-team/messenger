@@ -200,7 +200,9 @@ func TestHistoryAttachmentReadinessRuntimeRole(t *testing.T) {
 	applyHistoryMigration(t, owner, "000011_group_invite_commands")
 	checkHealth(false, "invitation table has no grants")
 	exec("GRANT SELECT, INSERT ON history.group_invite_commands TO " + role)
-	checkHealth(true, "all membership and invitation privileges available")
+	checkHealth(false, "v12 closure column missing")
+	applyHistoryMigration(t, owner, "000012_group_owner_exit")
+	checkHealth(true, "membership privileges and owner exit migration available")
 	for _, privilege := range append(membershipPrivileges,
 		"SELECT ON history.group_invite_commands",
 		"INSERT ON history.group_invite_commands",

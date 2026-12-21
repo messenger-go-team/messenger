@@ -5,20 +5,25 @@ import (
 	"testing"
 )
 
-func testGroupInviteSchemaRollback(t *testing.T) {
-	cfg, db := newMigrationTestDatabase(t)
-	applyHistoryV9ForGroupTest(t, cfg)
+func applyHistoryV11ForInviteTest(t *testing.T, cfg databaseConfig) {
+	t.Helper()
 	if err := migrateService("history", directionUp, 1, cfg); err != nil {
 		t.Fatal(err)
 	}
+	if err := migrateService("history", directionDown, migrationTestVersion("history")-11, cfg); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func testGroupInviteSchemaRollback(t *testing.T) {
+	cfg, db := newMigrationTestDatabase(t)
+	applyHistoryV11ForInviteTest(t, cfg)
 	assertMigrationTestInt(t, db, "SELECT version FROM history_schema_migrations WHERE NOT dirty", 11)
 	if err := migrateService("history", directionDown, 1, cfg); err != nil {
 		t.Fatal(err)
 	}
 	assertMigrationTestInt(t, db, "SELECT version FROM history_schema_migrations WHERE NOT dirty", 10)
-	if err := migrateService("history", directionUp, 1, cfg); err != nil {
-		t.Fatal(err)
-	}
+	applyHistoryV11ForInviteTest(t, cfg)
 	execMigrationTestSQL(t, db, `
 INSERT INTO history.chats(id,type,group_kind,title) VALUES
  ('11111111-1111-4111-8111-111111111111','group','closed','test');
