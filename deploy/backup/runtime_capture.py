@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import ipaddress
 import json
-import math
 import os
 from pathlib import Path
 import re
@@ -28,6 +27,8 @@ from capture_coordinator import (
     mark_phase, private_directory, read_journal_entry, reject_unresolved_journals,
     shared_lock, validate_plan, valid_backup_id,
 )
+from capture_staging import StageChannel
+from docker_stop_authority import StopAuthority, StopAuthorityError
 from production_adapter import CONTAINER_FORMAT, VOLUME_FORMAT, FULL_ID, IMAGE_ID, parse_container_inspect, parse_volume_inspect
 
 
@@ -111,6 +112,7 @@ class Docker:
     """Fixed local Docker CLI. A positive CLI reply is required for mutations."""
 
     def __init__(self, path, sock, project, database, network, volume, target_subnet, max_capture_bytes):
+        self.socket_path = sock
         self.tool = (str(path), "--host", "unix://" + str(sock))
         self.project, self.database, self.network, self.volume = project, database, network, volume
         self.subnet = ipaddress.IPv4Network(target_subnet)
@@ -221,19 +223,28 @@ class Docker:
         with ThreadPoolExecutor(max_workers=len(argv_rows)) as pool:
             return all(tuple(pool.map(run, argv_rows)))
 
-    def stop(self, rows, *, grace, deadline):
-        return self.transition([("stop", "--time", str(grace), row.id) for row in rows], deadline)
+    def arm_stops(self, rows, ingress, deadline):
+        owner = StopAuthority(self.socket_path, tuple(row.id for row in rows), ingress.id)
+        try:
+            owner.arm(deadline)
+        except (StopAuthorityError, OSError, ValueError) as exc:
+            owner.close()
+            raise CaptureRuntimeError("Docker STOP proof channel failed preflight") from exc
+        return owner
 
     def start(self, rows, *, deadline):
         return self.transition([("start", row.id) for row in rows], deadline)
 
-    def capture(self, postgres, stage, plan, cutoff, settle_deadline, peer, fault=None):
+    def capture(self, postgres, stage, plan, cutoff, settle_deadline, peer, fault=None, *, remote=False):
         """Run bounded readers and require completion from the in-container wrappers.
 
         A timeout/disconnect is not positive settlement. The caller must not
         resume writer containers when any reader's terminal state is ambiguous.
         """
-        remaining = math.floor(left(cutoff)) - 3
+        # Fsync or scheduling can spend the final capture budget before the
+        # first reader dispatch. That path is positive nondispatch, never an
+        # ambiguous reader that prevents recovering the writers.
+        remaining = (cutoff - time.monotonic_ns()) // NS - 3
         if remaining < 1:
             return (True, False)
         label = "tiding-backup-" + plan.backup_id.lower()
@@ -252,14 +263,23 @@ class Docker:
             corpus = ((corpus[0][0], ("exec", postgres.id, "/bin/sh", "-ec",
                                      LAB_HANG_SCRIPT, "hang", str(remaining))), corpus[1])
         corrupt = fault == "capture-corrupt"
+        channel = None
+        if remote:
+            try:
+                channel = StageChannel(peer, plan.backup_id, cutoff)
+            except (CaptureError, OSError):
+                return (True, False)  # no reader was launched
 
         def read_payload(spec):
             path, argv = spec
             if time.monotonic_ns() >= cutoff or peer_lost(peer):
                 return (True, False)  # command positively never issued by this worker
             try:
-                output = (open("/dev/full", "wb", buffering=0)
-                          if fault == "write-failure" and path.name == "postgres.dump" else new_output(path))
+                if channel is not None:
+                    output = channel.output(path.name)
+                else:
+                    output = (open("/dev/full", "wb", buffering=0)
+                              if fault == "write-failure" and path.name == "postgres.dump" else new_output(path))
             except OSError:
                 return (True, False)  # positive nondispatch: Docker was never launched
             settled = False
@@ -297,7 +317,7 @@ class Docker:
                                     if saved:
                                         try:
                                             saved = output.write(chunk) == len(chunk)
-                                        except OSError:
+                                        except (OSError, CaptureError):
                                             saved = False
                     wait_left = max(0.01, (settle_deadline - time.monotonic_ns()) / NS)
                     try:
@@ -309,8 +329,9 @@ class Docker:
                     settled = not hard_timeout and status_tail == SETTLED
                     if settled and code == 0 and saved and count > 0:
                         try:
-                            output.flush()
-                            os.fsync(output.fileno())
+                            if channel is None:
+                                output.flush()
+                                os.fsync(output.fileno())
                         except OSError:
                             return (True, False)
                         return (True, True)
@@ -323,6 +344,11 @@ class Docker:
             outcomes = tuple(pool.map(read_payload, corpus))
         settled = all(state for state, _ in outcomes)
         valid = all(ok for _, ok in outcomes)
+        if channel is not None and settled and valid:
+            try:
+                valid = channel.finish()
+            except (CaptureError, OSError):
+                valid = False
         if corrupt and settled and valid:
             with (stage / "postgres.dump").open("r+b") as output:
                 output.truncate(20)
@@ -367,11 +393,52 @@ def prune_recovered_stages(root, state_dir):
             (root / stage_id).rmdir()
 
 
+def exact_original(docker, authors, project, deadline):
+    original = {row.id: row for row in authors}
+    rows = {row.id: row for row in docker.inspect(tuple(original), deadline)}
+    require(set(rows) == set(original) and all(
+        (row.project, row.service, row.image) == (project, original[id_].service, original[id_].image)
+        for id_, row in rows.items()
+    ), "Docker recovery scope differs from the exact original writers")
+    return rows
+
+
+def record_stop_proofs(directory, identifier, proofs, *, late=False):
+    """Fsync exact proof before every recovery START; never a source archive."""
+    filename = identifier + (".late.stops" if late else ".stops")
+    temp = "." + filename + "." + secrets.token_hex(8)
+    payload = (json.dumps({"version": 1, "targets": [
+        {"id": proof.target, "via": proof.via, "status": proof.status} for proof in proofs
+    ]}, sort_keys=True) + "\n").encode("ascii")
+    fd = os.open(temp, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600, dir_fd=directory)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.link(temp, filename, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
+        os.fsync(directory)
+    finally:
+        os.unlink(temp, dir_fd=directory)
+
+
+def start_missing(docker, authors, project, deadline):
+    if not authors:
+        return
+    current = exact_original(docker, authors, project, deadline)
+    require(all(row.status in {"running", "exited", "created"} for row in current.values()),
+            "unexpected original writer state during recovery")
+    missing = tuple(row for row in authors if current[row.id].status != "running")
+    if missing:
+        require(docker.start(missing, deadline=deadline), "return from Docker START unconfirmed")
+
+
 def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, min_free, grace, peer,
-                  preflight_release, deadline_notice, restore_tool, fault=None):
+                  preflight_release, deadline_notice, restore_tool, fault=None, stage_remote=False):
     """Run in the independent capture service, which owns mutations and the lock."""
     validate_plan(plan)
-    with shared_lock(plan.shared_lock), private_directory(plan.state_dir) as journal:
+    from contextlib import ExitStack
+    with shared_lock(plan.shared_lock), private_directory(plan.state_dir) as journal, ExitStack() as cleanup:
         reject_unresolved_journals(plan, journal, time.monotonic_ns)
         require(plan.staging_dir.parent.is_dir(), "capture stage root is missing")
         prune_recovered_stages(plan.staging_dir.parent, plan.state_dir)
@@ -379,8 +446,8 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
         require(preflight_release() is True, "verified release is not available on receiver")
         require(not peer_lost(peer), "backup source disconnected during release verification")
         prepared_by = time.monotonic_ns() + 30 * NS
-        metadata, expected_schemas = load_metadata()
         rows = docker.inventory(prepared_by)
+        metadata, expected_schemas = load_metadata(rows, prepared_by)
         require(all(row.status == "running" and row.image == pinned_images[name]
                     for name, items in rows.items() for row in items), "running images differ from the approved release")
         docker.verify_resources(rows, prepared_by)
@@ -409,6 +476,9 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                 and disk.f_favail >= 8, "capture free-space check failed")
         docker.prove_ready(authors, ingress, prepared_by)
         require(not peer_lost(peer), "backup source disconnected before stop")
+        authority = docker.arm_stops(authors, ingress, prepared_by)
+        cleanup.callback(authority.close)
+        require(not peer_lost(peer), "capture caller disconnected while arming STOP proof")
         plan.staging_dir.mkdir(mode=0o700)
         started = time.monotonic_ns()
         record = RecoveryRecord(plan.backup_id, plan.boot_id, plan.project,
@@ -418,6 +488,8 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                                 started + plan.budget_ns)
         cutoff, budget = record.capture_deadline_ns, record.recovery_deadline_ns
         settle_deadline = budget + 30 * NS
+        proofs = ()
+        durable_stop_proof = True
         stop_settled = False
         readers_settled = True
         pair_ok = False
@@ -431,12 +503,24 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
             alarm = threading.Timer(max(0, (budget - time.monotonic_ns()) / NS), deadline_notice)
             alarm.daemon = True
             alarm.start()
-            stop_settled = docker.stop(authors, grace=grace, deadline=settle_deadline)
+            request_until = min(cutoff, time.monotonic_ns() + (grace + 9) * NS)
+            proof_until = max(cutoff, budget - plan.restart_reserve_ns // 2)
+            observed_proofs = authority.stop(grace, min(request_until, proof_until), proof_until)
+            require(tuple(proof.target for proof in observed_proofs) == tuple(row.id for row in authors),
+                    "Docker STOP proof scope differs from the original writers")
+            proofs = observed_proofs
+            stop_settled = all(proof.settled for proof in proofs)
+            try:
+                record_stop_proofs(journal, plan.backup_id, proofs)
+            except OSError:
+                durable_stop_proof = False
+            require(durable_stop_proof, "Docker STOP proof could not be persisted; recovery only")
             require(stop_settled, "unconfirmed daemon STOP; no automatic START")
-            observed = {row.id: row for row in docker.inspect(tuple(row.id for row in authors), budget)}
-            require(all(observed[row.id].status == "exited" and observed[row.id].image == row.image
-                        and observed[row.id].service == row.service and observed[row.id].project == plan.project
-                        for row in authors), "original writers not proven stopped")
+            require(all(proof.clean_stop for proof in proofs),
+                    "Docker STOP failed or lost its response; recovery only")
+            observed = exact_original(docker, authors, plan.project, budget)
+            require(all(row.status == "exited" for row in observed.values()),
+                    "original writers not proven stopped")
             require(time.monotonic_ns() < cutoff and not peer_lost(peer), "source lost during STOP")
             require(docker.pg(postgres, POSTGRES_CONNECTIONS, cutoff) == "0",
                     "unexpected live PostgreSQL client after writer stop")
@@ -446,22 +530,56 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
             mark_phase(journal, record, "capturing", snapshot_at=snapshot_at)
             readers_settled = False  # an unexpected exception is not proof of reader exit
             readers_settled, pair_ok = docker.capture(postgres, plan.staging_dir, plan, cutoff,
-                                                      settle_deadline, peer, fault)
+                                                      settle_deadline, peer, fault, remote=stage_remote)
             pair_ok = pair_ok and time.monotonic_ns() < cutoff and not peer_lost(peer)
         finally:
             # The independent owner continues even after losing its caller.
             try:
+                if not stop_settled and proofs and readers_settled:
+                    # No capture reader could have launched with an unknown
+                    # STOP. Restore only settled peers; never issue START for
+                    # the unknown ID merely because inspect calls it exited.
+                    proven = {proof.target for proof in proofs if proof.settled}
+                    start_missing(docker, tuple(row for row in authors if row.id in proven),
+                                  plan.project, settle_deadline)
+                    late = authority.reconcile(proofs, max(proof_until, settle_deadline - 5 * NS))
+                    require(tuple(proof.target for proof in late) == tuple(row.id for row in authors),
+                            "late Docker STOP proof scope differs")
+                    late_proven = {proof.target for proof in late if proof.settled}
+                    require(proven.issubset(late_proven), "late Docker STOP proof regressed")
+                    if late_proven != proven:
+                        try:
+                            record_stop_proofs(journal, plan.backup_id, late, late=True)
+                        except OSError:
+                            durable_stop_proof = False
+                        start_missing(docker, tuple(row for row in authors if row.id in late_proven - proven),
+                                      plan.project, settle_deadline)
+                    stop_settled = len(late_proven) == len(authors)
+                    # Preserve the nonterminal phase if any ID remains fenced.
                 if stop_settled and readers_settled:
                     journal_ok = True
                     try:
                         mark_phase(journal, record, "recovering")
                     except OSError:
                         journal_ok = False  # failure to record must not prevent a safe START
-                    require(docker.start(authors, deadline=settle_deadline), "return from Docker START unconfirmed")
+                    start_missing(docker, authors, plan.project, settle_deadline)
                     ready = docker.prove_ready(authors, ingress, settle_deadline)
+                    require(durable_stop_proof, "writers are ready but durable Docker STOP proof is missing")
                     authorized = journal_ok and pair_ok and ready < budget and not peer_lost(peer)
                     if alarm is not None and ready < budget:
                         alarm.cancel()
+                    if authorized:
+                        # Re-attest after all original writers are ready. A
+                        # privileged external reload outside our common lock
+                        # must not authorize this point even though recovery
+                        # succeeded; the availability measurement is already
+                        # complete and never includes this read-only check.
+                        try:
+                            post = time.monotonic_ns() + 30 * NS
+                            actual = load_metadata(docker.inventory(post), post)
+                            authorized = actual == (metadata, expected_schemas) and not peer_lost(peer)
+                        except Exception:
+                            authorized = False
                     phase = "confirmed" if authorized else (
                         "watchdog_restored" if ready < budget else "watchdog_restored_late"
                     )
@@ -480,7 +598,7 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
             finally:
                 # Uncertain or late recovery is also reported by the socket
                 # service even when scheduling jitter prevented alarm dispatch.
-                if alarm is not None and time.monotonic_ns() < budget:
+                if alarm is not None:
                     alarm.cancel()
         require(authorized, "capture did not produce an authorized point")
         return Snapshot(plan.backup_id, backup_id, snapshot_at, metadata | {

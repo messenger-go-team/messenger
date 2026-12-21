@@ -17,14 +17,16 @@ from pathlib import Path
 import pwd
 import re
 import secrets
+import select
 import socket
 import stat
 import subprocess
 import sys
 import time
 
+from capture_staging import ACK, BEGIN, END, MAX_FRAME, TYPES, StageWriter
 from backup_job import JobHooks, JobPaths, run_job, utc_now
-from capture_coordinator import CapturePlan, private_directory, reject_unresolved_journals, shared_lock, valid_backup_id
+from capture_coordinator import CaptureError, CapturePlan, private_directory, reject_unresolved_journals, shared_lock, valid_backup_id
 import freshness
 from production_adapter import PROJECT, DATABASE, USER, DOCKER_EXECUTABLE
 from receiver_state import decode_release_manifest
@@ -40,11 +42,11 @@ RELEASE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 HEX40 = re.compile(r"[0-9a-f]{40}")
 HEX64 = re.compile(r"[0-9a-f]{64}")
 LAB_PROJECT = re.compile(r"tiding-backup-lab-[a-z0-9][a-z0-9-]{0,49}")
-LAB_FAULTS = (None, "hang", "capture-corrupt", "write-failure")
+LAB_FAULTS = (None, "hang", "capture-corrupt", "write-failure", "hold-writer")
 PROTOCOL = 1
 VPS_COMPLIANCE = "dual-writer-pins-v1"
 DEFAULT_CONFIG = "/etc/tiding-backup/source.json"
-MODES = ("run", "serve", "socket-connection", "lock")
+MODES = ("run", "serve", "serve-recovery", "socket-connection", "recovery-connection", "lock")
 
 
 def unique(rows):
@@ -164,7 +166,25 @@ class Source:
             "release_id": release_id, "release_manifest_sha256": sha256,
         }, **(self.ssh_opts | {"timeout_seconds": self.cfg["control_timeout_seconds"]}))
 
-    def local_metadata(self):
+    def local_metadata(self, rows, deadline):
+        if self.lab:
+            sums = self.simulated_config_sums()
+        else:
+            from active_config import ConfigError, active_checksums
+            try:
+                sums = active_checksums(self.docker, rows, self.paths.root / "inner-nginx-activation.json",
+                                        deadline)
+            except ConfigError as exc:
+                raise CaptureRuntimeError(str(exc)) from None
+        with private_file(self.manifest_path, owner=os.geteuid() if self.lab else 0,
+                          mode_mask=0o077 if self.lab else 0o022) as manifest_file:
+            raw = manifest_file.read(LIMIT)
+        manifest = verify_local_manifest(raw, self.release, self.cfg, sums)
+        verify_active_web(self.web_root, manifest["app_sha"], manifest["artifacts"]["web"]["sha256"])
+        return ({"app_sha": self.cfg["app_sha"], "config_sha": self.cfg["config_sha"],
+                 "config_checksums": sums, "release": self.release}, manifest["schemas"])
+
+    def simulated_config_sums(self):
         sums = {}
         for name, path in self.config_files.items():
             owner = path.stat(follow_symlinks=False).st_uid
@@ -176,13 +196,7 @@ class Source:
                 after = os.fstat(stream.fileno())
                 require((after.st_mtime_ns, after.st_size) == (st.st_mtime_ns, st.st_size),
                         "configuration changed during preflight")
-        with private_file(self.manifest_path, owner=os.geteuid() if self.lab else 0,
-                          mode_mask=0o077 if self.lab else 0o022) as manifest_file:
-            raw = manifest_file.read(LIMIT)
-        manifest = verify_local_manifest(raw, self.release, self.cfg, sums)
-        verify_active_web(self.web_root, manifest["app_sha"], manifest["artifacts"]["web"]["sha256"])
-        return ({"app_sha": self.cfg["app_sha"], "config_sha": self.cfg["config_sha"],
-                 "config_checksums": sums, "release": self.release}, manifest["schemas"])
+        return sums
 
     def plan(self, identifier):
         return CapturePlan(
@@ -228,7 +242,7 @@ def verify_active_web(root, app_sha, digest):
 
 
 
-def load_source(path, *, lab):
+def load_source(path, *, lab, allow_unenrolled=False):
     uid = os.geteuid()
     require(uid != 0, "source always requires a dedicated non-root Docker user")
     config_path = full_path(path)
@@ -238,13 +252,14 @@ def load_source(path, *, lab):
         trusted_path(config_path)
     with private_file(config_path, owner=uid if lab else 0, mode_mask=0o077 if lab else 0o022) as stream:
         cfg = decode(stream.read(LIMIT))
-    exact(cfg, (
+    fields = (
         "version", "uid", "machine_id", "runtime_dir", "capture_socket", "project", "database",
         "bridge_subnet", "docker_cli", "docker_socket", "pg_restore", "age_cli", "web_root",
-        "app_sha", "config_sha", "config_files", "images", "release", "release_manifest", "ssh", "recipients", "max_capture_bytes", "reserve_free_bytes",
+        "app_sha", "config_sha", "images", "release", "release_manifest", "ssh", "recipients", "max_capture_bytes", "reserve_free_bytes",
         "archive_timeout_seconds", "transfer_timeout_seconds", "control_timeout_seconds", "availability_seconds",
         "restart_reserve_seconds", "stop_grace_seconds", "retry_max_age_seconds", "maintenance_policy",
-    ), "source configuration fields differ from the documented schema")
+    )
+    exact(cfg, fields + (("config_files",) if lab else ()), "source configuration fields differ from the documented schema")
     require(type(cfg["version"]) is int and cfg["version"] == PROTOCOL and type(cfg["uid"]) is int
             and cfg["uid"] == uid and cfg["machine_id"] ==
             Path("/etc/machine-id").read_text(encoding="ascii").strip(), "source identity pin differs")
@@ -296,14 +311,16 @@ def load_source(path, *, lab):
         trusted_path(cli)
         trusted_path(restore)
         trusted_path(age)
-        trusted_path(manifest_path)
+        trusted_path(manifest_path.parent, directory=True)
+        if not allow_unenrolled or manifest_path.exists():
+            trusted_path(manifest_path)
     docker_sock = sock.lstat()
     require(stat.S_ISSOCK(docker_sock.st_mode) and docker_sock.st_uid == uid
             and docker_sock.st_mode & 0o027 == 0, "unsafe Docker socket mode or owner")
     with private_directory(sock.parent):
         pass
-    entries = cfg["config_files"]
-    require(type(entries) is dict and 1 <= len(entries) <= 128, "invalid config file inventory")
+    entries = cfg["config_files"] if lab else {}
+    require(type(entries) is dict and (not lab or 1 <= len(entries) <= 128), "invalid lab config file inventory")
     config_files = {}
     for name, file in entries.items():
         path = full_path(file)
@@ -348,6 +365,78 @@ def source_peer(peer, *, client_to_systemd=False):
             "capture socket peer is outside the provisioned trust boundary")
 
 
+def recovery_socket(source, requested=None):
+    if not source.lab:
+        require(requested is None, "production recovery socket path is fixed")
+        return Path("/run/tiding-backup/recovery.sock")
+    path = full_path(requested) if requested else source.socket_path.with_name("recovery.sock")
+    require(path.parent == source.socket_path.parent and path != source.socket_path,
+            "lab recovery socket must differ from the capture socket at the private fixture")
+    return path
+
+
+def relay_capture(peer, source, recovery_path):
+    """Capture@ writes the actual snapshot; recovery@ exclusively owns Docker.
+
+    A crash here closes the streaming IPC while the independent owner retains
+    its maintenance lock, closes off both Docker readers and recovers originals.
+    """
+    writer = None
+    try:
+        peer.settimeout(8)
+        source_peer(peer)
+        request = peer.recv(LIMIT)
+        require(0 < len(request) < LIMIT, "invalid capture request frame")
+        if not source.lab:
+            trusted_path(recovery_path.parent, directory=True)
+        st = recovery_path.lstat()
+        require(st.st_uid == os.geteuid() and stat.S_ISSOCK(st.st_mode) and not st.st_mode & 0o077,
+                "recovery owner socket is not private")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as owner:
+            owner.settimeout(8)
+            owner.connect(str(recovery_path))
+            source_peer(owner, client_to_systemd=not source.lab)
+            require(owner.send(request) == len(request), "capture relay did not fully forward request")
+            deadline = time.monotonic() + source.cfg["control_timeout_seconds"] + 215
+            fault = decode(request).get("fault") if source.lab else None
+            while True:
+                ready, _, _ = select.select([peer, owner], [], [], max(0, deadline - time.monotonic()))
+                if peer in ready:
+                    return False  # EOF or extra bytes: cancel response, never forward
+                require(owner in ready, "independent recovery reply deadline exceeded")
+                packet = owner.recv(MAX_FRAME + 1)
+                require(0 < len(packet) <= MAX_FRAME, "invalid response from independent recovery owner")
+                if packet[:1] == BEGIN:
+                    require(writer is None, "duplicate capture stage declaration")
+                    writer = StageWriter(source.paths.captures, packet[1:].decode("ascii"),
+                                         source.cfg["max_capture_bytes"], fault)
+                elif packet[:1] in TYPES:
+                    require(writer is not None, "capture data arrived without pinned stage")
+                    writer.data(packet)
+                elif packet == END:
+                    require(writer is not None, "no private capture stage to acknowledge")
+                    owner.sendall(writer.finish())
+                else:
+                    result = decode(packet)
+                    require(type(result) is dict and type(result.get("ok")) is bool,
+                            "invalid final recovery response")
+                    if result["ok"]:
+                        require(writer is not None and writer.done and not writer.failed,
+                                "independent capture data was not durably written")
+                    require(peer.send(packet) == len(packet), "final recovery result forwarding failed")
+                    return True
+    except (OSError, UnicodeError, ValueError, CaptureError) as exc:
+        print("capture stage failed:", error_kind(exc), file=sys.stderr)
+        try:
+            send_packet(peer, {"ok": False})
+        except (OSError, CaptureRuntimeError):
+            pass
+        return False
+    finally:
+        if writer is not None:
+            writer.close()
+
+
 def handle(peer, source):
     identifier = None
     started_at = None
@@ -367,7 +456,7 @@ def handle(peer, source):
         snapshot = take_snapshot(
             source.docker, plan, source.local_metadata, source.cfg["images"],
             min_free=source.cfg["reserve_free_bytes"], grace=source.cfg["stop_grace_seconds"],
-            peer=peer, fault=req["fault"], restore_tool=source.restore_tool,
+            peer=peer, fault=req["fault"], restore_tool=source.restore_tool, stage_remote=True,
             preflight_release=lambda: source.verify_release(source.release["id"], source.release["manifest_sha256"]),
             deadline_notice=lambda: source.mirror_attempt("failed", started_at, utc_now()),
         )
@@ -480,20 +569,20 @@ def run_source(source, pre_migration, fault):
     return 0
 
 
-def serve_lab(source):
+def serve_lab(source, path, handler):
     require(source.lab, "ordinary capture socket must use its independent systemd service")
-    with private_directory(source.socket_path.parent):
+    with private_directory(path.parent):
         with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as listener:
-            listener.bind(str(source.socket_path))
-            os.chmod(source.socket_path, 0o600)
+            listener.bind(str(path))
+            os.chmod(path, 0o600)
             listener.listen(8)
             try:
                 while True:
                     peer, _ = listener.accept()
                     with peer:
-                        handle(peer, source)
+                        handler(peer)
             finally:
-                source.socket_path.unlink(missing_ok=True)
+                path.unlink(missing_ok=True)
     return 0
 
 
@@ -511,6 +600,7 @@ def main():
     parser.add_argument("mode", choices=MODES)
     parser.add_argument("--config", default=DEFAULT_CONFIG)
     parser.add_argument("--lab", action="store_true")
+    parser.add_argument("--recovery-socket")
     parser.add_argument("--pre-migration", action="store_true")
     parser.add_argument("--lab-fault", choices=LAB_FAULTS[1:])
     flags, extra = parser.parse_known_args()
@@ -520,12 +610,20 @@ def main():
     source = load_source(flags.config, lab=flags.lab)
     if flags.mode == "run":
         return run_source(source, flags.pre_migration, flags.lab_fault)
-    if flags.mode == "serve":
-        return serve_lab(source)
-    if flags.mode == "socket-connection":
-        require(not flags.lab, "lab uses its isolated listener")
+    if flags.mode in {"serve", "socket-connection", "serve-recovery", "recovery-connection"}:
+        owner_path = recovery_socket(source, flags.recovery_socket)
+        if flags.mode in {"serve", "socket-connection"}:
+            def handler(peer):
+                return relay_capture(peer, source, owner_path)
+            listen_path = source.socket_path
+        else:
+            def handler(peer):
+                return handle(peer, source)
+            listen_path = owner_path
+        if flags.mode.startswith("serve"):
+            return serve_lab(source, listen_path, handler)
         with socket.socket(fileno=os.dup(0)) as peer:
-            return 0 if handle(peer, source) else 1
+            return 0 if handler(peer) else 1
     return maintenance(source, extra[1:] if extra and extra[0] == "--" else extra)
 
 

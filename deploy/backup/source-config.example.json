@@ -12,10 +12,6 @@
   "pg_restore": "/usr/lib/postgresql/18/bin/pg_restore",
   "app_sha": "0000000000000000000000000000000000000000",
   "config_sha": "0000000000000000000000000000000000000000",
-  "config_files": {
-    "compose.yaml": "/etc/tiding-backup/materials/compose.yaml",
-    "nginx.conf": "/etc/tiding-backup/materials/nginx.conf"
-  },
   "images": {
     "auth": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
     "history": "sha256:0000000000000000000000000000000000000000000000000000000000000000",

@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from capture_coordinator import CaptureError, CapturePlan, read_journal_entry
+from docker_stop_authority import StopProof
 from production_adapter import parse_container_inspect
 from runtime_capture import (
     CaptureRuntimeError, Docker, INVENTORY, NS, SETTLED, clear_recovered_stage,
@@ -40,8 +41,12 @@ class Lifecycle:
                      for index, (name, n) in enumerate(INVENTORY.items())}
         self.events = []
         self.max_capture_bytes = 16384
-        self.exited = False
+        self.stopped = set()
+        self.start_calls = []
         self.settle_stop = True
+        self.partial_stop = False
+        self.response_lost = False
+        self.late_stop = False
         self.settle_capture = True
         self.valid_capture = True
         self.break_peer = None
@@ -67,25 +72,50 @@ class Lifecycle:
         self.events.append("all-four-ready")
         return time.monotonic_ns()
 
-    def stop(self, rows, *, grace, deadline):
-        self.exited = True
+    @property
+    def exited(self):
+        return bool(self.stopped)
+
+    def arm_stops(self, rows, ingress, deadline):
+        self.original = tuple(row.id for row in rows)
+        return self
+
+    def stop(self, grace, request_deadline, proof_deadline):
+        self.stopped.update(self.original)
         self.events.append("stop")
         if self.break_peer is not None:
             self.break_peer.close()
-        return self.settle_stop
+        if self.partial_stop:
+            self.stopped.remove(self.original[0])
+        return tuple(
+            StopProof(target, "unresolved") if i == 0 and not self.settle_stop else
+            StopProof(target, "event") if i == 0 and self.response_lost else
+            StopProof(target, "http", 500 if i == 0 and self.partial_stop else 204)
+            for i, target in enumerate(self.original)
+        )
+
+    def reconcile(self, proofs, deadline):
+        if self.late_stop:
+            return tuple(StopProof(row.target, "event") if not row.settled else row for row in proofs)
+        return proofs
+
+    def close(self):
+        pass
 
     def inspect(self, ids, deadline):
-        assert self.exited
-        return tuple(Container(row.id, row.service, status="exited") for entries in self.rows.values()
-                     for row in entries if row.id in ids)
+        return tuple(Container(row.id, row.service, status="exited" if row.id in self.stopped else "running")
+                     for entries in self.rows.values() for row in entries if row.id in ids)
 
-    def capture(self, postgres, stage, plan, cutoff, settle_deadline, peer, fault):
+    def capture(self, postgres, stage, plan, cutoff, settle_deadline, peer, fault, *, remote=False):
         self.events.append("capture")
         return self.settle_capture, self.valid_capture
 
     def start(self, rows, *, deadline):
         self.events.append("start")
-        self.exited = False
+        targets = {row.id for row in rows}
+        self.start_calls.append(targets)
+        assert targets <= self.stopped
+        self.stopped -= targets
         return True
 
 
@@ -104,16 +134,33 @@ class TestStandaloneCapture(unittest.TestCase):
         self.wh = Lifecycle()
         self.expected_schemas = {"auth": 3, "history": 12}
 
-    def capture(self, peer=None):
+    def capture(self, peer=None, metadata=None):
         with patch("runtime_capture.subprocess.run", return_value=subprocess.CompletedProcess(
             [], 0, stdout=b"pg_restore (PostgreSQL) 18.7\n",
         )):
             return take_snapshot(
-                self.wh, self.plan, lambda: ({"app_sha": APP}, self.expected_schemas),
+                self.wh, self.plan, metadata or (lambda _rows, _deadline: ({"app_sha": APP}, self.expected_schemas)),
                 {name: IMAGE for name in INVENTORY},
                 min_free=1, grace=1, peer=peer, preflight_release=lambda: True,
                 deadline_notice=lambda: None, restore_tool=Path("/bin/false"),
             )
+
+    def test_external_configuration_change_after_stop_is_never_authorized(self):
+        observations = iter(("before", "after"))
+        def metadata(_rows, _deadline):
+            return {"app_sha": APP, "configuration": next(observations)}, self.expected_schemas
+        with self.assertRaises(CaptureRuntimeError):
+            self.capture(metadata=metadata)
+        self.assertIn("start", self.wh.events)
+        self.assertEqual(self.phase(), "watchdog_restored")
+
+    def test_failed_configuration_preflight_never_stops_writers(self):
+        def metadata(_rows, _deadline):
+            raise CaptureRuntimeError("config drift")
+        with self.assertRaisesRegex(CaptureRuntimeError, "config drift"):
+            self.capture(metadata=metadata)
+        self.assertNotIn("stop", self.wh.events)
+        self.assertFalse(self.plan.staging_dir.exists())
 
     def phase(self):
         name = self.state / f"{IDENTIFIER}.json"
@@ -155,7 +202,8 @@ class TestStandaloneCapture(unittest.TestCase):
     def test_normal_resumes_before_authorizing(self):
         result = self.capture()
         self.assertEqual(self.wh.events,
-                         ["inventory", "volumes", "all-four-ready", "stop", "capture", "start", "all-four-ready"])
+                         ["inventory", "volumes", "all-four-ready", "stop", "capture", "start", "all-four-ready",
+                          "inventory"])
         self.assertEqual("confirmed", self.phase())
         self.assertEqual(18, int(result.metadata["runtime"]["postgres_version"].split(".")[0]))
         self.assertTrue(valid_stage(self.plan))
@@ -180,12 +228,51 @@ class TestStandaloneCapture(unittest.TestCase):
         self.assertEqual("watchdog_restored", self.phase())
         self.assertFalse(self.wh.exited)
 
-    def test_lost_stop_reply_fences_start(self):
+    def test_unresolved_stop_fences_only_that_original(self):
         self.wh.settle_stop = False
         with self.assertRaises(CaptureError):
             self.capture()
         self.assertEqual("stopping", self.phase())
-        self.assertNotIn("start", self.wh.events)
+        self.assertEqual(self.wh.start_calls, [set(self.wh.original[1:])])
+        self.assertEqual(self.wh.stopped, {self.wh.original[0]})
+        self.assertNotIn("capture", self.wh.events)
+
+    def test_partial_terminal_error_restores_only_stopped_originals(self):
+        self.wh.partial_stop = True
+        with self.assertRaises(CaptureError):
+            self.capture()
+        self.assertEqual("watchdog_restored", self.phase())
+        self.assertEqual(self.wh.start_calls, [set(self.wh.original[1:])])
+        self.assertFalse(self.wh.stopped)
+        self.assertNotIn("capture", self.wh.events)
+
+    def test_lost_stop_response_requires_live_terminal_event(self):
+        self.wh.response_lost = True
+        with self.assertRaises(CaptureError):
+            self.capture()
+        self.assertEqual("watchdog_restored", self.phase())
+        self.assertEqual(self.wh.start_calls, [set(self.wh.original)])
+        self.assertFalse(self.wh.stopped)
+        self.assertNotIn("capture", self.wh.events)
+
+    def test_positive_late_event_restores_last_original_after_settled_peers(self):
+        self.wh.settle_stop = False
+        self.wh.late_stop = True
+        with self.assertRaises(CaptureError):
+            self.capture()
+        self.assertEqual("watchdog_restored", self.phase())
+        self.assertEqual(self.wh.start_calls, [set(self.wh.original[1:]), {self.wh.original[0]}])
+        self.assertFalse(self.wh.stopped)
+        self.assertNotIn("capture", self.wh.events)
+
+    def test_proof_persistence_failure_does_not_prevent_safe_start(self):
+        with patch("runtime_capture.record_stop_proofs", side_effect=OSError("test fsync failure")):
+            with self.assertRaisesRegex(CaptureError, "durable Docker STOP proof is missing"):
+                self.capture()
+        self.assertEqual("recovering", self.phase())
+        self.assertEqual(self.wh.start_calls, [set(self.wh.original)])
+        self.assertFalse(self.wh.stopped)
+        self.assertNotIn("capture", self.wh.events)
 
     def test_lost_reader_reply_fences_start(self):
         self.wh.settle_capture = False
@@ -207,6 +294,17 @@ class TestStandaloneCapture(unittest.TestCase):
         with self.assertRaises(CaptureError):
             prune_recovered_stages(self.snap, self.state)
         self.assertTrue(secret.exists())
+
+    def test_capture_cutoff_spent_before_dispatch_is_positively_settled(self):
+        d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
+                   "unused", "unused", "172.20.0.0/24", 32)
+        pg = self.wh.rows["postgres"][0]
+        self.plan.staging_dir.mkdir(mode=0o700)
+        now = time.monotonic_ns()
+        with patch("runtime_capture.subprocess.Popen") as popen:
+            self.assertEqual((True, False),
+                             d.capture(pg, self.plan.staging_dir, self.plan, now, now + 5 * NS, None))
+            popen.assert_not_called()
 
     def test_readers_prove_completion_even_after_output_size_or_enospc(self):
         script = self.root / "capture_cli.py"

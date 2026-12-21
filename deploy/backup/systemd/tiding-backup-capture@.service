@@ -1,8 +1,8 @@
-# Separate cgroup: stopping or SIGKILLing tiding-backup-run does not kill
-# this watchdog or its Docker commands, and it retains the maintenance lock.
+# A relay only: SIGKILL here must not kill the separate recovery owner.
 [Unit]
-Description=Independent Tiding capture and recovery supervisor
-After=network-online.target
+Description=Tiding capture request relay
+Requires=tiding-backup-recovery.socket
+After=tiding-backup-recovery.socket
 
 [Service]
 Type=exec

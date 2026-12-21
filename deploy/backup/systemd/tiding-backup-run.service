@@ -1,8 +1,8 @@
 # Install only after isolated acceptance and after source.json is pinned.
 [Unit]
 Description=Tiding encrypted external backup job
-Requires=tiding-backup-capture.socket
-After=tiding-backup-capture.socket network-online.target
+Requires=tiding-backup-capture.socket tiding-backup-recovery.socket
+After=tiding-backup-capture.socket tiding-backup-recovery.socket network-online.target
 Wants=network-online.target
 
 [Service]
