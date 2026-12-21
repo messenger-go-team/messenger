@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +30,8 @@ const ownerExitSQL = `SELECT history.end_group_membership($1, $2, (
 func testGroupOwnerSchemaRollback(t *testing.T) {
 	cfg, db := newMigrationTestDatabase(t)
 	applyHistoryV11ForInviteTest(t, cfg)
+	const legacyChat = "44444444-4444-4444-8444-444444444444"
+	execMigrationTestSQL(t, db, `INSERT INTO history.chats(id,type,last_seq) VALUES($1,'personal',1)`, legacyChat)
 	seedOwnerGroup(t, db)
 	execMigrationTestSQL(t, db, `SELECT history.start_group_membership($1,$2,'member')`, ownerTestChat, ownerTestB)
 	role := pq.QuoteIdentifier(cfg.name + "_runtime")
@@ -60,6 +63,19 @@ func testGroupOwnerSchemaRollback(t *testing.T) {
 	}
 
 	change(directionUp, 12)
+	assertMigrationTestInt(t, db, `SELECT count(*) FROM pg_constraint WHERE
+		conrelid='history.chats'::regclass AND conname='chats_group_closed_at_chk' AND NOT convalidated`, 1)
+	assertMigrationTestInt(t, db, "SELECT count(*) FROM history.chats WHERE id='"+legacyChat+"' AND type='personal' AND last_seq=1 AND group_closed_at IS NULL", 1)
+	for _, query := range []string{
+		`INSERT INTO history.chats(type,group_closed_at) VALUES('personal',clock_timestamp())`,
+		"UPDATE history.chats SET group_closed_at=clock_timestamp() WHERE id='" + legacyChat + "'",
+	} {
+		_, err := db.Exec(query)
+		var pg *pq.Error
+		if !errors.As(err, &pg) || pg.Code != "23514" || pg.Constraint != "chats_group_closed_at_chk" {
+			t.Fatalf("new invalid personal tombstone bypassed CHECK: %v", err)
+		}
+	}
 	execMigrationTestSQL(t, db, ownerExitSQL, ownerTestChat, ownerTestA)
 	assertMigrationTestInt(t, db, "SELECT count(*) FROM history.group_member_state WHERE role='owner' AND user_id='"+ownerTestB+"'", 1)
 	// Transfer itself does not prevent schema rollback. The previous binary

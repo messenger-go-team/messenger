@@ -19,11 +19,12 @@ BEGIN
 END;
 $$;
 
--- The tombstone does not change group_kind, participants or saved messages.
--- Runtime can read it but has no direct UPDATE grant on this column.
+-- Every existing row starts with a NULL tombstone by construction. Avoid
+-- scanning the whole table under the exclusive lock; NOT VALID still
+-- checks every new or updated row. Runtime has no direct column UPDATE.
 ALTER TABLE history.chats ADD COLUMN group_closed_at TIMESTAMPTZ,
     ADD CONSTRAINT chats_group_closed_at_chk
-        CHECK (group_closed_at IS NULL OR group_kind IS NOT NULL);
+        CHECK (group_closed_at IS NULL OR group_kind IS NOT NULL) NOT VALID;
 
 -- Keep the existing function identities and EXECUTE grants. The caller
 -- still authorizes the operation in the same transaction on the chat lock.
