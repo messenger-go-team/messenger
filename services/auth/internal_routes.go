@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/messenger-go-team/messenger/services/auth/internal/auth"
@@ -12,6 +13,7 @@ import (
 
 type userLookup interface {
 	Lookup(context.Context, string) (auth.UserSummary, error)
+	LookupUsername(context.Context, string) (auth.UserSummary, error)
 }
 
 func newInternalHandler(service userLookup, secret string) http.Handler {
@@ -28,6 +30,20 @@ func newInternalHandler(service userLookup, secret string) http.Handler {
 			return
 		}
 		writeJSON(w, r, http.StatusOK, user)
+	})))
+	mux.Handle("GET /internal/users", internalAuthorization(secret, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query, err := url.ParseQuery(r.URL.RawQuery)
+		names := query["username"]
+		if err != nil || len(query) != 1 || len(names) != 1 {
+			writeAuthError(w, r, auth.ErrUserNotFound)
+			return
+		}
+		user, err := service.LookupUsername(r.Context(), names[0])
+		if err != nil {
+			writeAuthError(w, r, err)
+			return
+		}
+		writeJSON(w, r, http.StatusOK, map[string]string{"id": user.ID, "username": user.Username})
 	})))
 	return mux
 }

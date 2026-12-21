@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,10 @@ import (
 type lookupFunc func(context.Context, string) (auth.UserSummary, error)
 
 func (f lookupFunc) Lookup(c context.Context, id string) (auth.UserSummary, error) { return f(c, id) }
+
+func (f lookupFunc) LookupUsername(c context.Context, username string) (auth.UserSummary, error) {
+	return f(c, username)
+}
 
 func TestInternalAuthorizationSeparation(t *testing.T) {
 	const secret = "internal-test-secret-32-bytes-minimum"
@@ -84,5 +89,24 @@ func TestInternalAuthorizationSeparation(t *testing.T) {
 		if w.Code != 401 || calls != 1 {
 			t.Fatal("unconfigured internal authorization must fail closed")
 		}
+	}
+}
+
+func TestInternalUsernameLookupFailure(t *testing.T) {
+	const secret = "internal-test-secret-32-bytes-minimum"
+	const privateError = "sensitive-backend-error-fixture"
+	h := newInternalHandler(lookupFunc(func(_ context.Context, name string) (auth.UserSummary, error) {
+		if name != "Alice_1" {
+			t.Fatal("lookup did not preserve the requested username")
+		}
+		return auth.UserSummary{}, errors.New(privateError)
+	}), secret)
+	r := httptest.NewRequest(http.MethodGet, "/internal/users?username=Alice_1", nil)
+	r.Header.Set("Authorization", "Bearer "+secret)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusInternalServerError || w.Header().Get("Cache-Control") != "no-store" ||
+		!strings.Contains(w.Body.String(), "internal_error") || strings.Contains(w.Body.String(), privateError) {
+		t.Fatalf("lookup failure response: %d %s", w.Code, w.Body)
 	}
 }

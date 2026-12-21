@@ -19,6 +19,7 @@ type UserSummary struct {
 // Session/password operations stay in Repository.
 type DirectoryRepository interface {
 	GetUser(context.Context, string) (User, error)
+	GetUserByUsername(context.Context, string) (UserSummary, error)
 	SearchUsers(context.Context, string) ([]UserSummary, error)
 	ListContacts(context.Context, string) ([]UserSummary, error)
 	AddContact(context.Context, string, string) error
@@ -98,6 +99,14 @@ func (d *Directory) RemoveContact(ctx context.Context, owner, raw string) error 
 
 // Lookup exposes only the fields required by another service. Invalid IDs are
 // not found, matching the internal operation's documented 404 response.
+// LookupUsername returns the exact directory account, never a prefix match.
+func (d *Directory) LookupUsername(ctx context.Context, raw string) (UserSummary, error) {
+	if !validUsername(raw) {
+		return UserSummary{}, ErrUserNotFound
+	}
+	return d.repo.GetUserByUsername(ctx, strings.ToLower(raw))
+}
+
 func (d *Directory) Lookup(ctx context.Context, raw string) (UserSummary, error) {
 	id, err := NormalizeUserID(raw)
 	if err != nil {

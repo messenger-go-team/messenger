@@ -53,19 +53,26 @@ func requestLogging(logger *slog.Logger, next http.Handler) http.Handler {
 }
 
 type historyHTTPRoutes struct {
-	mux      *http.ServeMux
-	requests *metrics.Requests
+	mux        *http.ServeMux
+	membership *http.ServeMux
+	requests   *metrics.Requests
 }
 
 func newHistoryHTTPRoutes() *historyHTTPRoutes {
 	return &historyHTTPRoutes{
-		mux:      http.NewServeMux(),
-		requests: metrics.NewRequests("history", "http"),
+		mux:        http.NewServeMux(),
+		membership: http.NewServeMux(),
+		requests:   metrics.NewRequests("history", "http"),
 	}
 }
 
 func (r *historyHTTPRoutes) handle(pattern string, handler http.Handler) {
 	r.mux.Handle(pattern, handler)
+	r.requests.InitializeHTTPCounters(pattern)
+}
+
+func (r *historyHTTPRoutes) handleMembership(pattern string, handler http.Handler) {
+	r.membership.Handle(pattern, handler)
 	r.requests.InitializeHTTPCounters(pattern)
 }
 
@@ -99,6 +106,12 @@ func newServiceHandlerWithReadiness(ready *atomic.Bool, logger *slog.Logger, app
 	for _, path := range []string{"/healthz", "/readyz", "/metrics"} {
 		router.Handle(path, mux)
 	}
+	// The public group roster and attachments patterns intersect syntactically
+	// at invalid IDs such as /chats/groups/attachments/members. Go ServeMux
+	// rejects registering both on one mux, before either can validate UUIDs.
+	// Dispatch only the two exact membership shapes through a separate mux.
+	router.Handle(groupMembersPath, application.membership)
+	router.Handle(groupMemberPeriodPath, application.membership)
 	router.Handle("/", application.mux)
 	return requestLogging(logger, recoverPanic(router, requests.ObserveHTTP))
 }

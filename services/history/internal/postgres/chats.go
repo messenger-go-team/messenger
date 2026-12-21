@@ -103,11 +103,14 @@ func (r *Repository) Members(ctx context.Context, chat, requester string) ([]str
 }
 func (r *Repository) Ready(ctx context.Context) error {
 	for _, q := range []string{
-		`SELECT id,type,created_at,last_seq FROM history.chats LIMIT 0`,
+		`SELECT id,type,created_at,last_seq,group_kind,title,group_closed_at FROM history.chats LIMIT 0`,
 		`SELECT chat_id,user_id,role,last_read_seq,last_delivered_seq FROM history.chat_members LIMIT 0`,
 		`SELECT user_low_id,user_high_id,chat_id FROM history.personal_chat_pairs LIMIT 0`,
 		`SELECT id,chat_id,seq,sender_id,client_msg_id,body,created_at,reply_to_message_id FROM history.messages LIMIT 0`,
 		`SELECT id,chat_id,uploader_id,state,expires_at,message_id,position,filename,content_type,size_bytes,thumbnail_data FROM history.attachments LIMIT 0`,
+		`SELECT chat_id,user_id,current_membership_id,role,last_read_seq FROM history.group_member_state LIMIT 0`,
+		`SELECT membership_id,chat_id,user_id,joined_after_seq,left_through_seq FROM history.group_membership_periods LIMIT 0`,
+		`SELECT chat_id,inviter_id,command_key,username FROM history.group_invite_commands LIMIT 0`,
 	} {
 		rows, err := r.DB.QueryContext(ctx, q)
 		if err != nil {
@@ -118,7 +121,10 @@ func (r *Repository) Ready(ctx context.Context) error {
 		}
 	}
 	var allowed bool
-	err := r.DB.QueryRowContext(ctx, `SELECT bool_and(has_table_privilege(t,p)) FROM unnest(ARRAY['history.chats','history.chat_members','history.personal_chat_pairs','history.messages']) t CROSS JOIN unnest(ARRAY['SELECT','INSERT']) p`).Scan(&allowed)
+	err := r.DB.QueryRowContext(ctx, `SELECT bool_and(has_table_privilege(t,p))
+		FROM unnest(ARRAY['history.chats','history.chat_members','history.personal_chat_pairs',
+			'history.messages','history.group_invite_commands']) t
+		CROSS JOIN unnest(ARRAY['SELECT','INSERT']) p`).Scan(&allowed)
 	if err != nil {
 		return err
 	}
@@ -129,6 +135,19 @@ func (r *Repository) Ready(ctx context.Context) error {
  AND has_column_privilege('history.messages','id','UPDATE')
  AND has_column_privilege('history.attachments','message_id','UPDATE')
  AND has_column_privilege('history.attachments','position','UPDATE')`).Scan(&allowed)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return chats.ErrUnavailable
+	}
+	// The group tables are read-only for the runtime role. Membership writes
+	// use the SECURITY DEFINER functions, so check both EXECUTE grants without
+	// invoking either function or requiring direct writes to their tables.
+	err = r.DB.QueryRowContext(ctx, `SELECT has_table_privilege('history.group_member_state','SELECT')
+ AND has_table_privilege('history.group_membership_periods','SELECT')
+ AND has_function_privilege('history.start_group_membership(uuid,uuid,text)','EXECUTE')
+ AND has_function_privilege('history.end_group_membership(uuid,uuid,uuid)','EXECUTE')`).Scan(&allowed)
 	if err != nil {
 		return err
 	}
