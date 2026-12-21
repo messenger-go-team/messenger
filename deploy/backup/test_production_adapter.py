@@ -30,7 +30,10 @@ class ProductionPlanningTest(unittest.TestCase):
             ContainerFacts(str(n) * 64, PROJECT, service, "sha256:" + str(n) * 64,
                            "running", None if service == "redis" else f"172.19.0.{n}",
                            (Mount("volume", VOLUME, "/var/lib/messenger/attachments", True),)
-                           if service == "history" else ())
+                           if service == "history" else
+                           (Mount("bind", "", "/etc/nginx/nginx.conf", False),
+                            Mount("bind", "", "/etc/nginx/messenger/snippets", False))
+                           if service == "ingress" else ())
             for n, service in enumerate(services, start=1)
         )
         self.volume = VolumeFacts(VOLUME, PROJECT, "attachments_data")
@@ -48,6 +51,7 @@ class ProductionPlanningTest(unittest.TestCase):
         raw = " ".join(self.planner.inspect_argv([self.facts[0].id]))
         self.assertIn(".Config.Labels", raw)
         self.assertIn(".NetworkSettings.Networks", raw)
+        self.assertIn('{{if eq .Type "volume"}}{{json .Name}}{{else}}""{{end}}', raw)
         self.assertNotIn(".Config.Env", raw)
         self.assertNotIn(".Source", raw)
         self.assertEqual(self.planner.volume_argv()[-1], VOLUME)

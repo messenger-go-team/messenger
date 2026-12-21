@@ -83,6 +83,8 @@ class NginxFixture:
         self.commands = []
         self.ready_probes = []
         self.drain_count = 0
+        self.long_drain = False
+        self.retiring = b"d 26 4051\nd 27 4051\n"
 
     def locate(self, deadline):
         return ac.nginx_instance(("/sbin/mock-docker",), self.anchor, deadline,
@@ -101,8 +103,8 @@ class NginxFixture:
         if args[-1] == ac.GENERATION_SCRIPT:
             if self.drain_count:
                 self.drain_count -= 1
-                return self.generation + b"d 26 4051\nd 27 4051\n"
-            return self.generation
+                return self.generation + self.retiring
+            return self.generation + (self.retiring if self.long_drain else b"")
         if args[-1] == "-T":
             return self.dump
         if args[-2:] == ("-s", "reload"):
@@ -235,6 +237,104 @@ class TestEffectiveConfig(unittest.TestCase):
         with patch.object(fx, "run", draining_first):
             self.assertEqual(fx.activate(self.deadline), hashlib.sha256(BASE).hexdigest())
         self.assertTrue(fx.target.exists())
+
+    def test_durable_pending_survives_reload_deadline_and_finishes_without_second_hup(self):
+        for edge in (False, True):
+            with self.subTest(edge=edge):
+                root = self.root / ("long-edge" if edge else "long-inner")
+                root.mkdir(mode=0o700)
+                fx = NginxFixture(root, edge=edge)
+                current = [time.monotonic_ns()]
+                original_deadline = current[0] + 90 * ac.NS
+                real = fx.run
+                def long_websocket(args, deadline, limit=ac.MAX_REPLY):
+                    output = real(args, deadline, limit)
+                    if args[-1] == "reload":
+                        fx.long_drain = True
+                    return output
+                with patch.object(fx, "run", long_websocket), patch.object(ac.time, "monotonic_ns",
+                                                                          side_effect=lambda: current[0]):
+                    with self.assertRaisesRegex(ac.ConfigError, "accepted the reload; waiting"):
+                        fx.activate(original_deadline)
+                    saved_bytes = fx.target.read_bytes()
+                    stamp = json.loads(saved_bytes)
+                    self.assertEqual(stamp["phase"], "pending-drain")
+                    self.assertEqual(stamp["retiring"], ["26 4051", "27 4051"])
+                    self.assertEqual(stamp["activation"]["image"], IMAGE_ID)
+                    self.assertEqual(stamp["activation"]["started"], STARTED)
+                    self.assertEqual(stamp["activation"]["container"], fx.ident)
+                    self.assertEqual(stamp["activation"]["master"], "m 4050")
+                    self.assertEqual(stamp["activation"]["workers"], ["29 4052", "30 4052"])
+                    self.assertEqual(stamp["activation"]["sha256"], hashlib.sha256(BASE).hexdigest())
+                    current[0] = original_deadline + ac.NS
+                    later = current[0] + 20 * ac.NS
+                    with self.assertRaisesRegex(ac.ConfigError, "still serve existing sessions"):
+                        fx.check(later)
+                    # Retry after the original timeout while older WS sessions
+                    # still exist: only attempt finish, never send a second HUP.
+                    with self.assertRaisesRegex(ac.ConfigError, "retry finish"):
+                        ac.reload_and_attest(("docker",), lambda: fx.locate(later), fx.target,
+                                             later, run=fx.run)
+                    self.assertEqual(fx.target.read_bytes(), saved_bytes)
+                    fx.long_drain = False
+                    self.assertEqual(fx.check(later), hashlib.sha256(BASE).hexdigest())
+                    self.assertEqual(fx.target.read_bytes(), saved_bytes)  # socket stays read-only
+                    self.assertEqual(ac.finish_nginx_activation(
+                        ("docker",), lambda: fx.locate(later), fx.target, later, run=fx.run),
+                        hashlib.sha256(BASE).hexdigest())
+                    self.assertEqual(json.loads(fx.target.read_bytes())["version"], 1)
+                    self.assertEqual(sum(cmd[-2:] == ("-s", "reload") for cmd in fx.commands), 1)
+
+    def test_pending_finish_rejects_external_drift_and_new_worker_generation(self):
+        fx = NginxFixture(self.root)
+        def pending_with_old_worker():
+            instance = fx.locate(self.deadline)
+            signature = ac.identity(instance, hashlib.sha256(BASE).hexdigest(),
+                                    ("m 4050", ("29 4052", "30 4052"), ("26 4051",)))
+            ac.write_activation(fx.target, {"version": 2, "phase": "pending-drain",
+                                            "activation": signature, "retiring": ["26 4051"]})
+        pending_with_old_worker()
+        committed = fx.target.read_bytes()
+        fx.generation = b"m 4050\nw 29 4052\nw 30 4052\n"
+        fx.dump = BASE.replace(b"10m", b"16m")
+        with self.assertRaisesRegex(ac.ConfigError, "no longer matches"):
+            fx.check(self.deadline)
+        with self.assertRaisesRegex(ac.ConfigError, "no longer matches"):
+            ac.finish_nginx_activation(("docker",), lambda: fx.locate(self.deadline), fx.target,
+                                       self.deadline, run=fx.run)
+        fx.dump = BASE
+        fx.generation = b"m 4050\nw 62 4060\nw 67 4060\n"
+        with self.assertRaisesRegex(ac.ConfigError, "no longer matches"):
+            fx.check(self.deadline)
+        self.assertEqual(fx.target.read_bytes(), committed)
+        self.assertFalse(any(cmd[-1] == "reload" for cmd in fx.commands))
+
+    def test_failed_or_ambiguous_reload_creates_no_pending_proof(self):
+        fx = NginxFixture(self.root)
+        real = fx.run
+        def failed_signal(args, deadline, limit=ac.MAX_REPLY):
+            output = real(args, deadline, limit)
+            if args[-1] == "reload":
+                raise ac.ConfigError("reload command failed")
+            return output
+        with patch.object(fx, "run", failed_signal):
+            with self.assertRaisesRegex(ac.ConfigError, "reload command failed"):
+                fx.activate(self.deadline)
+        self.assertFalse(fx.target.exists())
+        with self.assertRaises(FileNotFoundError):
+            fx.check(self.deadline)
+
+        def concurrent_reload(args, deadline, limit=ac.MAX_REPLY):
+            output = real(args, deadline, limit)
+            if args[-1] == "reload":
+                fx.long_drain = True
+                fx.retiring = b"d 99 4999\n"  # not a worker of the starting generation
+            return output
+        fx.generation = b"m 4050\nw 26 4051\nw 27 4051\n"
+        with patch.object(fx, "run", concurrent_reload):
+            with self.assertRaisesRegex(ac.ConfigError, "unexpected Nginx worker retired"):
+                fx.activate(self.deadline)
+        self.assertFalse(fx.target.exists())
 
     def test_outer_digest_socket_checks_uid_and_ignores_all_client_bytes(self):
         first, second = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)

@@ -399,24 +399,68 @@ def nginx_digest(tool, instance, deadline, *, run=subprocess_read):
 
 
 def identity(instance, digest, generation):
-    master, accepting, draining = generation
-    require(not draining, "previous Nginx workers still serve existing sessions")
+    master, accepting, _draining = generation
     return {"version": 1, "container": instance.ident, "started": instance.started,
             "image": instance.image, "mounts": instance.mounts, "sha256": digest,
             "master": master, "workers": list(accepting)}
 
 
-def verify_nginx(tool, locate, state, deadline, *, run=subprocess_read, include_image=False):
+def read_activation(path, *, missing=False):
+    try:
+        record = json.loads(private_bytes(path, owners={0, os.geteuid()}, limit=MAX_REPLY, private=True))
+    except FileNotFoundError:
+        if missing:
+            return None
+        raise
+    require(type(record) is dict, "invalid Nginx activation record")
+    return record
+
+
+def is_pending(record):
+    return record is not None and record.get("phase") == "pending-drain"
+
+
+def pending_proof(record, instance, digest, generation):
+    require(set(record) == {"version", "phase", "activation", "retiring"} and record["version"] == 2,
+            "invalid pending Nginx activation record")
+    retiring = record["retiring"]
+    require(type(retiring) is list and retiring and
+            all(type(item) is str and re.fullmatch(r"[0-9]{1,12} [0-9]{1,24}", item) for item in retiring)
+            and sorted(set(retiring)) == retiring and set(retiring).isdisjoint(generation[1]),
+            "invalid identities for retiring Nginx workers")
+    proof = identity(instance, digest, generation)
+    require(record["activation"] == proof and set(generation[2]).issubset(retiring),
+            "pending Nginx activation no longer matches the known configuration or workers")
+    return proof
+
+
+def same_generation_or_drain(previous, observed):
+    return previous[:2] == observed[:2] and set(observed[2]).issubset(previous[2])
+
+
+def observe_nginx(tool, locate, deadline, *, run):
     instance = locate()
     before = nginx_generation(tool, instance, deadline, run=run)
     digest = nginx_digest(tool, instance, deadline, run=run)
     after = nginx_generation(tool, instance, deadline, run=run)
-    require(instance == locate() and before == after, "Nginx generation changed during verification")
-    activation = json.loads(private_bytes(state, owners={0, os.geteuid()}, limit=MAX_REPLY, private=True))
-    require(activation == identity(instance, digest, after),
-            "Nginx has unapproved on-disk changes or an unverified worker generation")
-    return (digest, instance.image.removeprefix("sha256:")) if include_image else digest
+    require(instance == locate() and same_generation_or_drain(before, after),
+            "Nginx generation changed during verification")
+    return instance, digest, after
 
+
+def verify_nginx(tool, locate, state, deadline, *, run=subprocess_read, include_image=False):
+    instance, digest, now = observe_nginx(tool, locate, deadline, run=run)
+    activation = read_activation(state)
+    if is_pending(activation):
+        pending_proof(activation, instance, digest, now)
+    else:
+        require(activation == identity(instance, digest, now),
+                "Nginx has unapproved on-disk changes or an unverified worker generation")
+    require(not now[2], "previous Nginx workers still serve existing sessions")
+    # The pending stamp already contains the positively observed generation
+    # and readiness proof. A read-only check may accept it after natural
+    # drain; systemd's privileged verification socket never needs to write.
+    return (digest, instance.image.removeprefix("sha256:")) if include_image else digest
 
 def write_activation(path, data):
     protected(path.parent, owners={0, os.geteuid()}, directory=True, private=True)
@@ -436,32 +480,57 @@ def write_activation(path, data):
         Path(temporary).unlink(missing_ok=True)
 
 
-def reload_and_attest(tool, locate, state, deadline, *, run=subprocess_read, sleep=time.sleep, health=lambda: None):
-    """Explicit approved activation only; never called from a snapshot preflight."""
-    instance = locate()
-    before = nginx_generation(tool, instance, deadline, run=run)
-    digest = nginx_digest(tool, instance, deadline, run=run)
-    require(instance == locate() and before == nginx_generation(tool, instance, deadline, run=run),
-            "Nginx changed before controlled reload")
-    run((*tool, "exec", instance.ident, "nginx", "-s", "reload"), deadline)
-    old_workers = set(before[1]) | set(before[2])
-    fresh = None
-    while remaining(deadline) > 0:
-        now = nginx_generation(tool, instance, deadline, run=run)
-        require(now[0] == before[0] and instance == locate(), "Nginx master was replaced during reload")
-        if not now[2] and set(now[1]).isdisjoint(old_workers):
-            fresh = now
-            break
-        sleep(min(.2, remaining(deadline)))
-    require(fresh is not None and digest == nginx_digest(tool, instance, deadline, run=run)
-            and fresh == nginx_generation(tool, instance, deadline, run=run)
-            and instance == locate(), "Nginx did not load a stable new generation")
+def finish_nginx_activation(tool, locate, state, deadline, *, run=subprocess_read, health=lambda: None):
+    """Promote an unchanged, verified pending generation without another HUP."""
+    activation = read_activation(state)
+    require(is_pending(activation), "no pending Nginx activation to finish")
+    instance, digest, generation = observe_nginx(tool, locate, deadline, run=run)
+    proof = pending_proof(activation, instance, digest, generation)
+    require(not generation[2], "previous Nginx workers still serve existing sessions; retry finish after drain")
     health()
-    require(fresh == nginx_generation(tool, instance, deadline, run=run) and instance == locate(),
-            "Nginx worker changed during the post-reload probe")
-    write_activation(state, identity(instance, digest, fresh))
+    require((instance, digest, generation) == observe_nginx(tool, locate, deadline, run=run),
+            "Nginx configuration or accepting workers changed during readiness")
+    write_activation(state, proof)
     return digest
 
+
+def reload_and_attest(tool, locate, state, deadline, *, run=subprocess_read, sleep=time.sleep,
+                      health=lambda: None, supersede_pending=False):
+    """Explicit approved activation only; never called from a snapshot preflight."""
+    if not supersede_pending and is_pending(read_activation(state, missing=True)):
+        # A retry cannot perpetuate an existing drain by issuing another HUP.
+        return finish_nginx_activation(tool, locate, state, deadline, run=run, health=health)
+    instance, digest, before = observe_nginx(tool, locate, deadline, run=run)
+    # A failed signal request does not give us an attested new generation.
+    run((*tool, "exec", instance.ident, "nginx", "-s", "reload"), deadline)
+    old_workers = set(before[1]) | set(before[2])
+    while True:
+        now = nginx_generation(tool, instance, deadline, run=run)
+        require(now[0] == before[0] and instance == locate(),
+                "Nginx master was replaced during reload")
+        require(set(now[2]).issubset(old_workers),
+                "unexpected Nginx worker retired during controlled reload")
+        if set(now[1]).isdisjoint(old_workers):
+            break
+        sleep(min(.2, remaining(deadline)))
+
+    # Record proof only AFTER observing the exact, distinct accepting set,
+    # confirming unchanged config/container, and probing readiness. Old
+    # workers may continue serving established WebSockets for a long time.
+    observed, check, fresh = observe_nginx(tool, locate, deadline, run=run)
+    require(observed == instance and check == digest and same_generation_or_drain(now, fresh),
+            "Nginx did not load a stable new generation")
+    health()
+    observed, check, settled = observe_nginx(tool, locate, deadline, run=run)
+    require(observed == instance and check == digest and same_generation_or_drain(fresh, settled),
+            "Nginx configuration or accepting workers changed during readiness")
+    proof = identity(instance, digest, settled)
+    if settled[2]:
+        write_activation(state, {"version": 2, "phase": "pending-drain",
+                                 "activation": proof, "retiring": list(settled[2])})
+        raise ConfigError("Nginx accepted the reload; waiting for old sessions to drain before backup")
+    write_activation(state, proof)
+    return digest
 
 def edge_reader(deadline):
     uid = os.geteuid()
@@ -539,12 +608,16 @@ def check_inner_health(tool, anchor, deadline):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("edge-socket", "reload-edge", "reload-inner", "checksums", "settings", "check-journal"))
+    parser.add_argument("mode", choices=("edge-socket", "reload-edge", "finish-edge", "reload-inner",
+                                        "finish-inner", "checksums", "settings", "check-journal"))
+    parser.add_argument("--supersede-pending", action="store_true")
     args = parser.parse_args()
+    require(not args.supersede_pending or args.mode in {"reload-inner", "reload-edge"},
+            "superseding a pending activation requires an explicit reload")
     operator = pwd.getpwnam(UID_NAME)
     uid = operator.pw_uid
     deadline = time.monotonic_ns() + 90 * NS
-    if args.mode in {"edge-socket", "reload-edge"}:
+    if args.mode in {"edge-socket", "reload-edge", "finish-edge"}:
         require(os.geteuid() == 0, "outer configuration helper requires the root operator")
         if args.mode == "edge-socket":
             deadline = time.monotonic_ns() + 16 * NS
@@ -560,8 +633,13 @@ def main():
                                        stderr=subprocess.DEVNULL, timeout=8, check=False)
                 require(probe.returncode == 0, "source recovery journal not cleared for outer reload")
                 outer = lambda: nginx_instance(EDGE_DOCKER, EDGE_NAME, deadline, edge=True)
-                reload_and_attest(EDGE_DOCKER, outer, EDGE_STATE / "activation.json", deadline,
-                                  health=lambda: check_edge_health(deadline))
+                options = {"health": lambda: check_edge_health(deadline)}
+                if args.mode == "reload-edge":
+                    reload_and_attest(EDGE_DOCKER, outer, EDGE_STATE / "activation.json", deadline,
+                                      supersede_pending=args.supersede_pending, **options)
+                else:
+                    finish_nginx_activation(EDGE_DOCKER, outer, EDGE_STATE / "activation.json", deadline,
+                                            **options)
             finally:
                 os.close(lock)
         return
@@ -578,12 +656,16 @@ def main():
         reject_unresolved_journals(source.plan(sender_id()), journal, time.monotonic_ns)
         rows = source.docker.inventory(deadline)
         state = source.paths.root / "inner-nginx-activation.json"
-        if args.mode == "reload-inner":
+        if args.mode in {"reload-inner", "finish-inner"}:
             _, root = compose_sums(source.docker.tool, rows, deadline)
             anchor = rows["ingress"][0].id
             inner = lambda: nginx_instance(source.docker.tool, anchor, deadline, root=root)
-            reload_and_attest(source.docker.tool, inner, state, deadline,
-                              health=lambda: check_inner_health(source.docker.tool, anchor, deadline))
+            options = {"health": lambda: check_inner_health(source.docker.tool, anchor, deadline)}
+            if args.mode == "reload-inner":
+                reload_and_attest(source.docker.tool, inner, state, deadline,
+                                  supersede_pending=args.supersede_pending, **options)
+            else:
+                finish_nginx_activation(source.docker.tool, inner, state, deadline, **options)
         elif args.mode == "settings":
             print(json.dumps(read_effective_settings(source.docker.tool, rows, deadline),
                              ensure_ascii=True, sort_keys=True, separators=(",", ":")), end="")

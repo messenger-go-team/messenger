@@ -8,6 +8,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 from docker_stop_authority import NS, StopAuthority, StopAuthorityError, StopProof
 
@@ -134,6 +135,43 @@ class TestStopAuthority(unittest.TestCase):
         result = self.stop()
         self.assertEqual(result[0], StopProof(TARGETS[0], "unresolved"))
         self.assertTrue(all(row.clean_stop for row in result[1:]))
+
+    def test_partial_thread_start_failure_dispatches_no_engine_stop(self):
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        original_start = threading.Thread.start
+        launches = 0
+
+        def start_then_fail_second(thread):
+            nonlocal launches
+            launches += 1
+            original_start(thread)
+            if launches == 2:
+                # Model a startup API failure after enqueuing/launching.
+                raise RuntimeError("thread capacity exhausted")
+
+        now = time.monotonic_ns()
+        with patch.object(threading.Thread, "start", start_then_fail_second):
+            result = self.owner.stop(3, now + 2 * NS, now + 3 * NS)
+        self.assertEqual(launches, 2)
+        self.assertEqual(result, tuple(StopProof(t, "not-sent") for t in TARGETS))
+        self.assertEqual(self.fixture.calls, [])
+        self.assertEqual(self.owner._sent_at, {})
+
+    def test_one_worker_failure_does_not_discard_peer_stop_proofs(self):
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        original = self.owner._stop
+
+        def one_local_error(target, grace, request_deadline):
+            if target == TARGETS[0]:
+                raise RuntimeError("no local request dispatched")
+            return original(target, grace, request_deadline)
+
+        now = time.monotonic_ns()
+        with patch.object(self.owner, "_stop", side_effect=one_local_error):
+            result = self.owner.stop(3, now + 2 * NS, now + 3 * NS)
+        self.assertEqual(result[0], StopProof(TARGETS[0], "not-sent"))
+        self.assertEqual(result[1:], tuple(StopProof(t, "http", 204) for t in TARGETS[1:]))
+        self.assertCountEqual(self.fixture.calls, TARGETS[1:])
 
     def test_http_headers_alone_cannot_authorize_stop(self):
         self.fixture.send_probe = False

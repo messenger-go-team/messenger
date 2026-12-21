@@ -36,7 +36,11 @@ CONTAINER_FORMAT = (
     '{{json .Image}} {{json .State.Status}} '
     '{{with index .NetworkSettings.Networks "messenger-production_default"}}'
     '{{json .IPAddress}}{{else}}null{{end}} '
-    '{{range .Mounts}}{{json .Type}} {{json .Name}} {{json .Destination}} {{json .RW}} {{end}}'
+    # Docker CLI uses missingkey=error and a bind mount has no Name.
+    # Preserve the fixed field count without exposing a host bind source.
+    '{{range .Mounts}}{{json .Type}} '
+    '{{if eq .Type "volume"}}{{json .Name}}{{else}}""{{end}} '
+    '{{json .Destination}} {{json .RW}} {{end}}'
 )
 VOLUME_FORMAT = '{{json .Name}} {{json (index .Labels "com.docker.compose.project")}} {{json (index .Labels "com.docker.compose.volume")}}'
 # Literal shell only in the pinned DB container, with no interpolation by sender.

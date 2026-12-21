@@ -6,7 +6,6 @@ created exec marker on the independently verified ingress. Only a terminal
 Engine response, positive nondispatch, or the matching live terminal event
 can clear a STOP. Inspect alone is never clearance.
 """
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import http.client
 import json
@@ -28,6 +27,43 @@ MAX_REPLY = 16384
 # https://github.com/moby/moby/blob/docker-v29.1.3/daemon/stop.go#L45-L77
 EVENT_COMPATIBLE_DAEMONS = {"29.1.3"}
 TRANSPORT_ERRORS = (OSError, EOFError, http.client.HTTPException)
+
+
+def dispatch_when_ready(items, action, *, on_worker_error):
+    """Run a bounded group only after every worker has actually started.
+
+    ThreadPoolExecutor.submit first enqueues, then may fail to start a thread.
+    Partial submission can therefore issue real requests without returning
+    their futures. With this gate, startup failure proves nothing in the
+    group was dispatched, even if a thread was created just before failure.
+    Return None for this positive non-dispatch case.
+    """
+    gate = threading.Event()
+    dispatched = False
+    results = [None] * len(items)
+    threads = []
+
+    def worker(index, item):
+        gate.wait()
+        if dispatched:
+            try:
+                results[index] = action(item)
+            except Exception:
+                results[index] = on_worker_error(item)
+
+    try:
+        for index, item in enumerate(items):
+            thread = threading.Thread(target=worker, args=(index, item))
+            thread.start()
+            threads.append(thread)
+        dispatched = True
+    except (RuntimeError, OSError):
+        pass
+    finally:
+        gate.set()
+        for thread in threads:
+            thread.join()
+    return tuple(results) if dispatched else None
 
 
 class StopAuthorityError(RuntimeError):
@@ -242,8 +278,17 @@ class StopAuthority:
     def stop(self, grace, request_deadline, proof_deadline):
         require(self._armed and 1 <= grace <= 15 and request_deadline <= proof_deadline,
                 "invalid Docker STOP request authority")
-        with ThreadPoolExecutor(max_workers=len(self.targets)) as workers:
-            results = tuple(workers.map(lambda target: self._stop(target, grace, request_deadline), self.targets))
+        def failed_worker(target):
+            with self._changed:
+                attempted = target in self._sent_at
+            return StopProof(target, "unresolved" if attempted else "not-sent")
+
+        results = dispatch_when_ready(
+            self.targets, lambda target: self._stop(target, grace, request_deadline),
+            on_worker_error=failed_worker,
+        )
+        if results is None:
+            return tuple(StopProof(target, "not-sent") for target in self.targets)
         return self.reconcile(results, proof_deadline)
 
     def reconcile(self, results, proof_deadline):

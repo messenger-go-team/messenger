@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import errno
 import json
 import os
 from pathlib import Path
@@ -6,9 +7,10 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from capture_coordinator import CaptureError, CapturePlan, read_journal_entry
 from docker_stop_authority import StopProof
@@ -294,6 +296,145 @@ class TestStandaloneCapture(unittest.TestCase):
         with self.assertRaises(CaptureError):
             prune_recovered_stages(self.snap, self.state)
         self.assertTrue(secret.exists())
+
+    def test_transient_pre_start_exact_inspect_launch_failure_does_not_strand_writers(self):
+        d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
+                   "unused", "unused", "172.20.0.0/24", 32)
+        original_inspect = self.wh.inspect
+        fake_inspects = 0
+
+        def inspect(ids, deadline):
+            if self.wh.events[-1] == "capture":
+                d.read("container", "inspect", *ids, deadline=deadline)
+            return original_inspect(ids, deadline)
+
+        def runner(argv, **_kwargs):
+            nonlocal fake_inspects
+            if argv[0] == "/bin/false" and "container" in argv:
+                fake_inspects += 1
+                if fake_inspects < 4:
+                    raise OSError(errno.EMFILE, "no local inspect process")
+                return subprocess.CompletedProcess(argv, 0, stdout=b"valid proof")
+            return subprocess.CompletedProcess(argv, 0, stdout=b"pg_restore (PostgreSQL) 18.7\n")
+
+        self.wh.inspect = inspect
+        with patch("runtime_capture.subprocess.run", side_effect=runner):
+            take_snapshot(
+                self.wh, self.plan, lambda _rows, _deadline: ({"app_sha": APP}, self.expected_schemas),
+                {name: IMAGE for name in INVENTORY},
+                min_free=1, grace=1, peer=None, preflight_release=lambda: True,
+                deadline_notice=lambda: None, restore_tool=Path("/bin/false"),
+            )
+        self.assertEqual(fake_inspects, 4)
+        self.assertEqual(len(self.wh.start_calls[0]), 4)
+        self.assertFalse(self.wh.stopped)
+        self.assertEqual(self.phase(), "confirmed")
+        with patch("runtime_capture.subprocess.run", return_value=subprocess.CompletedProcess(
+            [], 1, stdout=b"wrong identity",
+        )) as rejected:
+            with self.assertRaises(CaptureRuntimeError):
+                d.read("container", "inspect", deadline=time.monotonic_ns() + 10 * NS)
+        rejected.assert_called_once()
+
+    def test_watchdog_thread_failure_before_stop_does_not_leave_recovery_fence(self):
+        with patch("runtime_capture.threading.Timer.start", side_effect=RuntimeError("no local watchdog thread")):
+            with self.assertRaisesRegex(RuntimeError, "no local watchdog thread"):
+                self.capture()
+        self.assertNotIn("stop", self.wh.events)
+        self.assertFalse(self.wh.stopped)
+        self.assertEqual(self.phase(), "watchdog_untouched")
+        self.assertFalse(self.plan.staging_dir.exists())
+
+    def test_reader_popen_failure_restores_all_four_without_authorizing(self):
+        d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
+                   "unused", "unused", "172.20.0.0/24", 32)
+        self.wh.capture = d.capture
+        with patch("runtime_capture.subprocess.Popen", side_effect=OSError(errno.EAGAIN, "no local child")) as popen:
+            with self.assertRaisesRegex(CaptureRuntimeError, "authorized point"):
+                self.capture()
+        self.assertEqual(popen.call_count, 2)
+        self.assertEqual(len(self.wh.start_calls[0]), 4)
+        self.assertFalse(self.wh.stopped)
+        self.assertEqual(self.wh.events.count("all-four-ready"), 2)
+        self.assertEqual(self.phase(), "watchdog_restored")
+        self.assertFalse(self.plan.staging_dir.exists())
+
+    def test_reader_worker_start_failure_never_launches_reader(self):
+        d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
+                   "unused", "unused", "172.20.0.0/24", 32)
+        calls = 0
+        start = threading.Thread.start
+        def fail_second(thread):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise RuntimeError("no worker thread")
+            start(thread)
+        now = time.monotonic_ns()
+        with (patch.object(threading.Thread, "start", fail_second),
+              patch("runtime_capture.subprocess.Popen") as popen):
+            self.assertEqual((True, False), d.capture(
+                self.wh.rows["postgres"][0], self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS, None,
+            ))
+        self.assertEqual(calls, 2)
+        popen.assert_not_called()
+
+    def test_start_local_resource_failure_retries_without_duplicating_dispatched_start(self):
+        d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
+                   "unused", "unused", "172.20.0.0/24", 32)
+        proc = MagicMock()
+        proc.wait.return_value = 0
+        writers = self.wh.rows["chat"]
+        attempts = 0
+        def worker_start_failed(_thread):
+            raise RuntimeError("worker unavailable")
+        def launch(argv, **_kwargs):
+            nonlocal attempts
+            attempts += 1
+            if attempts <= 5:
+                raise OSError(errno.EAGAIN, "no subprocess started")
+            return proc
+        with (patch.object(threading.Thread, "start", worker_start_failed),
+              patch("runtime_capture.subprocess.Popen", side_effect=launch) as popen):
+            self.assertTrue(d.start(writers, deadline=time.monotonic_ns() + 10 * NS))
+        self.assertEqual([entry.args[0][-1] for entry in popen.call_args_list],
+                         [writers[0].id] * 6 + [writers[1].id])
+
+        # An indefinitely unavailable local executor stays within its budget
+        # and leaves an explicit reserve for observing actual readiness.
+        synthetic_now = time.monotonic_ns()
+        begin = synthetic_now
+        def elapse(seconds):
+            nonlocal synthetic_now
+            synthetic_now += round(seconds * NS)
+        with (patch("runtime_capture.time.monotonic_ns", side_effect=lambda: synthetic_now),
+              patch("runtime_capture.time.sleep", side_effect=elapse),
+              patch("runtime_capture.subprocess.Popen", side_effect=OSError(errno.EMFILE, "no local pipe")) as popen):
+            self.assertFalse(d.start(writers[:1], deadline=begin + 3 * NS))
+        self.assertGreater(popen.call_count, 3)
+        self.assertEqual(synthetic_now, begin + 2 * NS)
+
+        proc.wait.side_effect = [subprocess.TimeoutExpired("docker", 1), 0]
+        with patch("runtime_capture.subprocess.Popen", return_value=proc) as popen:
+            self.assertFalse(d.start(writers[:1], deadline=time.monotonic_ns() + 10 * NS))
+        popen.assert_called_once()
+        proc.kill.assert_called_once()
+
+    def test_ambiguous_start_reply_still_checks_exact_writers_readiness(self):
+        original_start = self.wh.start
+
+        def lost_reply(rows, *, deadline):
+            self.assertTrue(original_start(rows, deadline=deadline))
+            return False
+
+        self.wh.start = lost_reply
+        with self.assertRaisesRegex(CaptureRuntimeError, "authorized point"):
+            self.capture()
+        self.assertEqual(len(self.wh.start_calls), 1)
+        self.assertFalse(self.wh.stopped)
+        self.assertEqual(self.wh.events.count("all-four-ready"), 2)
+        self.assertEqual(self.phase(), "watchdog_restored")
+        self.assertFalse(self.plan.staging_dir.exists())
 
     def test_capture_cutoff_spent_before_dispatch_is_positively_settled(self):
         d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",

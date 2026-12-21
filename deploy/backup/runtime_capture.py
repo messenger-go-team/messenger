@@ -5,9 +5,9 @@ a private Unix socket; loss of that caller cannot kill Docker CLI work or
 release the deployment lock. No start is issued after an ambiguous STOP.
 """
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import errno
 import ipaddress
 import json
 import os
@@ -28,7 +28,7 @@ from capture_coordinator import (
     shared_lock, validate_plan, valid_backup_id,
 )
 from capture_staging import StageChannel
-from docker_stop_authority import StopAuthority, StopAuthorityError
+from docker_stop_authority import StopAuthority, StopAuthorityError, dispatch_when_ready
 from production_adapter import CONTAINER_FORMAT, VOLUME_FORMAT, FULL_ID, IMAGE_ID, parse_container_inspect, parse_volume_inspect
 
 
@@ -60,6 +60,7 @@ LAB_HANG_SCRIPT = (
     "printf 'tiding-capture-command-completed\\n' >&2; exit \"$status\""
 )
 ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "LANG": "C", "DOCKER_CONFIG": "/dev/null"}
+LOCALLY_UNDISPATCHED_ERRNOS = frozenset((errno.EAGAIN, errno.EMFILE, errno.ENFILE, errno.ENOMEM))
 
 
 class CaptureRuntimeError(CaptureError):
@@ -119,14 +120,26 @@ class Docker:
         self.max_capture_bytes = max_capture_bytes
 
     def read(self, *args, deadline):
-        result = subprocess.run(
-            (*self.tool, *args), cwd="/", env=ENV, stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            timeout=min(left(deadline), 5), check=False,
-        )
-        require(result.returncode == 0 and len(result.stdout) <= 128 * 1024,
-                "pinned Docker read could not be verified")
-        return result.stdout.decode("utf-8").strip()
+        backoff = .05
+        while True:
+            try:
+                result = subprocess.run(
+                    (*self.tool, *args), cwd="/", env=ENV, stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    timeout=min(left(deadline), 5), check=False,
+                )
+            except OSError as exc:
+                # A pressure spike also affects the read-only exact-ID
+                # inspect before START. Retry non-dispatch, not a received
+                # invalid result, within the caller's monotonic deadline.
+                if exc.errno not in LOCALLY_UNDISPATCHED_ERRNOS:
+                    raise
+                time.sleep(min(backoff, left(deadline)))
+                backoff = min(.5, backoff * 2)
+                continue
+            require(result.returncode == 0 and len(result.stdout) <= 128 * 1024,
+                    "pinned Docker read could not be verified")
+            return result.stdout.decode("utf-8").strip()
 
     def inspect(self, ids, deadline):
         require(bool(ids) and all(FULL_ID.fullmatch(item) for item in ids), "invalid scoped container IDs")
@@ -197,8 +210,18 @@ class Docker:
                     self.read("exec", ingress.id, "wget", "-q", "-T", "2", "-O", "/dev/null",
                               f"http://{target}:8080/readyz", deadline=deadline)
 
-                with ThreadPoolExecutor(max_workers=len(original)) as pool:
-                    tuple(pool.map(probe, original))
+                def safe_probe(old):
+                    try:
+                        probe(old)
+                    except (CaptureRuntimeError, ValueError, subprocess.SubprocessError, OSError):
+                        return False
+                    return True
+
+                probes = dispatch_when_ready(original, safe_probe, on_worker_error=lambda _old: False)
+                if probes is None:
+                    # No probes were dispatched, and reads are also safe serially.
+                    probes = tuple(safe_probe(old) for old in original)
+                require(all(probes), "not all original writers passed readiness")
                 after = {row.id: row for row in self.inspect(ids, deadline)}
                 if after == current:
                     return time.monotonic_ns()
@@ -212,16 +235,43 @@ class Docker:
     def transition(self, argv_rows, deadline):
         """One process per exact target. On timeout, report ambiguous, never retry."""
         def run(argv):
-            try:
-                return subprocess.run(
-                    (*self.tool, *argv), cwd="/", env=ENV, stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=left(deadline),
-                    check=False,
-                ).returncode == 0
-            except (CaptureRuntimeError, OSError, subprocess.SubprocessError):
-                return False
-        with ThreadPoolExecutor(max_workers=len(argv_rows)) as pool:
-            return all(tuple(pool.map(run, argv_rows)))
+            # Leave time for the caller's independent readiness probes after
+            # spending part of the window on positively unsent local retries.
+            budget = max(0, deadline - time.monotonic_ns())
+            retry_until = deadline - min(5 * NS, budget // 3)
+            backoff = .05
+            while time.monotonic_ns() < retry_until:
+                try:
+                    proc = subprocess.Popen(
+                        (*self.tool, *argv), cwd="/", env=ENV, stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    )
+                except OSError as exc:
+                    # Only retry a transient local fork/pipe failure. Once
+                    # the CLI starts, a failed/late reply may hide a daemon
+                    # mutation; never dispatch another command for that ID.
+                    if exc.errno not in LOCALLY_UNDISPATCHED_ERRNOS:
+                        return False
+                    remaining = (retry_until - time.monotonic_ns()) / NS
+                    if remaining <= 0:
+                        return False
+                    time.sleep(min(backoff, remaining))
+                    backoff = min(.5, backoff * 2)
+                    continue
+                with proc:
+                    try:
+                        return proc.wait(timeout=left(retry_until)) == 0
+                    except (CaptureRuntimeError, subprocess.SubprocessError):
+                        proc.kill()
+                        proc.wait()
+                        return False
+            return False
+        results = dispatch_when_ready(argv_rows, run, on_worker_error=lambda _argv: False)
+        if results is None:
+            # Positive group non-dispatch: try each already fenced START
+            # once, serially, without risking a duplicate daemon request.
+            results = tuple(run(argv) for argv in argv_rows)
+        return all(results)
 
     def arm_stops(self, rows, ingress, deadline):
         owner = StopAuthority(self.socket_path, tuple(row.id for row in rows), ingress.id)
@@ -282,66 +332,73 @@ class Docker:
                               if fault == "write-failure" and path.name == "postgres.dump" else new_output(path))
             except OSError:
                 return (True, False)  # positive nondispatch: Docker was never launched
-            settled = False
+            settled, launched = False, False
             try:
                 # The CLI consumes the engine response independently of the
                 # capture filesystem. On ENOSPC, EIO or size limit, drain and
                 # verify terminal settlement rather than killing the reader.
-                with output, subprocess.Popen(
-                    (*self.tool, *argv), cwd="/", env=ENV, stdin=subprocess.DEVNULL,
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                ) as proc:
-                    hard_timeout = False
-                    saved = True
-                    count = 0
-                    status_tail = b""
-                    with selectors.DefaultSelector() as selector:
-                        selector.register(proc.stdout, selectors.EVENT_READ, "data")
-                        selector.register(proc.stderr, selectors.EVENT_READ, "status")
-                        while selector.get_map():
-                            remaining = (settle_deadline - time.monotonic_ns()) / NS
-                            if remaining <= 0:
-                                proc.kill()
-                                hard_timeout = True
-                                break
-                            for key, _ in selector.select(min(remaining, 0.1)):
-                                chunk = os.read(key.fileobj.fileno(), 65536)
-                                if not chunk:
-                                    selector.unregister(key.fileobj)
-                                elif key.data == "status":
-                                    status_tail = (status_tail + chunk)[-len(SETTLED):]
-                                elif saved:
-                                    count += len(chunk)
-                                    saved = (count <= self.max_capture_bytes
-                                             and time.monotonic_ns() < cutoff and not peer_lost(peer))
-                                    if saved:
-                                        try:
-                                            saved = output.write(chunk) == len(chunk)
-                                        except (OSError, CaptureError):
-                                            saved = False
-                    wait_left = max(0.01, (settle_deadline - time.monotonic_ns()) / NS)
-                    try:
-                        code = proc.wait(timeout=wait_left)
-                    except subprocess.TimeoutExpired:
-                        proc.kill()
-                        proc.wait()
-                        return (False, False)
-                    settled = not hard_timeout and status_tail == SETTLED
-                    if settled and code == 0 and saved and count > 0:
+                with output:
+                    proc = subprocess.Popen(
+                        (*self.tool, *argv), cwd="/", env=ENV, stdin=subprocess.DEVNULL,
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    )
+                    launched = True
+                    with proc:
+                        hard_timeout = False
+                        saved = True
+                        count = 0
+                        status_tail = b""
+                        with selectors.DefaultSelector() as selector:
+                            selector.register(proc.stdout, selectors.EVENT_READ, "data")
+                            selector.register(proc.stderr, selectors.EVENT_READ, "status")
+                            while selector.get_map():
+                                remaining = (settle_deadline - time.monotonic_ns()) / NS
+                                if remaining <= 0:
+                                    proc.kill()
+                                    hard_timeout = True
+                                    break
+                                for key, _ in selector.select(min(remaining, 0.1)):
+                                    chunk = os.read(key.fileobj.fileno(), 65536)
+                                    if not chunk:
+                                        selector.unregister(key.fileobj)
+                                    elif key.data == "status":
+                                        status_tail = (status_tail + chunk)[-len(SETTLED):]
+                                    elif saved:
+                                        count += len(chunk)
+                                        saved = (count <= self.max_capture_bytes
+                                                 and time.monotonic_ns() < cutoff and not peer_lost(peer))
+                                        if saved:
+                                            try:
+                                                saved = output.write(chunk) == len(chunk)
+                                            except (OSError, CaptureError):
+                                                saved = False
+                        wait_left = max(0.01, (settle_deadline - time.monotonic_ns()) / NS)
                         try:
-                            if channel is None:
-                                output.flush()
-                                os.fsync(output.fileno())
-                        except OSError:
-                            return (True, False)
-                        return (True, True)
-                    # Do not let a buffered output close after ENOSPC
-                    # override a previously obtained positive daemon receipt.
-                    return (settled, False)
+                            code = proc.wait(timeout=wait_left)
+                        except subprocess.TimeoutExpired:
+                            proc.kill()
+                            proc.wait()
+                            return (False, False)
+                        settled = not hard_timeout and status_tail == SETTLED
+                        if settled and code == 0 and saved and count > 0:
+                            try:
+                                if channel is None:
+                                    output.flush()
+                                    os.fsync(output.fileno())
+                            except OSError:
+                                return (True, False)
+                            return (True, True)
+                        # Do not let a buffered output close after ENOSPC
+                        # override a previously obtained positive daemon receipt.
+                        return (settled, False)
             except (CaptureRuntimeError, OSError, subprocess.SubprocessError):
-                return (settled, False)
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            outcomes = tuple(pool.map(read_payload, corpus))
+                # Popen failure (fork/pipe/exec) is distinct from losing an
+                # already launched Docker client's terminal reader proof.
+                return (not launched or settled, False)
+
+        outcomes = dispatch_when_ready(corpus, read_payload, on_worker_error=lambda _spec: (False, False))
+        if outcomes is None:
+            return (True, False)  # worker startup failed before either dispatch
         settled = all(state for state, _ in outcomes)
         valid = all(ok for _, ok in outcomes)
         if channel is not None and settled and valid:
@@ -422,15 +479,19 @@ def record_stop_proofs(directory, identifier, proofs, *, late=False):
         os.unlink(temp, dir_fd=directory)
 
 
-def start_missing(docker, authors, project, deadline):
+def start_missing(docker, authors, project, deadline, attempted):
     if not authors:
-        return
+        return True
     current = exact_original(docker, authors, project, deadline)
     require(all(row.status in {"running", "exited", "created"} for row in current.values()),
             "unexpected original writer state during recovery")
-    missing = tuple(row for row in authors if current[row.id].status != "running")
-    if missing:
-        require(docker.start(missing, deadline=deadline), "return from Docker START unconfirmed")
+    missing = tuple(row for row in authors if current[row.id].status != "running" and row.id not in attempted)
+    if not missing:
+        return True
+    # Do not retry an admitted START on a later pass if it is still
+    # applying in Docker, even if an inspect still reports it as stopped.
+    attempted.update(row.id for row in missing)
+    return docker.start(missing, deadline=deadline)
 
 
 def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, min_free, grace, peer,
@@ -490,6 +551,8 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
         settle_deadline = budget + 30 * NS
         proofs = ()
         durable_stop_proof = True
+        start_replies_ok = True
+        attempted_starts = set()
         stop_settled = False
         readers_settled = True
         pair_ok = False
@@ -499,12 +562,15 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
             # Fsync the scope before the first daemon mutation.
             mark_phase(journal, record, "armed", initial=True)
             require(time.monotonic_ns() < cutoff and not peer_lost(peer), "source lost before STOP")
-            mark_phase(journal, record, "stopping")
             alarm = threading.Timer(max(0, (budget - time.monotonic_ns()) / NS), deadline_notice)
             alarm.daemon = True
             alarm.start()
+            require(time.monotonic_ns() < cutoff and not peer_lost(peer), "source lost before STOP dispatch")
             request_until = min(cutoff, time.monotonic_ns() + (grace + 9) * NS)
             proof_until = max(cutoff, budget - plan.restart_reserve_ns // 2)
+            # If watchdog thread startup failed, the durable armed phase
+            # already proves the service never reached mutation dispatch.
+            mark_phase(journal, record, "stopping")
             observed_proofs = authority.stop(grace, min(request_until, proof_until), proof_until)
             require(tuple(proof.target for proof in observed_proofs) == tuple(row.id for row in authors),
                     "Docker STOP proof scope differs from the original writers")
@@ -540,8 +606,10 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                     # STOP. Restore only settled peers; never issue START for
                     # the unknown ID merely because inspect calls it exited.
                     proven = {proof.target for proof in proofs if proof.settled}
-                    start_missing(docker, tuple(row for row in authors if row.id in proven),
-                                  plan.project, settle_deadline)
+                    start_replies_ok &= start_missing(
+                        docker, tuple(row for row in authors if row.id in proven),
+                        plan.project, settle_deadline, attempted_starts,
+                    )
                     late = authority.reconcile(proofs, max(proof_until, settle_deadline - 5 * NS))
                     require(tuple(proof.target for proof in late) == tuple(row.id for row in authors),
                             "late Docker STOP proof scope differs")
@@ -552,8 +620,10 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                             record_stop_proofs(journal, plan.backup_id, late, late=True)
                         except OSError:
                             durable_stop_proof = False
-                        start_missing(docker, tuple(row for row in authors if row.id in late_proven - proven),
-                                      plan.project, settle_deadline)
+                        start_replies_ok &= start_missing(
+                            docker, tuple(row for row in authors if row.id in late_proven - proven),
+                            plan.project, settle_deadline, attempted_starts,
+                        )
                     stop_settled = len(late_proven) == len(authors)
                     # Preserve the nonterminal phase if any ID remains fenced.
                 if stop_settled and readers_settled:
@@ -562,10 +632,16 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                         mark_phase(journal, record, "recovering")
                     except OSError:
                         journal_ok = False  # failure to record must not prevent a safe START
-                    start_missing(docker, authors, plan.project, settle_deadline)
+                    start_replies_ok &= start_missing(
+                        docker, authors, plan.project, settle_deadline, attempted_starts,
+                    )
+                    # START may have succeeded even if its reply was lost.
+                    # Always establish readiness independently; never replay
+                    # ambiguous START or authorize that attempt's snapshot.
                     ready = docker.prove_ready(authors, ingress, settle_deadline)
                     require(durable_stop_proof, "writers are ready but durable Docker STOP proof is missing")
-                    authorized = journal_ok and pair_ok and ready < budget and not peer_lost(peer)
+                    authorized = (journal_ok and start_replies_ok and pair_ok
+                                  and ready < budget and not peer_lost(peer))
                     if alarm is not None and ready < budget:
                         alarm.cancel()
                     if authorized:
