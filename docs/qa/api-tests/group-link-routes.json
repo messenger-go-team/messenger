@@ -1,0 +1,10 @@
+{
+  "GET /groups/link": "resolveOpenGroupLink",
+  "GET /groups/{chat_id}/link": "getOpenGroupLink",
+  "POST /groups/{chat_id}/link": "rotateOpenGroupLink",
+  "POST /groups/{chat_id}/join": "joinOpenGroupByLink",
+  "GET /groups/{chat_id}/messages": "getGroupMessageHistory",
+  "GET /groups/{chat_id}/messages/search": "searchGroupMessages",
+  "GET /groups/{chat_id}/attachments/{attachment_id}": "downloadGroupAttachment",
+  "GET /groups/{chat_id}/attachments/{attachment_id}/thumbnail": "getGroupAttachmentThumbnail"
+}
