@@ -175,19 +175,27 @@ module.exports = ({ validateDecision, examples }) => {
   const now = 2 * day;
   const admission503 = { status: 503, code: "temporarily_unavailable" };
   function authState() {
-    // Durable Auth scope: handled events span all pairs; quotas/mode are
-    // per owner; origins, block state and revisions are per directed pair.
-    return { handled: new Map(), owners: new Map(), pairs: new Map() };
+    // Durable Auth scope: handled events span all pairs, quota/mode belong
+    // to the owner, contact changes are directional, and any actual change
+    // to either directed block advances the same pair-wide generation.
+    return { handled: new Map(), owners: new Map(), pairs: new Map(), blocks: new Map() };
   }
   function contacts({ auth = authState(), owner = "B", peer = "A", origin = absent,
     manualTimes = [], revision = 1 } = {}) {
     const pair = JSON.stringify([owner, peer]);
+    const unorderedPair = JSON.stringify([owner, peer].sort());
     if (!auth.owners.has(owner)) auth.owners.set(owner, { manualTimes, mode: "all" });
-    if (!auth.pairs.has(pair)) auth.pairs.set(pair, { origin, revision, blocked: false });
+    if (!auth.pairs.has(pair)) auth.pairs.set(pair, { origin, revision });
+    if (!auth.blocks.has(unorderedPair)) auth.blocks.set(unorderedPair, { blockedBy: new Set(), version: 0 });
     const ownerState = auth.owners.get(owner);
     const contact = auth.pairs.get(pair);
+    const blocks = auth.blocks.get(unorderedPair);
+    const currentRevision = () => "revision_" + contact.revision
+      + (blocks.version ? "_block_" + blocks.version : "");
     const snapshot = () => ({
-      ...contact, mode: ownerState.mode, manualTimes: [...ownerState.manualTimes], handled: [...auth.handled],
+      ...contact, contactRevision: currentRevision(), blocked: blocks.blockedBy.size !== 0,
+      ownBlock: blocks.blockedBy.has(owner), mode: ownerState.mode,
+      manualTimes: [...ownerState.manualTimes], handled: [...auth.handled],
     });
     function mutate(op, { compatible = true, time = now } = {}) {
       if (!compatible) return admission503;
@@ -207,11 +215,12 @@ module.exports = ({ validateDecision, examples }) => {
       }
       return { status: 204 };
     }
-    function block(compatible) {
+    function setBlock(wantBlock, compatible = true) {
       if (!compatible) return admission503;
-      if (!contact.blocked) {
-        contact.blocked = true;
-        contact.revision++;
+      if (wantBlock !== blocks.blockedBy.has(owner)) {
+        if (wantBlock) blocks.blockedBy.add(owner);
+        else blocks.blockedBy.delete(owner);
+        blocks.version++;
       }
       return { status: 204 };
     }
@@ -229,14 +238,17 @@ module.exports = ({ validateDecision, examples }) => {
         return auth.handled.get(event.message) === expected
           ? { status: 204 } : { status: 409, code: "idempotency_conflict" };
       }
-      if (!contact.blocked && contact.origin === absent && event.revision === "revision_" + contact.revision) {
+      if (!blocks.blockedBy.size && contact.origin === absent && event.revision === currentRevision()) {
         contact.origin = "auto";
         contact.revision++;
       }
       auth.handled.set(event.message, expected);
       return { status: 204 };
     }
-    return { snapshot, mutate, block, setMode, apply };
+    return { snapshot, mutate, setMode, apply,
+      block: (compatible) => setBlock(true, compatible),
+      unblock: (compatible) => setBlock(false, compatible),
+    };
   }
   const event = { message: "saved-1", actor: "A", recipient: "B", revision: "revision_1" };
   {
@@ -280,39 +292,99 @@ module.exports = ({ validateDecision, examples }) => {
   {
     // Reconciliation is a read, not another write. The account tag is UI
     // request context (not a public response field).
-    function reconcileUnknown(op, owner, peer, freshRead) {
-      if (freshRead?.account !== owner || freshRead?.body?.origins_included !== true) return "state_unknown";
-      const current = freshRead.body.contacts.find(({ id }) => id === peer)?.origin ?? absent;
-      const desired = op === "put" ? "manual" : absent;
-      return current === desired ? "no_write_needed" : "new_explicit_intent";
+    function reconcileUnknown(action, freshRead) {
+      if (freshRead?.status !== 200 || freshRead.account !== action.account ||
+          freshRead.session !== action.session || freshRead.resource !== action.resource) {
+        return "state_unknown";
+      }
+      const body = freshRead.body;
+      let current;
+      if (action.resource === "contacts") {
+        if (body?.origins_included !== true || !Array.isArray(body.contacts)) return "state_unknown";
+        current = body.contacts.find(({ id }) => id === action.peer)?.origin ?? absent;
+      } else if (action.resource === "mode") {
+        if (!["all", "manual_contacts"].includes(body?.mode)) return "state_unknown";
+        current = body.mode;
+      } else if (action.resource === "blocks") {
+        if (!Array.isArray(body?.user_ids)) return "state_unknown";
+        current = body.user_ids.includes(action.peer);
+      } else {
+        return "state_unknown";
+      }
+      return current === action.desired ? "no_write_needed" : "new_explicit_intent";
     }
-    const currentView = (c, account = "B") => ({
-      account,
+    const context = { account: "B", session: "current-B" };
+    const contactPut = { ...context, resource: "contacts", peer: "A", desired: "manual" };
+    const contactDelete = { ...contactPut, desired: absent };
+    const modePut = { ...context, resource: "mode", desired: "manual_contacts" };
+    const blockPut = { ...context, resource: "blocks", peer: "A", desired: true };
+    const blockDelete = { ...blockPut, desired: false };
+    const currentView = (c, overrides = {}) => ({
+      ...context, status: 200, resource: "contacts",
       body: {
         origins_included: true,
         contacts: c.snapshot().origin === absent ? [] : [{ id: "A", origin: c.snapshot().origin }],
       },
+      ...overrides,
+    });
+    const modeView = (c, overrides = {}) => ({
+      ...context, status: 200, resource: "mode", body: { mode: c.snapshot().mode }, ...overrides,
+    });
+    const blockView = (c, overrides = {}) => ({
+      ...context, status: 200, resource: "blocks", body: { user_ids: c.snapshot().ownBlock ? ["A"] : [] },
+      ...overrides,
     });
     const auth = authState();
     const firstDevice = contacts({ auth });
     const secondDevice = contacts({ auth });
     assert.equal(firstDevice.mutate("put").status, 204); // Reply lost on the first device.
-    assert.equal(reconcileUnknown("put", "B", "A", currentView(firstDevice)), "no_write_needed");
+    assert.equal(reconcileUnknown(contactPut, currentView(firstDevice)), "no_write_needed");
     assert.equal(secondDevice.mutate("delete").status, 204);
-    assert.equal(reconcileUnknown("put", "B", "A", currentView(firstDevice)), "new_explicit_intent");
+    assert.equal(reconcileUnknown(contactPut, currentView(firstDevice)), "new_explicit_intent");
     assert.equal(firstDevice.snapshot().origin, absent);
     assert.equal(firstDevice.snapshot().manualTimes.length, 1, "do not undo DELETE or spend a slot on read");
-    assert.equal(reconcileUnknown("put", "B", "A", null), "state_unknown");
-    assert.equal(reconcileUnknown("put", "B", "A", { account: "B", body: { contacts: [] } }), "state_unknown");
-    assert.equal(reconcileUnknown("put", "B", "A", currentView(firstDevice, "C")), "state_unknown");
+    assert.equal(reconcileUnknown(contactPut, null), "state_unknown");
+    assert.equal(reconcileUnknown(contactPut, currentView(firstDevice, { body: { contacts: [] } })), "state_unknown");
+    assert.equal(reconcileUnknown(contactPut, currentView(firstDevice, { account: "C" })), "state_unknown");
 
     assert.equal(firstDevice.mutate("put").status, 204); // A new explicit action.
     assert.equal(firstDevice.snapshot().origin, "manual");
     assert.equal(firstDevice.snapshot().manualTimes.length, 2);
     assert.equal(firstDevice.mutate("delete").status, 204); // Reply lost.
     assert.equal(secondDevice.mutate("put").status, 204);
-    assert.equal(reconcileUnknown("delete", "B", "A", currentView(firstDevice)), "new_explicit_intent");
+    assert.equal(reconcileUnknown(contactDelete, currentView(firstDevice)), "new_explicit_intent");
     assert.equal(firstDevice.snapshot().origin, "manual", "do not undo an intervening PUT");
+
+    assert.equal(firstDevice.setMode("manual_contacts", true).status, 200); // Reply lost.
+    assert.equal(reconcileUnknown(modePut, modeView(firstDevice)), "no_write_needed");
+    assert.equal(secondDevice.setMode("all", true).status, 200);
+    assert.equal(reconcileUnknown(modePut, modeView(firstDevice)), "new_explicit_intent");
+    assert.equal(firstDevice.snapshot().mode, "all", "do not undo the later choice of mode");
+    assert.equal(reconcileUnknown(modePut, modeView(firstDevice, { status: 404 })), "state_unknown");
+    assert.equal(reconcileUnknown(modePut, modeView(firstDevice, { session: "replaced-B" })), "state_unknown");
+
+    assert.equal(firstDevice.block().status, 204); // Reply lost.
+    assert.equal(reconcileUnknown(blockPut, blockView(firstDevice)), "no_write_needed");
+    assert.equal(secondDevice.unblock().status, 204);
+    assert.equal(reconcileUnknown(blockPut, blockView(firstDevice)), "new_explicit_intent");
+    assert.ok(!firstDevice.snapshot().ownBlock, "do not re-block after another device unblocks");
+
+    assert.equal(firstDevice.block().status, 204); // A fresh user decision.
+    assert.equal(firstDevice.unblock().status, 204); // Reply lost.
+    assert.equal(secondDevice.block().status, 204);
+    assert.equal(reconcileUnknown(blockDelete, blockView(firstDevice)), "new_explicit_intent");
+    assert.ok(firstDevice.snapshot().ownBlock, "do not undo a later block");
+    assert.equal(reconcileUnknown(blockDelete, blockView(firstDevice, { status: 503 })), "state_unknown");
+    assert.equal(reconcileUnknown(blockDelete, currentView(firstDevice)), "state_unknown",
+      "a legacy contacts list is not a substitute for the block resource");
+
+    assert.equal(firstDevice.unblock().status, 204);
+    const reverse = contacts({ auth, owner: "A", peer: "B" });
+    assert.equal(reverse.block().status, 204);
+    assert.ok(firstDevice.snapshot().blocked && !firstDevice.snapshot().ownBlock);
+    assert.equal(reconcileUnknown(blockDelete, blockView(firstDevice)), "no_write_needed",
+      "the read describes only the owner's block, not the other actor's block");
+    assert.ok(firstDevice.snapshot().blocked, "reconciliation doesn't remove the opposite block");
   }
   {
     // At rollback an incompatible handler must not confirm/consume anything.
@@ -322,6 +394,7 @@ module.exports = ({ validateDecision, examples }) => {
     assert.deepEqual(fenced.mutate("put", { compatible: false }), admission503);
     assert.deepEqual(fenced.mutate("delete", { compatible: false }), admission503);
     assert.deepEqual(fenced.block(false), admission503);
+    assert.deepEqual(fenced.unblock(false), admission503);
     assert.deepEqual(fenced.setMode("manual_contacts", false), admission503);
     assert.deepEqual(fenced.apply(event, false), admission503);
     assert.deepEqual(fenced.snapshot(), previous);
@@ -369,10 +442,85 @@ module.exports = ({ validateDecision, examples }) => {
       mode: modeChanged.snapshot().mode, recipientOrigin: modeChanged.snapshot().origin }), deny,
     "auto from a prior accepted message is not manual in the new mode");
 
-    const blockedLater = contacts();
-    assert.equal(blockedLater.block(true).status, 204);
-    assert.equal(blockedLater.apply(event).status, 204);
-    assert.equal(blockedLater.snapshot().origin, absent);
+  }
+  {
+    const reverse = { ...event, message: "saved-2", actor: "B", recipient: "A" };
+    for (const blockedBy of ["A", "B"]) {
+      for (const arrival of ["while-blocked", "after-unblock"]) {
+        const auth = authState();
+        const a = contacts({ auth, owner: "A", peer: "B" });
+        const b = contacts({ auth, owner: "B", peer: "A" });
+        const actor = blockedBy === "A" ? a : b;
+        const other = blockedBy === "A" ? b : a;
+        const markers = () => [a.snapshot().contactRevision, b.snapshot().contactRevision];
+        const initial = markers();
+        assert.equal(actor.unblock().status, 204); // A no-op with no block.
+        assert.deepEqual(markers(), initial);
+        assert.equal(actor.block().status, 204);
+        const blocked = markers();
+        assert.notEqual(blocked[0], initial[0]);
+        assert.notEqual(blocked[1], initial[1], "the other direction is also invalidated");
+        assert.ok(actor.snapshot().ownBlock && !other.snapshot().ownBlock);
+        assert.ok(a.snapshot().blocked && b.snapshot().blocked);
+        assert.equal(actor.block().status, 204);
+        assert.deepEqual(markers(), blocked, "repeated block is a no-op");
+        if (arrival === "after-unblock") {
+          assert.equal(actor.unblock().status, 204);
+          const unblocked = markers();
+          assert.notEqual(unblocked[0], initial[0], "unblock must not restore the old marker");
+          assert.notEqual(unblocked[1], initial[1]);
+          assert.notEqual(unblocked[0], blocked[0]);
+          assert.notEqual(unblocked[1], blocked[1]);
+          assert.ok(!a.snapshot().blocked && !b.snapshot().blocked);
+          assert.equal(actor.unblock().status, 204);
+          assert.deepEqual(markers(), unblocked);
+        }
+        // Separate histories per arrival. A post-unblock no-op cannot be
+        // explained by prior deduplication: neither event has arrived yet.
+        assert.equal(b.apply(event).status, 204);
+        assert.equal(a.apply(reverse).status, 204);
+        assert.equal(a.snapshot().origin, absent);
+        assert.equal(b.snapshot().origin, absent);
+        if (arrival === "while-blocked") assert.equal(actor.unblock().status, 204);
+        assert.equal(b.apply(event).status, 204);
+        assert.equal(a.apply(reverse).status, 204);
+        assert.equal(a.snapshot().origin, absent, "a prior no-op is still replayable after unblock");
+        assert.equal(b.snapshot().origin, absent);
+      }
+    }
+
+    const auth = authState();
+    const a = contacts({ auth, owner: "A", peer: "B" });
+    assert.equal(a.block().status, 204);
+    // Shared history must exist for the opposite direction even if its
+    // contact record was absent when the block took effect.
+    const b = contacts({ auth, owner: "B", peer: "A" });
+    assert.notEqual(b.snapshot().contactRevision, event.revision);
+    assert.equal(b.block().status, 204);
+    assert.equal(a.unblock().status, 204);
+    assert.ok(!a.snapshot().ownBlock && b.snapshot().ownBlock);
+    assert.ok(a.snapshot().blocked && b.snapshot().blocked, "the other owner's block survives");
+    const justBeforeNoOp = b.snapshot().contactRevision;
+    assert.equal(a.unblock().status, 204);
+    assert.equal(b.snapshot().contactRevision, justBeforeNoOp);
+    assert.equal(b.apply(event).status, 204);
+    assert.equal(b.snapshot().origin, absent);
+    // Even a matching marker is insufficient while blocked. In practice
+    // Auth wouldn't issue a fresh hint in this blocked snapshot.
+    assert.equal(b.apply({ ...event, message: "current-marker", revision: justBeforeNoOp }).status, 204);
+    assert.equal(b.snapshot().origin, absent);
+
+    const earlierCommit = authState();
+    const received = contacts({ auth: earlierCommit });
+    const sender = contacts({ auth: earlierCommit, owner: "A", peer: "B" });
+    assert.equal(received.apply(event).status, 204);
+    assert.equal(sender.block().status, 204);
+    assert.equal(sender.unblock().status, 204);
+    assert.equal(received.snapshot().origin, "auto", "block operations do not delete contacts");
+    assert.equal(received.apply(event).status, 204, "an already applied event still returns its ACK");
+    assert.equal(received.mutate("delete").status, 204);
+    assert.equal(received.apply(event).status, 204);
+    assert.equal(received.snapshot().origin, absent, "successful replay cannot revive a removed contact");
   }
   assert.equal(policyCases, 576);
   console.log("Contract fixtures: 576 policy snapshots, first/retry/order, manual quota and rollback/recovery");
