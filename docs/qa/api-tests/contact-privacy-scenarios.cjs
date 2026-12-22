@@ -174,11 +174,20 @@ module.exports = ({ validateDecision, examples }) => {
   const day = 24 * 60 * 60;
   const now = 2 * day;
   const admission503 = { status: 503, code: "temporarily_unavailable" };
-  function contacts({ origin = absent, manualTimes = [], revision = 1 } = {}) {
-    const ledger = { manualTimes, handled: new Map() };
-    const contact = { origin, revision, blocked: false, mode: "all" };
+  function authState() {
+    // Durable Auth scope: handled events span all pairs; quotas/mode are
+    // per owner; origins, block state and revisions are per directed pair.
+    return { handled: new Map(), owners: new Map(), pairs: new Map() };
+  }
+  function contacts({ auth = authState(), owner = "B", peer = "A", origin = absent,
+    manualTimes = [], revision = 1 } = {}) {
+    const pair = JSON.stringify([owner, peer]);
+    if (!auth.owners.has(owner)) auth.owners.set(owner, { manualTimes, mode: "all" });
+    if (!auth.pairs.has(pair)) auth.pairs.set(pair, { origin, revision, blocked: false });
+    const ownerState = auth.owners.get(owner);
+    const contact = auth.pairs.get(pair);
     const snapshot = () => ({
-      ...contact, manualTimes: [...ledger.manualTimes], handled: [...ledger.handled],
+      ...contact, mode: ownerState.mode, manualTimes: [...ownerState.manualTimes], handled: [...auth.handled],
     });
     function mutate(op, { compatible = true, time = now } = {}) {
       if (!compatible) return admission503;
@@ -187,12 +196,12 @@ module.exports = ({ validateDecision, examples }) => {
         // An accepted removal advances the pair marker even if it is empty.
         contact.revision++;
       } else if (contact.origin !== "manual") {
-        const used = ledger.manualTimes.filter((at) => at > time - day && at <= time);
+        const used = ownerState.manualTimes.filter((at) => at > time - day && at <= time);
         if (used.length >= 100) {
           return { status: 429, code: "manual_contact_limit",
             retryAfter: Math.ceil(Math.min(...used) + day - time) };
         }
-        ledger.manualTimes.push(time);
+        ownerState.manualTimes.push(time);
         contact.origin = "manual";
         contact.revision++;
       }
@@ -208,21 +217,23 @@ module.exports = ({ validateDecision, examples }) => {
     }
     function setMode(mode, compatible) {
       if (!compatible) return admission503;
-      contact.mode = mode;
+      ownerState.mode = mode;
       return { status: 200 };
     }
     function apply(event, compatible = true) {
       if (!compatible) return admission503;
+      assert.equal(event.recipient, owner, "fixture dispatch uses the actual recipient");
+      assert.equal(event.actor, peer, "fixture dispatch uses the actual sender");
       const expected = JSON.stringify([event.actor, event.recipient, event.revision]);
-      if (ledger.handled.has(event.message)) {
-        return ledger.handled.get(event.message) === expected
+      if (auth.handled.has(event.message)) {
+        return auth.handled.get(event.message) === expected
           ? { status: 204 } : { status: 409, code: "idempotency_conflict" };
       }
       if (!contact.blocked && contact.origin === absent && event.revision === "revision_" + contact.revision) {
         contact.origin = "auto";
         contact.revision++;
       }
-      ledger.handled.set(event.message, expected);
+      auth.handled.set(event.message, expected);
       return { status: 204 };
     }
     return { snapshot, mutate, block, setMode, apply };
@@ -248,8 +259,9 @@ module.exports = ({ validateDecision, examples }) => {
   }
   {
     const times = Array(99).fill(now - day + 1);
-    const c = contacts({ manualTimes: times });
-    const another = contacts({ manualTimes: times });
+    const auth = authState();
+    const c = contacts({ auth, manualTimes: times });
+    const another = contacts({ auth, peer: "C" });
     assert.equal(c.apply(event).status, 204);
     assert.equal(times.length, 99);
     assert.equal(c.mutate("put").status, 204);
@@ -266,8 +278,46 @@ module.exports = ({ validateDecision, examples }) => {
     assert.equal(c.mutate("put", { time: now + 0.125 }).status, 204, "left boundary expires exactly");
   }
   {
+    // Reconciliation is a read, not another write. The account tag is UI
+    // request context (not a public response field).
+    function reconcileUnknown(op, owner, peer, freshRead) {
+      if (freshRead?.account !== owner || freshRead?.body?.origins_included !== true) return "state_unknown";
+      const current = freshRead.body.contacts.find(({ id }) => id === peer)?.origin ?? absent;
+      const desired = op === "put" ? "manual" : absent;
+      return current === desired ? "no_write_needed" : "new_explicit_intent";
+    }
+    const currentView = (c, account = "B") => ({
+      account,
+      body: {
+        origins_included: true,
+        contacts: c.snapshot().origin === absent ? [] : [{ id: "A", origin: c.snapshot().origin }],
+      },
+    });
+    const auth = authState();
+    const firstDevice = contacts({ auth });
+    const secondDevice = contacts({ auth });
+    assert.equal(firstDevice.mutate("put").status, 204); // Reply lost on the first device.
+    assert.equal(reconcileUnknown("put", "B", "A", currentView(firstDevice)), "no_write_needed");
+    assert.equal(secondDevice.mutate("delete").status, 204);
+    assert.equal(reconcileUnknown("put", "B", "A", currentView(firstDevice)), "new_explicit_intent");
+    assert.equal(firstDevice.snapshot().origin, absent);
+    assert.equal(firstDevice.snapshot().manualTimes.length, 1, "do not undo DELETE or spend a slot on read");
+    assert.equal(reconcileUnknown("put", "B", "A", null), "state_unknown");
+    assert.equal(reconcileUnknown("put", "B", "A", { account: "B", body: { contacts: [] } }), "state_unknown");
+    assert.equal(reconcileUnknown("put", "B", "A", currentView(firstDevice, "C")), "state_unknown");
+
+    assert.equal(firstDevice.mutate("put").status, 204); // A new explicit action.
+    assert.equal(firstDevice.snapshot().origin, "manual");
+    assert.equal(firstDevice.snapshot().manualTimes.length, 2);
+    assert.equal(firstDevice.mutate("delete").status, 204); // Reply lost.
+    assert.equal(secondDevice.mutate("put").status, 204);
+    assert.equal(reconcileUnknown("delete", "B", "A", currentView(firstDevice)), "new_explicit_intent");
+    assert.equal(firstDevice.snapshot().origin, "manual", "do not undo an intervening PUT");
+  }
+  {
     // At rollback an incompatible handler must not confirm/consume anything.
-    const fenced = contacts();
+    const fencedAuth = authState();
+    const fenced = contacts({ auth: fencedAuth });
     const previous = fenced.snapshot();
     assert.deepEqual(fenced.mutate("put", { compatible: false }), admission503);
     assert.deepEqual(fenced.mutate("delete", { compatible: false }), admission503);
@@ -275,19 +325,35 @@ module.exports = ({ validateDecision, examples }) => {
     assert.deepEqual(fenced.setMode("manual_contacts", false), admission503);
     assert.deepEqual(fenced.apply(event, false), admission503);
     assert.deepEqual(fenced.snapshot(), previous);
-    assert.equal(fenced.apply(event).status, 204, "recovery resumes original untouched intent");
-    assert.equal(fenced.snapshot().origin, "auto", "503 was not a deletion confirmation");
+    const reopened = contacts({ auth: fencedAuth });
+    assert.equal(reopened.apply(event).status, 204, "recovery resumes original untouched intent");
+    assert.equal(reopened.snapshot().origin, "auto", "503 was not a deletion confirmation");
 
-    const supported = contacts();
+    const shared = authState();
+    const supported = contacts({ auth: shared });
+    const differentRecipient = contacts({ auth: shared, owner: "C" });
+    const differentSender = contacts({ auth: shared, peer: "D" });
     assert.equal(supported.mutate("delete").status, 204, "compatible empty DELETE is accepted");
     assert.equal(supported.snapshot().revision, 2);
     assert.equal(supported.apply(event).status, 204);
     assert.equal(supported.snapshot().origin, absent, "queued stale intent cannot create a deleted contact");
-    assert.equal(supported.apply(event).status, 204, "lost response on no-op is replayable");
-    assert.deepEqual(supported.apply({ ...event, recipient: "C" }), { status: 409, code: "idempotency_conflict" });
+    const reopenedNoOp = contacts({ auth: shared });
+    const beforeReplay = reopenedNoOp.snapshot();
+    assert.equal(reopenedNoOp.apply(event).status, 204, "lost response on no-op is replayable after reopen");
+    const conflict = { status: 409, code: "idempotency_conflict" };
+    assert.deepEqual(reopenedNoOp.apply({ ...event, revision: "revision_2" }), conflict);
+    assert.deepEqual(differentRecipient.apply({ ...event, recipient: "C" }), conflict);
+    assert.deepEqual(differentSender.apply({ ...event, actor: "D" }), conflict);
+    assert.deepEqual(reopenedNoOp.snapshot(), beforeReplay);
+    assert.equal(differentRecipient.snapshot().origin, absent, "another recipient must not reuse handled message_id");
+    assert.equal(differentSender.snapshot().origin, absent, "another sender must not reuse handled message_id");
 
-    const received = contacts();
+    const receivedAuth = authState();
+    const received = contacts({ auth: receivedAuth });
     assert.equal(received.apply(event).status, 204);
+    const otherPair = contacts({ auth: receivedAuth, owner: "E" });
+    assert.deepEqual(otherPair.apply({ ...event, recipient: "E" }), conflict);
+    assert.equal(otherPair.snapshot().origin, absent, "success also reserves message_id globally");
     const before = received.snapshot();
     assert.equal(received.apply(event).status, 204);
     assert.deepEqual(received.snapshot(), before, "lost response on a success is replayable");
