@@ -3,7 +3,7 @@
 // docs/qa/contact-privacy-scenarios.md.
 const assert = require("node:assert/strict");
 
-module.exports = ({ decodeFixtureDecision, rawPolicyCases, validateRead, examples, user, secondUserId, canonicalID }) => {
+module.exports = ({ decodeFixtureDecision, jsonMediaCases, rawPolicyCases, validateRead, examples, user, secondUserId, canonicalID }) => {
   const absent = "absent";
   const directions = [[], ["A-blocks-B"], ["B-blocks-A"], ["A-blocks-B", "B-blocks-A"]];
   const accounts = [[true, true], [true, false], [false, true], [false, false]];
@@ -77,6 +77,7 @@ module.exports = ({ decodeFixtureDecision, rawPolicyCases, validateRead, example
     assert.equal(authResult({ ...reply, raw: bytes }), expected, name);
   }
   for (const headers of [
+    ...jsonMediaCases.valid.map((media) => ({ ...policyHeaders, "Content-Type": media })),
     { "cOnTeNt-TyPe": "Application/JSON; charset=utf-8", "CACHE-CONTROL": "private, no-store" },
     [["CONTENT-TYPE", 'application/json; charset="utf-8"; profile="v1, stable"'],
       ["cache-control", "private, no-store"]],
@@ -98,11 +99,7 @@ module.exports = ({ decodeFixtureDecision, rawPolicyCases, validateRead, example
       { ...policyHeaders, "Cache-Control": ["private, no-store", "private, no-store"] },
       { ...policyHeaders, "cache-control": "private, no-store" },
       { ...policyHeaders, "Content-Type": ["application/json", "application/json"] },
-      { ...policyHeaders, "Content-Type": "text/plain" },
-      { ...policyHeaders, "Content-Type": "application/json, application/json" },
-      { ...policyHeaders, "Content-Type": "application/json; charset=utf-8, text/plain" },
-      { ...policyHeaders, "Content-Type": "application/json; charset=utf-8; CHARSET=ascii" },
-      { ...policyHeaders, "Content-Type": 'application/json; profile="unfinished' },
+      ...jsonMediaCases.invalid.map((media) => ({ ...policyHeaders, "Content-Type": media })),
       { ...policyHeaders, "content-type": "application/json" },
       [...Object.entries(policyHeaders), ["Content-Type", "application/json"]],
       [...Object.entries(policyHeaders), ["Cache-Control", "private, no-store"]],
@@ -251,9 +248,11 @@ module.exports = ({ decodeFixtureDecision, rawPolicyCases, validateRead, example
     assert.equal(canPresentRead(view(oldBody, 2), { ...current, generation: 2 }), false,
       "read predates the required fresh generation, despite matching the last request started");
     assert.equal(recoveryResult(intent, view(newBody), current), "no_write_needed");
-    assert.equal(recoveryResult(intent, { ...view(newBody), headers: {
-      "CONTENT-TYPE": 'APPLICATION/JSON; charset="utf-8"', "Cache-Control": "private, no-store",
-    } }, current), "no_write_needed");
+    for (const media of [...jsonMediaCases.valid, 'APPLICATION/JSON; charset="utf-8"']) {
+      assert.equal(recoveryResult(intent, { ...view(newBody), headers: {
+        "CONTENT-TYPE": media, "Cache-Control": "private, no-store",
+      } }, current), "no_write_needed");
+    }
     assert.equal(recoveryResult(intent, view(oldBody), current), "new_explicit_intent",
       "a fresh GET may disagree with the uncertain request and is not grounds for automating it");
     assert.equal(recoveryResult({ ...intent, peer: user.id.toUpperCase(), account: account.toUpperCase() },
@@ -284,12 +283,9 @@ module.exports = ({ decodeFixtureDecision, rawPolicyCases, validateRead, example
       { headers: { ...headers, "cache-control": "no-store" } },
       { headers: { ...headers, "cache-control": "private" } },
       { headers: { ...headers, "cache-control": "public" } },
-      { headers: { ...headers, "content-type": "text/plain" } },
-      { headers: { ...headers, "content-type": "application/json-invalid" } },
-      { headers: { ...headers, "content-type": "invalid" } },
+      ...jsonMediaCases.invalid.map((media) => ({ headers: { ...headers, "content-type": media } })),
       { headers: { ...headers, "Content-Type": "application/json" } },
       { headers: { ...headers, "Cache-Control": "private, no-store" } },
-      { headers: { ...headers, "content-type": "application/json; charset=utf-8, text/plain" } },
       { status: 500 }, { status: 503 }, { status: 404 }, { generation: undefined }, { generation: 2 },
       { account: user.id }, { session: "replaced-B" }, { resource: "unrelated" },
     ]) {

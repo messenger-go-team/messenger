@@ -1,7 +1,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { MIMEType } = require("node:util");
 const Ajv2020 = require("ajv/dist/2020");
 const addFormats = require("ajv-formats");
 const YAML = require("yaml");
@@ -291,25 +290,46 @@ function singleHeader(raw, name) {
   return matches[0][1];
 }
 
-function mediaEssence(raw) {
-  // MIMEType intentionally recovers malformed parameters. Check the HTTP
-  // field before parsing, so concatenated or ambiguous values do not pass.
-  const type = /^[ \t]*[!#$%&'*+.^_\x60|~\w-]+\/[!#$%&'*+.^_\x60|~\w-]+[ \t]*/i.exec(raw);
-  if (!type) return undefined;
-  const parameter = /;[ \t]*([!#$%&'*+.^_\x60|~\w-]+)[ \t]*=[ \t]*(?:"(?:[\t\x20-\x21\x23-\x5b\x5d-\x7e]|\\[\t\x20-\x7e])*"|[!#$%&'*+.^_\x60|~\w-]+)[ \t]*/iy;
+function isJSONMedia(raw) {
+  // Only test application/json. RFC 9110 §§5.6.4 and 5.6.6 allow OWS and
+  // empty semicolon slots, but no whitespace around "=" in a parameter.
+  // Don't recover malformed/combined field values as WHATWG MIMEType does.
+  const type = /^[ \t]*application\/json[ \t]*/i.exec(raw);
+  if (!type) return false;
+  const parameter = /;[ \t]*(?:([!#$%&'*+.^_\x60|~\w-]+)=(?:"(?:[\t\x20-\x21\x23-\x5b\x5d-\x7e\x80-\xff]|\\[\t\x20-\x7e\x80-\xff])*"|[!#$%&'*+.^_\x60|~\w-]+)[ \t]*)?/iy;
   const seen = new Set();
   for (let offset = type[0].length; offset < raw.length; offset = parameter.lastIndex) {
     parameter.lastIndex = offset;
     const match = parameter.exec(raw);
-    if (!match || seen.has(match[1].toLowerCase())) return undefined;
-    seen.add(match[1].toLowerCase());
+    if (!match) return false;
+    const name = match[1]?.toLowerCase();
+    if (name && seen.has(name)) return false;
+    if (name) seen.add(name);
   }
-  try {
-    return new MIMEType(raw).essence;
-  } catch {
-    return undefined;
-  }
+  return true;
 }
+
+const jsonMediaCases = {
+  valid: [
+    "application/json;", "application/json;\t ; ",
+    " \tAPPLICATION/JSON \t;\t ; charset=utf-8\t;\t",
+    'application/json; charset="utf-8"; label="a; b, c"; profile=""',
+    'application/json; profile="with escaped quote \\" and backslash \\\\"',
+    'application/json; profile="a\x80b\\\xffc"',
+  ],
+  invalid: [
+    "application/json; charset =utf-8", "application/json; charset= utf-8",
+    "application/json; charset = utf-8", "application/json; charset=\tutf-8",
+    "application/json; charset=", "application/json; charset", "application/json; =utf-8",
+    "application/json; charset=utf-8; CHARSET=utf-8", "application/json; charset=utf-8; CHARSET=ascii",
+    "application/json, application/json", "application/json; charset=utf-8, text/plain",
+    'application/json; profile="unterminated', 'application/json; profile="a\x7fb"',
+    "application/json;\u00a0charset=utf-8", "application/json\r",
+    "application /json", "application/json-invalid", "text/plain",
+  ],
+};
+for (const media of jsonMediaCases.valid) assert.ok(isJSONMedia(media), JSON.stringify(media));
+for (const media of jsonMediaCases.invalid) assert.ok(!isJSONMedia(media), JSON.stringify(media));
 
 function jsonWireValidator(op, validateBody = compile(json(response(op, "200")))) {
   const reply = response(op, "200");
@@ -317,7 +337,7 @@ function jsonWireValidator(op, validateBody = compile(json(response(op, "200")))
   const validateCache = compile(resolve(planned, header.$ref).schema);
   return ({ headers, body }) => {
     const media = singleHeader(headers, "content-type");
-    if (media === undefined || mediaEssence(media) !== "application/json") return false;
+    if (media === undefined || !isJSONMedia(media)) return false;
     const cache = singleHeader(headers, "cache-control");
     return validateCache(cache) && validateBody(body, cache);
   };
@@ -352,6 +372,7 @@ const reconcileReads = {
 };
 require("./contact-privacy-scenarios.cjs")({
   decodeFixtureDecision,
+  jsonMediaCases,
   rawPolicyCases: require("./contact-privacy-raw-policy-fixtures.json"),
   validateRead: (resource, read) => Object.hasOwn(reconcileReads, resource) && reconcileReads[resource](read),
   examples: decisionExamples,
