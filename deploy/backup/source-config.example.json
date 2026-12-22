@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "uid": 1001,
+  "machine_id": "00000000000000000000000000000000",
+  "runtime_dir": "/var/lib/tiding-backup/source",
+  "capture_socket": "/run/tiding-backup/capture.sock",
+  "project": "messenger-production",
+  "database": "messenger_production",
+  "bridge_subnet": "172.27.0.0/24",
+  "docker_cli": "/opt/messenger-production-rootless/bin/docker",
+  "docker_socket": "/run/user/1001/docker.sock",
+  "pg_restore": "/usr/lib/postgresql/18/bin/pg_restore",
+  "app_sha": "0000000000000000000000000000000000000000",
+  "config_sha": "0000000000000000000000000000000000000000",
+  "images": {
+    "auth": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "history": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "chat": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "ingress": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "postgres": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "redis": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "release": {
+    "id": "example-approved-release",
+    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "ssh": {
+    "host": "backup.example.invalid",
+    "user": "tiding-backup-store",
+    "port": 22,
+    "identity": "/var/lib/tiding-backup/source/ssh-identity",
+    "known_hosts": "/etc/tiding-backup/known_hosts"
+  },
+  "recipients": [
+    "REPLACE_WITH_FIRST_VALIDATED_PUBLIC_AGE_RECIPIENT",
+    "REPLACE_WITH_SECOND_VALIDATED_PUBLIC_AGE_RECIPIENT"
+  ],
+  "max_capture_bytes": 3221225472,
+  "reserve_free_bytes": 2147483648,
+  "archive_timeout_seconds": 600,
+  "transfer_timeout_seconds": 600,
+  "availability_seconds": 120,
+  "restart_reserve_seconds": 35,
+  "stop_grace_seconds": 10,
+  "retry_max_age_seconds": 21600,
+  "maintenance_policy": "NOT_APPROVED_REPLACE_ONLY_AFTER_OPERATOR_ACCEPTANCE",
+  "control_timeout_seconds": 180,
+  "age_cli": "/usr/bin/age",
+  "web_root": "/var/lib/messenger/acme/production-web",
+  "release_manifest": "/etc/tiding-backup/materials/release-manifest.json"
+}

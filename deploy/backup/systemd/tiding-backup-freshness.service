@@ -1,0 +1,23 @@
+# Install on the independent receiver only after configuring both destinations.
+# Keep the config root-owned; the credential can contain private webhook URLs.
+[Unit]
+Description=Check Tiding external backup and source availability
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=tiding-backup-store
+Group=tiding-backup-readers
+LoadCredential=monitor.json:/etc/tiding-backup/monitor.json
+ExecStart=/usr/bin/python3 -B /opt/tiding-backup/receiver_monitor.py --config %d/monitor.json --directory /srv/tiding-backup/archives --release-dir /srv/tiding-backup/releases --state-dir /var/lib/tiding-backup/receiver-state --delivery-state-dir /var/lib/tiding-backup/monitor-state
+TimeoutStartSec=45s
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/tiding-backup/monitor-state
+StandardOutput=journal
+StandardError=journal
