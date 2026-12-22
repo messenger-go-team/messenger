@@ -68,8 +68,7 @@ func newServiceHandler(logger *slog.Logger, ws *wsEndpoint) http.Handler {
 		writeHealth(w, r, http.StatusOK, "{\"status\":\"ok\"}\n")
 	})
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
-		if !ws.ready.Load() || !ws.historyReadiness.ready(r.Context()) || !ws.ready.Load() ||
-			(ws.redis != nil && (!ws.redis.Ready() || !ws.state.presenceReady())) {
+		if !ws.readyForUpgrade(r.Context()) || (ws.redis != nil && !ws.state.presenceReady()) {
 			writeHealth(w, r, http.StatusServiceUnavailable, "{\"status\":\"not_ready\"}\n")
 			return
 		}

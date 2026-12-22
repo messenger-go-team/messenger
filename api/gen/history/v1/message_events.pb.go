@@ -907,6 +907,102 @@ func (*CloseMessageFrameResponse) Descriptor() ([]byte, []int) {
 	return file_message_events_proto_rawDescGZIP(), []int{12}
 }
 
+type CheckFrameOwnerRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OwnerId       string                 `protobuf:"bytes,1,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
+	OwnerDevice   int64                  `protobuf:"varint,2,opt,name=owner_device,json=ownerDevice,proto3" json:"owner_device,omitempty"`
+	OwnerInode    int64                  `protobuf:"varint,3,opt,name=owner_inode,json=ownerInode,proto3" json:"owner_inode,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckFrameOwnerRequest) Reset() {
+	*x = CheckFrameOwnerRequest{}
+	mi := &file_message_events_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckFrameOwnerRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckFrameOwnerRequest) ProtoMessage() {}
+
+func (x *CheckFrameOwnerRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_message_events_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckFrameOwnerRequest.ProtoReflect.Descriptor instead.
+func (*CheckFrameOwnerRequest) Descriptor() ([]byte, []int) {
+	return file_message_events_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *CheckFrameOwnerRequest) GetOwnerId() string {
+	if x != nil {
+		return x.OwnerId
+	}
+	return ""
+}
+
+func (x *CheckFrameOwnerRequest) GetOwnerDevice() int64 {
+	if x != nil {
+		return x.OwnerDevice
+	}
+	return 0
+}
+
+func (x *CheckFrameOwnerRequest) GetOwnerInode() int64 {
+	if x != nil {
+		return x.OwnerInode
+	}
+	return 0
+}
+
+type CheckFrameOwnerResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckFrameOwnerResponse) Reset() {
+	*x = CheckFrameOwnerResponse{}
+	mi := &file_message_events_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckFrameOwnerResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckFrameOwnerResponse) ProtoMessage() {}
+
+func (x *CheckFrameOwnerResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_message_events_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckFrameOwnerResponse.ProtoReflect.Descriptor instead.
+func (*CheckFrameOwnerResponse) Descriptor() ([]byte, []int) {
+	return file_message_events_proto_rawDescGZIP(), []int{14}
+}
+
 var File_message_events_proto protoreflect.FileDescriptor
 
 const file_message_events_proto_rawDesc = "" +
@@ -976,17 +1072,24 @@ const file_message_events_proto_rawDesc = "" +
 	"\n" +
 	"projection\x18\x01 \x01(\v2-.messenger.history.v1.GetMessageEventResponseR\n" +
 	"projection\"\x1b\n" +
-	"\x19CloseMessageFrameResponse*\xb0\x01\n" +
+	"\x19CloseMessageFrameResponse\"w\n" +
+	"\x16CheckFrameOwnerRequest\x12\x19\n" +
+	"\bowner_id\x18\x01 \x01(\tR\aownerId\x12!\n" +
+	"\fowner_device\x18\x02 \x01(\x03R\vownerDevice\x12\x1f\n" +
+	"\vowner_inode\x18\x03 \x01(\x03R\n" +
+	"ownerInode\"\x19\n" +
+	"\x17CheckFrameOwnerResponse*\xb0\x01\n" +
 	"\x10MessageEventKind\x12\"\n" +
 	"\x1eMESSAGE_EVENT_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16MESSAGE_EVENT_KIND_NEW\x10\x01\x12\x1d\n" +
 	"\x19MESSAGE_EVENT_KIND_EDITED\x10\x02\x12\x1d\n" +
 	"\x19MESSAGE_EVENT_KIND_HIDDEN\x10\x03\x12\x1e\n" +
-	"\x1aMESSAGE_EVENT_KIND_DELETED\x10\x042\xda\x04\n" +
+	"\x1aMESSAGE_EVENT_KIND_DELETED\x10\x042\xca\x05\n" +
 	"\x13MessageEventService\x12h\n" +
 	"\rMutateMessage\x12*.messenger.history.v1.MutateMessageRequest\x1a+.messenger.history.v1.MutateMessageResponse\x12n\n" +
 	"\x0fGetMessageEvent\x12,.messenger.history.v1.GetMessageEventRequest\x1a-.messenger.history.v1.GetMessageEventResponse\x12w\n" +
-	"\x12RegisterFrameOwner\x12/.messenger.history.v1.RegisterFrameOwnerRequest\x1a0.messenger.history.v1.RegisterFrameOwnerResponse\x12z\n" +
+	"\x12RegisterFrameOwner\x12/.messenger.history.v1.RegisterFrameOwnerRequest\x1a0.messenger.history.v1.RegisterFrameOwnerResponse\x12n\n" +
+	"\x0fCheckFrameOwner\x12,.messenger.history.v1.CheckFrameOwnerRequest\x1a-.messenger.history.v1.CheckFrameOwnerResponse\x12z\n" +
 	"\x13AcquireMessageFrame\x120.messenger.history.v1.AcquireMessageFrameRequest\x1a1.messenger.history.v1.AcquireMessageFrameResponse\x12t\n" +
 	"\x11CloseMessageFrame\x12..messenger.history.v1.CloseMessageFrameRequest\x1a/.messenger.history.v1.CloseMessageFrameResponseBEZCgithub.com/messenger-go-team/messenger/api/gen/history/v1;historyv1b\x06proto3"
 
@@ -1003,7 +1106,7 @@ func file_message_events_proto_rawDescGZIP() []byte {
 }
 
 var file_message_events_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_message_events_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_message_events_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_message_events_proto_goTypes = []any{
 	(MessageEventKind)(0),               // 0: messenger.history.v1.MessageEventKind
 	(*MessageEvent)(nil),                // 1: messenger.history.v1.MessageEvent
@@ -1019,19 +1122,21 @@ var file_message_events_proto_goTypes = []any{
 	(*RegisterFrameOwnerResponse)(nil),  // 11: messenger.history.v1.RegisterFrameOwnerResponse
 	(*AcquireMessageFrameResponse)(nil), // 12: messenger.history.v1.AcquireMessageFrameResponse
 	(*CloseMessageFrameResponse)(nil),   // 13: messenger.history.v1.CloseMessageFrameResponse
-	(*emptypb.Empty)(nil),               // 14: google.protobuf.Empty
-	(*timestamppb.Timestamp)(nil),       // 15: google.protobuf.Timestamp
-	(*Attachment)(nil),                  // 16: messenger.history.v1.Attachment
+	(*CheckFrameOwnerRequest)(nil),      // 14: messenger.history.v1.CheckFrameOwnerRequest
+	(*CheckFrameOwnerResponse)(nil),     // 15: messenger.history.v1.CheckFrameOwnerResponse
+	(*emptypb.Empty)(nil),               // 16: google.protobuf.Empty
+	(*timestamppb.Timestamp)(nil),       // 17: google.protobuf.Timestamp
+	(*Attachment)(nil),                  // 18: messenger.history.v1.Attachment
 }
 var file_message_events_proto_depIdxs = []int32{
 	0,  // 0: messenger.history.v1.MessageEvent.kind:type_name -> messenger.history.v1.MessageEventKind
-	14, // 1: messenger.history.v1.MutateMessageRequest.hide:type_name -> google.protobuf.Empty
-	14, // 2: messenger.history.v1.MutateMessageRequest.delete_for_all:type_name -> google.protobuf.Empty
+	16, // 1: messenger.history.v1.MutateMessageRequest.hide:type_name -> google.protobuf.Empty
+	16, // 2: messenger.history.v1.MutateMessageRequest.delete_for_all:type_name -> google.protobuf.Empty
 	1,  // 3: messenger.history.v1.MutateMessageResponse.event:type_name -> messenger.history.v1.MessageEvent
 	1,  // 4: messenger.history.v1.GetMessageEventResponse.event:type_name -> messenger.history.v1.MessageEvent
 	6,  // 5: messenger.history.v1.GetMessageEventResponse.created:type_name -> messenger.history.v1.NewMessageProjection
-	15, // 6: messenger.history.v1.NewMessageProjection.created_at:type_name -> google.protobuf.Timestamp
-	16, // 7: messenger.history.v1.NewMessageProjection.attachments:type_name -> messenger.history.v1.Attachment
+	17, // 6: messenger.history.v1.NewMessageProjection.created_at:type_name -> google.protobuf.Timestamp
+	18, // 7: messenger.history.v1.NewMessageProjection.attachments:type_name -> messenger.history.v1.Attachment
 	8,  // 8: messenger.history.v1.AcquireMessageFrameRequest.lane:type_name -> messenger.history.v1.FrameLane
 	4,  // 9: messenger.history.v1.AcquireMessageFrameRequest.reference:type_name -> messenger.history.v1.GetMessageEventRequest
 	8,  // 10: messenger.history.v1.CloseMessageFrameRequest.lane:type_name -> messenger.history.v1.FrameLane
@@ -1039,15 +1144,17 @@ var file_message_events_proto_depIdxs = []int32{
 	2,  // 12: messenger.history.v1.MessageEventService.MutateMessage:input_type -> messenger.history.v1.MutateMessageRequest
 	4,  // 13: messenger.history.v1.MessageEventService.GetMessageEvent:input_type -> messenger.history.v1.GetMessageEventRequest
 	7,  // 14: messenger.history.v1.MessageEventService.RegisterFrameOwner:input_type -> messenger.history.v1.RegisterFrameOwnerRequest
-	9,  // 15: messenger.history.v1.MessageEventService.AcquireMessageFrame:input_type -> messenger.history.v1.AcquireMessageFrameRequest
-	10, // 16: messenger.history.v1.MessageEventService.CloseMessageFrame:input_type -> messenger.history.v1.CloseMessageFrameRequest
-	3,  // 17: messenger.history.v1.MessageEventService.MutateMessage:output_type -> messenger.history.v1.MutateMessageResponse
-	5,  // 18: messenger.history.v1.MessageEventService.GetMessageEvent:output_type -> messenger.history.v1.GetMessageEventResponse
-	11, // 19: messenger.history.v1.MessageEventService.RegisterFrameOwner:output_type -> messenger.history.v1.RegisterFrameOwnerResponse
-	12, // 20: messenger.history.v1.MessageEventService.AcquireMessageFrame:output_type -> messenger.history.v1.AcquireMessageFrameResponse
-	13, // 21: messenger.history.v1.MessageEventService.CloseMessageFrame:output_type -> messenger.history.v1.CloseMessageFrameResponse
-	17, // [17:22] is the sub-list for method output_type
-	12, // [12:17] is the sub-list for method input_type
+	14, // 15: messenger.history.v1.MessageEventService.CheckFrameOwner:input_type -> messenger.history.v1.CheckFrameOwnerRequest
+	9,  // 16: messenger.history.v1.MessageEventService.AcquireMessageFrame:input_type -> messenger.history.v1.AcquireMessageFrameRequest
+	10, // 17: messenger.history.v1.MessageEventService.CloseMessageFrame:input_type -> messenger.history.v1.CloseMessageFrameRequest
+	3,  // 18: messenger.history.v1.MessageEventService.MutateMessage:output_type -> messenger.history.v1.MutateMessageResponse
+	5,  // 19: messenger.history.v1.MessageEventService.GetMessageEvent:output_type -> messenger.history.v1.GetMessageEventResponse
+	11, // 20: messenger.history.v1.MessageEventService.RegisterFrameOwner:output_type -> messenger.history.v1.RegisterFrameOwnerResponse
+	15, // 21: messenger.history.v1.MessageEventService.CheckFrameOwner:output_type -> messenger.history.v1.CheckFrameOwnerResponse
+	12, // 22: messenger.history.v1.MessageEventService.AcquireMessageFrame:output_type -> messenger.history.v1.AcquireMessageFrameResponse
+	13, // 23: messenger.history.v1.MessageEventService.CloseMessageFrame:output_type -> messenger.history.v1.CloseMessageFrameResponse
+	18, // [18:24] is the sub-list for method output_type
+	12, // [12:18] is the sub-list for method input_type
 	12, // [12:12] is the sub-list for extension type_name
 	12, // [12:12] is the sub-list for extension extendee
 	0,  // [0:12] is the sub-list for field type_name
@@ -1070,7 +1177,7 @@ func file_message_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_message_events_proto_rawDesc), len(file_message_events_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   13,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

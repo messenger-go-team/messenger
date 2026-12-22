@@ -112,6 +112,28 @@ func (s *messageEventsGRPC) RegisterFrameOwner(ctx context.Context, r *historyv1
 	return &historyv1.RegisterFrameOwnerResponse{}, nil
 }
 
+func (s *messageEventsGRPC) CheckFrameOwner(ctx context.Context, r *historyv1.CheckFrameOwnerRequest) (*historyv1.CheckFrameOwnerResponse, error) {
+	if err := s.authenticate(ctx); err != nil {
+		return nil, err
+	}
+	hash, err := ownerHash(ctx)
+	if err != nil {
+		return nil, err
+	}
+	o := postgres.FrameOwner{ID: r.GetOwnerId(), Identity: s.root.Identity(), OwnerDevice: r.GetOwnerDevice(), OwnerInode: r.GetOwnerInode()}
+	proof, err := s.root.Probe(o.ID, o.Identity, o.OwnerDevice, o.OwnerInode)
+	if proof != nil {
+		_ = proof.Close()
+	}
+	if proof != nil || err != nil {
+		return nil, status.Error(codes.Unavailable, "frame owner witness unavailable")
+	}
+	if err := s.store.CheckOwner(ctx, o, hash); err != nil {
+		return nil, frameLookupError(ctx, err)
+	}
+	return &historyv1.CheckFrameOwnerResponse{}, nil
+}
+
 func (s *messageEventsGRPC) GetMessageEvent(ctx context.Context, r *historyv1.GetMessageEventRequest) (*historyv1.GetMessageEventResponse, error) {
 	if err := s.authenticate(ctx); err != nil {
 		return nil, err
@@ -137,7 +159,10 @@ func (s *messageEventsGRPC) AcquireMessageFrame(ctx context.Context, r *historyv
 	if err != nil {
 		return nil, err
 	}
-	out, err := s.store.Acquire(ctx, r, hash)
+	if err := s.root.Check(); err != nil {
+		return nil, frameLookupError(ctx, err)
+	}
+	out, err := s.store.Acquire(ctx, r, s.root.Identity(), hash)
 	if err != nil {
 		return nil, frameLookupError(ctx, err)
 	}

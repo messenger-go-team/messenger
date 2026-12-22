@@ -253,6 +253,36 @@ CREATE TRIGGER message_frame_truncate_periods BEFORE TRUNCATE ON history.group_m
 CREATE TRIGGER message_frame_truncate_mutations BEFORE TRUNCATE ON history.message_mutation_events
     FOR EACH STATEMENT EXECUTE FUNCTION history.guard_message_frame_change();
 
+
+-- Only History admission takes these locks. They conflict with trigger DDL,
+-- not ordinary reads or writes. The transaction ends before socket I/O.
+CREATE FUNCTION history.lock_message_frame_schema() RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+    LOCK TABLE history.message_frame_gate, history.message_frame_owners, history.message_frame_lanes,
+        history.chats, history.chat_members, history.group_member_state,
+        history.group_membership_periods, history.messages, history.message_mutation_events
+        IN ROW EXCLUSIVE MODE NOWAIT;
+    PERFORM FROM history.message_frame_gate WHERE singleton AND enabled FOR SHARE NOWAIT;
+    RETURN FOUND;
+END;
+$$;
+
+CREATE FUNCTION history.message_frame_owner_ready(
+    p_owner uuid, p_installation uuid, p_boot uuid, p_root_dev bigint, p_root_ino bigint,
+    p_device bigint, p_inode bigint, p_hash bytea
+) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT EXISTS (SELECT FROM history.message_frame_gate WHERE singleton AND enabled)
+    AND EXISTS (
+        SELECT FROM history.message_frame_owners o
+        WHERE o.owner_id=p_owner AND NOT o.retired AND o.capability_hash=p_hash
+          AND (o.installation_id,o.boot_id,o.root_device,o.root_inode)
+              = (p_installation,p_boot,p_root_dev,p_root_ino)
+          AND ((p_device IS NULL AND p_inode IS NULL)
+              OR (o.owner_device,o.owner_inode)=(p_device,p_inode))
+    );
+$$;
+
 REVOKE ALL ON history.message_frame_gate,history.message_frame_owners,history.message_frame_lanes FROM PUBLIC;
 REVOKE ALL ON FUNCTION history.message_frame_enabled(),
     history.register_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea),
@@ -260,5 +290,7 @@ REVOKE ALL ON FUNCTION history.message_frame_enabled(),
     history.close_message_frame(uuid,bytea,smallint,bigint),
     history.active_message_frame_owners(uuid),
     history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint),
+    history.lock_message_frame_schema(),
+    history.message_frame_owner_ready(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea),
     history.keep_message_frame_gate(),history.message_frame_pending(uuid),history.require_message_frame_quiescent(uuid,uuid,uuid),history.guard_message_frame_change() FROM PUBLIC;
 COMMIT;

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -141,7 +142,14 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 		_ = c.Close()
 	}
 
-	dir, install, token, prefix := t.TempDir(), messageKey(t), strings.Repeat("07", 32), "chat308-public-"+messageKey(t)
+	dir, install, token, prefix := filepath.Join(t.TempDir(), "witness"), messageKey(t), strings.Repeat("07", 32), "chat308-public-"+messageKey(t)
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(t.TempDir(), "chat-a-parent")
+	if err := os.Symlink(filepath.Dir(dir), alias); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, frameguard.AnchorName), []byte(install+"\n"), 0400); err != nil {
 		t.Fatal(err)
 	}
@@ -165,14 +173,25 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 	}
 	target, barrier := save("original"), save("other")
 	svc := &messageEventsGRPC{root: root, store: store, token: token}
-	grpcServer, l := grpc.NewServer(), frameTCP(t)
-	t.Cleanup(grpcServer.Stop)
+	l := frameTCP(t)
+	grpcAddr := l.Addr().String()
 	var ready atomic.Bool
 	ready.Store(true)
-	healthpb.RegisterHealthServer(grpcServer, &historyHealth{ready: &ready, check: svc.ready})
-	historyv1.RegisterHistoryServiceServer(grpcServer, frameMembershipRPCFixture{history: &historyGRPC{repo: &postgres.Repository{DB: store.Admission}}})
-	historyv1.RegisterMessageEventServiceServer(grpcServer, frameMutationFixture{messageEventsGRPC: svc, priority: postgres.NewFramePriority(db)})
-	go func() { _ = grpcServer.Serve(l) }()
+	membership := frameMembershipRPCFixture{history: &historyGRPC{repo: &postgres.Repository{DB: store.Admission}}}
+	startHistory := func(listener net.Listener, guarded bool, onReady func(context.Context) error) *grpc.Server {
+		t.Helper()
+		server := grpc.NewServer()
+		t.Cleanup(server.Stop)
+		healthpb.RegisterHealthServer(server, &historyHealth{ready: &ready, check: onReady})
+		historyv1.RegisterHistoryServiceServer(server, membership)
+		if guarded {
+			historyv1.RegisterMessageEventServiceServer(server, frameMutationFixture{messageEventsGRPC: svc, priority: postgres.NewFramePriority(db)})
+		}
+		go func() { _ = server.Serve(listener) }()
+		return server
+	}
+	guarded := startHistory(l, true, svc.ready)
+
 	bin := filepath.Join(t.TempDir(), "chat-fixture")
 	build := exec.CommandContext(t.Context(), "go", "build", "-o", bin, "./services/chat")
 	build.Dir = "../.."
@@ -180,15 +199,15 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 		t.Fatalf("build Chat fixture: %v: %s", err, out)
 	}
 	const origin = "http://localhost:5173"
-	start := func() string {
+	start := func(witnessPath string) string {
 		t.Helper()
 		return startGuardedChatFixture(t, bin, map[string]string{
-			"HTTP_ADDR": "127.0.0.1:0", "HISTORY_GRPC_ADDR": l.Addr().String(), "JWT_SECRET": testSecret,
+			"HTTP_ADDR": "127.0.0.1:0", "HISTORY_GRPC_ADDR": grpcAddr, "JWT_SECRET": testSecret,
 			"WS_ALLOWED_ORIGINS": origin, "CHAT_BROKER": "redis", "REDIS_URL": raw, "REDIS_CHANNEL_PREFIX": prefix,
-			"MESSAGE_FRAME_ROOT": dir, "MESSAGE_FRAME_INSTALLATION_ID": install, "MESSAGE_FRAME_TOKEN": token,
+			"MESSAGE_FRAME_ROOT": witnessPath, "MESSAGE_FRAME_INSTALLATION_ID": install, "MESSAGE_FRAME_TOKEN": token,
 		})
 	}
-	addrA, addrB := start(), start()
+	addrA, addrB := start(filepath.Join(alias, filepath.Base(dir))), start(dir)
 	dial := func(addr, user string) *websocket.Conn {
 		t.Helper()
 		h := http.Header{"Origin": []string{origin}}
@@ -329,6 +348,75 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 	retry = write(originTab, "delete", deleteKey, target.ID, "")
 	check(read(originTab), "message.deleted", 4, target, retry, deleteKey)
 	deliver("edit", "message.edited", messageKey(t), 5, barrier, "fence")
+	// Lose only Chat A's configured path. History and Chat B still see the
+	// same real directory/inodes, and Redis and ordinary History stay up.
+	waitReady := func(addr string, want int, predicate func() bool) {
+		t.Helper()
+		probe := http.Client{Timeout: time.Second}
+		var last int
+		for until := time.Now().Add(8 * time.Second); time.Now().Before(until); time.Sleep(60 * time.Millisecond) {
+			r, e := probe.Get("http://" + addr + "/readyz")
+			if e == nil {
+				last = r.StatusCode
+				r.Body.Close()
+			}
+			if last == want && (predicate == nil || predicate()) {
+				return
+			}
+		}
+		t.Fatalf("Chat %s readiness last=%d want=%d", addr, last, want)
+	}
+	expectUnavailableWS := func(addr string) {
+		t.Helper()
+		d := websocket.Dialer{HandshakeTimeout: 3 * time.Second, Subprotocols: []string{"messenger.v1", "bearer." + historyJWT(t, userA)}}
+		c, r, e := d.DialContext(t.Context(), "ws://"+addr+"/ws", http.Header{"Origin": []string{origin}})
+		if c != nil {
+			c.Close()
+		}
+		if r != nil && r.Body != nil {
+			r.Body.Close()
+		}
+		if e == nil || r == nil || r.StatusCode != http.StatusServiceUnavailable {
+			t.Fatalf("guarded WS should refuse HTTP 101: match=%v error=%v", r != nil && r.StatusCode == http.StatusServiceUnavailable, e)
+		}
+	}
+	lost := alias + "-lost"
+	if err := os.Rename(alias, lost); err != nil {
+		t.Fatal(err)
+	}
+	waitReady(addrA, http.StatusServiceUnavailable, nil)
+	waitReady(addrB, http.StatusOK, nil)
+	expectUnavailableWS(addrA)
+	if err := os.Rename(lost, alias); err != nil {
+		t.Fatal(err)
+	}
+	waitReady(addrA, http.StatusOK, nil)
+	restored := dial(addrA, userA)
+	_ = restored.Close()
+
+	// Switch the actual gRPC socket to a legacy process without the guard
+	// service. Wait until it has successfully answered generic Chat health:
+	// a disconnected peer alone would not prove the protocol mismatch.
+	guarded.Stop()
+	rebind := func() net.Listener {
+		t.Helper()
+		l, err := net.Listen("tcp", grpcAddr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = l.Close() })
+		return l
+	}
+	var legacyChecks atomic.Int64
+	legacy := startHistory(rebind(), false, func(context.Context) error { legacyChecks.Add(1); return nil })
+	waitReady(addrA, http.StatusServiceUnavailable, func() bool { return legacyChecks.Load() > 0 })
+	expectUnavailableWS(addrA)
+	legacy.Stop()
+	startHistory(rebind(), true, svc.ready)
+	waitReady(addrA, http.StatusOK, nil)
+	restored = dial(addrA, userA)
+	_ = restored.Close()
+
 	var edits, deletes int
 	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FILTER(WHERE kind='message.edited'),count(*) FILTER(WHERE kind='message.deleted') FROM history.message_events WHERE chat_id=$1 AND message_id=$2`, chat, target.ID).Scan(&edits, &deletes); err != nil || edits != 1 || deletes != 1 {
 		t.Fatal("duplicate/denied requests changed persisted history", edits, deletes, err)

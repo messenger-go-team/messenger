@@ -51,6 +51,7 @@ type frameClient struct {
 	cfg        frameguard.Config
 	root       *frameguard.Root
 	owner      *frameguard.Owner
+	ownerID    string
 	capability string
 	lanes      chan *historyv1.FrameLane
 	pending    chan *historyv1.FrameLane
@@ -73,7 +74,7 @@ func openFrameClient(ctx context.Context, cfg frameguard.Config, rpc historyv1.M
 	}
 	var capability [32]byte
 	rand.Read(capability[:])
-	f := &frameClient{rpc: rpc, cfg: cfg, root: root, owner: owner, capability: hex.EncodeToString(capability[:]),
+	f := &frameClient{rpc: rpc, cfg: cfg, root: root, owner: owner, ownerID: id, capability: hex.EncodeToString(capability[:]),
 		lanes: make(chan *historyv1.FrameLane, 32), pending: make(chan *historyv1.FrameLane, 32), done: make(chan struct{})}
 	i := root.Identity()
 	start, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -100,6 +101,28 @@ func (f *frameClient) credentials(ctx context.Context, owner bool) context.Conte
 		return metadata.AppendToOutgoingContext(ctx, frameguard.ServiceHeader, f.cfg.Token, frameguard.OwnerHeader, f.capability)
 	}
 	return metadata.AppendToOutgoingContext(ctx, frameguard.ServiceHeader, f.cfg.Token)
+}
+
+func (f *frameClient) checkWitness() bool {
+	proof, err := f.root.Probe(f.ownerID, f.root.Identity(), f.owner.Device, f.owner.Inode)
+	if proof != nil {
+		_ = proof.Close()
+	}
+	return err == nil && proof == nil
+}
+
+func (f *frameClient) ready(ctx context.Context) bool {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	if f.ctx.Err() != nil || ctx.Err() != nil || !f.checkWitness() {
+		return false
+	}
+	probe, cancel := context.WithTimeout(ctx, frameRPCTimeout)
+	defer cancel()
+	_, err := f.rpc.CheckFrameOwner(f.credentials(probe, true), &historyv1.CheckFrameOwnerRequest{
+		OwnerId: f.ownerID, OwnerDevice: f.owner.Device, OwnerInode: f.owner.Inode,
+	})
+	return err == nil && probe.Err() == nil && f.ctx.Err() == nil && f.checkWitness()
 }
 
 func (f *frameClient) Close() {
@@ -144,7 +167,7 @@ func (f *frameClient) runClose() {
 func (f *frameClient) deliver(ctx context.Context, socket *socketSession, ref frameReference) error {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
-	if f.ctx.Err() != nil || ctx.Err() != nil || socket.wire == nil || f.root.Check() != nil {
+	if f.ctx.Err() != nil || ctx.Err() != nil || socket.wire == nil || !f.checkWitness() {
 		return nil
 	}
 	var lane *historyv1.FrameLane

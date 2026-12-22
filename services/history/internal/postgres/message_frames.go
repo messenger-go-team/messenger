@@ -41,7 +41,9 @@ WITH api(signature) AS (VALUES
  ('history.close_message_frame(uuid,bytea,smallint,bigint)'),
  ('history.active_message_frame_owners(uuid)'),
  ('history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint)'),
- ('history.message_frame_pending(uuid)')
+ ('history.message_frame_pending(uuid)'),
+ ('history.lock_message_frame_schema()'),
+ ('history.message_frame_owner_ready(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea)')
 ), tables(relation, fields) AS (VALUES
  ('history.message_frame_gate', ARRAY['singleton:boolean','enabled:boolean']),
  ('history.message_frame_owners', ARRAY['owner_id:uuid','installation_id:uuid','boot_id:uuid',
@@ -113,15 +115,23 @@ SELECT NOT pg_is_in_recovery() AND current_setting('session_replication_role') I
  ))
 `
 
+func requireFrameStructures(ctx context.Context, db frameQuerier) error {
+	var available bool
+	if err := db.QueryRowContext(ctx, messageFrameStructuresSQL).Scan(&available); err != nil {
+		return err
+	}
+	if !available {
+		return ErrFrameUnavailable
+	}
+	return nil
+}
+
 func (f FrameStore) Ready(ctx context.Context) error {
 	for _, db := range []*sql.DB{f.Admission, f.Terminal} {
-		var ready bool
-		if err := db.QueryRowContext(ctx, messageFrameStructuresSQL).Scan(&ready); err != nil {
+		if err := requireFrameStructures(ctx, db); err != nil {
 			return err
 		}
-		if !ready {
-			return ErrFrameUnavailable
-		}
+		var ready bool
 		if err := db.QueryRowContext(ctx, `SELECT history.message_frame_enabled()`).Scan(&ready); err != nil {
 			return err
 		}
@@ -134,6 +144,26 @@ func (f FrameStore) Ready(ctx context.Context) error {
 	_, err := f.Admission.ExecContext(ctx, "EXPLAIN "+messageFrameProjectionSQL,
 		"00000000-0000-0000-0000-000000000000", int64(0), "00000000-0000-0000-0000-000000000000")
 	return err
+}
+
+func requireFrameOwner(ctx context.Context, db frameQuerier, id string, i frameguard.Identity, device, inode any, hash []byte) error {
+	var current bool
+	err := db.QueryRowContext(ctx, `SELECT history.message_frame_owner_ready($1,$2,$3,$4,$5,$6,$7,$8)`,
+		id, i.Installation, i.Boot, i.Device, i.Inode, device, inode, hash).Scan(&current)
+	if err != nil {
+		return err
+	}
+	if !current {
+		return ErrFrameUnavailable
+	}
+	return nil
+}
+
+func (f FrameStore) CheckOwner(ctx context.Context, o FrameOwner, hash []byte) error {
+	if err := requireFrameStructures(ctx, f.Admission); err != nil {
+		return err
+	}
+	return requireFrameOwner(ctx, f.Admission, o.ID, o.Identity, o.OwnerDevice, o.OwnerInode, hash)
 }
 
 func beginFrameTx(ctx context.Context, db *sql.DB) (*sql.Tx, error) {
@@ -168,19 +198,33 @@ func (f FrameStore) Get(ctx context.Context, q *historyv1.GetMessageEventRequest
 	return messageFrameProjection(ctx, f.Admission, q)
 }
 
-func (f FrameStore) Acquire(ctx context.Context, q *historyv1.AcquireMessageFrameRequest, hash []byte) (*historyv1.GetMessageEventResponse, error) {
+func (f FrameStore) Acquire(ctx context.Context, q *historyv1.AcquireMessageFrameRequest, root frameguard.Identity, hash []byte) (*historyv1.GetMessageEventResponse, error) {
 	tx, err := beginFrameTx(ctx, f.Admission)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	ref, lane := q.GetReference(), q.GetLane()
+	// Health may have turned stale, and an existing WS can outlive it.
+	// Keep the gate and relevant table DDL locks until this admission's
+	// commit, then check a fresh catalog snapshot before projecting data.
 	var locked bool
-	// Separate statements are intentional: a snapshot acquired before the
-	// advisory lock is not authoritative after the previous writer commits.
-	err = tx.QueryRowContext(ctx, `SELECT NOT pg_is_in_recovery() AND history.message_frame_enabled()
-        AND pg_try_advisory_xact_lock_shared(139,hashtext(($1::uuid)::text))`, ref.GetChatId()).Scan(&locked)
-	if err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT history.lock_message_frame_schema()`).Scan(&locked); err != nil {
+		return nil, err
+	}
+	if !locked {
+		return nil, ErrFrameUnavailable
+	}
+	if err := requireFrameStructures(ctx, tx); err != nil {
+		return nil, err
+	}
+	if err := requireFrameOwner(ctx, tx, lane.GetOwnerId(), root, nil, nil, hash); err != nil {
+		return nil, err
+	}
+	// The separate projection statement observes a snapshot after the
+	// advisory lock, not one taken before the preceding writer commits.
+	if err := tx.QueryRowContext(ctx, `SELECT pg_try_advisory_xact_lock_shared(139,hashtext(($1::uuid)::text))`,
+		ref.GetChatId()).Scan(&locked); err != nil {
 		return nil, err
 	}
 	if !locked {

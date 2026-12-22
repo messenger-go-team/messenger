@@ -85,7 +85,8 @@ GRANT EXECUTE ON FUNCTION history.message_frame_enabled(),
     history.close_message_frame(uuid,bytea,smallint,bigint),
     history.active_message_frame_owners(uuid),
     history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint),
-    history.message_frame_pending(uuid) TO production_history;
+    history.message_frame_pending(uuid), history.lock_message_frame_schema(),
+    history.message_frame_owner_ready(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea) TO production_history;
 GRANT EXECUTE ON FUNCTION history.start_group_membership(uuid, uuid, text),
     history.end_group_membership(uuid, uuid, uuid) TO production_history;
 COMMIT;

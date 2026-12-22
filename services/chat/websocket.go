@@ -132,7 +132,7 @@ func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Check History only after validating Origin and JWT, before reserving presence.
 	// Nginx can still retry a 503 here, but cannot move an upgraded socket.
-	if !ws.redisReadyForUpgrade() || !ws.historyReadiness.ready(r.Context()) || !ws.admit() {
+	if !ws.readyForUpgrade(r.Context()) || !ws.admit() {
 		writeHandshakeError(w, http.StatusServiceUnavailable)
 		return
 	}
@@ -160,7 +160,7 @@ func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// The reservation may outlast cached History readiness. Recheck History
 	// and then Redis Pub/Sub while Nginx can still retry a 503.
-	if !ws.historyReadiness.ready(r.Context()) || !ws.redisReadyForUpgrade() {
+	if !ws.readyForUpgrade(r.Context()) {
 		writeHandshakeError(w, http.StatusServiceUnavailable)
 		return
 	}
@@ -241,6 +241,11 @@ func writeHandshakeError(w http.ResponseWriter, status int) {
 }
 
 // Only gate new upgrades. Existing connections retain their reconnect semantics.
+func (ws *wsEndpoint) readyForUpgrade(ctx context.Context) bool {
+	return ws.ready.Load() && ws.redisReadyForUpgrade() && ws.historyReadiness.ready(ctx) &&
+		(ws.frames == nil || ws.frames.ready(ctx)) && ws.ready.Load() && ws.redisReadyForUpgrade()
+}
+
 func (ws *wsEndpoint) redisReadyForUpgrade() bool {
 	return ws.redis == nil || ws.redis.Ready()
 }

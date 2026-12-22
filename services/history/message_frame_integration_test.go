@@ -160,6 +160,18 @@ func TestMessageFrameAuthorityPostgresAndGRPC(t *testing.T) {
 	expect(err, codes.Unauthenticated)
 	_, err = rpc.RegisterFrameOwner(ownerCtx, registration)
 	expect(err, codes.OK)
+	checkOwner := func(c context.Context, code codes.Code) {
+		t.Helper()
+		_, e := rpc.CheckFrameOwner(c, &historyv1.CheckFrameOwnerRequest{
+			OwnerId: id, OwnerDevice: owner.Device, OwnerInode: owner.Inode,
+		})
+		expect(e, code)
+	}
+	checkOwner(ownerCtx, codes.OK)
+	checkOwner(wrongCtx, codes.Unavailable)
+	checkOwner(serviceCtx, codes.PermissionDenied)
+	checkOwner(ctx, codes.Unauthenticated)
+
 	_, err = rpc.RegisterFrameOwner(wrongCtx, registration)
 	expect(err, codes.Unavailable)
 	_, err = rpc.MutateMessage(serviceCtx, &historyv1.MutateMessageRequest{})
@@ -176,6 +188,50 @@ func TestMessageFrameAuthorityPostgresAndGRPC(t *testing.T) {
 		_, err := rpc.CloseMessageFrame(c, &historyv1.CloseMessageFrameRequest{Lane: &historyv1.FrameLane{OwnerId: id, Slot: slot, Generation: generation}})
 		expect(err, code)
 	}
+	// The same already connected gRPC client had a working admission.
+	// Abnormal DDL must refuse the next one independently of HTTP/Health.
+	acquire(ownerCtx, 6, 1, first.Seq, userB, codes.OK)
+	closeLane(ownerCtx, 6, 1, codes.OK)
+	run("ALTER TABLE history.message_mutation_events DISABLE TRIGGER message_frame_mutation_guard")
+	checkOwner(ownerCtx, codes.Unavailable)
+	acquire(ownerCtx, 6, 2, first.Seq, userB, codes.Unavailable)
+	run("ALTER TABLE history.message_mutation_events ENABLE TRIGGER message_frame_mutation_guard")
+	run("DROP TRIGGER message_frame_legacy_member_guard ON history.chat_members")
+	acquire(ownerCtx, 6, 2, first.Seq, userB, codes.Unavailable)
+	run("CREATE TRIGGER message_frame_legacy_member_guard BEFORE DELETE OR UPDATE OF chat_id,user_id ON history.chat_members FOR EACH ROW EXECUTE FUNCTION history.guard_message_frame_change()")
+	checkOwner(ownerCtx, codes.OK)
+	acquire(ownerCtx, 6, 2, first.Seq, userB, codes.OK)
+	closeLane(ownerCtx, 6, 2, codes.OK)
+
+	// A caller already inside the short admission transaction owns table
+	// locks which conflict with trigger-changing DDL, even as the role
+	// lacks direct UPDATE rights on the guard tables.
+	schemaTx, err := store.Admission.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer schemaTx.Rollback()
+	var held bool
+	if e := schemaTx.QueryRowContext(ctx, "SELECT history.lock_message_frame_schema()").Scan(&held); e != nil || !held {
+		t.Fatal(held, e)
+	}
+	ddl, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ddl.Rollback()
+	if _, e := ddl.ExecContext(ctx, "SET LOCAL lock_timeout='50ms'"); e != nil {
+		t.Fatal(e)
+	}
+	_, err = ddl.ExecContext(ctx, "ALTER TABLE history.chat_members DISABLE TRIGGER message_frame_legacy_member_guard")
+	checkMessageEventError(t, err, "55P03")
+	if err := ddl.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if err := schemaTx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+
 	command := func(q interface {
 		QueryRowContext(context.Context, string, ...any) *sql.Row
 	}, msg messages.Saved, actor, kind, key string) (int64, error) {
@@ -304,7 +360,9 @@ func TestMessageFrameAuthorityPostgresAndGRPC(t *testing.T) {
 	if _, err := command(db, next, userA, "message.deleted", messageKey(t)); err != nil {
 		t.Fatal(err)
 	}
-	acquire(ownerCtx, 5, 1, next.Seq, userB, codes.NotFound)
+	acquire(ownerCtx, 5, 1, next.Seq, userB, codes.Unavailable)
+	_, err = rpc.GetMessageEvent(serviceCtx, &historyv1.GetMessageEventRequest{ChatId: chat, Seq: next.Seq, RequesterId: userB})
+	expect(err, codes.NotFound)
 }
 
 func frameTCP(t *testing.T) net.Listener {
@@ -358,7 +416,7 @@ func newFrameRoleFixture(t *testing.T, db *sql.DB) postgres.FrameStore {
 	})
 	run("GRANT USAGE ON SCHEMA history TO " + role)
 	run("GRANT SELECT ON history.message_events, history.messages, history.chats, history.chat_members, history.group_member_state, history.group_membership_periods, history.attachments TO " + role)
-	run("GRANT EXECUTE ON FUNCTION history.message_frame_enabled(), history.register_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea), history.open_message_frame(uuid,bytea,smallint,bigint,uuid,uuid,uuid), history.close_message_frame(uuid,bytea,smallint,bigint), history.active_message_frame_owners(uuid), history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint), history.message_frame_pending(uuid) TO " + role)
+	run("GRANT EXECUTE ON FUNCTION history.message_frame_enabled(), history.register_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea), history.open_message_frame(uuid,bytea,smallint,bigint,uuid,uuid,uuid), history.close_message_frame(uuid,bytea,smallint,bigint), history.active_message_frame_owners(uuid), history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint), history.message_frame_pending(uuid), history.lock_message_frame_schema(), history.message_frame_owner_ready(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea) TO " + role)
 	raw := os.Getenv("HISTORY_TEST_DATABASE_URL")
 	return testFrameRolePools(t, raw, name, role)
 }

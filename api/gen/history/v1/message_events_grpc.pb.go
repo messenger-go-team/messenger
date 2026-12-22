@@ -22,6 +22,7 @@ const (
 	MessageEventService_MutateMessage_FullMethodName       = "/messenger.history.v1.MessageEventService/MutateMessage"
 	MessageEventService_GetMessageEvent_FullMethodName     = "/messenger.history.v1.MessageEventService/GetMessageEvent"
 	MessageEventService_RegisterFrameOwner_FullMethodName  = "/messenger.history.v1.MessageEventService/RegisterFrameOwner"
+	MessageEventService_CheckFrameOwner_FullMethodName     = "/messenger.history.v1.MessageEventService/CheckFrameOwner"
 	MessageEventService_AcquireMessageFrame_FullMethodName = "/messenger.history.v1.MessageEventService/AcquireMessageFrame"
 	MessageEventService_CloseMessageFrame_FullMethodName   = "/messenger.history.v1.MessageEventService/CloseMessageFrame"
 )
@@ -43,6 +44,9 @@ type MessageEventServiceClient interface {
 	// Register one live Chat process generation, after it locks its local owner
 	// file. Capability is carried only as authenticated internal metadata.
 	RegisterFrameOwner(ctx context.Context, in *RegisterFrameOwnerRequest, opts ...grpc.CallOption) (*RegisterFrameOwnerResponse, error)
+	// Check that this exact live owner still has guarded transport authority.
+	// Read only: must never create/recreate an owner after a restart.
+	CheckFrameOwner(ctx context.Context, in *CheckFrameOwnerRequest, opts ...grpc.CallOption) (*CheckFrameOwnerResponse, error)
 	// A short primary transaction rechecks the exact recipient projection and
 	// persists an open lane before responding. No transaction waits on a socket.
 	AcquireMessageFrame(ctx context.Context, in *AcquireMessageFrameRequest, opts ...grpc.CallOption) (*AcquireMessageFrameResponse, error)
@@ -89,6 +93,16 @@ func (c *messageEventServiceClient) RegisterFrameOwner(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *messageEventServiceClient) CheckFrameOwner(ctx context.Context, in *CheckFrameOwnerRequest, opts ...grpc.CallOption) (*CheckFrameOwnerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CheckFrameOwnerResponse)
+	err := c.cc.Invoke(ctx, MessageEventService_CheckFrameOwner_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *messageEventServiceClient) AcquireMessageFrame(ctx context.Context, in *AcquireMessageFrameRequest, opts ...grpc.CallOption) (*AcquireMessageFrameResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AcquireMessageFrameResponse)
@@ -126,6 +140,9 @@ type MessageEventServiceServer interface {
 	// Register one live Chat process generation, after it locks its local owner
 	// file. Capability is carried only as authenticated internal metadata.
 	RegisterFrameOwner(context.Context, *RegisterFrameOwnerRequest) (*RegisterFrameOwnerResponse, error)
+	// Check that this exact live owner still has guarded transport authority.
+	// Read only: must never create/recreate an owner after a restart.
+	CheckFrameOwner(context.Context, *CheckFrameOwnerRequest) (*CheckFrameOwnerResponse, error)
 	// A short primary transaction rechecks the exact recipient projection and
 	// persists an open lane before responding. No transaction waits on a socket.
 	AcquireMessageFrame(context.Context, *AcquireMessageFrameRequest) (*AcquireMessageFrameResponse, error)
@@ -150,6 +167,9 @@ func (UnimplementedMessageEventServiceServer) GetMessageEvent(context.Context, *
 }
 func (UnimplementedMessageEventServiceServer) RegisterFrameOwner(context.Context, *RegisterFrameOwnerRequest) (*RegisterFrameOwnerResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RegisterFrameOwner not implemented")
+}
+func (UnimplementedMessageEventServiceServer) CheckFrameOwner(context.Context, *CheckFrameOwnerRequest) (*CheckFrameOwnerResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CheckFrameOwner not implemented")
 }
 func (UnimplementedMessageEventServiceServer) AcquireMessageFrame(context.Context, *AcquireMessageFrameRequest) (*AcquireMessageFrameResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method AcquireMessageFrame not implemented")
@@ -232,6 +252,24 @@ func _MessageEventService_RegisterFrameOwner_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _MessageEventService_CheckFrameOwner_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckFrameOwnerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MessageEventServiceServer).CheckFrameOwner(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MessageEventService_CheckFrameOwner_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MessageEventServiceServer).CheckFrameOwner(ctx, req.(*CheckFrameOwnerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _MessageEventService_AcquireMessageFrame_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AcquireMessageFrameRequest)
 	if err := dec(in); err != nil {
@@ -286,6 +324,10 @@ var MessageEventService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RegisterFrameOwner",
 			Handler:    _MessageEventService_RegisterFrameOwner_Handler,
+		},
+		{
+			MethodName: "CheckFrameOwner",
+			Handler:    _MessageEventService_CheckFrameOwner_Handler,
 		},
 		{
 			MethodName: "AcquireMessageFrame",

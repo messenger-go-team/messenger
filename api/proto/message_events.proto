@@ -21,6 +21,9 @@ service MessageEventService {
   // Register one live Chat process generation, after it locks its local owner
   // file. Capability is carried only as authenticated internal metadata.
   rpc RegisterFrameOwner(RegisterFrameOwnerRequest) returns (RegisterFrameOwnerResponse);
+  // Check that this exact live owner still has guarded transport authority.
+  // Read only: must never create/recreate an owner after a restart.
+  rpc CheckFrameOwner(CheckFrameOwnerRequest) returns (CheckFrameOwnerResponse);
   // A short primary transaction rechecks the exact recipient projection and
   // persists an open lane before responding. No transaction waits on a socket.
   rpc AcquireMessageFrame(AcquireMessageFrameRequest) returns (AcquireMessageFrameResponse);
@@ -124,3 +127,11 @@ message AcquireMessageFrameResponse {
 }
 
 message CloseMessageFrameResponse {}
+
+message CheckFrameOwnerRequest {
+  string owner_id = 1;
+  int64 owner_device = 2;
+  int64 owner_inode = 3;
+}
+
+message CheckFrameOwnerResponse {}

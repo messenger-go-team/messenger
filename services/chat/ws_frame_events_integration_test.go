@@ -43,6 +43,14 @@ func (s *test308MutationAuthority) RegisterFrameOwner(ctx context.Context, _ *hi
 	return &historyv1.RegisterFrameOwnerResponse{}, nil
 }
 
+func (s *test308MutationAuthority) CheckFrameOwner(ctx context.Context, _ *historyv1.CheckFrameOwnerRequest) (*historyv1.CheckFrameOwnerResponse, error) {
+	_, err := s.RegisterFrameOwner(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &historyv1.CheckFrameOwnerResponse{}, nil
+}
+
 func (s *test308MutationAuthority) event() *historyv1.MessageEvent {
 	return &historyv1.MessageEvent{ChatId: fanoutChat, MessageId: s.messageID, MessageSeq: 1, Seq: 2, Kind: historyv1.MessageEventKind_MESSAGE_EVENT_KIND_HIDDEN}
 }
