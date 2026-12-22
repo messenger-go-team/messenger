@@ -112,15 +112,20 @@ for (const api of [specs.auth, specs.history]) {
   assert.equal(original?.properties?.origin, undefined, "no shared user DTO disclosure");
 }
 const legacyRow = specs.auth.components.schemas.UserSummary;
-const { origin, ...sharedFields } = spec.components.schemas.ContactWithOrigin.properties;
-assert.deepEqual(sharedFields, legacyRow.properties);
+const bareUUID = { $ref: "#/components/schemas/BareUUID" };
+const { origin, id: contactID, avatar_version: avatarVersion, ...sharedFields } = spec.components.schemas.ContactWithOrigin.properties;
+const { id: legacyID, avatar_version: legacyAvatar, ...legacyFields } = legacyRow.properties;
+assert.deepEqual(sharedFields, legacyFields);
+assert.deepEqual(legacyID, { type: "string", format: "uuid" });
+assert.deepEqual(contactID, bareUUID);
+assert.deepEqual(avatarVersion, { description: legacyAvatar.description, oneOf: [{ type: "null" }, bareUUID] });
 assert.deepEqual(origin, { $ref: "#/components/schemas/ContactOrigin" });
 
 const a = "8f4f2c3a-9ad8-4c6a-8f90-3d24b54a21a0";
 const b = "23968cc7-c30c-47b0-a741-6b81249aa5e7";
 // Match Auth/History's hexadecimal UUID normalization, not case folding of
 // opaque tokens or symbolic names used only by the fixtures.
-const isUUID = (id) => typeof id === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
+const isUUID = compile(bareUUID);
 const canonicalID = (id) => isUUID(id) ? id.toLowerCase() : id;
 const user = { id: a, username: "Alice", avatar_version: null };
 const pair = { sender_id: a, recipient_id: b };
@@ -135,6 +140,10 @@ function examples(schema, positive, negative) {
   for (const value of negative) assert.ok(!validate(value), "accepted " + JSON.stringify(value));
 }
 
+const malformedIDs = ["urn:uuid:" + a, "{" + a + "}", a.replaceAll("-", ""), a + "\n", " " + a];
+for (const route of ["/contacts/{contact_id}", "/auth/privacy/blocks/{user_id}"]) {
+  examples(spec.paths[route].parameters[0].schema, [a, a.toUpperCase()], malformedIDs);
+}
 const legacy = { contacts: [user] };
 validateResponse("auth", "/contacts", "get", 200, legacy, { "content-type": "application/json" });
 validateResponse("auth", "/contacts/{contact_id}", "put", 204, "", {});
@@ -145,6 +154,9 @@ examples(json(response(get, "200")), [
   legacy, { contacts: [] }, { contacts: [], origins_included: true },
   { contacts: [{ ...user, origin: "manual" }], origins_included: true },
   { contacts: [{ ...user, origin: "auto" }], origins_included: true },
+  { contacts: [{ ...user, id: a.toUpperCase() }] },
+  { contacts: [{ ...user, id: a.toUpperCase(), avatar_version: b.toUpperCase(), origin: "manual" }],
+    origins_included: true },
 ], [
   { contacts: [{ ...user, origin: "auto" }] },
   { contacts: [user], origins_included: true },
@@ -152,6 +164,11 @@ examples(json(response(get, "200")), [
   { contacts: [], origins_included: false },
   { contacts: [], blocked_by: [b] },
   { contacts: [user], blocked_by: [b] },
+  ...malformedIDs.flatMap((id) => [
+    { contacts: [{ ...user, id }] },
+    { contacts: [{ ...user, id, origin: "manual" }], origins_included: true },
+    { contacts: [{ ...user, avatar_version: id, origin: "manual" }], origins_included: true },
+  ]),
 ]);
 // OpenAPI headers and body are validated independently. This control also
 // validates the projection-specific wire rule on the combined response.
@@ -159,7 +176,6 @@ const contactResponse = response(get, "200");
 const contactHeader = compile(resolve(planned, contactResponse.headers["Cache-Control"].$ref).schema);
 const contactsBody = compile(json(contactResponse));
 const contactWire = (cacheControl, body) => contactHeader(cacheControl) && contactsBody(body)
-  && body.contacts.every(({ id }) => isUUID(id))
   && new Set(body.contacts.map(({ id }) => canonicalID(id))).size === body.contacts.length
   && (body.origins_included !== true || cacheControl === "private, no-store");
 for (const otherID of [a, a.toUpperCase()]) {
@@ -206,13 +222,14 @@ examples(requestSchema(setPolicy), [{ mode: "all" }, { mode: "manual_contacts" }
   {}, { mode: "contacts_only" }, { mode: null }, { mode: "all", user_id: b },
 ]);
 const blocksSchema = json(response(listBlocks, "200"));
-examples(blocksSchema, [{ user_ids: [] }, { user_ids: [b, a] }], [
+examples(blocksSchema, [{ user_ids: [] }, { user_ids: [b, a] }, { user_ids: [a.toUpperCase()] }], [
   { user_ids: [a, a] }, { user_ids: [a], blocked_by: [b] }, { user_ids: ["unknown"] },
+  ...malformedIDs.map((id) => ({ user_ids: [id] })),
 ]);
 // The response shape does not express ordering; also assert the wire rule.
 const validateBlockList = compile(blocksSchema);
 const blocksWire = (body) => validateBlockList(body) && body.user_ids.every(
-  (id, index, list) => isUUID(id) && (index === 0 || canonicalID(list[index - 1]) < canonicalID(id)),
+  (id, index, list) => index === 0 || canonicalID(list[index - 1]) < canonicalID(id),
 );
 assert.ok(blocksWire({ user_ids: [] }));
 assert.ok(blocksWire({ user_ids: [b, a] }));
@@ -228,9 +245,7 @@ examples(requestSchema(check), [pair], [
 // Validate the semantic condition for both internal request shapes as well.
 function pairWire(op) {
   const validate = compile(requestSchema(op));
-  return (body) => validate(body) && isUUID(body.sender_id) && isUUID(body.recipient_id)
-    && canonicalID(body.sender_id) !== canonicalID(body.recipient_id)
-    && (!Object.hasOwn(body, "message_id") || isUUID(body.message_id));
+  return (body) => validate(body) && canonicalID(body.sender_id) !== canonicalID(body.recipient_id);
 }
 for (const [op, payload] of [[check, pair], [accepted, { ...pair, ...contactRevision, message_id: b }]]) {
   const valid = pairWire(op);
@@ -238,7 +253,10 @@ for (const [op, payload] of [[check, pair], [accepted, { ...pair, ...contactRevi
   assert.ok(valid({ ...payload, sender_id: a.toUpperCase() }));
   assert.ok(!valid({ ...payload, recipient_id: a }));
   assert.ok(!valid({ ...payload, recipient_id: a.toUpperCase() }));
-  assert.ok(!valid({ ...payload, recipient_id: "urn:uuid:" + b }));
+  const idFields = Object.keys(payload).filter((key) => key.endsWith("_id"));
+  examples(requestSchema(op), [Object.fromEntries(Object.entries(payload).map(([field, value]) => [
+    field, idFields.includes(field) ? value.toUpperCase() : value,
+  ]))], idFields.flatMap((field) => malformedIDs.map((value) => ({ ...payload, [field]: value }))));
 }
 examples(json(response(check, "200")), [
   decision("deny"), decision("allow"), decision("allow", { post_commit_contact: contactRevision }),

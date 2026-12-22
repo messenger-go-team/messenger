@@ -414,15 +414,23 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
     const readContext = { ...context, generation: 2, reconciles: actionContext.generation };
     const sameScope = (first, second) => canonicalID(first.account) === canonicalID(second.account)
       && first.session === second.session && first.resource === second.resource;
-    const canStartRecovery = (action, latest) => sameScope(action, latest)
-      && action.generation === latest.generation;
-    function reconcileUnknown(action, freshRead, latest = { ...readContext, resource: action.resource }) {
+    const active = (resource, overrides = {}) => ({
+      ...context, resource, generation: 2, latestMutation: 1, pendingWrites: 0, ...overrides,
+    });
+    function planReadAfterUnknown(action, latest) {
+      if (!sameScope(action, latest)) return "ignore";
+      // A newer operation suppresses stale UI results, not the need to
+      // refresh current state. Do not retry the old request.
+      return latest.pendingWrites ? "defer_refresh" : "read_current";
+    }
+    function reconcileUnknown(action, freshRead, latest = active(action.resource)) {
       if (freshRead?.status !== 200 || !sameScope(action, freshRead) || !sameScope(freshRead, latest)
-          || freshRead.generation !== latest.generation || freshRead.generation <= action.generation
-          || freshRead.reconciles !== action.generation) {
+          || latest.pendingWrites || freshRead.generation !== latest.generation
+          || freshRead.generation <= action.generation || freshRead.reconciles !== action.generation) {
         return "state_unknown";
       }
       if (!validateRead(action.resource, freshRead)) return "state_unknown";
+      if (latest.latestMutation !== action.generation) return "refresh_only";
       const body = freshRead.body;
       const peer = canonicalID(action.peer);
       const current = action.resource === "contacts"
@@ -507,33 +515,93 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
     for (const [oldAction, snapshot] of [
       [contactDelete, currentView(firstDevice)], [modePut, modeView(firstDevice)], [blockDelete, blockView(firstDevice)],
     ]) {
-      const current = { ...actionContext, resource: oldAction.resource };
-      assert.ok(canStartRecovery(oldAction, current));
-      assert.ok(!canStartRecovery(oldAction, { ...current, generation: 3 }), "a newer action prevents stale recovery");
-      assert.ok(!canStartRecovery(oldAction, { ...current, session: "new-login-B" }));
-      assert.ok(!canStartRecovery(oldAction, { ...current, account: user.id }));
-      assert.equal(reconcileUnknown(oldAction, { ...snapshot, generation: 1 }, current), "state_unknown",
-        "a recovery read gets a generation of its own");
+      const current = active(oldAction.resource);
+      assert.equal(planReadAfterUnknown(oldAction, current), "read_current");
+      for (const scope of [{ session: "new-login-B" }, { account: user.id }, { resource: "unrelated" }]) {
+        assert.equal(planReadAfterUnknown(oldAction, { ...current, ...scope }), "ignore");
+      }
+      assert.equal(reconcileUnknown(oldAction, { ...snapshot, generation: 1 }, { ...current, generation: 1 }),
+        "state_unknown", "a recovery read gets a generation of its own");
       assert.notEqual(reconcileUnknown(oldAction, snapshot), "state_unknown", "current response can be used");
       for (const latest of [
         { ...current, generation: 3 }, // New write or refresh started.
         { ...current, generation: 4 }, // More recent read already superseded the old one.
-        { ...current, generation: 2, session: "new-login-B" },
-        { ...current, generation: 2, account: user.id },
-        { ...current, generation: 2, resource: "unrelated" },
+        { ...current, pendingWrites: 1 },
+        { ...current, session: "new-login-B" },
+        { ...current, account: user.id },
+        { ...current, resource: "unrelated" },
       ]) {
         assert.equal(reconcileUnknown(oldAction, snapshot, latest), "state_unknown",
           "ignore a delayed snapshot: " + JSON.stringify(latest));
       }
-      // A newer change may target a different peer within the same full list.
-      const newAction = { ...oldAction, generation: 3, peer: secondUserId.toUpperCase() };
-      const newScope = { ...current, generation: 3 };
-      assert.ok(canStartRecovery(newAction, newScope));
+      const newAction = { ...oldAction, generation: 3 };
       const newRead = { ...snapshot, generation: 4, reconciles: 3 };
-      const latestRead = { ...newScope, generation: 4 };
+      const latestRead = { ...current, generation: 4, latestMutation: 3 };
       assert.notEqual(reconcileUnknown(newAction, newRead, latestRead), "state_unknown");
       assert.equal(reconcileUnknown(oldAction, newRead, latestRead), "state_unknown",
         "the old action cannot consume a later operation's response");
+    }
+    // The transport can only tell us the write's result is unknown.
+    // Model a GET that reads old state before commit, then loses the write
+    // response, for each resource. This requires another read, not a write.
+    for (const [action, read, commit, success] of [
+      [contactPut, currentView, (c) => c.mutate("put"), 204],
+      [modePut, modeView, (c) => c.setMode("manual_contacts", true), 200],
+      [blockPut, blockView, (c) => c.block(), 204],
+    ]) {
+      const c = contacts();
+      const duringWrite = active(action.resource, { pendingWrites: 1 });
+      const stale = read(c, { reconciles: undefined }); // GET started before commit.
+      assert.equal(planReadAfterUnknown(action, duringWrite), "defer_refresh");
+      assert.equal(commit(c).status, success);
+      const committed = c.snapshot();
+      const onTimeout = { ...duringWrite, pendingWrites: 0 };
+      assert.equal(planReadAfterUnknown(action, onTimeout), "read_current",
+        "a GET issued during the write did not settle the resource");
+      const latest = { ...onTimeout, generation: 3 };
+      const fresh = read(c, { generation: latest.generation });
+      assert.notDeepEqual(stale.body, fresh.body);
+      assert.equal(reconcileUnknown(action, stale, latest), "state_unknown");
+      assert.equal(reconcileUnknown(action, fresh, latest), "no_write_needed");
+      assert.deepEqual(c.snapshot(), committed, "refresh does not touch the state");
+
+      const newerInFlight = { ...latest, generation: 4, latestMutation: 4, pendingWrites: 1 };
+      assert.equal(planReadAfterUnknown(action, newerInFlight), "defer_refresh");
+      assert.equal(reconcileUnknown(action, fresh, newerInFlight), "state_unknown");
+      const afterNewer = { ...newerInFlight, pendingWrites: 0 };
+      assert.equal(planReadAfterUnknown(action, afterNewer), "read_current");
+      const current = { ...afterNewer, generation: 5 };
+      const after = read(c, { generation: 5 });
+      assert.equal(reconcileUnknown(action, after, current), "refresh_only",
+        "display current state without prompting action on the old intent");
+      assert.equal(reconcileUnknown(action, after, { ...current, generation: 6 }), "state_unknown",
+        "superseded read cannot clear the need for a current response");
+      assert.equal(planReadAfterUnknown(action, { ...afterNewer, session: "new-login-B" }), "ignore",
+        "read-only recovery still belongs to the original live session");
+    }
+    for (const [oldAction, write] of [
+      [contactPut, (c) => c.mutate("put")], [blockPut, (c) => c.block()],
+    ]) {
+      const shared = authState();
+      const first = contacts({ auth: shared });
+      const other = contacts({ auth: shared, peer: "C" });
+      assert.equal(write(first).status, 204);
+      assert.equal(write(other).status, 204); // A later explicit write for a different peer.
+      const otherID = "7e378c63-cc43-42ce-9441-01593de75dca";
+      const body = oldAction.resource === "contacts"
+        ? { origins_included: true, contacts: [
+          { ...user, origin: first.snapshot().origin },
+          { id: otherID, username: "Carol", avatar_version: null, origin: other.snapshot().origin },
+        ] }
+        : { user_ids: [[user.id, first], [otherID, other]].filter(([, state]) => state.snapshot().ownBlock)
+          .map(([id]) => id).sort() };
+      const settled = active(oldAction.resource, { generation: 3, latestMutation: 3 });
+      assert.equal(planReadAfterUnknown(oldAction, settled), "read_current", "refresh the full list, not just the old peer");
+      const current = { ...settled, generation: 4 };
+      const response = { ...readContext, status: 200, resource: oldAction.resource, headers, body, generation: 4 };
+      const before = [first.snapshot(), other.snapshot()];
+      assert.equal(reconcileUnknown(oldAction, response, current), "refresh_only");
+      assert.deepEqual([first.snapshot(), other.snapshot()], before);
     }
     const mixedContactView = currentView(firstDevice, {
       body: { origins_included: true, contacts: [{ ...user, origin: "manual" }] },

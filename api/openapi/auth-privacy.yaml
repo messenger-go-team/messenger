@@ -7,7 +7,7 @@ info:
     описаны в auth.yaml. Из этого файла нельзя выводить наличие нового
     маршрута или новой возможности на текущем сервере.
 externalDocs:
-  description: Приоритет правил, идемпотентность, выкат и откат
+  description: Приоритет правил, свежая сверка после сбоя, выкат и откат
   url: ../../docs/contact-privacy.md
 servers:
   - url: /
@@ -64,7 +64,13 @@ paths:
                       - type: object
                         additionalProperties: false
                         properties:
-                          contacts: {}
+                          contacts:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                id:
+                                  $ref: '#/components/schemas/BareUUID'
                   - $ref: '#/components/schemas/ContactsWithOrigin'
         '401':
           $ref: '#/components/responses/ContactsUnauthorized'
@@ -80,8 +86,7 @@ paths:
         in: path
         required: true
         schema:
-          type: string
-          format: uuid
+          $ref: '#/components/schemas/BareUUID'
     put:
       operationId: addContact
       tags: [Contacts]
@@ -199,8 +204,7 @@ paths:
         in: path
         required: true
         schema:
-          type: string
-          format: uuid
+          $ref: '#/components/schemas/BareUUID'
     put:
       operationId: blockUser
       tags: [Privacy]
@@ -496,6 +500,13 @@ components:
           schema:
             $ref: '#/components/schemas/UnavailableError'
   schemas:
+    BareUUID:
+      type: string
+      format: uuid
+      minLength: 36
+      maxLength: 36
+      pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+      description: UUID с дефисами, без префикса, сравнивается без учёта регистра букв.
     ContactOrigin:
       type: string
       enum: [manual, auto]
@@ -505,13 +516,13 @@ components:
       required: [id, username, origin]
       properties:
         id:
-          type: string
-          format: uuid
+          $ref: '#/components/schemas/BareUUID'
         username:
           type: string
         avatar_version:
-          type: [string, 'null']
-          format: uuid
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/BareUUID'
           description: Текущая версия фото. Null означает отсутствие фото.
         origin:
           $ref: '#/components/schemas/ContactOrigin'
@@ -547,8 +558,7 @@ components:
           description: Уникальные UUID по возрастанию без учёта регистра.
           uniqueItems: true
           items:
-            type: string
-            format: uuid
+            $ref: '#/components/schemas/BareUUID'
     DirectMessagePair:
       type: object
       additionalProperties: false
@@ -558,11 +568,9 @@ components:
       required: [sender_id, recipient_id]
       properties:
         sender_id:
-          type: string
-          format: uuid
+          $ref: '#/components/schemas/BareUUID'
         recipient_id:
-          type: string
-          format: uuid
+          $ref: '#/components/schemas/BareUUID'
     ContactRevision:
       type: string
       description: >-
@@ -610,14 +618,11 @@ components:
       required: [message_id, sender_id, recipient_id, contact_revision]
       properties:
         message_id:
-          type: string
-          format: uuid
+          $ref: '#/components/schemas/BareUUID'
         sender_id:
-          type: string
-          format: uuid
+          $ref: '#/components/schemas/BareUUID'
         recipient_id:
-          type: string
-          format: uuid
+          $ref: '#/components/schemas/BareUUID'
         contact_revision:
           $ref: '#/components/schemas/ContactRevision'
     UnauthorizedError:
