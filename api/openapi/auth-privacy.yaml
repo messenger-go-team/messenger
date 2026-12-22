@@ -1,0 +1,704 @@
+openapi: 3.1.0
+info:
+  title: Messenger Auth API - план приватности личных сообщений
+  version: 0.1.0
+  description: >-
+    План #321, не опубликованный runtime. Действующие операции по-прежнему
+    описаны в auth.yaml. Из этого файла нельзя выводить наличие нового
+    маршрута или новой возможности на текущем сервере.
+externalDocs:
+  description: Приоритет правил, свежая сверка после сбоя, выкат и откат
+  url: ../../docs/contact-privacy.md
+servers:
+  - url: /
+security:
+  - accessToken: []
+tags:
+  - name: Contacts
+    description: Контакты владельца списка.
+  - name: Privacy
+    description: Собственный режим входящих сообщений и список блокировок.
+  - name: Internal
+    description: Вызовы History к Auth, недоступные через внешний Nginx.
+paths:
+  /contacts:
+    get:
+      operationId: listContacts
+      tags: [Contacts]
+      summary: Получить контакты текущего пользователя
+      description: >-
+        Только собственный односторонний список из access JWT; без пагинации,
+        текущая сортировка по ASCII lower-case username сохраняется.
+        Без include_origin тело в точности совместимо с auth.yaml; с
+        include_origin=true после включения расширения возвращаются
+        origins_included=true и обязательное origin в каждой строке.
+        Старый Auth игнорирует include_origin и в обоих случаях возвращает
+        старую форму без origins_included и без origin. Новый Auth без
+        параметра возвращает ту же форму; новый Auth с параметром возвращает
+        только расширенную форму. Это правило действует и для пустого списка.
+        Legacy 200 не подтверждает поддержку расширения. Одна строка на
+        UUID пользователя в серверной форме с дефисами, без префикса;
+        сравнение без учёта регистра. Не кэшировать ответы.
+      parameters:
+        - name: include_origin
+          in: query
+          required: false
+          description: При наличии требуется единственное точное строковое значение true.
+          schema:
+            type: string
+            const: 'true'
+      responses:
+        '200':
+          description: >-
+            Legacy-форма допускает no-store от старого Auth и private, no-store
+            от нового. Для origins_included=true обязателен private, no-store.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/LegacyContactsNoStore'
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: './auth.yaml#/paths/~1contacts/get/responses/200/content/application~1json/schema'
+                      - type: object
+                        additionalProperties: false
+                        properties:
+                          contacts:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                id:
+                                  $ref: '#/components/schemas/BareUUID'
+                  - $ref: '#/components/schemas/ContactsWithOrigin'
+        '401':
+          $ref: '#/components/responses/ContactsUnauthorized'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '500':
+          $ref: '#/components/responses/ContactsInternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /contacts/{contact_id}:
+    parameters:
+      - name: contact_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/BareUUID'
+    put:
+      operationId: addContact
+      tags: [Contacts]
+      summary: Явно добавить ручной контакт или повысить auto до manual
+      description: >-
+        После единой сохранённой границы активации #323 успешное создание
+        manual или перевод auto в manual расходует одну единицу квоты.
+        До границы добавления не учитываются; повтор для существующего
+        manual не расходует квоту. Расходы хранятся по времени сервера
+        и считаются за последние 24 часа, без сброса границы при откате.
+        Операция не меняет блокировку, историю и список второго пользователя.
+        Свой или невалидный UUID даёт 422, отсутствующий аккаунт 404.
+        Определённый отказ до записи (401, 404, 422, 429) не изменяет
+        строку, квоту или ревизию.
+        Без промежуточного изменения повтор текущего manual не расходует
+        квоту. У этого PUT нет идентификатора команды: если другое
+        устройство удалило контакт, следующий PUT считается новым ручным
+        добавлением. 500 и 503 не подтверждают исход записи. При таком
+        или другом неизвестном результате новый клиент сверяет свою запись
+        через свежий расширенный GET и не повторяет запрос автоматически.
+      responses:
+        '204':
+          $ref: '#/components/responses/ContactsNoContent'
+        '401':
+          $ref: '#/components/responses/ContactsUnauthorized'
+        '404':
+          $ref: '#/components/responses/ContactsUserNotFound'
+        '422':
+          $ref: '#/components/responses/ContactsValidation'
+        '429':
+          $ref: '#/components/responses/ManualContactLimit'
+        '500':
+          $ref: '#/components/responses/ContactsInternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: removeContact
+      tags: [Contacts]
+      summary: Удалить запись из своего списка
+      description: >-
+        Отсутствие записи, в том числе собственный UUID, даёт 204.
+        Наличие аккаунта адресата не требуется; собственный UUID не меняет
+        состояние. Не возвращает ручную квоту и не меняет членство,
+        историю и блокировки.
+        500 и 503 не подтверждают исход удаления. При таком или другом
+        неизвестном результате новый клиент сверяет свою запись через
+        свежий расширенный GET, не повторяя DELETE автоматически.
+      responses:
+        '204':
+          $ref: '#/components/responses/ContactsNoContent'
+        '401':
+          $ref: '#/components/responses/ContactsUnauthorized'
+        '422':
+          $ref: '#/components/responses/ContactsValidation'
+        '500':
+          $ref: '#/components/responses/ContactsInternalError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /auth/privacy/incoming-messages:
+    get:
+      operationId: getIncomingMessagePolicy
+      tags: [Privacy]
+      summary: Прочитать свой режим входящих личных сообщений
+      responses:
+        '200':
+          $ref: '#/components/responses/IncomingMessagePolicy'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    put:
+      operationId: replaceIncomingMessagePolicy
+      tags: [Privacy]
+      summary: Установить свой режим входящих личных сообщений
+      description: >-
+        Владелец определяется по access JWT. PUT полностью заменяет
+        настройку; повтор с тем же значением имеет тот же эффект, если
+        его не заменила другая команда. 503 не подтверждает исход записи.
+        При таком или другом неизвестном результате новый клиент делает
+        свежий GET своего режима и не повторяет запись без нового намерения.
+      requestBody:
+        $ref: '#/components/requestBodies/IncomingMessagePolicy'
+      responses:
+        '200':
+          $ref: '#/components/responses/IncomingMessagePolicy'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /auth/privacy/blocks:
+    get:
+      operationId: listOwnBlocks
+      tags: [Privacy]
+      summary: Получить принадлежащий актору список блокировок
+      description: >-
+        Полный список по владельцу из access JWT, без обратного направления
+        и настроек блокируемых аккаунтов. Уникальные UUID и сортировка по
+        UUID по возрастанию (форма с дефисами, без префикса);
+        сравнение без учёта регистра.
+      responses:
+        '200':
+          description: Только UUID явно заблокированных владельцем пользователей.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OwnBlocks'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /auth/privacy/blocks/{user_id}:
+    parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/BareUUID'
+    put:
+      operationId: blockUser
+      tags: [Privacy]
+      summary: Заблокировать пользователя
+      description: >-
+        Создаёт только блокировку актор → user_id, повтор при уже
+        существующей записи безопасен. Создание меняет актуальные
+        ревизии для автоопераций в обоих направлениях пары.
+        Свой UUID и невалидный UUID дают 422, отсутствующий аккаунт 404.
+        Определённый отказ до записи (401, 404, 422) не меняет состояние.
+        Контакт и право читать прежнюю переписку не меняются.
+        503 не подтверждает исход записи. При таком или другом неизвестном
+        результате новый клиент делает свежий GET своего списка блокировок
+        и не повторяет запись без нового явного намерения.
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/UserNotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+    delete:
+      operationId: unblockUser
+      tags: [Privacy]
+      summary: Снять свою блокировку пользователя
+      description: >-
+        Удаляет только блокировку актор → user_id, не меняет чужую запись.
+        Принятое изменение даёт новые ревизии пары в обоих направлениях,
+        не восстанавливает прежние. Отсутствие записи, включая свой UUID,
+        возвращает 204 и не меняет состояние. Невалидный UUID даёт 422.
+        503 не подтверждает исход удаления. При таком или другом неизвестном
+        результате новый клиент делает свежий GET своего списка блокировок
+        и не повторяет удаление без нового явного намерения.
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /internal/dm-policy/check:
+    post:
+      operationId: checkIncomingDirectMessage
+      tags: [Internal]
+      summary: Решение о сохранении нового личного сообщения
+      description: >-
+        History передаёт сервером подтверждённую пару пользователей;
+        метод не читает клиентский JWT и не меняет контакты.
+        Если оба аккаунта существуют, блокировки нет, получатель в режиме
+        all и у него нет записи об отправителе, обязателен allow вместе
+        с post_commit_contact. При любом другом разрешении возвращается
+        allow без этого поля. deny возвращается при блокировке в любую
+        сторону, ограниченном режиме без manual или отсутствии аккаунта.
+        Auth не определяет, первое ли это сообщение. History сохраняет
+        намерение применить подсказку только атомарно с первым принятым
+        сообщением этого направления и доставляет его после commit.
+        Запись разрешает только своевременный 200 с валидным allow,
+        Content-Type application/json и Cache-Control private, no-store.
+        History проверяет сырое тело до разбора в обычную структуру:
+        ровно один JSON-объект UTF-8 без повторов имён полей, в том числе
+        вложенных. Имена сравниваются после декодирования JSON-экранирования.
+        Допустимы только JSON-пробелы вне объекта. Неоднозначные заголовки,
+        невалидное тело или другие неподтверждённые исходы не разрешают
+        запись и дают temporarily_unavailable, а не deny.
+      servers:
+        - url: http://auth:8080
+      security:
+        - internalServiceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DirectMessagePair'
+      responses:
+        '200':
+          description: Согласованное решение. Не проксировать отправителю.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DirectMessageDecision'
+              examples:
+                allWithoutContact:
+                  summary: Режим all, записи получателя и блокировки нет
+                  value:
+                    decision: allow
+                    post_commit_contact:
+                      contact_revision: revision_1
+                allowWithoutAuto:
+                  summary: Разрешено при существующем контакте получателя
+                  value:
+                    decision: allow
+                deny:
+                  summary: Нейтральный отказ, причина не передаётся
+                  value:
+                    decision: deny
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /internal/dm-policy/accepted:
+    post:
+      operationId: recordAcceptedDirectMessageContact
+      tags: [Internal]
+      summary: Применить автооперацию по сохранённому первому сообщению
+      description: >-
+        Только доверенная отправка History после commit. Сначала общий для
+        всех пар ключ message_id в Auth: совпадение отправителя, получателя
+        и ревизии возвращает исходный 204, отличие любого поля даёт 409
+        даже для другой пары или если новая операция стала бы no-op.
+        Для нового ключа актуальная ревизия направленной записи учитывает
+        изменения блокировки от обеих сторон. Ни снятие блока, ни
+        повторное открытие отправки не возвращают прежнюю ревизию.
+        Проверка ревизии и отсутствия блока в обе стороны атомарна с
+        записью контакта и результата обработки.
+        Безопасный no-op (устаревшая ревизия, блокировка, существующий контакт
+        или удалённый аккаунт) тоже фиксируется и возвращает 204.
+        Автооперация не расходует ручную квоту и не повышает origin.
+      servers:
+        - url: http://auth:8080
+      security:
+        - internalServiceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptedDirectMessage'
+      responses:
+        '204':
+          $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/EventConflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+components:
+  securitySchemes:
+    accessToken:
+      $ref: './auth.yaml#/components/securitySchemes/accessToken'
+    internalServiceToken:
+      $ref: './auth.yaml#/components/securitySchemes/internalServiceToken'
+  headers:
+    LegacyContactsNoStore:
+      description: Оба значения запрещают хранение; простой no-store допустим для совместимых legacy-ответов.
+      required: true
+      schema:
+        type: string
+        enum: [no-store, 'private, no-store']
+    PrivateNoStore:
+      required: true
+      schema:
+        type: string
+        const: 'private, no-store'
+  requestBodies:
+    IncomingMessagePolicy:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/IncomingMessagePolicy'
+  responses:
+    ContactsNoContent:
+      description: Ответ существующего PUT/DELETE; пустое тело.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/LegacyContactsNoStore'
+    ContactsUnauthorized:
+      description: Нет действительного access JWT; проверяется до lookup и разбора параметров.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/LegacyContactsNoStore'
+        WWW-Authenticate:
+          required: true
+          schema:
+            type: string
+            const: Bearer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/UnauthorizedError'
+    ContactsUserNotFound:
+      description: Несуществующий contact_id в действующем PUT.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/LegacyContactsNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/UserNotFoundError'
+    ContactsInternalError:
+      description: >-
+        Внутренняя ошибка действующего Auth без раскрытия причины. Для записи
+        500 не говорит, был ли commit; например, подтверждение уже выполненного
+        commit могло потеряться. Нужен свежий GET своего состояния, не автоповтор.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/LegacyContactsNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ContactsInternalError'
+    ContactsValidation:
+      description: Некорректный contact_id или недопустимое добавление в действующем PUT/DELETE.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/LegacyContactsNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationError'
+    NoContent:
+      description: Успех или идемпотентный no-op; тело отсутствует.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+    IncomingMessagePolicy:
+      description: Полное актуальное значение настройки текущего пользователя.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/IncomingMessagePolicy'
+    Unauthorized:
+      description: Нет действительного credential соответствующего типа; проверяется до lookup и разбора тела.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+        WWW-Authenticate:
+          required: true
+          schema:
+            type: string
+            const: Bearer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/UnauthorizedError'
+    Validation:
+      description: Некорректный запрос или недопустимое значение.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationError'
+    UserNotFound:
+      description: Указанный пользователь отсутствует.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/UserNotFoundError'
+    ManualContactLimit:
+      description: >-
+        Исчерпаны 100 зафиксированных ручных добавлений или повышений
+        auto до manual по владельцу в скользящем окне последних 24 часов.
+        Расходы до границы активации не учитываются. Изменение не сохранено
+        и расход не добавлен.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+        Retry-After:
+          required: true
+          description: Целые секунды до освобождения места в окне; округление вверх.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 86400
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ManualContactLimitError'
+    EventConflict:
+      description: Событие с таким message_id уже принято с другими реквизитами.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/EventConflictError'
+    Unavailable:
+      description: >-
+        Операция временно недоступна или её результат не подтверждён.
+        По этому статусу нельзя делать вывод о фиксации публичной записи;
+        клиент сверяет своё состояние чтением, не повторяя запись автоматически.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/UnavailableError'
+  schemas:
+    BareUUID:
+      type: string
+      format: uuid
+      minLength: 36
+      maxLength: 36
+      pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+      description: UUID с дефисами, без префикса, сравнивается без учёта регистра букв.
+    ContactOrigin:
+      type: string
+      enum: [manual, auto]
+    ContactWithOrigin:
+      type: object
+      additionalProperties: false
+      required: [id, username, origin]
+      properties:
+        id:
+          $ref: '#/components/schemas/BareUUID'
+        username:
+          type: string
+        avatar_version:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/BareUUID'
+          description: Текущая версия фото. Null означает отсутствие фото.
+        origin:
+          $ref: '#/components/schemas/ContactOrigin'
+    ContactsWithOrigin:
+      type: object
+      additionalProperties: false
+      required: [contacts, origins_included]
+      properties:
+        contacts:
+          type: array
+          description: Одна строка на UUID пользователя без учёта регистра.
+          items:
+            $ref: '#/components/schemas/ContactWithOrigin'
+        origins_included:
+          type: boolean
+          const: true
+    IncomingMessagePolicy:
+      type: object
+      additionalProperties: false
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [all, manual_contacts]
+          default: all
+    OwnBlocks:
+      type: object
+      additionalProperties: false
+      required: [user_ids]
+      properties:
+        user_ids:
+          type: array
+          description: Уникальные UUID по возрастанию без учёта регистра.
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/BareUUID'
+    DirectMessagePair:
+      type: object
+      additionalProperties: false
+      description: >-
+        UUID в форме с дефисами, без префикса. sender_id и recipient_id
+        должны быть различны без учёта регистра.
+      required: [sender_id, recipient_id]
+      properties:
+        sender_id:
+          $ref: '#/components/schemas/BareUUID'
+        recipient_id:
+          $ref: '#/components/schemas/BareUUID'
+    ContactRevision:
+      type: string
+      description: >-
+        Непрозрачный маркер направленной пары, не учётные данные.
+        Любое фактическое изменение блокировки с любой стороны
+        инвалидирует текущие маркеры обоих направлений.
+      pattern: '^[A-Za-z0-9_-]{1,128}$'
+    PostCommitContact:
+      type: object
+      additionalProperties: false
+      required: [contact_revision]
+      properties:
+        contact_revision:
+          $ref: '#/components/schemas/ContactRevision'
+    DirectMessageDecision:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [decision]
+          properties:
+            decision:
+              const: deny
+        - type: object
+          additionalProperties: false
+          description: Разрешено; условия для автооперации отсутствуют.
+          required: [decision]
+          properties:
+            decision:
+              const: allow
+        - type: object
+          additionalProperties: false
+          description: Обязательный вариант в all без записи получателя и без блокировки.
+          required: [decision, post_commit_contact]
+          properties:
+            decision:
+              const: allow
+            post_commit_contact:
+              $ref: '#/components/schemas/PostCommitContact'
+    AcceptedDirectMessage:
+      type: object
+      additionalProperties: false
+      description: >-
+        Команда от History после commit, UUID в форме с дефисами, без префикса.
+        sender_id и recipient_id должны быть различны без учёта регистра.
+      required: [message_id, sender_id, recipient_id, contact_revision]
+      properties:
+        message_id:
+          $ref: '#/components/schemas/BareUUID'
+        sender_id:
+          $ref: '#/components/schemas/BareUUID'
+        recipient_id:
+          $ref: '#/components/schemas/BareUUID'
+        contact_revision:
+          $ref: '#/components/schemas/ContactRevision'
+    UnauthorizedError:
+      allOf:
+        - $ref: './auth.yaml#/components/schemas/ApiError'
+        - type: object
+          properties:
+            code:
+              const: unauthorized
+    ValidationError:
+      allOf:
+        - $ref: './auth.yaml#/components/schemas/ApiError'
+        - type: object
+          properties:
+            code:
+              const: validation_error
+    UserNotFoundError:
+      allOf:
+        - $ref: './auth.yaml#/components/schemas/ApiError'
+        - type: object
+          properties:
+            code:
+              const: user_not_found
+    ManualContactLimitError:
+      allOf:
+        - $ref: './auth.yaml#/components/schemas/ApiError'
+        - type: object
+          properties:
+            code:
+              const: manual_contact_limit
+    EventConflictError:
+      allOf:
+        - $ref: './auth.yaml#/components/schemas/ApiError'
+        - type: object
+          properties:
+            code:
+              const: idempotency_conflict
+    ContactsInternalError:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          const: internal_error
+        message:
+          type: string
+        request_id:
+          type: string
+    UnavailableError:
+      allOf:
+        - $ref: './auth.yaml#/components/schemas/ApiError'
+        - type: object
+          properties:
+            code:
+              const: temporarily_unavailable
