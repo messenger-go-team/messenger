@@ -65,6 +65,8 @@ paths:
           $ref: '#/components/responses/ContactsUnauthorized'
         '422':
           $ref: '#/components/responses/Validation'
+        '500':
+          $ref: '#/components/responses/ContactsInternalError'
         '503':
           $ref: '#/components/responses/Unavailable'
   /contacts/{contact_id}:
@@ -94,6 +96,8 @@ paths:
           $ref: '#/components/responses/ContactsValidation'
         '429':
           $ref: '#/components/responses/ManualContactLimit'
+        '500':
+          $ref: '#/components/responses/ContactsInternalError'
         '503':
           $ref: '#/components/responses/Unavailable'
     delete:
@@ -110,6 +114,8 @@ paths:
           $ref: '#/components/responses/ContactsUnauthorized'
         '422':
           $ref: '#/components/responses/ContactsValidation'
+        '500':
+          $ref: '#/components/responses/ContactsInternalError'
         '503':
           $ref: '#/components/responses/Unavailable'
   /auth/privacy/incoming-messages:
@@ -332,6 +338,15 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/UserNotFoundError'
+    ContactsInternalError:
+      description: Действующий Auth не завершил операцию, например при сбое БД; причина не раскрывается.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/LegacyContactsNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ContactsInternalError'
     ContactsValidation:
       description: Некорректный contact_id или недопустимое добавление в действующем PUT/DELETE.
       headers:
@@ -564,6 +579,18 @@ components:
           properties:
             code:
               const: idempotency_conflict
+    ContactsInternalError:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          const: internal_error
+        message:
+          type: string
+        request_id:
+          type: string
     UnavailableError:
       allOf:
         - $ref: './auth.yaml#/components/schemas/ApiError'

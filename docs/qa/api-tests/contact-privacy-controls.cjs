@@ -61,6 +61,7 @@ const operation = (route, method) => spec.paths[route][method];
 const get = operation("/contacts", "get");
 const add = operation("/contacts/{contact_id}", "put");
 const remove = operation("/contacts/{contact_id}", "delete");
+const legacyContactOperations = [get, add, remove];
 const setPolicy = operation("/auth/privacy/incoming-messages", "put");
 const listBlocks = operation("/auth/privacy/blocks", "get");
 const check = operation("/internal/dm-policy/check", "post");
@@ -91,7 +92,8 @@ for (const [route, pathItem] of Object.entries(spec.paths)) {
       const ref = current.headers["Cache-Control"].$ref;
       const header = resolve(planned, ref);
       assert.equal(header.required, true);
-      const legacyStatus = livePath?.[method]?.responses[status] !== undefined;
+      const legacyStatus = livePath?.[method]?.responses[status] !== undefined
+        || (legacyContactOperations.includes(op) && status === "500");
       assert.deepEqual(header.schema, legacyStatus
         ? { type: "string", enum: ["no-store", "private, no-store"] }
         : { type: "string", const: "private, no-store" });
@@ -198,6 +200,26 @@ for (const [op, status, code] of [
   const known = { code, message: "Текст для человека" };
   examples(json(response(op, status)), [known],
     [{ ...known, code: "other" }, { ...known, contact_origin: "auto" }, { ...known, mode: "all" }]);
+}
+// Legacy runtime also emits 500 on storage errors, even though auth.yaml
+// does not enumerate that outcome. Keep this explicit for all three verbs.
+for (const op of legacyContactOperations) {
+  const internalError = response(op, "500");
+  const releaseError = {
+    code: "internal_error",
+    message: "Внутренняя ошибка сервера.",
+    request_id: "legacy-request",
+  };
+  examples(json(internalError), [releaseError, { code: "internal_error", message: "Ошибка." }], [
+    { ...releaseError, code: "temporarily_unavailable" },
+    { ...releaseError, details: [{ field: "database", reason: "private" }] },
+    { ...releaseError, origins_included: true },
+    { code: "internal_error" },
+  ]);
+  const legacyCache = resolve(planned, internalError.headers["Cache-Control"].$ref).schema;
+  examples(legacyCache, ["no-store", "private, no-store"], [undefined, "private", "public"]);
+  examples(json(response(op, "503")),
+    [{ code: "temporarily_unavailable", message: "Операция временно недоступна." }], [releaseError]);
 }
 assert.equal(response(remove, "204").content, undefined);
 console.log("Planned contact privacy contract: 10 operations, legacy projection, security, no-store and positive/negative schema controls");
