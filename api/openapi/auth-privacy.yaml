@@ -44,10 +44,12 @@ paths:
             const: 'true'
       responses:
         '200':
-          description: Список контактов в запрошенной проекции.
+          description: >-
+            Legacy-форма допускает no-store от старого Auth и private, no-store
+            от нового. Для origins_included=true обязателен private, no-store.
           headers:
             Cache-Control:
-              $ref: '#/components/headers/PrivateNoStore'
+              $ref: '#/components/headers/LegacyContactsNoStore'
           content:
             application/json:
               schema:
@@ -60,7 +62,7 @@ paths:
                           contacts: {}
                   - $ref: '#/components/schemas/ContactsWithOrigin'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          $ref: '#/components/responses/ContactsUnauthorized'
         '422':
           $ref: '#/components/responses/Validation'
         '503':
@@ -83,13 +85,13 @@ paths:
         Операция не меняет блокировку, историю и список второго пользователя.
       responses:
         '204':
-          $ref: '#/components/responses/NoContent'
+          $ref: '#/components/responses/ContactsNoContent'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          $ref: '#/components/responses/ContactsUnauthorized'
         '404':
-          $ref: '#/components/responses/UserNotFound'
+          $ref: '#/components/responses/ContactsUserNotFound'
         '422':
-          $ref: '#/components/responses/Validation'
+          $ref: '#/components/responses/ContactsValidation'
         '429':
           $ref: '#/components/responses/ManualContactLimit'
         '503':
@@ -103,11 +105,11 @@ paths:
         Не возвращает ручную квоту и не меняет членство, историю и блокировки.
       responses:
         '204':
-          $ref: '#/components/responses/NoContent'
+          $ref: '#/components/responses/ContactsNoContent'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          $ref: '#/components/responses/ContactsUnauthorized'
         '422':
-          $ref: '#/components/responses/Validation'
+          $ref: '#/components/responses/ContactsValidation'
         '503':
           $ref: '#/components/responses/Unavailable'
   /auth/privacy/incoming-messages:
@@ -283,6 +285,12 @@ components:
     internalServiceToken:
       $ref: './auth.yaml#/components/securitySchemes/internalServiceToken'
   headers:
+    LegacyContactsNoStore:
+      description: Оба значения запрещают хранение; простой no-store допустим для совместимых legacy-ответов.
+      required: true
+      schema:
+        type: string
+        enum: [no-store, 'private, no-store']
     PrivateNoStore:
       required: true
       schema:
@@ -296,6 +304,43 @@ components:
           schema:
             $ref: '#/components/schemas/IncomingMessagePolicy'
   responses:
+    ContactsNoContent:
+      description: Ответ существующего PUT/DELETE; пустое тело.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/LegacyContactsNoStore'
+    ContactsUnauthorized:
+      description: Нет действительного access JWT; проверяется до lookup и разбора параметров.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/LegacyContactsNoStore'
+        WWW-Authenticate:
+          required: true
+          schema:
+            type: string
+            const: Bearer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/UnauthorizedError'
+    ContactsUserNotFound:
+      description: Несуществующий contact_id в действующем PUT.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/LegacyContactsNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/UserNotFoundError'
+    ContactsValidation:
+      description: Некорректный contact_id или недопустимое добавление в действующем PUT/DELETE.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/LegacyContactsNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationError'
     NoContent:
       description: Успех или идемпотентный no-op; тело отсутствует.
       headers:

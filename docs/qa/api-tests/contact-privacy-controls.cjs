@@ -91,7 +91,10 @@ for (const [route, pathItem] of Object.entries(spec.paths)) {
       const ref = current.headers["Cache-Control"].$ref;
       const header = resolve(planned, ref);
       assert.equal(header.required, true);
-      assert.deepEqual(header.schema, { type: "string", const: "private, no-store" });
+      const legacyStatus = livePath?.[method]?.responses[status] !== undefined;
+      assert.deepEqual(header.schema, legacyStatus
+        ? { type: "string", enum: ["no-store", "private, no-store"] }
+        : { type: "string", const: "private, no-store" });
       if (status === "204") assert.equal(current.content, undefined);
       else assert.ok(compile(json(current)));
     }
@@ -140,6 +143,28 @@ examples(json(response(get, "200")), [
   { contacts: [], blocked_by: [b] },
   { contacts: [user], blocked_by: [b] },
 ]);
+// OpenAPI headers and body are validated independently. This control also
+// validates the projection-specific wire rule on the combined response.
+const contactResponse = response(get, "200");
+const contactHeader = compile(resolve(planned, contactResponse.headers["Cache-Control"].$ref).schema);
+const contactsBody = compile(json(contactResponse));
+const contactWire = (cacheControl, body) => contactHeader(cacheControl) && contactsBody(body)
+  && (body.origins_included !== true || cacheControl === "private, no-store");
+for (const body of [legacy, { contacts: [] }]) {
+  assert.ok(contactWire("no-store", body));
+  assert.ok(contactWire("private, no-store", body));
+  assert.ok(!contactWire("private", body));
+  assert.ok(!contactWire(undefined, body));
+}
+for (const body of [
+  { contacts: [], origins_included: true },
+  { contacts: [{ ...user, origin: "manual" }], origins_included: true },
+]) {
+  assert.ok(contactWire("private, no-store", body));
+  assert.ok(!contactWire("no-store", body));
+  assert.ok(!contactWire("public", body));
+  assert.ok(!contactWire(undefined, body));
+}
 examples(get.parameters[0].schema, ["true"], [true, "1", "false", "True", ["true", "true"]]);
 examples(requestSchema(setPolicy), [{ mode: "all" }, { mode: "manual_contacts" }], [
   {}, { mode: "contacts_only" }, { mode: null }, { mode: "all", user_id: b },
