@@ -1,0 +1,15 @@
+{
+  "utc": "2026-12-22T12:22:12.646Z",
+  "sha": "9c1db66af1b7dab20e9191d81fe1f90ecc8fa496",
+  "records": [
+    {
+      "id": "16fc53a8-0acc-4b1a-b919-cd58542f01fb",
+      "active": false
+    },
+    {
+      "id": "13d2d734-64ad-4e29-bddb-b27d4022a414",
+      "active": false
+    }
+  ],
+  "remainingSubscriptions": 0
+}
