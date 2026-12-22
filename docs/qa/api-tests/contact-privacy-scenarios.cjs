@@ -56,13 +56,16 @@ module.exports = ({ validateDecision, examples }) => {
     const seenDirections = new Set();
     const pending = [];
     let deliveries = 0;
-    function send({ actor = "A", recipient = "B", key, body = "fixture", member = true,
+    function send({ actor = "A", recipient = "B", chatId = [actor, recipient].sort().join(":"),
+      key, body = "fixture", attachmentIds = [], replyToMessageId = "", member = true,
       decision = examples.allWithoutContact.value, store = "ok", writable = true }) {
-      // Proof of membership precedes lookup, even for an exact retry.
+      // The public send contract uses chat, sender and client message UUID.
+      // Compare already canonical IDs exactly, including order and optional reply.
       if (!member) return "forbidden";
-      const operation = JSON.stringify([actor, key]);
+      const operation = JSON.stringify([chatId, actor, key]);
+      const fingerprint = JSON.stringify([body, attachmentIds, replyToMessageId]);
       const previous = accepted.get(operation);
-      if (previous) return previous.body === body ? previous.ack : "idempotency_conflict";
+      if (previous) return previous.fingerprint === fingerprint ? previous.ack : "idempotency_conflict";
       if (!writable || !validateDecision(decision)) return "temporarily_unavailable";
       if (decision.decision === "deny") return "forbidden";
       if (store === "not-committed" || store === "cancelled") return "temporarily_unavailable";
@@ -70,7 +73,7 @@ module.exports = ({ validateDecision, examples }) => {
       const direction = JSON.stringify([actor, recipient]);
       const first = !seenDirections.has(direction);
       // These effects are one conceptual commit, not independent saves.
-      accepted.set(operation, { ack, body });
+      accepted.set(operation, { ack, fingerprint });
       seenDirections.add(direction);
       if (first && decision.post_commit_contact) {
         pending.push({
@@ -112,6 +115,35 @@ module.exports = ({ validateDecision, examples }) => {
     assert.equal(h.send({ key: "attempt", body: "different" }), "idempotency_conflict");
     assert.deepEqual(h.counts(), [1, 1, 1]);
     assert.deepEqual(h.pending[0], { message: "saved-1", actor: "A", recipient: "B", revision: "revision_1" });
+  }
+  {
+    const h = history();
+    const [file1, file2, file3, target1, target2] = Array.from({ length: 5 }, (_, i) =>
+      "00000000-0000-4000-8000-00000000000" + (i + 1));
+    const first = { chatId: "A:B", key: "shared-client-id", attachmentIds: [file1, file2],
+      replyToMessageId: target1 };
+    assert.equal(h.send(first), "saved-1");
+    assert.equal(h.send({ ...first, attachmentIds: [file1, file2], decision: deny }), "saved-1");
+    for (const altered of [
+      { body: "edited" },
+      { attachmentIds: [file1, file3] },
+      { attachmentIds: [file2, file1] },
+      { attachmentIds: [] },
+      { replyToMessageId: target2 },
+      { replyToMessageId: "" },
+    ]) {
+      assert.equal(h.send({ ...first, ...altered }), "idempotency_conflict", JSON.stringify(altered));
+    }
+    const anotherChat = { ...first, chatId: "A:C", recipient: "C" };
+    assert.equal(h.send({ ...anotherChat, decision: deny }), "forbidden",
+      "a receipt cannot bypass policy in another chat");
+    assert.deepEqual(h.counts(), [1, 1, 1]);
+    assert.equal(h.send(anotherChat), "saved-2", "same client ID is new in another chat");
+    assert.equal(h.send({ ...first, actor: "B", recipient: "A", replyToMessageId: "" }), "saved-3",
+      "same client ID is new for the other sender in the same chat");
+    assert.equal(h.send({ ...first, actor: "B", recipient: "A" }), "idempotency_conflict",
+      "adding a reply to the saved payload is also a conflict");
+    assert.deepEqual(h.counts(), [3, 3, 3]);
   }
   for (const keys of [["concurrent-A", "concurrent-B"], ["concurrent-B", "concurrent-A"]]) {
     const h = history();
@@ -157,7 +189,8 @@ module.exports = ({ validateDecision, examples }) => {
       } else if (contact.origin !== "manual") {
         const used = ledger.manualTimes.filter((at) => at > time - day && at <= time);
         if (used.length >= 100) {
-          return { status: 429, code: "manual_contact_limit", retryAfter: Math.min(...used) + day - time };
+          return { status: 429, code: "manual_contact_limit",
+            retryAfter: Math.ceil(Math.min(...used) + day - time) };
         }
         ledger.manualTimes.push(time);
         contact.origin = "manual";
@@ -226,6 +259,11 @@ module.exports = ({ validateDecision, examples }) => {
     assert.equal(c.mutate("delete").status, 204);
     assert.equal(times.length, 100, "deletion does not refund a slot");
     assert.equal(another.mutate("put", { time: now + 1 }).status, 204);
+  }
+  {
+    const c = contacts({ manualTimes: Array(100).fill(now - day + 0.125) });
+    assert.deepEqual(c.mutate("put"), { status: 429, code: "manual_contact_limit", retryAfter: 1 });
+    assert.equal(c.mutate("put", { time: now + 0.125 }).status, 204, "left boundary expires exactly");
   }
   {
     // At rollback an incompatible handler must not confirm/consume anything.

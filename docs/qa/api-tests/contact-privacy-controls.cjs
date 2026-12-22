@@ -184,9 +184,18 @@ examples(get.parameters[0].schema, ["true"], [true, "1", "false", "True", ["true
 examples(requestSchema(setPolicy), [{ mode: "all" }, { mode: "manual_contacts" }], [
   {}, { mode: "contacts_only" }, { mode: null }, { mode: "all", user_id: b },
 ]);
-examples(json(response(listBlocks, "200")), [{ user_ids: [] }, { user_ids: [a, b] }], [
+const blocksSchema = json(response(listBlocks, "200"));
+examples(blocksSchema, [{ user_ids: [] }, { user_ids: [b, a] }], [
   { user_ids: [a, a] }, { user_ids: [a], blocked_by: [b] }, { user_ids: ["unknown"] },
 ]);
+// The response shape does not express ordering; also assert the wire rule.
+const validateBlockList = compile(blocksSchema);
+const blocksWire = (body) => validateBlockList(body) && body.user_ids.every(
+  (id, index, list) => index === 0 || list[index - 1].toLowerCase() < id.toLowerCase(),
+);
+assert.ok(blocksWire({ user_ids: [] }));
+assert.ok(blocksWire({ user_ids: [b, a] }));
+assert.ok(!blocksWire({ user_ids: [a, b] }), "reject reversed UUID order");
 examples(requestSchema(check), [pair], [
   { ...pair, actor_id: a }, { chat_id: b, sender_id: a }, { ...pair, body: "test" },
 ]);
