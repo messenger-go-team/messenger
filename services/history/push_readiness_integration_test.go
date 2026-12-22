@@ -49,6 +49,7 @@ func TestWebPushReadinessTracksRoleAndSchema(t *testing.T) {
 	exec("GRANT SELECT ON history.group_member_state,history.group_membership_periods TO " + role)
 	exec("GRANT EXECUTE ON FUNCTION history.start_group_membership(uuid,uuid,text),history.end_group_membership(uuid,uuid,uuid) TO " + role)
 	exec("GRANT SELECT, INSERT ON history.group_invite_commands TO " + role)
+	exec("GRANT SELECT ON history.message_events TO " + role)
 	exec("GRANT SELECT, INSERT ON history.chats,history.chat_members,history.personal_chat_pairs,history.messages,history.later_entries TO " + role)
 	exec("GRANT UPDATE(last_seq) ON history.chats TO " + role)
 	exec("GRANT UPDATE(last_read_seq,last_delivered_seq,public_last_read_seq,public_last_delivered_seq) ON history.chat_members TO " + role)
