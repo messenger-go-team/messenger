@@ -64,7 +64,7 @@ func (f frameMutationFixture) MutateMessage(ctx context.Context, r *historyv1.Mu
 		if e != nil {
 			return e
 		}
-		defer tx.Rollback()
+		defer func() { _ = tx.Rollback() }()
 		if e = tx.QueryRowContext(c, recordMessageMutationSQL, r.GetChatId(), r.GetMessageId(), r.GetActorId(), r.GetCommandId(), kind, fp[:]).Scan(&seq, &duplicate); e != nil {
 			return e
 		}
@@ -277,7 +277,7 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 		c, r, e := d.DialContext(t.Context(), "ws://"+addr+"/ws", h)
 		if e != nil {
 			if r != nil {
-				r.Body.Close()
+				_ = r.Body.Close()
 			}
 			t.Fatal(e)
 		}
@@ -287,7 +287,7 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 	originTab, authorCross, recipientLocal, recipientCross, outsider := dial(addrA, userA), dial(addrB, userA), dial(addrA, userB), dial(addrB, userB), dial(addrB, userC)
 	channel := func(user string) string { return prefix + ":user:" + user }
 	watch := kv.Subscribe(t.Context(), channel(userA), channel(userB), channel(userC))
-	defer watch.Close()
+	defer func() { _ = watch.Close() }()
 	for range 3 {
 		if _, err := watch.Receive(t.Context()); err != nil {
 			t.Fatal(err)
@@ -420,7 +420,7 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 			r, e := probe.Get("http://" + addr + "/readyz")
 			if e == nil {
 				last = r.StatusCode
-				r.Body.Close()
+				_ = r.Body.Close()
 			}
 			if last == want && (predicate == nil || predicate()) {
 				return
@@ -433,10 +433,10 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 		d := websocket.Dialer{HandshakeTimeout: 3 * time.Second, Subprotocols: []string{"messenger.v1", "bearer." + historyJWT(t, userA)}}
 		c, r, e := d.DialContext(t.Context(), "ws://"+addr+"/ws", http.Header{"Origin": []string{origin}})
 		if c != nil {
-			c.Close()
+			_ = c.Close()
 		}
 		if r != nil && r.Body != nil {
-			r.Body.Close()
+			_ = r.Body.Close()
 		}
 		if e == nil || r == nil || r.StatusCode != http.StatusServiceUnavailable {
 			t.Fatalf("guarded WS should refuse HTTP 101: match=%v error=%v", r != nil && r.StatusCode == http.StatusServiceUnavailable, e)
@@ -561,7 +561,7 @@ func startGuardedChatFixture(t *testing.T, bin string, overrides map[string]stri
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 		rsp, err := probe.Get(url)
 		if err == nil {
-			rsp.Body.Close()
+			_ = rsp.Body.Close()
 			if rsp.StatusCode == http.StatusOK {
 				return addr
 			}

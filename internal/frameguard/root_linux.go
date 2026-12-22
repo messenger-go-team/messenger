@@ -192,7 +192,7 @@ func (o *Owner) Preserve() { o.provisionalRoot = nil }
 // never to have been registered. Normal close/shutdown, probes and unknown
 // registration outcomes must retain the public inode. Startup owns this
 // handle exclusively and still holds its OFD lock throughout cleanup.
-func (o *Owner) DiscardUnregistered() error {
+func (o *Owner) DiscardUnregistered() (result error) {
 	r := o.provisionalRoot
 	o.Preserve() // no retry once an identity or filesystem operation is uncertain
 	if r == nil || !CanonicalUUID(o.name) || r.Check() != nil {
@@ -213,7 +213,9 @@ func (o *Owner) DiscardUnregistered() error {
 		return err // no proof of the staging inode; do not remove its pathname
 	}
 	stage := os.NewFile(uintptr(stageFD), "frame-owner-cleanup")
-	defer stage.Close()
+	// Keep any cleanup error visible to the caller. A cleanup failure
+	// never authorizes a second attempt on an uncertain pathname.
+	defer func() { result = errors.Join(result, stage.Close()) }()
 	var st unix.Stat_t
 	if err := unix.Fstat(stageFD, &st); err != nil || st.Dev != uint64(r.id.Device) ||
 		st.Ino == 0 || st.Ino > math.MaxInt64 || st.Mode&(unix.S_IFMT|07777) != (unix.S_IFDIR|0700) {
@@ -221,9 +223,12 @@ func (o *Owner) DiscardUnregistered() error {
 	}
 	stageStamp := stamp{int64(st.Dev), int64(st.Ino)}
 	defer func() {
-		if sameEntry(fd, name, unix.S_IFDIR, stageStamp) {
-			_ = unix.Unlinkat(fd, name, unix.AT_REMOVEDIR) // only empty, never recursive
+		if !sameEntry(fd, name, unix.S_IFDIR, stageStamp) {
+			result = errors.Join(result, ErrIdentity)
+			return
 		}
+		// Only the identified empty staging directory, never recursive.
+		result = errors.Join(result, unix.Unlinkat(fd, name, unix.AT_REMOVEDIR))
 	}()
 	if r.Check() != nil || !sameEntry(fd, name, unix.S_IFDIR, stageStamp) {
 		return ErrIdentity

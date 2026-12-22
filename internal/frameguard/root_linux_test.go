@@ -29,7 +29,7 @@ func TestLifetimeWitnessExactInode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	defer closeGuardWitness(t, root)
 	owner, err := root.Create(testOwner)
 	if err != nil {
 		t.Fatal(err)
@@ -48,7 +48,7 @@ func TestLifetimeWitnessExactInode(t *testing.T) {
 	if proof == nil || err != nil {
 		t.Fatalf("no exact terminal proof: %v", err)
 	}
-	defer proof.Close()
+	defer closeGuardWitness(t, proof)
 	if err := os.Rename(filepath.Join(dir, testOwner), filepath.Join(dir, "detached")); err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestLifetimeWitnessSurvivesProcessPause(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	defer closeGuardWitness(t, root)
 	cmd := exec.Command(os.Args[0], "-test.run=^TestLifetimeWitnessChild$")
 	cmd.Env = append(os.Environ(), "TIDING_FRAME_WITNESS_TEST="+dir)
 	stdout, err := cmd.StdoutPipe()
@@ -141,12 +141,12 @@ func TestLifetimeWitnessChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	defer closeGuardWitness(t, root)
 	owner, err := root.Create(testOwner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer owner.Close()
+	defer closeGuardWitness(t, owner)
 	fmt.Printf("witness %d %d\n", owner.Device, owner.Inode)
 	<-time.After(time.Minute)
 }
@@ -163,12 +163,12 @@ func TestDiscardUnregisteredWitnessOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	defer closeGuardWitness(t, root)
 	first, err := root.Create(testOwner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer first.Close()
+	defer closeGuardWitness(t, first)
 	if err := first.DiscardUnregistered(); err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestDiscardUnregisteredWitnessOnly(t *testing.T) {
 	if proof == nil || err != nil {
 		t.Fatal(proof, err)
 	}
-	defer proof.Close()
+	defer closeGuardWitness(t, proof)
 	if err := proof.DiscardUnregistered(); err != ErrIdentity {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestDiscardUnregisteredWitnessOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer third.Close()
+	defer closeGuardWitness(t, third)
 	// Replace only the UUID pathname, leaving the original live descriptor.
 	if err := os.Rename(filepath.Join(dir, replaced), filepath.Join(dir, "detached")); err != nil {
 		t.Fatal(err)
@@ -236,12 +236,21 @@ func TestDiscardUnregisteredWitnessOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer q.Close()
+	defer closeGuardWitness(t, q)
 	if err := root.discardCapturedOwner(int(q.Fd()), replaced, stamp{third.Device, third.Inode}); !errors.Is(err, ErrIdentity) {
 		t.Fatalf("capture accepted a replacement: %v", err)
 	}
 	intact()
 	if captured, err := os.ReadDir(staging); err != nil || len(captured) != 0 {
 		t.Fatal(captured, err)
+	}
+}
+
+// Guard checks which require a definite descriptor release check it at that
+// point. The final pass can already find those descriptors closed.
+func closeGuardWitness(t *testing.T, resource interface{ Close() error }) {
+	t.Helper()
+	if err := resource.Close(); err != nil && !errors.Is(err, os.ErrClosed) {
+		t.Error(err)
 	}
 }

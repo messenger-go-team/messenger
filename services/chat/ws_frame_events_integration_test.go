@@ -168,7 +168,7 @@ func TestGuardedMessageHiddenAcrossRedisReplicas(t *testing.T) {
 	// Keep independent observers on actual Redis channels. Checking only Bob's
 	// UI would miss a private signal sent to him but filtered by History.
 	watch := redis.Subscribe(t.Context(), brokerA.userChannel(fanoutAlice), brokerA.userChannel(fanoutBob))
-	defer watch.Close()
+	defer func() { _ = watch.Close() }()
 	for range 2 {
 		if _, err := watch.Receive(t.Context()); err != nil {
 			t.Fatal(err)
@@ -249,7 +249,7 @@ func TestFrameStartupDiscardsDefinitiveLegacyRejections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cc.Close()
+	defer func() { _ = cc.Close() }()
 	rpc := historyv1.NewMessageEventServiceClient(cc)
 	cfg := frameguard.Config{Directory: dir, Installation: install, Token: token}
 	for range 5 {
@@ -272,13 +272,13 @@ func TestFrameStartupDiscardsDefinitiveLegacyRejections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	id := newWSEventID()
 	owner, err := root.Create(id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer owner.Close()
+	defer func() { _ = owner.Close() }()
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
 	f := &frameClient{root: root, owner: owner, ownerID: id}

@@ -90,7 +90,7 @@ func TestGuardedGroupMembershipPriorityHTTP(t *testing.T) {
 				result <- membershipDeleteResult{err: err}
 				return
 			}
-			defer res.Body.Close()
+			defer func() { _ = res.Body.Close() }()
 			data, err := io.ReadAll(res.Body)
 			result <- membershipDeleteResult{status: res.StatusCode, header: res.Header, body: data, err: err}
 		}()
@@ -233,7 +233,7 @@ func TestGuardedGroupMembershipPriorityHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(t.Context(), "UPDATE history.group_member_state SET role='member' WHERE chat_id=$1 AND user_id=$2", other.ID, userA); err != nil {
 		t.Fatal(err)
 	}

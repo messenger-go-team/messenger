@@ -128,7 +128,7 @@ func (w *wireConn) writeText(data []byte, deadline time.Time) error {
 	if !w.upgraded.Load() || w.terminal.Load() {
 		return net.ErrClosed
 	}
-	if err := w.Conn.SetWriteDeadline(deadline); err != nil {
+	if err := w.SetWriteDeadline(deadline); err != nil {
 		_ = w.Close()
 		return err
 	}

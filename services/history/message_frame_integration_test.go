@@ -75,7 +75,7 @@ func TestMessageFrameAuthorityPostgresAndGRPC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	owner, err := root.Create(id)
 	if err != nil {
 		t.Fatal(err)
@@ -110,7 +110,7 @@ func TestMessageFrameAuthorityPostgresAndGRPC(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		res.Body.Close()
+		_ = res.Body.Close()
 		if res.StatusCode != wantHTTP {
 			t.Fatalf("HTTP ready=%d want %d", res.StatusCode, wantHTTP)
 		}
@@ -226,7 +226,7 @@ func TestMessageFrameAuthorityPostgresAndGRPC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer schemaTx.Rollback()
+	defer func() { _ = schemaTx.Rollback() }()
 	var held bool
 	if e := schemaTx.QueryRowContext(ctx, "SELECT history.lock_message_frame_schema()").Scan(&held); e != nil || !held {
 		t.Fatal(held, e)
@@ -235,7 +235,7 @@ func TestMessageFrameAuthorityPostgresAndGRPC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ddl.Rollback()
+	defer func() { _ = ddl.Rollback() }()
 	if _, e := ddl.ExecContext(ctx, "SET LOCAL lock_timeout='50ms'"); e != nil {
 		t.Fatal(e)
 	}
@@ -281,7 +281,7 @@ func TestMessageFrameAuthorityPostgresAndGRPC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer shared.Rollback()
+	defer func() { _ = shared.Rollback() }()
 	if _, err := shared.ExecContext(ctx, `SELECT pg_advisory_xact_lock_shared(139,hashtext(($1::uuid)::text))`, chat); err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +316,7 @@ func TestMessageFrameAuthorityPostgresAndGRPC(t *testing.T) {
 			if e != nil {
 				return e
 			}
-			defer tx.Rollback()
+			defer func() { _ = tx.Rollback() }()
 			var n int64
 			var dup bool
 			if e = tx.QueryRowContext(c, recordMessageMutationSQL, chat, first.ID, userA, key, "message.edited", bytes.Repeat([]byte{41}, 32)).Scan(&n, &dup); e != nil {

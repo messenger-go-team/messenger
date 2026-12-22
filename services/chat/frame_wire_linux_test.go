@@ -66,7 +66,7 @@ func TestGuardedWireGorillaControlAndTerminal(t *testing.T) {
 				if err != nil {
 					return
 				}
-				defer conn.Close()
+				defer func() { _ = conn.Close() }()
 				wire := conn.NetConn().(*wireConn)
 				wire.upgraded.Store(true)
 				published <- socketPair{wire, conn}
@@ -86,7 +86,7 @@ func TestGuardedWireGorillaControlAndTerminal(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer c.Close()
+			defer func() { _ = c.Close() }()
 			_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
 			p := <-published
 			if err := p.w.writeText([]byte("ordinary"), time.Now().Add(time.Second)); err != nil {
@@ -157,8 +157,8 @@ func (c writeSignalConn) Write(b []byte) (int, error) { close(c.entered); return
 
 func TestGuardedWireCloseInterruptsNormalWrite(t *testing.T) {
 	a, b := net.Pipe()
-	defer a.Close()
-	defer b.Close()
+	defer func() { _ = a.Close() }()
+	defer func() { _ = b.Close() }()
 	entered := make(chan struct{})
 	w := &wireConn{Conn: writeSignalConn{Conn: a, entered: entered}}
 	w.upgraded.Store(true)
@@ -193,17 +193,17 @@ func TestGuardedWireZeroAndPartialDoNotContinue(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			defer l.Close()
+			defer func() { _ = l.Close() }()
 			peer, e := net.DialTCP("tcp", nil, l.Addr().(*net.TCPAddr))
 			if e != nil {
 				t.Fatal(e)
 			}
-			defer peer.Close()
+			defer func() { _ = peer.Close() }()
 			s, e := l.AcceptTCP()
 			if e != nil {
 				t.Fatal(e)
 			}
-			defer s.Close()
+			defer func() { _ = s.Close() }()
 			if e := s.SetNoDelay(true); e != nil {
 				t.Fatal(e)
 			}
@@ -261,17 +261,17 @@ func TestGuardedWireNativeCloseOrdersWithFinalAttempt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer func() { _ = l.Close() }()
 	peer, err := net.DialTCP("tcp", nil, l.Addr().(*net.TCPAddr))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer peer.Close()
+	defer func() { _ = peer.Close() }()
 	raw, err := l.AcceptTCP()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer raw.Close()
+	defer func() { _ = raw.Close() }()
 	wire := &wireConn{Conn: raw}
 	wire.upgraded.Store(true)
 	frame, _ := encodeTextFrame([]byte("exactly one admitted frame"))
