@@ -9,8 +9,8 @@ export function clipToCodePoints(value: string, max: number): string {
   return Array.from(value).slice(0, max).join('')
 }
 
-/** Only clip an initial paste. Truncating an edited draft could discard its suffix. */
-export function limitTextEdit(previous: string, next: string, max: number): string {
+/** Clip an initial paste. Return null to reject an edit that would discard an existing suffix. */
+export function limitTextEdit(previous: string, next: string, max: number): string | null {
   if (!previous) return clipToCodePoints(next, max)
-  return codePointLength(next) > max ? previous : next
+  return codePointLength(next) > max ? null : next
 }

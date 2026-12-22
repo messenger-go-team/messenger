@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clipToCodePoints, codePointLength } from '@/lib/codePoints'
+import { clipToCodePoints, codePointLength, limitTextEdit } from '@/lib/codePoints'
 
 const qa4096 = `🙂${'Ж'.repeat(4094)}Ω`
 
@@ -13,6 +13,12 @@ describe('codePoints', () => {
     expect(codePointLength(qa4096)).toBe(4096)
     expect(clipToCodePoints(qa4096, 4096)).toBe(qa4096)
     expect(clipToCodePoints(qa4096, 4096).endsWith('Ω')).toBe(true)
+  })
+
+  it('distinguishes rejection from clearing a draft or clipping an initial paste', () => {
+    expect(limitTextEdit(qa4096, 'X' + qa4096, 4096)).toBeNull()
+    expect(limitTextEdit(qa4096, '', 4096)).toBe('')
+    expect(limitTextEdit('', qa4096 + 'X', 4096)).toBe(qa4096)
   })
 
   it('clips 4097 code points to 4096 without splitting the emoji', () => {

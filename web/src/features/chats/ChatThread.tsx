@@ -45,7 +45,7 @@ import { ThreadPlaceholder } from '@/components/ScreenPlaceholders'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { codePointLength, limitTextEdit } from '@/lib/codePoints'
+import { codePointLength } from '@/lib/codePoints'
 import { useCodePointLimit } from '@/lib/useCodePointLimit'
 import { AttachmentPicker } from '@/features/attachments/AttachmentPicker'
 import { MessageAttachments } from '@/features/attachments/MessageAttachments'
@@ -331,7 +331,6 @@ export function ChatThread({
     }
   }, [openFailedRetryKey])
   const [draft, setDraft] = useState('')
-  const composerRef = useCodePointLimit(MAX_BODY_LENGTH)
   const draftIdentity = `${userId}:${sessionEpoch}:${chatId}`
   const [draftOwner, setDraftOwner] = useState(draftIdentity)
   if (draftOwner !== draftIdentity) {
@@ -1231,6 +1230,11 @@ export function ChatThread({
   }
 
   const title = peerUsername?.trim() || 'Чат'
+  const composerInput = useCodePointLimit(draft, MAX_BODY_LENGTH, (value) => {
+    setDraft(value)
+    setSendError(null)
+    if (!accessBlocked) client?.setTyping(chatId, Boolean(value.trim()))
+  })
   const canSend = Boolean(draft.trim() && client && !accessBlocked)
   const canAttach = Boolean(
     accessToken &&
@@ -1948,14 +1952,8 @@ export function ChatThread({
           />
           <Input
             id={composerId}
-            ref={composerRef}
-            value={draft}
-            onChange={(event) => {
-              const value = limitTextEdit(draft, event.target.value, MAX_BODY_LENGTH)
-              setDraft(value)
-              setSendError(null)
-              if (!accessBlocked) client?.setTyping(chatId, Boolean(value.trim()))
-            }}
+            key={draftIdentity}
+            {...composerInput}
             onBlur={() => client?.setTyping(chatId, false)}
             placeholder="Сообщение"
             autoComplete="off"
