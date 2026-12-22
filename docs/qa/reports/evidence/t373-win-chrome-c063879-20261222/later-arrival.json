@@ -1,0 +1,16 @@
+{
+  "case": "WIN-C10",
+  "variant": "later",
+  "expectedDueUtc": "2026-12-22T17:29:54.264Z",
+  "expectedMessageId": "3a3cc673-be49-4899-bc37-017365576ce0",
+  "windowsNativeDelivery": {
+    "arrivalUtc": "2026-12-22T17:29:57.950156+00:00",
+    "afterDueMs": 3686,
+    "expectedTitleMatched": true,
+    "expectedBodyMatched": true,
+    "applicationHandler": "Chrome"
+  },
+  "systemClickObserved": false,
+  "sourceRouteObserved": false,
+  "source": "Windows notification store (read-only diagnostic)"
+}

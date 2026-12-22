@@ -1,0 +1,52 @@
+{
+  "start": {
+    "run": 51059965408,
+    "job": 157653548719,
+    "at": "2026-12-22T12:41:55Z",
+    "deploymentId": 8758283306,
+    "atChecked": "2026-12-22T17:22:36.085Z",
+    "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f"
+  },
+  "utc": "2026-12-22T17:22:36.680Z",
+  "chatId": "40c2c337-337d-443f-9c84-462fbd846594",
+  "marker": "T373-C10-FE916B",
+  "fixture": "previous T373 synthetic accounts A/B",
+  "message": {
+    "id": "3a3cc673-be49-4899-bc37-017365576ce0",
+    "seq": 16,
+    "bodySha256": "a500f13ee97fdf5a00b0ed1a3f6dd3331370aa8f3e4dc033f004418fc9767cc9",
+    "sentAt": "2026-12-22T17:26:28.670Z",
+    "ackAt": "2026-12-22T17:26:28.853Z",
+    "historyMatches": 1,
+    "wss": {
+      "at": "2026-12-22T17:26:28.455Z",
+      "status": 101,
+      "requestId": "LRRJS6X4S6NBJ73PBNDMUBHJCK",
+      "protocol": "messenger.v1"
+    }
+  },
+  "pushStage": {
+    "run": 51059965408,
+    "job": 157653548719,
+    "at": "2026-12-22T12:41:55Z",
+    "deploymentId": 8758283306,
+    "atChecked": "2026-12-22T17:26:37.065Z",
+    "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f"
+  },
+  "later": {
+    "entryId": "a279fa13-9f29-4df4-b9df-230f3439b461",
+    "messageId": "3a3cc673-be49-4899-bc37-017365576ce0",
+    "dueAt": "2026-12-22T17:29:54.264Z",
+    "saveStatus": 201,
+    "registeredBy": "confirmed from GET after API Save",
+    "recordedAt": "2026-12-22T17:29:29.051Z"
+  },
+  "final": {
+    "run": 51059965408,
+    "job": 157653548719,
+    "at": "2026-12-22T12:41:55Z",
+    "deploymentId": 8758283306,
+    "atChecked": "2026-12-22T17:33:03.775Z",
+    "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f"
+  }
+}
