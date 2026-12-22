@@ -310,7 +310,6 @@ require("./contact-privacy-scenarios.cjs")({
   user,
   secondUserId: b,
   canonicalID,
-  isUUID,
 });
 
 examples(requestSchema(accepted), [{ ...pair, ...contactRevision, message_id: b }], [
