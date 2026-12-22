@@ -11,17 +11,16 @@ import errno
 import ipaddress
 import json
 import os
-from pathlib import Path
 import re
 import secrets
 import select
 import selectors
-import socket
 import stat
 import subprocess
 import time
 import threading
 
+from archive_reader import ArchiveReader
 from capture_coordinator import (
     CaptureError, CapturePlan, Container, RecoveryRecord, TERMINAL_PHASES,
     mark_phase, private_directory, read_journal_entry, reject_unresolved_journals,
@@ -29,14 +28,20 @@ from capture_coordinator import (
 )
 from capture_staging import StageChannel
 from docker_stop_authority import StopAuthority, StopAuthorityError, dispatch_when_ready
+from postgres_generation import (
+    INSIDE_FUNCTION, INSIDE_ID, INSIDE_PROBE, INSPECT_FORMAT as PG_INSPECT_FORMAT,
+    PostgresGeneration, certifies_restart, parse_host as parse_postgres_host,
+)
+from postgres_reader import PostgresReader, SETTLED
 from production_adapter import CONTAINER_FORMAT, VOLUME_FORMAT, FULL_ID, IMAGE_ID, parse_container_inspect, parse_volume_inspect
 
 
 NS = 1_000_000_000
+EMERGENCY_RECOVERY_NS = 30 * NS
+WRITER_RETURN_RESERVE_NS = 10 * NS
 WRITERS = {"auth": 1, "history": 1, "chat": 2}
 INVENTORY = WRITERS | {"postgres": 1, "redis": 1, "ingress": 1}
 ATTACHMENTS_PATH = "/var/lib/messenger/attachments"
-SETTLED = b"tiding-capture-command-completed\n"
 POSTGRES_INFO = (
     "SELECT current_database(),split_part(current_setting('server_version'),' ',1),"
     "a.version,a.dirty,h.version,h.dirty FROM public.auth_schema_migrations a "
@@ -46,18 +51,52 @@ POSTGRES_CONNECTIONS = (
     "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() "
     "AND backend_type='client backend' AND pid<>pg_backend_pid()"
 )
+# Trusted BusyBox's timeout execs its target (the deadline monitor is a
+# separate process). Require the inner shell to prove exact PID continuity
+# before execing pg_dump. A GNU-style supervisor cannot admit a reader.
+# https://github.com/mirror/busybox/blob/master/coreutils/timeout.c
+PG_RUNNER = (
+    "pg_run() { limit=$1; shift; "
+    "/bin/sh -ec 'limit=$1; shift; exec /bin/busybox timeout -k 2 \"$limit\" "
+    "/bin/sh -ec \"$0\" tiding-target \"$$\" \"$@\"' "
+    "'test \"$$\" = \"$1\" || exit 78; shift; exec \"$@\"' \"$limit\" \"$@\"; }; "
+)
+PG_TIMEOUT_RECEIPT = "tiding-direct-pg-timeout"
+PG_TIMEOUT_PROBE = PG_RUNNER + "pg_run 3 /bin/sh -ec 'printf \"tiding-direct-pg-timeout\\n\"'"
+# The live outer shell has awaited the direct reader even when its status
+# reflects a signal. If the outer shell itself dies, no marker is emitted
+# and exec_die with a signal status still cannot prove settlement.
+PG_TERMINAL = (
+    "printf 'tiding-capture-command-completed\\n' >&2; "
+    'case "$status" in 0|78) exit "$status";; *) exit 79;; esac'
+)
+# Only the winner of one atomic removal can admit pg_dump. The PostgreSQL
+# reader never creates this exact private path; a later start therefore
+# cannot enter after revocation, including after a container restart.
+PG_GATE = re.compile(r"/tmp/\.tiding-backup-pg-[0-9a-f]{32}")
+PG_CREATE_GATE = 'command -v rmdir >/dev/null; umask 077; mkdir -- "$1"; printf "opened:%s\\n" "$1"'
+PG_REVOKE_GATE = (
+    'if rmdir -- "$1" 2>/dev/null; then printf "revoked:%s\\n" "$1"; '
+    'else printf "not-revoked:%s\\n" "$1"; fi'
+)
+PG_ADMIT = (
+    INSIDE_FUNCTION
+    + 'status=78; if generation=$(pg_generation 2>/dev/null) && test "$generation" = "$4" '
+    '&& rmdir -- "$3" 2>/dev/null; then '
+)
 DUMP_SCRIPT = (
-    'test "$POSTGRES_DB" = "$1" && test "$POSTGRES_USER" = postgres || exit 78; '
-    'status=0; timeout -k 2 "$2" pg_dump -Fc -U postgres -d "$1" 2>/dev/null || status=$?; '
-    "printf 'tiding-capture-command-completed\\n' >&2; exit \"$status\""
+    PG_RUNNER + PG_ADMIT
+    + 'if test "$POSTGRES_DB" = "$1" && test "$POSTGRES_USER" = postgres; then '
+    'status=0; pg_run "$2" pg_dump -Fc -U postgres -d "$1" 2>/dev/null || status=$?; fi; fi; '
+    + PG_TERMINAL
 )
 ARCHIVE_SCRIPT = (
     'status=0; timeout -k 2 "$1" tar -C /files -czf - . 2>/dev/null || status=$?; '
     "printf 'tiding-capture-command-completed\\n' >&2; exit \"$status\""
 )
 LAB_HANG_SCRIPT = (
-    "status=0; timeout -k 2 \"$1\" sleep 3600 2>/dev/null || status=$?; "
-    "printf 'tiding-capture-command-completed\\n' >&2; exit \"$status\""
+    PG_RUNNER + PG_ADMIT + 'status=0; pg_run "$2" sleep 3600 2>/dev/null || status=$?; fi; '
+    + PG_TERMINAL
 )
 ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "LANG": "C", "DOCKER_CONFIG": "/dev/null"}
 LOCALLY_UNDISPATCHED_ERRNOS = frozenset((errno.EAGAIN, errno.EMFILE, errno.ENFILE, errno.ENOMEM))
@@ -164,7 +203,9 @@ class Docker:
                 "readiness target does not belong to the pinned network")
         return str(ip)
 
-    def verify_resources(self, rows, deadline):
+    def verify_resources(self, rows, deadline, *, state_dir=None):
+        if state_dir is not None:
+            ArchiveReader(self.socket_path, state_dir, self.project, self.volume).cleanup(deadline)
         volume = parse_volume_inspect(self.read("volume", "inspect", "--format", VOLUME_FORMAT,
                                                 self.volume, deadline=deadline))
         require((volume.name, volume.project, volume.compose_volume) ==
@@ -189,6 +230,67 @@ class Docker:
     def pg(self, postgres, query, deadline):
         return self.read("exec", postgres.id, "psql", "-XAt", "-F", "|", "-v", "ON_ERROR_STOP=1",
                          "-U", "postgres", "-d", self.database, "-c", query, deadline=deadline)
+
+    def postgres_generation(self, postgres, deadline):
+        def host():
+            return parse_postgres_host(
+                self.read("container", "inspect", "--format", PG_INSPECT_FORMAT, postgres.id, deadline=deadline),
+                target=postgres.id, image=postgres.image, project=self.project,
+            )
+
+        before = host()
+        inside = self.read("exec", postgres.id, "/bin/sh", "-ec", INSIDE_PROBE, "identity", deadline=deadline)
+        require(INSIDE_ID.fullmatch(inside) and before == host(), "PostgreSQL changed while attesting its generation")
+        return PostgresGeneration(before, inside)
+
+    def postgres_restart_ready(self, postgres, previous, pair, deadline):
+        try:
+            current = self.postgres_generation(postgres, deadline)
+            if not certifies_restart(previous, current, pair):
+                return False
+            if self.pg(postgres, "SELECT 1", deadline) != "1":
+                return False
+            return self.postgres_generation(postgres, deadline) == current
+        except (ValueError, OSError, CaptureError, subprocess.SubprocessError):
+            return False
+
+    def verify_postgres_timeout(self, postgres, deadline):
+        result = self.read("exec", postgres.id, "/bin/sh", "-ec", PG_TIMEOUT_PROBE, "tiding-timeout-probe",
+                           deadline=deadline)
+        require(result == PG_TIMEOUT_RECEIPT, "pinned PostgreSQL timeout cannot exec the direct reader")
+
+    def open_postgres_gate(self, postgres, deadline):
+        def open_once():
+            gate = "/tmp/.tiding-backup-pg-" + secrets.token_hex(16)
+            opened = self.read("exec", postgres.id, "/bin/sh", "-ec", PG_CREATE_GATE, "gate", gate,
+                               deadline=deadline)
+            require(opened == "opened:" + gate, "PostgreSQL backup admission could not be established")
+            return gate
+
+        # Probe both real helper operations on an independent, single-use
+        # path while all writers are still ready. A minimized PostgreSQL
+        # image without rmdir (or a filesystem that denies it) must fail
+        # before STOP, not during recovery from another fault.
+        probe = open_once()
+        require(self.revoke_postgres_gate(postgres, probe, deadline) is True,
+                "PostgreSQL backup admission could not be positively revoked")
+        return open_once()
+
+    def revoke_postgres_gate(self, postgres, gate, deadline):
+        require(PG_GATE.fullmatch(gate), "invalid PostgreSQL backup admission path")
+        try:
+            outcome = self.read("exec", postgres.id, "/bin/sh", "-ec", PG_REVOKE_GATE, "gate", gate,
+                                deadline=deadline)
+            if outcome == "revoked:" + gate:
+                return True
+            if outcome == "not-revoked:" + gate:
+                return False  # absence is not evidence that we won admission
+        except (OSError, ValueError, CaptureError, subprocess.SubprocessError):
+            pass
+        return None  # includes a revoked gate whose positive receipt was lost
+
+    def discard_postgres_gate(self, postgres, gate):
+        self.revoke_postgres_gate(postgres, gate, time.monotonic_ns() + 2 * NS)
 
     def prove_ready(self, original, ingress, deadline):
         exact = (*original, ingress)
@@ -273,8 +375,8 @@ class Docker:
             results = tuple(run(argv) for argv in argv_rows)
         return all(results)
 
-    def arm_stops(self, rows, ingress, deadline):
-        owner = StopAuthority(self.socket_path, tuple(row.id for row in rows), ingress.id)
+    def arm_stops(self, rows, ingress, deadline, *, postgres):
+        owner = StopAuthority(self.socket_path, tuple(row.id for row in rows), ingress.id, postgres.id)
         try:
             owner.arm(deadline)
         except (StopAuthorityError, OSError, ValueError) as exc:
@@ -285,11 +387,12 @@ class Docker:
     def start(self, rows, *, deadline):
         return self.transition([("start", row.id) for row in rows], deadline)
 
-    def capture(self, postgres, stage, plan, cutoff, settle_deadline, peer, fault=None, *, remote=False):
-        """Run bounded readers and require completion from the in-container wrappers.
+    def capture(self, postgres, stage, plan, cutoff, settle_deadline, peer, fault=None, *, remote=False, stop_authority=None,
+                postgres_gate, postgres_generation):
+        """Run bounded readers and settle them before resuming the writers.
 
-        A timeout/disconnect is not positive settlement. The caller must not
-        resume writer containers when any reader's terminal state is ambiguous.
+        An archive reader without its wrapper receipt can be fenced by the
+        daemon removing its exact helper. A disconnect alone proves nothing.
         """
         # Fsync or scheduling can spend the final capture budget before the
         # first reader dispatch. That path is positive nondispatch, never an
@@ -297,21 +400,20 @@ class Docker:
         remaining = (cutoff - time.monotonic_ns()) // NS - 3
         if remaining < 1:
             return (True, False)
+        require(PG_GATE.fullmatch(postgres_gate) and INSIDE_ID.fullmatch(postgres_generation.inside),
+                "invalid PostgreSQL backup admission scope")
         label = "tiding-backup-" + plan.backup_id.lower()
         corpus = (
-            (stage / "postgres.dump", ("exec", postgres.id, "/bin/sh", "-ec", DUMP_SCRIPT,
-                                      "dump", self.database, str(remaining))),
-            (stage / "attachments.tar.gz", ("run", "--rm", "--pull=never", "--name", label,
-                                           "--network=none", "--read-only",
-                                           "--mount", f"type=volume,source={self.volume},target=/files,readonly,volume-nocopy",
-                                           "--entrypoint", "/bin/sh", postgres.image,
-                                           "-ec", ARCHIVE_SCRIPT, "archive", str(remaining))),
+            (stage / "postgres.dump", ("/bin/sh", "-ec", DUMP_SCRIPT,
+                                      "dump", self.database, str(remaining), postgres_gate, postgres_generation.inside)),
+            (stage / "attachments.tar.gz", None),
         )
         if fault == "hang":
             # A real in-container reader hangs until its independent process
             # deadline. A synthetic delayed return cannot verify that path.
-            corpus = ((corpus[0][0], ("exec", postgres.id, "/bin/sh", "-ec",
-                                     LAB_HANG_SCRIPT, "hang", str(remaining))), corpus[1])
+            corpus = ((corpus[0][0], ("/bin/sh", "-ec",
+                                     LAB_HANG_SCRIPT, "hang", self.database, str(remaining), postgres_gate,
+                                     postgres_generation.inside)), corpus[1])
         corrupt = fault == "capture-corrupt"
         channel = None
         if remote:
@@ -320,8 +422,7 @@ class Docker:
             except (CaptureError, OSError):
                 return (True, False)  # no reader was launched
 
-        def read_payload(spec):
-            path, argv = spec
+        def read_stream(path, argv, stream_deadline):
             if time.monotonic_ns() >= cutoff or peer_lost(peer):
                 return (True, False)  # command positively never issued by this worker
             try:
@@ -352,7 +453,7 @@ class Docker:
                             selector.register(proc.stdout, selectors.EVENT_READ, "data")
                             selector.register(proc.stderr, selectors.EVENT_READ, "status")
                             while selector.get_map():
-                                remaining = (settle_deadline - time.monotonic_ns()) / NS
+                                remaining = (stream_deadline - time.monotonic_ns()) / NS
                                 if remaining <= 0:
                                     proc.kill()
                                     hard_timeout = True
@@ -372,7 +473,7 @@ class Docker:
                                                 saved = output.write(chunk) == len(chunk)
                                             except (OSError, CaptureError):
                                                 saved = False
-                        wait_left = max(0.01, (settle_deadline - time.monotonic_ns()) / NS)
+                        wait_left = max(0.01, (stream_deadline - time.monotonic_ns()) / NS)
                         try:
                             code = proc.wait(timeout=wait_left)
                         except subprocess.TimeoutExpired:
@@ -395,6 +496,109 @@ class Docker:
                 # Popen failure (fork/pipe/exec) is distinct from losing an
                 # already launched Docker client's terminal reader proof.
                 return (not launched or settled, False)
+
+        def read_postgres(path, argv):
+            if time.monotonic_ns() >= cutoff or peer_lost(peer):
+                return True, False
+            try:
+                output = (channel.output(path.name) if channel is not None else
+                          open("/dev/full", "wb", buffering=0) if fault == "write-failure" else new_output(path))
+            except OSError:
+                return True, False
+            settled, attempted = False, False
+            try:
+                with output:
+                    reader = PostgresReader(self.socket_path, postgres.id)
+                    target = reader.prepare(argv, min(cutoff, time.monotonic_ns() + 5 * NS))
+                    if target is None or time.monotonic_ns() >= cutoff or peer_lost(peer):
+                        return True, False
+                    if stop_authority is not None:
+                        stop_authority.watch_exec(postgres.id, target)
+                    saved, count = True, 0
+
+                    def consume(block):
+                        nonlocal count, saved
+                        count += len(block)
+                        if count > self.max_capture_bytes or time.monotonic_ns() >= cutoff or peer_lost(peer):
+                            saved = False
+                        if saved:
+                            try:
+                                if output.write(block) != len(block):
+                                    saved = False
+                            except (OSError, CaptureError):
+                                saved = False
+
+                    def reconcile(target, deadline):
+                        completed = (stop_authority.completed_exec if stop_authority is not None
+                                     else lambda *_: False)
+                        revoked = None
+                        while time.monotonic_ns() < deadline:
+                            if completed(target, time.monotonic_ns()):
+                                return True
+                            if revoked is not False:
+                                revoked = self.revoke_postgres_gate(
+                                    postgres, postgres_gate, min(deadline, time.monotonic_ns() + 2 * NS),
+                                )
+                                if revoked is True:
+                                    return True
+                            pair = stop_authority.postgres_restart() if stop_authority is not None else None
+                            if pair is not None and self.postgres_restart_ready(
+                                    postgres, postgres_generation, pair, min(deadline, time.monotonic_ns() + 2 * NS)):
+                                # A delayed reader in the new generation cannot
+                                # consume its old, generation-bound gate either.
+                                return True
+                            remaining = (deadline - time.monotonic_ns()) / NS
+                            if remaining > 0:
+                                time.sleep(min(.1, remaining))
+                        return completed(target, deadline)
+
+                    # Read only within the capture window (plus a short
+                    # drain for the wrapper receipt), but keep waiting for
+                    # independent recovery proof in the emergency window.
+                    # Leave a tail for exact writer START and readiness.
+                    drain_until = min(cutoff + 3 * NS, settle_deadline)
+                    writer_reserve = min(WRITER_RETURN_RESERVE_NS, (settle_deadline - drain_until) // 2)
+                    proof_until = settle_deadline - writer_reserve
+                    attempted = True
+                    settled, valid = reader.stream(target, drain_until, proof_until, consume, reconcile)
+                    if settled and valid and saved and count > 0:
+                        if channel is None:
+                            output.flush()
+                            os.fsync(output.fileno())
+                        return True, True
+                    return settled, False
+            except (OSError, CaptureError, StopAuthorityError):
+                return not attempted or settled, False
+
+        def read_payload(spec):
+            path, argv = spec
+            if argv is not None:
+                return read_postgres(path, argv)
+            # Do not let the CLI combine a lost CREATE/START into one opaque
+            # outcome. CREATE cannot launch a reader; only this worker can
+            # issue one attached START for the newly issued full ID.
+            now = time.monotonic_ns()
+            if now >= cutoff or peer_lost(peer):
+                return (True, False)
+            authority = ArchiveReader(self.socket_path, plan.state_dir, self.project, self.volume)
+            target = authority.prepare(label, postgres.image, ARCHIVE_SCRIPT, remaining,
+                                       min(cutoff, now + 5 * NS))
+            if target is None:
+                return (True, False)  # CREATE alone cannot start the archive
+            settled, valid = False, False
+            try:
+                # Reserve time for positive Engine removal if the attached
+                # START lost its reply, instead of waiting away that budget.
+                settled, valid = read_stream(path, ("start", "--attach", target),
+                                             min(cutoff + 3 * NS, settle_deadline - 2 * NS))
+            except Exception:
+                # An unexpected error after CREATE may hide an issued START.
+                # Preserve the opportunity to prove settlement by removal.
+                pass
+            finally:
+                removed = authority.remove(target, min(settle_deadline, time.monotonic_ns() + 5 * NS),
+                                           name=label)
+            return (settled or removed, valid and removed)
 
         outcomes = dispatch_when_ready(corpus, read_payload, on_worker_error=lambda _spec: (False, False))
         if outcomes is None:
@@ -511,7 +715,7 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
         metadata, expected_schemas = load_metadata(rows, prepared_by)
         require(all(row.status == "running" and row.image == pinned_images[name]
                     for name, items in rows.items() for row in items), "running images differ from the approved release")
-        docker.verify_resources(rows, prepared_by)
+        docker.verify_resources(rows, prepared_by, state_dir=plan.state_dir)
         for service in WRITERS:
             revision = docker.read("image", "inspect", "--format",
                                    '{{index .Config.Labels "org.opencontainers.image.revision"}}',
@@ -537,8 +741,13 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                 and disk.f_favail >= 8, "capture free-space check failed")
         docker.prove_ready(authors, ingress, prepared_by)
         require(not peer_lost(peer), "backup source disconnected before stop")
-        authority = docker.arm_stops(authors, ingress, prepared_by)
+        authority = docker.arm_stops(authors, ingress, prepared_by, postgres=postgres)
         cleanup.callback(authority.close)
+        authority.watch_postgres_generation()
+        postgres_generation = docker.postgres_generation(postgres, prepared_by)
+        docker.verify_postgres_timeout(postgres, prepared_by)
+        postgres_gate = docker.open_postgres_gate(postgres, prepared_by)
+        cleanup.callback(docker.discard_postgres_gate, postgres, postgres_gate)
         require(not peer_lost(peer), "capture caller disconnected while arming STOP proof")
         plan.staging_dir.mkdir(mode=0o700)
         started = time.monotonic_ns()
@@ -548,7 +757,7 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                                 plan.staging_dir, started, started + plan.budget_ns - plan.restart_reserve_ns,
                                 started + plan.budget_ns)
         cutoff, budget = record.capture_deadline_ns, record.recovery_deadline_ns
-        settle_deadline = budget + 30 * NS
+        settle_deadline = budget + EMERGENCY_RECOVERY_NS
         proofs = ()
         durable_stop_proof = True
         start_replies_ok = True
@@ -596,7 +805,9 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
             mark_phase(journal, record, "capturing", snapshot_at=snapshot_at)
             readers_settled = False  # an unexpected exception is not proof of reader exit
             readers_settled, pair_ok = docker.capture(postgres, plan.staging_dir, plan, cutoff,
-                                                      settle_deadline, peer, fault, remote=stage_remote)
+                                                      settle_deadline, peer, fault, remote=stage_remote,
+                                                      stop_authority=authority, postgres_gate=postgres_gate,
+                                                      postgres_generation=postgres_generation)
             pair_ok = pair_ok and time.monotonic_ns() < cutoff and not peer_lost(peer)
         finally:
             # The independent owner continues even after losing its caller.
@@ -653,7 +864,9 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                         try:
                             post = time.monotonic_ns() + 30 * NS
                             actual = load_metadata(docker.inventory(post), post)
-                            authorized = actual == (metadata, expected_schemas) and not peer_lost(peer)
+                            authorized = (actual == (metadata, expected_schemas)
+                                          and docker.postgres_generation(postgres, post) == postgres_generation
+                                          and not peer_lost(peer))
                         except Exception:
                             authorized = False
                     phase = "confirmed" if authorized else (

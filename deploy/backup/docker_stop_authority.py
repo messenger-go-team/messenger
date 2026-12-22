@@ -128,13 +128,21 @@ def bounded_body(response):
 
 
 class StopAuthority:
-    def __init__(self, socket_path, targets, ingress):
+    def __init__(self, socket_path, targets, ingress, postgres=None):
         require(bool(targets) and len(targets) == len(set(targets))
                 and all(FULL_ID.fullmatch(target) for target in (*targets, ingress))
-                and ingress not in targets, "invalid Docker STOP scope")
+                and ingress not in targets and (postgres is None or (
+                    FULL_ID.fullmatch(postgres) and postgres not in (*targets, ingress))),
+                "invalid Docker STOP scope")
         self.path = socket_path
         self.targets = tuple(targets)
         self.ingress = ingress
+        self.postgres = postgres
+        self._watched_exec = None
+        self._exec_die = False
+        self._pg_generation_since = None
+        self._pg_die_at = None
+        self._pg_restart = None
         self._changed = threading.Condition()
         self._markers = set()
         self._sent_at = {}
@@ -154,7 +162,10 @@ class StopAuthority:
                 return response.status, bounded_body(response)
 
     def _receive_events(self, deadline):
-        filters = {"type": ["container"], "container": [*self.targets, self.ingress]}
+        containers = [*self.targets, self.ingress]
+        if self.postgres is not None:
+            containers.append(self.postgres)
+        filters = {"type": ["container"], "container": containers}
         uri = ROOT + "/events?" + urlencode({"filters": json.dumps(filters, separators=(",", ":"))})
         try:
             with UnixConnection(self.path, remaining(deadline)) as conn:
@@ -203,7 +214,46 @@ class StopAuthority:
                     self._markers.add((exec_id, action))
             elif target in self._sent_at and action == "stop" and timestamp >= self._sent_at[target]:
                 self._events.add(target)
+            elif (target == self.postgres and self._pg_generation_since is not None
+                  and timestamp >= self._pg_generation_since and action in ("die", "start")):
+                if action == "die" and (self._pg_die_at is None or timestamp > self._pg_die_at):
+                    if self._pg_restart is None or timestamp > self._pg_restart[1]:
+                        self._pg_die_at = timestamp
+                        self._pg_restart = None
+                elif action == "start" and self._pg_restart is None and (
+                        self._pg_die_at is not None and timestamp > self._pg_die_at):
+                    self._pg_restart = self._pg_die_at, timestamp
+            elif (target == self.postgres and action == "exec_die" and self._watched_exec is not None):
+                attributes = actor.get("Attributes")
+                watched, since = self._watched_exec
+                # An externally signaled wrapper may orphan pg_dump. Only
+                # normal statuses reserved by the fixed wrapper prove it
+                # waited for the reader, or refused before launching one.
+                # https://github.com/moby/moby/blob/docker-v29.1.3/daemon/monitor.go
+                if (type(attributes) is dict and attributes.get("execID") == watched and timestamp >= since
+                        and attributes.get("exitCode") in ("0", "78", "79")):
+                    self._exec_die = True
             self._changed.notify_all()
+
+    def watch_exec(self, target, exec_id):
+        with self._changed:
+            require(self._armed and target == self.postgres and FULL_ID.fullmatch(exec_id)
+                    and self._watched_exec is None, "invalid PostgreSQL exec evidence scope")
+            self._watched_exec = (exec_id, time.time_ns())
+
+    def watch_postgres_generation(self):
+        with self._changed:
+            require(self._armed and self.postgres is not None and self._pg_generation_since is None,
+                    "invalid PostgreSQL generation proof scope")
+            self._pg_generation_since = time.time_ns()
+
+    def postgres_restart(self):
+        with self._changed:
+            return self._pg_restart
+
+    def completed_exec(self, exec_id, deadline):
+        return self._wait(lambda: self._watched_exec is not None and
+                          self._watched_exec[0] == exec_id and self._exec_die, deadline)
 
     def _wait(self, predicate, deadline):
         with self._changed:

@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import errno
 import json
 import os
@@ -14,10 +14,12 @@ from unittest.mock import MagicMock, patch
 
 from capture_coordinator import CaptureError, CapturePlan, read_journal_entry
 from docker_stop_authority import StopProof
+from postgres_generation import HostGeneration, INSIDE_PROBE, PostgresGeneration
 from production_adapter import parse_container_inspect
 from runtime_capture import (
-    CaptureRuntimeError, Docker, INVENTORY, NS, SETTLED, clear_recovered_stage,
-    prune_recovered_stages, take_snapshot,
+    CaptureRuntimeError, Docker, DUMP_SCRIPT, INVENTORY, LAB_HANG_SCRIPT, NS, PG_CREATE_GATE, PG_REVOKE_GATE,
+    PG_TIMEOUT_PROBE, PG_TIMEOUT_RECEIPT,
+    SETTLED, clear_recovered_stage, prune_recovered_stages, take_snapshot,
 )
 
 
@@ -25,6 +27,9 @@ IDENTIFIER = "20261221T140000Z-0123456789abcdef"
 BOOT = "12345678-0000-0000-0000-123456789abc"
 APP = "b" * 40
 IMAGE = "sha256:" + "f" * 64
+PG_GATE = "/tmp/.tiding-backup-pg-" + "7" * 32
+GENERATION = PostgresGeneration(HostGeneration(55, 100), "pid:[101]/19")
+NEW_GENERATION = PostgresGeneration(HostGeneration(56, 300), "pid:[102]/29")
 
 
 @dataclass(frozen=True)
@@ -57,7 +62,7 @@ class Lifecycle:
         self.events.append("inventory")
         return self.rows
 
-    def verify_resources(self, rows, deadline):
+    def verify_resources(self, rows, deadline, *, state_dir=None):
         self.events.append("volumes")
 
     def read(self, *args, deadline):
@@ -78,9 +83,34 @@ class Lifecycle:
     def exited(self):
         return bool(self.stopped)
 
-    def arm_stops(self, rows, ingress, deadline):
+    def postgres_generation(self, postgres, deadline):
+        return GENERATION
+
+    def watch_postgres_generation(self):
+        pass
+
+    def postgres_restart(self):
+        return None
+
+    def verify_postgres_timeout(self, postgres, deadline):
+        pass
+
+    def open_postgres_gate(self, postgres, deadline):
+        self.events.append("open-pg-gate")
+        return PG_GATE
+
+    def discard_postgres_gate(self, postgres, gate):
+        self.events.append("discard-pg-gate")
+
+    def arm_stops(self, rows, ingress, deadline, *, postgres):
         self.original = tuple(row.id for row in rows)
         return self
+
+    def watch_exec(self, target, exec_id):
+        assert target == self.rows["postgres"][0].id and len(exec_id) == 64
+
+    def completed_exec(self, exec_id, deadline):
+        return False
 
     def stop(self, grace, request_deadline, proof_deadline):
         self.stopped.update(self.original)
@@ -108,7 +138,7 @@ class Lifecycle:
         return tuple(Container(row.id, row.service, status="exited" if row.id in self.stopped else "running")
                      for entries in self.rows.values() for row in entries if row.id in ids)
 
-    def capture(self, postgres, stage, plan, cutoff, settle_deadline, peer, fault, *, remote=False):
+    def capture(self, postgres, stage, plan, cutoff, settle_deadline, peer, fault, *, remote=False, stop_authority=None, postgres_gate, postgres_generation):
         self.events.append("capture")
         return self.settle_capture, self.valid_capture
 
@@ -136,7 +166,7 @@ class TestStandaloneCapture(unittest.TestCase):
         self.wh = Lifecycle()
         self.expected_schemas = {"auth": 3, "history": 12}
 
-    def capture(self, peer=None, metadata=None):
+    def capture(self, peer=None, metadata=None, deadline_notice=lambda: None):
         with patch("runtime_capture.subprocess.run", return_value=subprocess.CompletedProcess(
             [], 0, stdout=b"pg_restore (PostgreSQL) 18.7\n",
         )):
@@ -144,8 +174,343 @@ class TestStandaloneCapture(unittest.TestCase):
                 self.wh, self.plan, metadata or (lambda _rows, _deadline: ({"app_sha": APP}, self.expected_schemas)),
                 {name: IMAGE for name in INVENTORY},
                 min_free=1, grace=1, peer=peer, preflight_release=lambda: True,
-                deadline_notice=lambda: None, restore_tool=Path("/bin/false"),
+                deadline_notice=deadline_notice, restore_tool=Path("/bin/false"),
             )
+
+    def local_timeout_driver(self, *, exec_target=True):
+        binary = self.root / ("direct-busybox" if exec_target else "stand-in-supervisor")
+        binary.write_text('#!/bin/sh\n[ "$1" = timeout ] || exit 78\nshift 4\n'
+                          + ('exec "$@"\n' if exec_target else '"$@"\nexit $?\n'))
+        binary.chmod(0o700)
+        return binary
+
+    def test_unverified_timeout_preflight_never_stops_writers(self):
+        with patch.object(self.wh, "verify_postgres_timeout",
+                          side_effect=CaptureRuntimeError("timeout cannot exec the direct reader")):
+            with self.assertRaisesRegex(CaptureRuntimeError, "timeout cannot exec"):
+                self.capture()
+        self.assertNotIn("stop", self.wh.events)
+        self.assertNotIn("capture", self.wh.events)
+        self.assertFalse(self.plan.staging_dir.exists())
+
+    def test_pinned_timeout_preflight_and_child_signal_are_distinct_from_a_supervisor(self):
+        gate = self.root / "private-gate"
+        queried = self.root / "pg-dump-launched"
+        pg_dump = self.root / "pg_dump"
+        pg_dump.write_text('#!/bin/sh\n: > "$TEST_MARKER"\nexit "$TEST_CHILD_STATUS"\n')
+        pg_dump.chmod(0o700)
+        env = os.environ | {"PATH": str(self.root) + ":/usr/bin:/bin", "POSTGRES_DB": "tiding_lab_review",
+                            "POSTGRES_USER": "postgres", "TEST_MARKER": str(queried)}
+
+        def run(script, driver, *args, status="137"):
+            return subprocess.run(
+                ("/bin/sh", "-ec", script.replace("/bin/busybox", str(driver)), "gate", *map(str, args)),
+                env=env | {"TEST_CHILD_STATUS": status}, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                timeout=2, check=False,
+            )
+
+        direct = self.local_timeout_driver()
+        wrong = self.local_timeout_driver(exec_target=False)
+        inside = run(INSIDE_PROBE, direct).stdout.decode().strip()
+        verified = run(PG_TIMEOUT_PROBE, direct)
+        self.assertEqual((verified.returncode, verified.stdout), (0, (PG_TIMEOUT_RECEIPT + "\n").encode()))
+        refused = run(PG_TIMEOUT_PROBE, wrong)
+        self.assertEqual((refused.returncode, refused.stdout), (78, b""))
+
+        gate.mkdir()
+        refused = run(DUMP_SCRIPT, wrong, "tiding_lab_review", "2", gate, inside)
+        self.assertEqual((refused.returncode, refused.stderr), (78, SETTLED))
+        self.assertFalse(queried.exists())
+
+        for code in ("137", "143"):
+            with self.subTest(code=code):
+                gate.mkdir()
+                failed = run(DUMP_SCRIPT, direct, "tiding_lab_review", "2", gate, inside, status=code)
+                self.assertEqual((failed.returncode, failed.stderr), (79, SETTLED))
+                self.assertTrue(queried.exists())
+                queried.unlink()
+
+        # The lab hang uses the same direct timeout setup. Model the
+        # watchdog's terminal status without a Docker fault injection.
+        sleep = self.root / "sleep"
+        sleep.write_text('#!/bin/sh\n[ "$1" = 3600 ] || exit 78\nexit 137\n')
+        sleep.chmod(0o700)
+        gate.mkdir()
+        bounded = run(LAB_HANG_SCRIPT, direct, "tiding_lab_review", "2", gate, inside)
+        self.assertEqual((bounded.returncode, bounded.stderr), (79, SETTLED))
+
+    def test_failed_gate_preflight_has_no_writer_stop_or_pg_start(self):
+        with patch.object(self.wh, "open_postgres_gate", side_effect=CaptureRuntimeError("gate unavailable")):
+            with self.assertRaisesRegex(CaptureRuntimeError, "gate unavailable"):
+                self.capture()
+        self.assertNotIn("stop", self.wh.events)
+        self.assertNotIn("capture", self.wh.events)
+        self.assertFalse(self.plan.staging_dir.exists())
+
+    def test_cancelled_gate_prevents_delayed_pg_dump_even_if_daemon_did_start_shell(self):
+        gate = self.root / "private-gate"
+        queried = self.root / "pg-dump-launched"
+        pg_dump = self.root / "pg_dump"
+        pg_dump.write_text('#!/bin/sh\n: > "$TEST_MARKER"\n')
+        pg_dump.chmod(0o700)
+        env = os.environ | {"PATH": str(self.root) + ":/usr/bin:/bin", "POSTGRES_DB": "tiding_lab_review",
+                            "POSTGRES_USER": "postgres", "TEST_MARKER": str(queried)}
+
+        direct = self.local_timeout_driver()
+
+        def run(script, *args):
+            script = script.replace("/bin/busybox", str(direct))
+            return subprocess.run(("/bin/sh", "-ec", script, "gate", *map(str, args)), env=env,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+
+        opened = run(PG_CREATE_GATE, gate)
+        self.assertEqual(opened.returncode, 0)
+        self.assertEqual(opened.stdout, f"opened:{gate}\n".encode())
+        self.assertEqual(gate.stat().st_mode & 0o777, 0o700)
+        revoked = run(PG_REVOKE_GATE, gate)
+        self.assertEqual(revoked.stdout, f"revoked:{gate}\n".encode())
+        inside = run(INSIDE_PROBE).stdout.decode().strip()
+        self.assertRegex(inside, r"^pid:\[[0-9]+\]/[0-9]+$")
+        late = run(DUMP_SCRIPT, "tiding_lab_review", "2", gate, inside)
+        self.assertEqual(late.returncode, 78)
+        self.assertEqual(late.stderr, SETTLED)
+        self.assertFalse(queried.exists())
+        self.assertEqual(run(PG_REVOKE_GATE, gate).stdout, f"not-revoked:{gate}\n".encode())
+
+        second_gate = self.root / "private-gate-second"
+        self.assertEqual(run(PG_CREATE_GATE, second_gate).returncode, 0)
+        stale = run(DUMP_SCRIPT, "tiding_lab_review", "2", second_gate, GENERATION.inside)
+        self.assertEqual(stale.returncode, 78)
+        self.assertTrue(second_gate.is_dir())
+        self.assertFalse(queried.exists())
+        admitted = run(DUMP_SCRIPT, "tiding_lab_review", "2", second_gate, inside)
+        self.assertEqual(admitted.returncode, 0)
+        self.assertTrue(queried.exists())
+        self.assertEqual(run(PG_REVOKE_GATE, second_gate).stdout, f"not-revoked:{second_gate}\n".encode())
+
+    def test_opener_requires_real_revoke_probe_before_distinct_reader_admission(self):
+        d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
+                   "unused", "unused", "172.20.0.0/24", 32)
+        pg = self.wh.rows["postgres"][0]
+        scope = "/tmp/.tiding-backup-pg-"
+        paths = (scope + "1" * 32, scope + "2" * 32)
+        now = time.monotonic_ns()
+
+        with (patch("runtime_capture.secrets.token_hex", side_effect=("1" * 32, "2" * 32)),
+              patch.object(d, "read", side_effect=[
+                  "opened:" + paths[0], "revoked:" + paths[0], "opened:" + paths[1],
+              ]) as read):
+            self.assertEqual(d.open_postgres_gate(pg, now + 5 * NS), paths[1])
+            self.assertEqual([(call.args[1], call.args[4], call.args[6]) for call in read.call_args_list],
+                             [(pg.id, PG_CREATE_GATE, paths[0]), (pg.id, PG_REVOKE_GATE, paths[0]),
+                              (pg.id, PG_CREATE_GATE, paths[1])])
+
+        with (patch("runtime_capture.secrets.token_hex", return_value="1" * 32),
+              patch.object(d, "read", side_effect=["opened:" + paths[0], "not-revoked:" + paths[0]]) as read,
+              self.assertRaisesRegex(CaptureRuntimeError, "could not be positively revoked")):
+            d.open_postgres_gate(pg, now + 5 * NS)
+        self.assertEqual(read.call_count, 2)
+
+    def test_gate_preflight_rejects_an_image_without_rmdir_without_launching(self):
+        utilities = self.root / "restricted-utilities"
+        utilities.mkdir()
+        (utilities / "mkdir").symlink_to("/usr/bin/mkdir")
+        gate = self.root / "private-gate"
+        opened = subprocess.run(("/bin/sh", "-ec", PG_CREATE_GATE, "gate", str(gate)),
+                                env={"PATH": str(utilities)}, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, check=False)
+        self.assertNotEqual(opened.returncode, 0)
+        self.assertEqual(opened.stdout, b"")
+        self.assertFalse(gate.exists())
+        self.assertFalse(gate.with_suffix(".probe").exists())
+
+    def test_uncertain_pg_start_recovery_depends_on_positive_revocation(self):
+        d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
+                   "unused", "unused", "172.20.0.0/24", 32)
+        pg = self.wh.rows["postgres"][0]
+        self.plan.staging_dir.mkdir(mode=0o700)
+
+        def lost_upgrade(target, _deadline, _event_deadline, _consume, reconcile):
+            return reconcile(target, time.monotonic_ns() + 50_000_000), False
+
+        for revoked in (True, False, None):
+            with self.subTest(revoked=revoked):
+                now = time.monotonic_ns()
+                with (patch.object(d, "revoke_postgres_gate", return_value=revoked) as revoke,
+                      patch("runtime_capture.PostgresReader.prepare", return_value="b" * 64),
+                      patch("runtime_capture.PostgresReader.stream", side_effect=lost_upgrade),
+                      patch("runtime_capture.ArchiveReader.prepare", return_value=None)):
+                    self.assertEqual((revoked is True, False), d.capture(
+                        pg, self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS,
+                        None, postgres_gate=PG_GATE, postgres_generation=GENERATION,
+                    ))
+                self.assertEqual(revoke.call_args.args[:2], (pg, PG_GATE))
+                (self.plan.staging_dir / "postgres.dump").unlink()
+
+    def test_generation_change_after_otherwise_valid_pair_is_recovery_only(self):
+        with patch.object(self.wh, "postgres_generation", side_effect=[GENERATION, NEW_GENERATION]):
+            with self.assertRaisesRegex(CaptureRuntimeError, "authorized point"):
+                self.capture()
+        self.assertEqual(self.wh.start_calls, [set(self.wh.original)])
+        self.assertEqual(self.phase(), "watchdog_restored")
+        self.assertFalse(self.plan.staging_dir.exists())
+
+    def test_restarted_scope_must_be_attested_and_ready_not_merely_running(self):
+        d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
+                   "unused", "unused", "172.20.0.0/24", 32)
+        pg = self.wh.rows["postgres"][0]
+        deadline = time.monotonic_ns() + 5 * NS
+        with (patch.object(d, "postgres_generation", return_value=NEW_GENERATION) as inspect,
+              patch.object(d, "pg", return_value="1") as query):
+            self.assertTrue(d.postgres_restart_ready(pg, GENERATION, (200, 400), deadline))
+        query.assert_called_once_with(pg, "SELECT 1", deadline)
+        self.assertEqual(inspect.call_count, 2)
+        for new, pair, ready in ((NEW_GENERATION, None, "1"), (GENERATION, (200, 400), "1"),
+                                 (NEW_GENERATION, (310, 400), "1"), (NEW_GENERATION, (200, 400), "0")):
+            with (self.subTest(new=new, pair=pair, ready=ready),
+                  patch.object(d, "postgres_generation", return_value=new),
+                  patch.object(d, "pg", return_value=ready)):
+                self.assertFalse(d.postgres_restart_ready(pg, GENERATION, pair, deadline))
+        with (patch.object(d, "postgres_generation", return_value=NEW_GENERATION),
+              patch.object(d, "pg", side_effect=subprocess.TimeoutExpired("psql", 1))):
+            self.assertFalse(d.postgres_restart_ready(pg, GENERATION, (200, 400), deadline))
+        with (patch.object(d, "postgres_generation", side_effect=[NEW_GENERATION, GENERATION]),
+              patch.object(d, "pg", return_value="1")):
+            self.assertFalse(d.postgres_restart_ready(pg, GENERATION, (200, 400), deadline))
+
+    def test_admitted_pg_unknown_only_restores_four_with_attested_restart(self):
+        d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
+                   "unused", "unused", "172.20.0.0/24", 32)
+        self.wh.capture = d.capture
+
+        def lost_upgrade(target, _deadline, _event_deadline, _consume, reconcile):
+            return reconcile(target, time.monotonic_ns() + 100_000_000), False
+
+        with (patch.object(d, "revoke_postgres_gate", return_value=False),
+              patch.object(self.wh, "postgres_restart", return_value=(200, 400)),
+              patch.object(d, "postgres_generation", return_value=NEW_GENERATION),
+              patch.object(d, "pg", return_value="1"),
+              patch("runtime_capture.PostgresReader.prepare", return_value="b" * 64),
+              patch("runtime_capture.PostgresReader.stream", side_effect=lost_upgrade),
+              patch("runtime_capture.ArchiveReader.prepare", return_value=None)):
+            with self.assertRaisesRegex(CaptureRuntimeError, "authorized point"):
+                self.capture()
+        self.assertEqual(self.wh.start_calls, [set(self.wh.original)])
+        self.assertEqual(self.phase(), "watchdog_restored")
+        self.assertFalse(self.plan.staging_dir.exists())
+
+    def test_positive_direct_child_signal_restores_same_generation_without_publication(self):
+        d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
+                   "unused", "unused", "172.20.0.0/24", 32)
+        self.wh.capture = d.capture
+
+        def completed_child(_target, _deadline, _event_deadline, consume, _reconcile):
+            consume(b"partial dump")
+            return True, False
+
+        with (patch.object(d, "revoke_postgres_gate") as revoke,
+              patch.object(self.wh, "postgres_restart") as restart,
+              patch("runtime_capture.PostgresReader.prepare", return_value="b" * 64),
+              patch("runtime_capture.PostgresReader.stream", side_effect=completed_child),
+              patch("runtime_capture.ArchiveReader.prepare", return_value=None)):
+            with self.assertRaisesRegex(CaptureRuntimeError, "authorized point"):
+                self.capture()
+        revoke.assert_not_called()
+        restart.assert_not_called()
+        self.assertEqual(self.wh.start_calls, [set(self.wh.original)])
+        self.assertFalse(self.wh.stopped)
+        self.assertEqual(self.phase(), "watchdog_restored")
+        self.assertFalse(self.plan.staging_dir.exists())
+
+    def _pg_restart_recovery_timing(self, pg_ready_after):
+        base = time.monotonic_ns()
+        self.plan = replace(self.plan, budget_ns=120 * NS, restart_reserve_ns=35 * NS)
+        d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
+                   "unused", "unused", "172.20.0.0/24", 32)
+        self.wh.capture = d.capture
+
+        class Clock:
+            now = base
+            alarm_at = None
+            alarm = None
+
+            def monotonic_ns(self):
+                return self.now
+
+            def sleep(self, seconds):
+                self.now += round(seconds * NS)
+                if self.alarm_at is not None and self.now >= self.alarm_at:
+                    self.alarm_at = None
+                    self.alarm()
+
+            def timer(self, seconds, callback):
+                def arm():
+                    self.alarm_at = self.now + round(seconds * NS)
+                    self.alarm = callback
+
+                def cancel():
+                    self.alarm_at = None
+
+                return MagicMock(start=arm, cancel=cancel)
+
+        clock = Clock()
+        notices = []
+        ready_at = base + pg_ready_after * NS if pg_ready_after is not None else None
+        restarted = (200, 400) if pg_ready_after is not None else None
+        recovery_query_times = []
+
+        def lost_upgrade(target, drain_until, proof_until, consume, reconcile):
+            self.assertEqual(drain_until, base + 88 * NS)
+            self.assertEqual(proof_until, base + 140 * NS)
+            clock.sleep((drain_until - clock.now) / NS)
+            consume(b"not captureable after cutoff")
+            return reconcile(target, proof_until), False
+
+        def pg_is_ready(_postgres, query, _deadline):
+            self.assertEqual(query, "SELECT 1")
+            recovery_query_times.append(clock.now)
+            return "1" if ready_at is not None and clock.now >= ready_at else "0"
+
+        def mark_ready(writers, ingress, deadline):
+            Lifecycle.prove_ready(self.wh, writers, ingress, deadline)
+            return clock.now
+
+        with (patch("runtime_capture.time", clock),
+              patch("runtime_capture.threading.Timer", side_effect=clock.timer),
+              patch.object(self.wh, "prove_ready", side_effect=mark_ready),
+              patch.object(d, "revoke_postgres_gate", return_value=False),
+              patch.object(self.wh, "postgres_restart", return_value=restarted),
+              patch.object(d, "postgres_generation", return_value=NEW_GENERATION),
+              patch.object(d, "pg", side_effect=pg_is_ready),
+              patch("runtime_capture.PostgresReader.prepare", return_value="b" * 64),
+              patch("runtime_capture.PostgresReader.stream", side_effect=lost_upgrade),
+              patch("runtime_capture.ArchiveReader.prepare", return_value=None)):
+            with self.assertRaisesRegex(CaptureRuntimeError, "authorized point"):
+                self.capture(deadline_notice=lambda: notices.append(clock.now))
+
+        if pg_ready_after is None:
+            self.assertFalse(recovery_query_times)
+            self.assertEqual(self.wh.start_calls, [])
+            self.assertEqual(self.wh.stopped, set(self.wh.original))
+            self.assertEqual(self.phase(), "capturing")
+            self.assertEqual(clock.now, base + 140 * NS)
+            self.assertEqual((self.plan.staging_dir / "postgres.dump").read_bytes(), b"")
+        else:
+            self.assertEqual(recovery_query_times[-1], ready_at)
+            self.assertEqual(self.wh.start_calls, [set(self.wh.original)])
+            self.assertFalse(self.wh.stopped)
+            self.assertFalse(self.plan.staging_dir.exists())
+            self.assertEqual(self.phase(), "watchdog_restored" if pg_ready_after < 120 else "watchdog_restored_late")
+        self.assertEqual(notices, [] if pg_ready_after is not None and pg_ready_after < 120 else [base + 120 * NS])
+
+    def test_restore_writers_after_capture_grace_but_before_nominal_deadline(self):
+        self._pg_restart_recovery_timing(92)
+
+    def test_late_verified_postgres_restores_with_notification_without_publication(self):
+        self._pg_restart_recovery_timing(125)
+
+    def test_unknown_postgres_remains_fenced_after_bounded_emergency_window(self):
+        self._pg_restart_recovery_timing(None)
 
     def test_external_configuration_change_after_stop_is_never_authorized(self):
         observations = iter(("before", "after"))
@@ -204,8 +569,8 @@ class TestStandaloneCapture(unittest.TestCase):
     def test_normal_resumes_before_authorizing(self):
         result = self.capture()
         self.assertEqual(self.wh.events,
-                         ["inventory", "volumes", "all-four-ready", "stop", "capture", "start", "all-four-ready",
-                          "inventory"])
+                         ["inventory", "volumes", "all-four-ready", "open-pg-gate", "stop", "capture", "start",
+                          "all-four-ready", "inventory", "discard-pg-gate"])
         self.assertEqual("confirmed", self.phase())
         self.assertEqual(18, int(result.metadata["runtime"]["postgres_version"].split(".")[0]))
         self.assertTrue(valid_stage(self.plan))
@@ -349,13 +714,95 @@ class TestStandaloneCapture(unittest.TestCase):
         d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
                    "unused", "unused", "172.20.0.0/24", 32)
         self.wh.capture = d.capture
-        with patch("runtime_capture.subprocess.Popen", side_effect=OSError(errno.EAGAIN, "no local child")) as popen:
+        with (patch("runtime_capture.ArchiveReader.prepare", return_value="a" * 64),
+              patch("runtime_capture.ArchiveReader.remove", return_value=True),
+              patch("runtime_capture.subprocess.Popen", side_effect=OSError(errno.EAGAIN, "no local child")) as popen):
             with self.assertRaisesRegex(CaptureRuntimeError, "authorized point"):
                 self.capture()
-        self.assertEqual(popen.call_count, 2)
+        popen.assert_called_once()
         self.assertEqual(len(self.wh.start_calls[0]), 4)
         self.assertFalse(self.wh.stopped)
         self.assertEqual(self.wh.events.count("all-four-ready"), 2)
+        self.assertEqual(self.phase(), "watchdog_restored")
+        self.assertFalse(self.plan.staging_dir.exists())
+
+    def _archive_refused_after_dump(self, *, removable):
+        script = self.root / "capture_cli.py"
+        marker = self.root / "dump-completed"
+        script.write_text(
+            "from pathlib import Path\nimport sys,time\n"
+            "marker = Path(sys.argv[1])\n"
+            "if sys.argv[2] == 'exec':\n"
+            "    sys.stdout.buffer.write(b'complete dump')\n"
+            f"    sys.stderr.buffer.write({SETTLED!r})\n"
+            "    sys.stdout.buffer.flush(); sys.stderr.buffer.flush()\n"
+            "    marker.touch()\n"
+            "else:\n"
+            "    for _ in range(100):\n"
+            "        if marker.exists(): break\n"
+            "        time.sleep(0.01)\n"
+            "    sys.exit(125)\n"
+        )
+        d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
+                   "unused", "unused", "172.20.0.0/24", 32)
+        d.tool = (sys.executable, str(script), str(marker))
+        self.wh.capture = d.capture
+        calls = []
+
+        def engine(_authority, method, uri, _deadline, payload=None):
+            calls.append((method, uri))
+            if method == "POST":
+                self.assertEqual(payload["HostConfig"]["LogConfig"], {"Type": "none"})
+                return 201, json.dumps({"Id": "a" * 64}).encode()
+            self.assertTrue(marker.exists())
+            # No settlement without actual Engine receipt for this ID.
+            return (204, b"") if removable else (404, b"")
+
+        def successful_pg(_target, _deadline, _event_deadline, consume, _event_proof):
+            consume(b"complete dump")
+            marker.touch()
+            return True, True
+
+        begin = time.monotonic_ns()
+        with (patch("runtime_capture.ArchiveReader.request", autospec=True, side_effect=engine),
+              patch("runtime_capture.PostgresReader.prepare", return_value="b" * 64),
+              patch("runtime_capture.PostgresReader.stream", side_effect=successful_pg)):
+            with self.assertRaisesRegex(CaptureRuntimeError, "authorized point"):
+                self.capture()
+        self.assertLess(time.monotonic_ns() - begin, 120 * NS)
+        self.assertTrue(marker.exists())
+        self.assertEqual(calls, [
+            ("POST", "/containers/create?name=tiding-backup-20261221t140000z-0123456789abcdef"),
+            ("DELETE", f"/containers/{'a' * 64}?force=true&v=true"),
+        ])
+        if removable:
+            self.assertEqual(self.wh.start_calls, [set(self.wh.original)])
+            self.assertFalse(self.wh.stopped)
+            self.assertEqual(self.wh.events.count("all-four-ready"), 2)
+            self.assertEqual(self.phase(), "watchdog_restored")
+            self.assertFalse(self.plan.staging_dir.exists())
+        else:
+            self.assertEqual(self.wh.start_calls, [])
+            self.assertEqual(self.wh.stopped, set(self.wh.original))
+            self.assertEqual(self.phase(), "capturing")
+
+    def test_engine_fence_restores_originals_after_archive_start_refusal(self):
+        self._archive_refused_after_dump(removable=True)
+
+    def test_missing_engine_fence_after_archive_start_fails_closed(self):
+        self._archive_refused_after_dump(removable=False)
+
+    def test_create_refusal_can_never_dispatch_archive(self):
+        d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
+                   "unused", "unused", "172.20.0.0/24", 32)
+        self.wh.capture = d.capture
+        with (patch("runtime_capture.ArchiveReader.request", return_value=(500, b"")),
+              patch("runtime_capture.subprocess.Popen", side_effect=OSError(errno.EAGAIN, "no local child")) as popen):
+            with self.assertRaisesRegex(CaptureRuntimeError, "authorized point"):
+                self.capture()
+        popen.assert_not_called()
+        self.assertEqual(self.wh.start_calls, [set(self.wh.original)])
+        self.assertFalse(self.wh.stopped)
         self.assertEqual(self.phase(), "watchdog_restored")
         self.assertFalse(self.plan.staging_dir.exists())
 
@@ -374,7 +821,7 @@ class TestStandaloneCapture(unittest.TestCase):
         with (patch.object(threading.Thread, "start", fail_second),
               patch("runtime_capture.subprocess.Popen") as popen):
             self.assertEqual((True, False), d.capture(
-                self.wh.rows["postgres"][0], self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS, None,
+                self.wh.rows["postgres"][0], self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS, None, postgres_gate=PG_GATE, postgres_generation=GENERATION,
             ))
         self.assertEqual(calls, 2)
         popen.assert_not_called()
@@ -444,7 +891,7 @@ class TestStandaloneCapture(unittest.TestCase):
         now = time.monotonic_ns()
         with patch("runtime_capture.subprocess.Popen") as popen:
             self.assertEqual((True, False),
-                             d.capture(pg, self.plan.staging_dir, self.plan, now, now + 5 * NS, None))
+                             d.capture(pg, self.plan.staging_dir, self.plan, now, now + 5 * NS, None, postgres_gate=PG_GATE, postgres_generation=GENERATION))
             popen.assert_not_called()
 
     def test_readers_prove_completion_even_after_output_size_or_enospc(self):
@@ -457,19 +904,32 @@ class TestStandaloneCapture(unittest.TestCase):
         pg = self.wh.rows["postgres"][0]
         self.plan.staging_dir.mkdir(mode=0o700)
         now = time.monotonic_ns()
-        self.assertEqual((True, False),
-                         d.capture(pg, self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS, None))
-        os.unlink(self.plan.staging_dir / "postgres.dump")
-        os.unlink(self.plan.staging_dir / "attachments.tar.gz")
-        d.max_capture_bytes = 1024 * 1024
-        with patch("runtime_capture.new_output", side_effect=lambda _p: open("/dev/full", "wb", buffering=0)):
+
+        def successful_pg(_target, _deadline, _event_deadline, consume, _event_proof):
+            for _ in range(4):
+                consume(b"x" * 65536)
+            return True, True
+
+        with (patch("runtime_capture.ArchiveReader.prepare", return_value="a" * 64),
+              patch("runtime_capture.ArchiveReader.remove", return_value=True),
+              patch("runtime_capture.PostgresReader.prepare", return_value="b" * 64),
+              patch("runtime_capture.PostgresReader.stream", side_effect=successful_pg)):
             self.assertEqual((True, False),
-                             d.capture(pg, self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS, None))
-        with patch("runtime_capture.new_output", side_effect=OSError("ENOSPC before launch")):
-            with patch("runtime_capture.subprocess.Popen") as popen:
+                             d.capture(pg, self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS,
+                                       None, postgres_gate=PG_GATE, postgres_generation=GENERATION))
+            os.unlink(self.plan.staging_dir / "postgres.dump")
+            os.unlink(self.plan.staging_dir / "attachments.tar.gz")
+            d.max_capture_bytes = 1024 * 1024
+            with patch("runtime_capture.new_output", side_effect=lambda _p: open("/dev/full", "wb", buffering=0)):
                 self.assertEqual((True, False),
-                                 d.capture(pg, self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS, None))
-                popen.assert_not_called()
+                                 d.capture(pg, self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS,
+                                       None, postgres_gate=PG_GATE, postgres_generation=GENERATION))
+            with patch("runtime_capture.new_output", side_effect=OSError("ENOSPC before launch")):
+                with patch("runtime_capture.subprocess.Popen") as popen:
+                    self.assertEqual((True, False), d.capture(
+                        pg, self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS, None, postgres_gate=PG_GATE, postgres_generation=GENERATION,
+                    ))
+                    popen.assert_not_called()
 
 
 def valid_stage(plan):
