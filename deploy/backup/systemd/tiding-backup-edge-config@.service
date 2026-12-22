@@ -1,0 +1,21 @@
+[Unit]
+Description=Read-only attestation of the fixed outer Nginx
+After=docker.service
+
+[Service]
+Type=exec
+User=root
+Group=root
+UMask=0077
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/bin/python3 -B /opt/tiding-backup/active_config.py edge-socket
+RuntimeMaxSec=25s
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=true
+NoNewPrivileges=true
+RestrictAddressFamilies=AF_UNIX
+StateDirectory=tiding-backup/edge
+StateDirectoryMode=0700

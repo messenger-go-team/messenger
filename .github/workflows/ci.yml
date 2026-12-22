@@ -29,6 +29,9 @@ jobs:
       - name: Test release and backup guards
         run: python3 -m unittest discover -s deploy/production -p 'test_*.py'
 
+      - name: Test backup tooling
+        run: python3 -m unittest discover -s deploy/backup -p 'test_*.py'
+
       - name: Validate Compose without production secrets
         env:
           POSTGRES_PASSWORD: test-only
