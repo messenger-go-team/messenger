@@ -54,11 +54,10 @@ paths:
                 oneOf:
                   - allOf:
                       - $ref: './auth.yaml#/paths/~1contacts/get/responses/200/content/application~1json/schema'
-                      - not:
-                          type: object
-                          required: [origins_included]
-                          properties:
-                            origins_included: {}
+                      - type: object
+                        additionalProperties: false
+                        properties:
+                          contacts: {}
                   - $ref: '#/components/schemas/ContactsWithOrigin'
         '401':
           $ref: '#/components/responses/Unauthorized'

@@ -137,6 +137,8 @@ examples(json(response(get, "200")), [
   { contacts: [user], origins_included: true },
   { contacts: [{ ...user, origin: "unknown" }], origins_included: true },
   { contacts: [], origins_included: false },
+  { contacts: [], blocked_by: [b] },
+  { contacts: [user], blocked_by: [b] },
 ]);
 examples(get.parameters[0].schema, ["true"], [true, "1", "false", "True", ["true", "true"]]);
 examples(requestSchema(setPolicy), [{ mode: "all" }, { mode: "manual_contacts" }], [
