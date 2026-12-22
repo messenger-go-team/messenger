@@ -3,7 +3,7 @@
 // docs/qa/contact-privacy-scenarios.md.
 const assert = require("node:assert/strict");
 
-module.exports = ({ validateDecision, validateRead, examples, user, secondUserId, canonicalID }) => {
+module.exports = ({ validateAuthWire, validateRead, examples, user, secondUserId, canonicalID }) => {
   const absent = "absent";
   const directions = [[], ["A-blocks-B"], ["B-blocks-A"], ["A-blocks-B", "B-blocks-A"]];
   const accounts = [[true, true], [true, false], [false, true], [false, false]];
@@ -22,9 +22,10 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
     deny: "forbidden",
   };
 
+  const policyHeaders = { "Content-Type": "application/json", "Cache-Control": "private, no-store" };
   // Transport admission only: none of these outcomes proves a commit.
   function authResult(response) {
-    if (response?.inBudget !== true || response.status !== 200 || !validateDecision(response.body)) {
+    if (response?.inBudget !== true || response.status !== 200 || !validateAuthWire(response)) {
       return "temporarily_unavailable";
     }
     const { decision, post_commit_contact } = response.body;
@@ -42,7 +43,7 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
             const state = { mode, recipientOrigin, blocks, senderExists, recipientExists, senderOrigin, existingChat };
             const expected = blocks.length || !senderExists || !recipientExists ? "deny" : unblocked;
             const answer = examples[expected].value;
-            assert.equal(authResult({ status: 200, inBudget: true, body: answer }), outcomes[expected],
+            assert.equal(authResult({ status: 200, inBudget: true, headers: policyHeaders, body: answer }), outcomes[expected],
               JSON.stringify(state));
             distribution[expected]++;
             policyCases++;
@@ -54,14 +55,37 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
   assert.equal(policyCases, 576);
   assert.deepEqual(distribution, { allWithoutContact: 6, allowWithoutAuto: 18, deny: 552 });
   const allow = examples.allWithoutContact.value;
+  const reply = { status: 200, inBudget: true, headers: policyHeaders, body: allow };
+  for (const headers of [
+    { "cOnTeNt-TyPe": "Application/JSON; charset=utf-8", "CACHE-CONTROL": "private, no-store" },
+    [["CONTENT-TYPE", 'application/json; charset="utf-8"; profile="v1, stable"'],
+      ["cache-control", "private, no-store"]],
+  ]) {
+    assert.equal(authResult({ ...reply, headers }), "allow_with_post_commit_hint");
+  }
   for (const response of [
-    undefined, null, {}, { status: 200, inBudget: true }, { status: 200, inBudget: true, body: undefined },
-    { status: 200, inBudget: true, body: null }, { status: 200, inBudget: true, body: {} },
-    { status: 200, inBudget: false, body: allow }, { status: 200, body: allow },
-    { status: 200, inBudget: true, body: { decision: "unknown" } },
-    { status: 200, inBudget: true, body: { decision: "allow", version: 2 } },
-    { status: 200, inBudget: true, body: { decision: "allow", post_commit_contact: {} } },
-    ...[201, 202, 204, 401, 403, 422, 500, 503].map((status) => ({ status, inBudget: true, body: allow })),
+    undefined, null, {}, { ...reply, body: undefined }, { ...reply, body: null }, { ...reply, body: {} },
+    { ...reply, inBudget: false }, { ...reply, inBudget: undefined },
+    { ...reply, body: { decision: "unknown" } },
+    { ...reply, body: { decision: "allow", version: 2 } },
+    { ...reply, body: { decision: "allow", post_commit_contact: {} } },
+    ...[201, 202, 204, 401, 403, 422, 500, 503].map((status) => ({ ...reply, status })),
+    ...[
+      undefined, {}, { "Content-Type": "application/json" }, { "Cache-Control": "private, no-store" },
+      { ...policyHeaders, "Cache-Control": "no-store" },
+      { ...policyHeaders, "Cache-Control": "private, no-store, public" },
+      { ...policyHeaders, "Cache-Control": ["private, no-store", "private, no-store"] },
+      { ...policyHeaders, "cache-control": "private, no-store" },
+      { ...policyHeaders, "Content-Type": ["application/json", "application/json"] },
+      { ...policyHeaders, "Content-Type": "text/plain" },
+      { ...policyHeaders, "Content-Type": "application/json, application/json" },
+      { ...policyHeaders, "Content-Type": "application/json; charset=utf-8, text/plain" },
+      { ...policyHeaders, "Content-Type": "application/json; charset=utf-8; CHARSET=ascii" },
+      { ...policyHeaders, "Content-Type": 'application/json; profile="unfinished' },
+      { ...policyHeaders, "content-type": "application/json" },
+      [...Object.entries(policyHeaders), ["Content-Type", "application/json"]],
+      [...Object.entries(policyHeaders), ["Cache-Control", "private, no-store"]],
+    ].map((headers) => ({ ...reply, headers })),
   ]) {
     assert.equal(authResult(response), "temporarily_unavailable", JSON.stringify(response));
   }
@@ -130,7 +154,9 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
     && first.session === second.session && first.resource === second.resource;
   function refreshAfterSettledWrite(ack, active) {
     if (!sameScope(ack, active)) return "ignore";
-    if (!active.refreshNeeded && ack.outcome !== "success" && ack.outcome !== "unknown") return "none";
+    // HTTP server errors on writes are not proof that no commit occurred.
+    const unknown = ack.outcome === "unknown" || (ack.status >= 500 && ack.status < 600);
+    if (!active.refreshNeeded && ack.outcome !== "success" && !unknown) return "none";
     return active.pendingWrites ? "defer_refresh" : "read_current";
   }
   function canPresentRead(read, active) {
@@ -183,6 +209,12 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
     assert.equal(refreshAfterSettledWrite(unknown, { ...current, generation: 2, minReadGeneration: 3 }),
       "read_current", "earlier GET did not settle the write");
     const writesPending = { ...current, pendingWrites: 1, latestMutation: 2, refreshNeeded: true };
+    for (const status of [500, 502, 503, 504]) {
+      const ambiguous = { ...reject, status };
+      assert.equal(refreshAfterSettledWrite(ambiguous, current), "read_current");
+      assert.equal(refreshAfterSettledWrite(ambiguous, writesPending), "defer_refresh");
+      assert.equal(refreshAfterSettledWrite(ambiguous, { ...current, session: "new-login-B" }), "ignore");
+    }
     for (const ack of [success, unknown, reject]) {
       assert.equal(refreshAfterSettledWrite(ack, writesPending), "defer_refresh");
     }
@@ -190,6 +222,9 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
     assert.equal(canPresentRead(view(oldBody, 2), { ...current, generation: 2 }), false,
       "read predates the required fresh generation, despite matching the last request started");
     assert.equal(recoveryResult(intent, view(newBody), current), "no_write_needed");
+    assert.equal(recoveryResult(intent, { ...view(newBody), headers: {
+      "CONTENT-TYPE": 'APPLICATION/JSON; charset="utf-8"', "Cache-Control": "private, no-store",
+    } }, current), "no_write_needed");
     assert.equal(recoveryResult(intent, view(oldBody), current), "new_explicit_intent",
       "a fresh GET may disagree with the uncertain request and is not grounds for automating it");
     assert.equal(recoveryResult({ ...intent, peer: user.id.toUpperCase(), account: account.toUpperCase() },
@@ -223,7 +258,10 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
       { headers: { ...headers, "content-type": "text/plain" } },
       { headers: { ...headers, "content-type": "application/json-invalid" } },
       { headers: { ...headers, "content-type": "invalid" } },
-      { status: 503 }, { status: 404 }, { generation: undefined }, { generation: 2 },
+      { headers: { ...headers, "Content-Type": "application/json" } },
+      { headers: { ...headers, "Cache-Control": "private, no-store" } },
+      { headers: { ...headers, "content-type": "application/json; charset=utf-8, text/plain" } },
+      { status: 500 }, { status: 503 }, { status: 404 }, { generation: undefined }, { generation: 2 },
       { account: user.id }, { session: "replaced-B" }, { resource: "unrelated" },
     ]) {
       assert.equal(recoveryResult(intent, { ...view(newBody), ...override }, current), "state_unknown",

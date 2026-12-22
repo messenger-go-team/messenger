@@ -280,31 +280,55 @@ for (const [index, variant] of decisionVariants.entries()) {
   examples(variant, [decisionExamples[expectedCase].value],
     responseCases.filter((name) => name !== expectedCase).map((name) => decisionExamples[name].value));
 }
-// These are the actual planned GET schemas and response headers. A client
-// reconciling an uncertain write must not interpret a malformed 200 as
-// absence of a contact or block.
-function getWireValidator(op, validateBody = compile(json(response(op, "200")))) {
-  const header = response(op, "200").headers["Cache-Control"];
+// Read and decision fixtures share the planned JSON media type and the
+// operation's actual Cache-Control schema. Pairs preserve duplicate lines
+// for negative cases; parsed maps may still carry arrays or combined values.
+function singleHeader(raw, name) {
+  const lines = Array.isArray(raw) ? raw : Object.entries(raw ?? {});
+  const matches = lines.filter((line) => Array.isArray(line) && typeof line[0] === "string"
+    && line[0].toLowerCase() === name);
+  if (matches.length !== 1 || typeof matches[0][1] !== "string" || /[\r\n]/.test(matches[0][1])) return undefined;
+  return matches[0][1];
+}
+
+function mediaEssence(raw) {
+  // MIMEType intentionally recovers malformed parameters. Check the HTTP
+  // field before parsing, so concatenated or ambiguous values do not pass.
+  const type = /^[ \t]*[!#$%&'*+.^_\x60|~\w-]+\/[!#$%&'*+.^_\x60|~\w-]+[ \t]*/i.exec(raw);
+  if (!type) return undefined;
+  const parameter = /;[ \t]*([!#$%&'*+.^_\x60|~\w-]+)[ \t]*=[ \t]*(?:"(?:[\t\x20-\x21\x23-\x5b\x5d-\x7e]|\\[\t\x20-\x7e])*"|[!#$%&'*+.^_\x60|~\w-]+)[ \t]*/iy;
+  const seen = new Set();
+  for (let offset = type[0].length; offset < raw.length; offset = parameter.lastIndex) {
+    parameter.lastIndex = offset;
+    const match = parameter.exec(raw);
+    if (!match || seen.has(match[1].toLowerCase())) return undefined;
+    seen.add(match[1].toLowerCase());
+  }
+  try {
+    return new MIMEType(raw).essence;
+  } catch {
+    return undefined;
+  }
+}
+
+function jsonWireValidator(op, validateBody = compile(json(response(op, "200")))) {
+  const reply = response(op, "200");
+  const header = reply.headers["Cache-Control"];
   const validateCache = compile(resolve(planned, header.$ref).schema);
   return ({ headers, body }) => {
-    const media = headers?.["content-type"];
-    if (typeof media !== "string") return false;
-    try {
-      if (new MIMEType(media).essence !== "application/json") return false;
-    } catch {
-      return false;
-    }
-    const cache = headers?.["cache-control"];
+    const media = singleHeader(headers, "content-type");
+    if (media === undefined || mediaEssence(media) !== "application/json") return false;
+    const cache = singleHeader(headers, "cache-control");
     return validateCache(cache) && validateBody(body, cache);
   };
 }
 const reconcileReads = {
-  contacts: getWireValidator(get, (body, cache) => contactWire(cache, body) && body.origins_included === true),
-  mode: getWireValidator(getPolicy),
-  blocks: getWireValidator(listBlocks, blocksWire),
+  contacts: jsonWireValidator(get, (body, cache) => contactWire(cache, body) && body.origins_included === true),
+  mode: jsonWireValidator(getPolicy),
+  blocks: jsonWireValidator(listBlocks, blocksWire),
 };
 require("./contact-privacy-scenarios.cjs")({
-  validateDecision: compile(json(decisionResponse)),
+  validateAuthWire: jsonWireValidator(check),
   validateRead: (resource, read) => Object.hasOwn(reconcileReads, resource) && reconcileReads[resource](read),
   examples: decisionExamples,
   user,
