@@ -176,6 +176,9 @@ const contactHeader = compile(resolve(planned, contactResponse.headers["Cache-Co
 const contactsBody = compile(json(contactResponse));
 const contactWire = (cacheControl, body) => contactHeader(cacheControl) && contactsBody(body)
   && new Set(body.contacts.map(({ id }) => canonicalID(id))).size === body.contacts.length
+  // Auth orders ASCII usernames by their lowercase keys in C collation.
+  && body.contacts.every(({ username }, index, list) => index === 0
+    || list[index - 1].username.toLowerCase() <= username.toLowerCase())
   && (body.origins_included !== true || cacheControl === "private, no-store");
 for (const otherID of [a, a.toUpperCase()]) {
   const other = { ...user, id: otherID };
@@ -201,8 +204,13 @@ function matchesContactsRead({ server, optIn }, cache, body) {
     && Object.hasOwn(body, "origins_included") === expectExpansion
     && body.contacts.every((item) => Object.hasOwn(item, "origin") === expectExpansion);
 }
+const sortedContactRows = [
+  // Raw-case sorting puts Zulu first; locale collation can put _ before 9.
+  [{ ...user, username: "alice" }, { id: b, username: "Zulu" }],
+  [{ ...user, username: "alice9" }, { id: b, username: "Alice_1" }],
+];
 for (const input of contactsReadMatrix) {
-  for (const rows of [[], [user]]) {
+  for (const rows of [[], [user], ...sortedContactRows]) {
     const variants = {
       legacy: { contacts: rows },
       expanded: { contacts: rows.map((row) => ({ ...row, origin: "manual" })), origins_included: true },
@@ -210,6 +218,10 @@ for (const input of contactsReadMatrix) {
     const expected = input.expanded ? variants.expanded : variants.legacy;
     const other = input.expanded ? variants.legacy : variants.expanded;
     assert.ok(matchesContactsRead(input, input.cache, expected), JSON.stringify(input));
+    if (rows.length > 1) {
+      const reversed = { ...expected, contacts: [...expected.contacts].reverse() };
+      assert.ok(!matchesContactsRead(input, input.cache, reversed), "reject reversed username order");
+    }
     assert.ok(!matchesContactsRead(input, input.cache, other), "reject wrong projection");
     assert.ok(!matchesContactsRead(input, undefined, expected));
     assert.ok(!matchesContactsRead(input, "public", expected));
