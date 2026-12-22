@@ -344,7 +344,7 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 		defer cancel()
 		for {
 			var outstanding bool
-			if err := db.QueryRowContext(ctx, "SELECT history.message_frame_pending($1)", chat).Scan(&outstanding); err != nil {
+			if err := db.QueryRowContext(ctx, "SELECT history.message_frame_pending($1,NULL)", chat).Scan(&outstanding); err != nil {
 				t.Fatal(err)
 			}
 			if !outstanding {

@@ -194,7 +194,31 @@ func (r *Repository) EndGroupMembership(ctx context.Context, viewer, chat, membe
 		// legacy chat lock but never wait for unrelated open grants or write.
 		return endGroupMembership(ctx, r.DB, viewer, chat, membership, true)
 	}
-	return r.FramePriority.Run(ctx, chat, func(writeCtx context.Context, conn *sql.Conn) error {
+	return r.FramePriority.withPriority(ctx, chat, func(writeCtx context.Context, conn *sql.Conn) error {
+		target, ended, err := groupEndDecision(writeCtx, conn, viewer, chat, membership)
+		if err != nil || ended {
+			return err
+		}
+		// Revocation changes only the target's projection. Dropping the
+		// last owner closes the whole chat. Check after reserving priority:
+		// another revocation cannot overtake us; concurrent joins can only
+		// make the possible closure narrower, not create new frame grants.
+		var closesGroup bool
+		err = conn.QueryRowContext(writeCtx, `SELECT EXISTS (
+			SELECT FROM history.group_member_state WHERE chat_id=$1 AND user_id=$2
+			 AND current_membership_id IS NOT NULL AND role='owner'
+		) AND NOT EXISTS (
+			SELECT FROM history.group_member_state WHERE chat_id=$1 AND user_id<>$2
+			 AND current_membership_id IS NOT NULL
+		)`, chat, target).Scan(&closesGroup)
+		if err != nil {
+			return err
+		}
+		if err := waitForMessageFrames(writeCtx, conn, chat, sql.NullString{String: target, Valid: !closesGroup}); err != nil {
+			return err
+		}
+		// Final auth, target and write under the chat lock. The SQL trigger
+		// still checks the entire chat if the update actually closes it.
 		return endGroupMembership(writeCtx, conn, viewer, chat, membership, false)
 	})
 }

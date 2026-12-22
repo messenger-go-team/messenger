@@ -46,7 +46,7 @@ DROP FUNCTION history.open_message_frame(uuid,bytea,smallint,bigint,uuid,uuid,uu
 DROP FUNCTION history.register_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea);
 DROP FUNCTION history.lock_message_frame_schema();
 DROP FUNCTION history.message_frame_owner_ready(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea);
-DROP FUNCTION history.message_frame_pending(uuid);
+DROP FUNCTION history.message_frame_pending(uuid,uuid);
 DROP FUNCTION history.message_frame_enabled();
 DROP TRIGGER keep_message_frame_gate ON history.message_frame_gate;
 DROP FUNCTION history.keep_message_frame_gate();

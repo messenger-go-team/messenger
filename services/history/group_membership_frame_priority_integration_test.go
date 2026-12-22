@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"errors"
 	"io"
@@ -28,7 +29,7 @@ func TestGuardedGroupMembershipPriorityHTTP(t *testing.T) {
 	db := historyDatabase(t)
 	applyHistoryMigration(t, db, "000014_message_frame_guards")
 	runtime, role := groupRuntime(t, db)
-	groupExec(t, db, "GRANT EXECUTE ON FUNCTION history.message_frame_pending(uuid) TO "+role)
+	groupExec(t, db, "GRANT EXECUTE ON FUNCTION history.message_frame_pending(uuid,uuid) TO "+role)
 	_, direct := runtime.ExecContext(t.Context(), "UPDATE history.group_member_state SET role='owner' WHERE false")
 	checkMessageEventError(t, direct, "42501")
 
@@ -38,6 +39,12 @@ func TestGuardedGroupMembershipPriorityHTTP(t *testing.T) {
 	f := newMembershipFixture(t, db, runtime, groups.MembershipService{
 		Repo:  &postgres.Repository{DB: runtime, FramePriority: prio},
 		Users: testGroupUsers{},
+		Resolve: func(_ context.Context, username string) (string, error) {
+			if username != "carol" {
+				return "", groups.ErrUserNotFound
+			}
+			return userC, nil
+		},
 	})
 	// The real admission/close SQL uses the restricted History role. Only
 	// the witness coordinates are fixture values: there is no socket in
@@ -181,6 +188,9 @@ func TestGuardedGroupMembershipPriorityHTTP(t *testing.T) {
 	if active := activeGroupPeriod(t, db, next.ID, userB); active.Valid {
 		t.Fatal("kick did not revoke membership", active)
 	}
+	if out, err := acquire(next.ID, userB, first, 2); out != nil || !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("commit before a retry still admitted the retired member: %v %v", out, err)
+	}
 	groupBounds(t, db, bob, 0, sql.NullInt64{Int64: first, Valid: true})
 	checkResult(remove(next.ID, bob, userB), 204, "")
 	checkResult(remove(next.ID, bob, userA), 204, "")
@@ -240,5 +250,91 @@ func TestGuardedGroupMembershipPriorityHTTP(t *testing.T) {
 	var successor string
 	if err := db.QueryRowContext(t.Context(), "SELECT user_id FROM history.group_member_state WHERE chat_id=$1 AND role='owner'", other.ID).Scan(&successor); err != nil || successor != userA {
 		t.Fatal(successor, err)
+	}
+
+	// Bob's live admission is unrelated to Carol's invite, exit and kick.
+	// Keep it open across the real HTTP calls, not just before or after.
+	scoped := f.create(t, userA, `{"type":"closed","title":"Recipient-specific membership changes"}`)
+	bob = groupStart(t, db, scoped.ID, userB, "member")
+	n := messageSeq(groupSend(t, db, scoped.ID, userA, "an older message for Bob"))
+	openGrant(scoped.ID, userB, n, 5)
+	stillPending := func() {
+		t.Helper()
+		var pending bool
+		err := runtime.QueryRowContext(t.Context(), `SELECT history.message_frame_pending($1,$2)`, scoped.ID, userB).Scan(&pending)
+		if err != nil || !pending {
+			t.Fatalf("unrelated recipient's original grant was lost: pending=%v error=%v", pending, err)
+		}
+	}
+	chatVersion := func() string {
+		t.Helper()
+		var txid string
+		var seq int64
+		err := db.QueryRowContext(t.Context(), "SELECT xmin::text,last_seq FROM history.chats WHERE id=$1", scoped.ID).Scan(&txid, &seq)
+		if err != nil || seq != n {
+			t.Fatalf("unexpected chat version or sequence: %q, %d, %v", txid, seq, err)
+		}
+		return txid
+	}
+	path, command := "/chats/groups/"+scoped.ID+"/members", messageKey(t)
+	beforeInvite := chatVersion()
+	invite(t, f, path, userA, `{"username":"Carol"}`, []string{command}, 204, "")
+	afterInvite := chatVersion()
+	if afterInvite == beforeInvite {
+		t.Fatal("v12 no-op update must still version the row")
+	}
+	joined := activeGroupPeriod(t, db, scoped.ID, userC)
+	if !joined.Valid {
+		t.Fatal("invitation did not add Carol")
+	}
+	groupBounds(t, db, joined.String, n, sql.NullInt64{})
+	invite(t, f, path, userA, `{"username":"Carol"}`, []string{command}, 204, "")
+	if chatVersion() != afterInvite {
+		t.Fatal("replaying an accepted invite changed the row version")
+	}
+	unchanged(scoped.ID, userC, joined.String)
+	stillPending()
+
+	checkResult(remove(scoped.ID, joined.String, userC), 204, "")
+	groupBounds(t, db, joined.String, n, sql.NullInt64{Int64: n, Valid: true})
+	stillPending()
+	invite(t, f, path, userA, `{"username":"Carol"}`, []string{messageKey(t)}, 204, "")
+	rejoined := activeGroupPeriod(t, db, scoped.ID, userC)
+	if !rejoined.Valid || rejoined == joined {
+		t.Fatalf("fresh invitation did not start a new interval: %v", rejoined)
+	}
+	checkResult(remove(scoped.ID, rejoined.String, userA), 204, "")
+	groupBounds(t, db, rejoined.String, n, sql.NullInt64{Int64: n, Valid: true})
+	stillPending()
+
+	// Actual changes to chat-wide projection are still refused, even by
+	// direct SQL on the isolated owner connection. No raw runtime writes.
+	for _, change := range []struct{ stmt, code string }{
+		{"UPDATE history.chats SET group_closed_at=clock_timestamp() WHERE id=$1", "55P03"},
+		// v9 already forbids this type of change before a frame check.
+		{"UPDATE history.chats SET group_kind='open' WHERE id=$1", "23514"},
+		{"UPDATE history.chats SET type='personal' WHERE id=$1", "55P03"},
+		{"UPDATE history.chats SET id=gen_random_uuid() WHERE id=$1", "55P03"},
+		{"DELETE FROM history.chats WHERE id=$1", "55P03"},
+	} {
+		_, err := db.ExecContext(t.Context(), change.stmt, scoped.ID)
+		checkMessageEventError(t, err, change.code)
+	}
+	stillPending()
+
+	// Promotion does not revoke the successor. Bob can retain his own
+	// outstanding grant as he becomes owner, but his own exit must wait.
+	checkResult(remove(scoped.ID, scoped.MembershipID, userA), 204, "")
+	if err := db.QueryRowContext(t.Context(), "SELECT user_id FROM history.group_member_state WHERE chat_id=$1 AND role='owner'", scoped.ID).Scan(&successor); err != nil || successor != userB {
+		t.Fatal(successor, err)
+	}
+	stillPending()
+	checkResult(remove(scoped.ID, bob, userB), 503, "service_unavailable")
+	unchanged(scoped.ID, userB, bob)
+	stillPending()
+	closeGrant(5)
+	checkResult(remove(scoped.ID, bob, userB), 204, "")
+	if err := db.QueryRowContext(t.Context(), "SELECT group_closed_at IS NOT NULL FROM history.chats WHERE id=$1", scoped.ID).Scan(&closed); err != nil || !closed {
+		t.Fatal(closed, err)
 	}
 }

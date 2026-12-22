@@ -152,9 +152,9 @@ func TestMessageFrameAuthorityPostgresAndGRPC(t *testing.T) {
 	}
 	// The catalog probe verifies actual EXECUTE without giving the runtime
 	// direct rights to the durable lease tables.
-	run("REVOKE EXECUTE ON FUNCTION history.message_frame_pending(uuid) FROM " + runtimeRole)
+	run("REVOKE EXECUTE ON FUNCTION history.message_frame_pending(uuid,uuid) FROM " + runtimeRole)
 	checkReady(http.StatusServiceUnavailable, healthpb.HealthCheckResponse_NOT_SERVING)
-	run("GRANT EXECUTE ON FUNCTION history.message_frame_pending(uuid) TO " + runtimeRole)
+	run("GRANT EXECUTE ON FUNCTION history.message_frame_pending(uuid,uuid) TO " + runtimeRole)
 	checkReady(http.StatusOK, healthpb.HealthCheckResponse_SERVING)
 
 	_, err = rpc.RegisterFrameOwner(ctx, registration)
@@ -419,7 +419,7 @@ func newFrameRoleFixture(t *testing.T, db *sql.DB) postgres.FrameStore {
 	})
 	run("GRANT USAGE ON SCHEMA history TO " + role)
 	run("GRANT SELECT ON history.message_events, history.messages, history.chats, history.chat_members, history.group_member_state, history.group_membership_periods, history.attachments TO " + role)
-	run("GRANT EXECUTE ON FUNCTION history.message_frame_enabled(), history.register_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea), history.open_message_frame(uuid,bytea,smallint,bigint,uuid,uuid,uuid), history.close_message_frame(uuid,bytea,smallint,bigint), history.active_message_frame_owners(uuid), history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint), history.message_frame_pending(uuid), history.lock_message_frame_schema(), history.message_frame_owner_ready(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea) TO " + role)
+	run("GRANT EXECUTE ON FUNCTION history.message_frame_enabled(), history.register_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea), history.open_message_frame(uuid,bytea,smallint,bigint,uuid,uuid,uuid), history.close_message_frame(uuid,bytea,smallint,bigint), history.active_message_frame_owners(uuid), history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint), history.message_frame_pending(uuid,uuid), history.lock_message_frame_schema(), history.message_frame_owner_ready(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea) TO " + role)
 	raw := os.Getenv("HISTORY_TEST_DATABASE_URL")
 	return testFrameRolePools(t, raw, name, role)
 }

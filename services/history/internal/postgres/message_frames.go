@@ -41,7 +41,7 @@ WITH api(signature) AS (VALUES
  ('history.close_message_frame(uuid,bytea,smallint,bigint)'),
  ('history.active_message_frame_owners(uuid)'),
  ('history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint)'),
- ('history.message_frame_pending(uuid)'),
+ ('history.message_frame_pending(uuid,uuid)'),
  ('history.lock_message_frame_schema()'),
  ('history.message_frame_owner_ready(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea)')
 ), tables(relation, fields) AS (VALUES
@@ -373,7 +373,17 @@ func NewFramePriority(db *sql.DB) *FramePriority {
 	return &FramePriority{DB: db, slots: make(chan struct{}, 2)}
 }
 
+// Run schedules a writer which may change visibility for any recipient.
 func (p *FramePriority) Run(ctx context.Context, chat string, write func(context.Context, *sql.Conn) error) error {
+	return p.withPriority(ctx, chat, func(ctx context.Context, conn *sql.Conn) error {
+		if err := waitForMessageFrames(ctx, conn, chat, sql.NullString{}); err != nil {
+			return err
+		}
+		return write(ctx, conn)
+	})
+}
+
+func (p *FramePriority) withPriority(ctx context.Context, chat string, run func(context.Context, *sql.Conn) error) error {
 	select {
 	case p.slots <- struct{}{}:
 	default:
@@ -408,15 +418,21 @@ func (p *FramePriority) Run(ctx context.Context, chat string, write func(context
 		defer cancel()
 		_, _ = conn.ExecContext(release, `SELECT pg_advisory_unlock(139,hashtext(($1::uuid)::text))`, chat)
 	}()
+	return run(ctx, conn)
+}
+
+// The pinned session must hold writer priority, so no new admissions can
+// appear between the last poll and the transaction's authoritative checks.
+func waitForMessageFrames(ctx context.Context, conn *sql.Conn, chat string, viewer sql.NullString) error {
 	poll := time.NewTicker(5 * time.Millisecond)
 	defer poll.Stop()
 	for {
 		var pending bool
-		if err := conn.QueryRowContext(ctx, `SELECT history.message_frame_pending($1)`, chat).Scan(&pending); err != nil {
+		if err := conn.QueryRowContext(ctx, `SELECT history.message_frame_pending($1,$2)`, chat, viewer).Scan(&pending); err != nil {
 			return err
 		}
 		if !pending {
-			return write(ctx, conn)
+			return nil
 		}
 		select {
 		case <-ctx.Done():

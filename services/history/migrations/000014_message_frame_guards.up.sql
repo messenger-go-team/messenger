@@ -178,9 +178,10 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION history.message_frame_pending(p_chat uuid) RETURNS boolean
+CREATE FUNCTION history.message_frame_pending(p_chat uuid, p_viewer uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-    SELECT EXISTS (SELECT FROM history.message_frame_lanes WHERE chat_id=p_chat);
+    SELECT EXISTS (SELECT FROM history.message_frame_lanes
+        WHERE chat_id=p_chat AND (p_viewer IS NULL OR viewer_id=p_viewer));
 $$;
 
 CREATE FUNCTION history.require_message_frame_quiescent(p_chat uuid, p_message uuid, p_viewer uuid)
@@ -219,6 +220,15 @@ BEGIN
     IF TG_TABLE_NAME='messages' THEN
         PERFORM history.require_message_frame_quiescent(OLD.chat_id,OLD.id,NULL);
     ELSIF TG_TABLE_NAME='chats' THEN
+        IF TG_OP='UPDATE' THEN
+            -- v12 versions the chat row on membership changes even when
+            -- every projection field is unchanged. Keep that row version;
+            -- the membership triggers guard the actual recipient change.
+            IF (NEW.id,NEW.type,NEW.group_kind,NEW.group_closed_at)
+                IS NOT DISTINCT FROM (OLD.id,OLD.type,OLD.group_kind,OLD.group_closed_at) THEN
+                RETURN NEW;
+            END IF;
+        END IF;
         PERFORM history.require_message_frame_quiescent(OLD.id,NULL,NULL);
     ELSE
         PERFORM history.require_message_frame_quiescent(OLD.chat_id,NULL,OLD.user_id);
@@ -292,5 +302,5 @@ REVOKE ALL ON FUNCTION history.message_frame_enabled(),
     history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint),
     history.lock_message_frame_schema(),
     history.message_frame_owner_ready(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea),
-    history.keep_message_frame_gate(),history.message_frame_pending(uuid),history.require_message_frame_quiescent(uuid,uuid,uuid),history.guard_message_frame_change() FROM PUBLIC;
+    history.keep_message_frame_gate(),history.message_frame_pending(uuid,uuid),history.require_message_frame_quiescent(uuid,uuid,uuid),history.guard_message_frame_change() FROM PUBLIC;
 COMMIT;
