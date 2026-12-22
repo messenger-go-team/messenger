@@ -12,3 +12,6 @@ func (*Root) Identity() Identity                                   { return Iden
 func (*Root) Create(string) (*Owner, error)                        { return nil, ErrUnsupported }
 func (*Root) Probe(string, Identity, int64, int64) (*Owner, error) { return nil, ErrUnsupported }
 func (*Owner) Close() error                                        { return nil }
+
+func (*Owner) Preserve()                  {}
+func (*Owner) DiscardUnregistered() error { return ErrUnsupported }

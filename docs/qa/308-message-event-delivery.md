@@ -49,6 +49,12 @@
   gRPC-адресе подставляет старый History без guard RPC: общая проверка
   History отвечает, но защищённый Chat не принимает WS до возвращения
   совместимого сервиса.
+- Старт и осиротевшие файлы: `TestFrameStartupDiscardsDefinitiveLegacyRejections`
+  проверяет пять попыток со старым gRPC и прерывание до вызова регистрации.
+  `TestDiscardUnregisteredWitnessOnly` проверяет подмену имени файла, в том
+  числе после первой проверки. Тест двух реплик теряет ответ на новую
+  регистрацию после реального commit в PostgreSQL: исходный inode должен
+  остаться доступным для проверки завершения владельца.
 - Граница транспорта: `TestGuardedWireZeroAndPartialDoNotContinue`,
   `TestGuardedWireGorillaControlAndTerminal`, `TestGuardedWireCloseInterruptsNormalWrite`,
   `TestGuardedWireNativeCloseOrdersWithFinalAttempt`,

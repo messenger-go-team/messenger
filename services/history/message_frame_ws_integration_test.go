@@ -178,9 +178,21 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 	var ready atomic.Bool
 	ready.Store(true)
 	membership := frameMembershipRPCFixture{history: &historyGRPC{repo: &postgres.Repository{DB: store.Admission}}}
+	var loseRegistration atomic.Bool
+	committedRegistration := make(chan *historyv1.RegisterFrameOwnerRequest, 1)
 	startHistory := func(listener net.Listener, guarded bool, onReady func(context.Context) error) *grpc.Server {
 		t.Helper()
-		server := grpc.NewServer()
+		server := grpc.NewServer(grpc.UnaryInterceptor(func(ctx context.Context, r any, i *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+			out, e := handler(ctx, r)
+			if e == nil && i.FullMethod == historyv1.MessageEventService_RegisterFrameOwner_FullMethodName && loseRegistration.Swap(false) {
+				// The production handler already committed registration in
+				// PostgreSQL. Do not send a success response to its caller.
+				committedRegistration <- r.(*historyv1.RegisterFrameOwnerRequest)
+				<-ctx.Done()
+				return nil, status.FromContextError(ctx.Err()).Err()
+			}
+			return out, e
+		}))
 		t.Cleanup(server.Stop)
 		healthpb.RegisterHealthServer(server, &historyHealth{ready: &ready, check: onReady})
 		historyv1.RegisterHistoryServiceServer(server, membership)
@@ -199,13 +211,16 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 		t.Fatalf("build Chat fixture: %v: %s", err, out)
 	}
 	const origin = "http://localhost:5173"
-	start := func(witnessPath string) string {
-		t.Helper()
-		return startGuardedChatFixture(t, bin, map[string]string{
+	chatConfig := func(witnessPath string) map[string]string {
+		return map[string]string{
 			"HTTP_ADDR": "127.0.0.1:0", "HISTORY_GRPC_ADDR": grpcAddr, "JWT_SECRET": testSecret,
 			"WS_ALLOWED_ORIGINS": origin, "CHAT_BROKER": "redis", "REDIS_URL": raw, "REDIS_CHANNEL_PREFIX": prefix,
 			"MESSAGE_FRAME_ROOT": witnessPath, "MESSAGE_FRAME_INSTALLATION_ID": install, "MESSAGE_FRAME_TOKEN": token,
-		})
+		}
+	}
+	start := func(witnessPath string) string {
+		t.Helper()
+		return startGuardedChatFixture(t, bin, chatConfig(witnessPath))
 	}
 	addrA, addrB := start(filepath.Join(alias, filepath.Base(dir))), start(dir)
 	dial := func(addr, user string) *websocket.Conn {
@@ -417,6 +432,33 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 	restored = dial(addrA, userA)
 	_ = restored.Close()
 
+	// A third Chat process loses the reply after real SQL commit. It must
+	// exit unready and leave the identical inode for the History reaper.
+	loseRegistration.Store(true)
+	failedCtx, failedCancel := context.WithTimeout(t.Context(), 6*time.Second)
+	defer failedCancel()
+	failed := exec.CommandContext(failedCtx, bin)
+	failed.Env = guardedFixtureEnv(chatConfig(dir))
+	if out, e := failed.CombinedOutput(); e == nil || failedCtx.Err() != nil || !strings.Contains(string(out), "guarded frame owner registration failed") {
+		t.Fatalf("expected startup to refuse an unknown registration result: %v: %s", e, out)
+	}
+	select {
+	case registration := <-committedRegistration:
+		var persisted bool
+		err := db.QueryRowContext(t.Context(), `SELECT NOT retired AND owner_device=$2 AND owner_inode=$3
+			FROM history.message_frame_owners WHERE owner_id=$1`, registration.GetOwnerId(), registration.GetOwnerDevice(), registration.GetOwnerInode()).Scan(&persisted)
+		if err != nil || !persisted {
+			t.Fatal("the losing registration must have committed", persisted, err)
+		}
+		proof, err := root.Probe(registration.GetOwnerId(), root.Identity(), registration.GetOwnerDevice(), registration.GetOwnerInode())
+		if proof == nil || err != nil {
+			t.Fatalf("lost response removed the exact committed witness: %v, %v", proof, err)
+		}
+		_ = proof.Close()
+	default:
+		t.Fatal("response was not lost after a recorded commit")
+	}
+
 	var edits, deletes int
 	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FILTER(WHERE kind='message.edited'),count(*) FILTER(WHERE kind='message.deleted') FROM history.message_events WHERE chat_id=$1 AND message_id=$2`, chat, target.ID).Scan(&edits, &deletes); err != nil || edits != 1 || deletes != 1 {
 		t.Fatal("duplicate/denied requests changed persisted history", edits, deletes, err)
@@ -427,10 +469,7 @@ func startGuardedChatFixture(t *testing.T, bin string, overrides map[string]stri
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	cmd := exec.CommandContext(ctx, bin)
-	cmd.Env = append([]string(nil), os.Environ()...)
-	for k, v := range overrides {
-		cmd.Env = append(cmd.Env, k+"="+v)
-	}
+	cmd.Env = guardedFixtureEnv(overrides)
 	stdout, e := cmd.StdoutPipe()
 	if e != nil {
 		cancel()
@@ -482,4 +521,12 @@ func startGuardedChatFixture(t *testing.T, bin string, overrides map[string]stri
 	}
 	t.Fatalf("guarded Chat at %s did not become ready", addr)
 	return ""
+}
+
+func guardedFixtureEnv(overrides map[string]string) []string {
+	env := append([]string(nil), os.Environ()...)
+	for k, v := range overrides {
+		env = append(env, k+"="+v)
+	}
+	return env
 }

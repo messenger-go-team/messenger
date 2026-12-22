@@ -23,8 +23,10 @@ type Root struct {
 }
 
 type Owner struct {
-	file          *os.File
-	Device, Inode int64
+	file            *os.File
+	Device, Inode   int64
+	name            string
+	provisionalRoot *Root
 }
 
 func Open(path, installation string) (*Root, error) {
@@ -126,10 +128,10 @@ func (r *Root) openOwner(id string, extra int) (*Owner, error) {
 		_ = file.Close()
 		return nil, ErrIdentity
 	}
-	return &Owner{file: file, Device: st.dev, Inode: st.ino}, nil
+	return &Owner{file: file, Device: st.dev, Inode: st.ino, name: id}, nil
 }
 
-// Create never reuses or unlinks an owner file. Keep the returned descriptor
+// Create never reuses an existing file. Keep the returned descriptor
 // until every final writer is canceled, joined and physically unable to send.
 func (r *Root) Create(id string) (*Owner, error) {
 	owner, err := r.openOwner(id, unix.O_CREAT|unix.O_EXCL)
@@ -141,6 +143,7 @@ func (r *Root) Create(id string) (*Owner, error) {
 		_ = owner.Close()
 		return nil, ErrIdentity
 	}
+	owner.provisionalRoot = r
 	return owner, nil
 }
 
@@ -177,4 +180,79 @@ func (r *Root) Probe(id string, root Identity, device, inode int64) (*Owner, err
 		return nil, err
 	}
 	return owner, nil
+}
+
+const savedWitnessName = "witness"
+
+// Preserve makes later startup cleanup impossible on this handle. Call it
+// before handing out a successful owner, and on every uncertain RPC result.
+func (o *Owner) Preserve() { o.provisionalRoot = nil }
+
+// DiscardUnregistered is only for a locally created startup witness proven
+// never to have been registered. Normal close/shutdown, probes and unknown
+// registration outcomes must retain the public inode. Startup owns this
+// handle exclusively and still holds its OFD lock throughout cleanup.
+func (o *Owner) DiscardUnregistered() error {
+	r := o.provisionalRoot
+	o.Preserve() // no retry once an identity or filesystem operation is uncertain
+	if r == nil || !CanonicalUUID(o.name) || r.Check() != nil {
+		return ErrIdentity
+	}
+	want := stamp{o.Device, o.Inode}
+	fd := int(r.file.Fd())
+	pinned, err := identity(o.file, unix.S_IFREG)
+	if err != nil || pinned != want || !sameEntry(fd, o.name, unix.S_IFREG, want) {
+		return ErrIdentity
+	}
+	name := ".unregistered-" + o.name
+	if err := unix.Mkdirat(fd, name, 0700); err != nil {
+		return err
+	}
+	stageFD, err := unix.Openat(fd, name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err // no proof of the staging inode; do not remove its pathname
+	}
+	stage := os.NewFile(uintptr(stageFD), "frame-owner-cleanup")
+	defer stage.Close()
+	var st unix.Stat_t
+	if err := unix.Fstat(stageFD, &st); err != nil || st.Dev != uint64(r.id.Device) ||
+		st.Ino == 0 || st.Ino > math.MaxInt64 || st.Mode&(unix.S_IFMT|07777) != (unix.S_IFDIR|0700) {
+		return ErrIdentity
+	}
+	stageStamp := stamp{int64(st.Dev), int64(st.Ino)}
+	defer func() {
+		if sameEntry(fd, name, unix.S_IFDIR, stageStamp) {
+			_ = unix.Unlinkat(fd, name, unix.AT_REMOVEDIR) // only empty, never recursive
+		}
+	}()
+	if r.Check() != nil || !sameEntry(fd, name, unix.S_IFDIR, stageStamp) {
+		return ErrIdentity
+	}
+	return r.discardCapturedOwner(stageFD, o.name, want)
+}
+
+func sameEntry(fd int, name string, kind uint32, want stamp) bool {
+	var st unix.Stat_t
+	return unix.Fstatat(fd, name, &st, unix.AT_SYMLINK_NOFOLLOW) == nil &&
+		st.Mode&unix.S_IFMT == kind && st.Dev == uint64(want.dev) && st.Ino == uint64(want.ino) &&
+		(kind != unix.S_IFREG || st.Nlink == 1)
+}
+
+// Capture the entry atomically before verifying the object to be unlinked.
+// A check then unlink of the public name could delete an intervening
+// replacement. The trusted owner's private directory is pinned throughout.
+func (r *Root) discardCapturedOwner(stageFD int, name string, want stamp) error {
+	fd := int(r.file.Fd())
+	if err := unix.Renameat2(fd, name, stageFD, savedWitnessName, unix.RENAME_NOREPLACE); err != nil {
+		return err
+	}
+	if r.Check() != nil || !sameEntry(stageFD, savedWitnessName, unix.S_IFREG, want) {
+		// If an unexpected object was captured, never delete it or overwrite a
+		// new entry at the public name. Preserve it in staging if restore fails.
+		return errors.Join(ErrIdentity, unix.Renameat2(stageFD, savedWitnessName, fd, name, unix.RENAME_NOREPLACE))
+	}
+	if err := unix.Unlinkat(stageFD, savedWitnessName, 0); err != nil {
+		return errors.Join(err, unix.Renameat2(stageFD, savedWitnessName, fd, name, unix.RENAME_NOREPLACE))
+	}
+	return nil
 }

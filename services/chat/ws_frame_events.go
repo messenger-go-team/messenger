@@ -62,6 +62,9 @@ type frameClient struct {
 }
 
 func openFrameClient(ctx context.Context, cfg frameguard.Config, rpc historyv1.MessageEventServiceClient) (*frameClient, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	root, err := frameguard.Open(cfg.Directory, cfg.Installation)
 	if err != nil {
 		return nil, err
@@ -76,17 +79,10 @@ func openFrameClient(ctx context.Context, cfg frameguard.Config, rpc historyv1.M
 	rand.Read(capability[:])
 	f := &frameClient{rpc: rpc, cfg: cfg, root: root, owner: owner, ownerID: id, capability: hex.EncodeToString(capability[:]),
 		lanes: make(chan *historyv1.FrameLane, 32), pending: make(chan *historyv1.FrameLane, 32), done: make(chan struct{})}
-	i := root.Identity()
-	start, cancel := context.WithTimeout(ctx, 2*time.Second)
-	_, err = rpc.RegisterFrameOwner(f.credentials(start, true), &historyv1.RegisterFrameOwnerRequest{
-		OwnerId: id, InstallationId: i.Installation, BootId: i.Boot, RootDevice: i.Device, RootInode: i.Inode,
-		OwnerDevice: owner.Device, OwnerInode: owner.Inode,
-	})
-	cancel()
-	if err != nil {
+	if err := f.register(ctx); err != nil {
 		_ = owner.Close()
 		_ = root.Close()
-		return nil, errors.New("guarded frame owner registration failed")
+		return nil, err
 	}
 	f.ctx, f.stop = context.WithCancel(context.Background())
 	for i := 1; i <= cap(f.lanes); i++ {
@@ -94,6 +90,37 @@ func openFrameClient(ctx context.Context, cfg frameguard.Config, rpc historyv1.M
 	}
 	go f.runClose()
 	return f, nil
+}
+
+// register decides while the startup witness is still locked and has not
+// escaped to any writer. The internal RPC contract permits UNIMPLEMENTED
+// only before entering registration (including a legacy server with no
+// method). A canceled, lost or ambiguous response is not such evidence.
+func (f *frameClient) register(ctx context.Context) error {
+	start, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if err := start.Err(); err != nil {
+		return errors.Join(err, f.owner.DiscardUnregistered())
+	}
+	if !f.checkWitness() {
+		return errors.Join(errors.New("guarded frame owner witness unavailable"), f.owner.DiscardUnregistered())
+	}
+	if err := start.Err(); err != nil {
+		return errors.Join(err, f.owner.DiscardUnregistered())
+	}
+	i := f.root.Identity()
+	_, err := f.rpc.RegisterFrameOwner(f.credentials(start, true), &historyv1.RegisterFrameOwnerRequest{
+		OwnerId: f.ownerID, InstallationId: i.Installation, BootId: i.Boot, RootDevice: i.Device, RootInode: i.Inode,
+		OwnerDevice: f.owner.Device, OwnerInode: f.owner.Inode,
+	})
+	if err != nil && start.Err() == nil && status.Code(err) == codes.Unimplemented {
+		return errors.Join(errors.New("guarded frame owner registration not supported"), f.owner.DiscardUnregistered())
+	}
+	f.owner.Preserve()
+	if err != nil {
+		return errors.New("guarded frame owner registration failed")
+	}
+	return nil
 }
 
 func (f *frameClient) credentials(ctx context.Context, owner bool) context.Context {

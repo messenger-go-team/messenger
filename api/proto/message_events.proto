@@ -20,6 +20,8 @@ service MessageEventService {
   rpc GetMessageEvent(GetMessageEventRequest) returns (GetMessageEventResponse);
   // Register one live Chat process generation, after it locks its local owner
   // file. Capability is carried only as authenticated internal metadata.
+  // UNIMPLEMENTED guarantees registration was never attempted by this peer.
+  // Every ambiguous result must preserve the owner's original file/inode.
   rpc RegisterFrameOwner(RegisterFrameOwnerRequest) returns (RegisterFrameOwnerResponse);
   // Check that this exact live owner still has guarded transport authority.
   // Read only: must never create/recreate an owner after a restart.

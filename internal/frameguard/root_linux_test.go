@@ -4,6 +4,7 @@ package frameguard
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -148,4 +149,99 @@ func TestLifetimeWitnessChild(t *testing.T) {
 	defer owner.Close()
 	fmt.Printf("witness %d %d\n", owner.Device, owner.Inode)
 	<-time.After(time.Minute)
+}
+
+func TestDiscardUnregisteredWitnessOnly(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, AnchorName), []byte(testInstallation+"\n"), 0400); err != nil {
+		t.Fatal(err)
+	}
+	root, err := Open(dir, testInstallation)
+	if err == ErrUnsupported {
+		t.Skip("requires local ext4/XFS")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	first, err := root.Create(testOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	if err := first.DiscardUnregistered(); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 || entries[0].Name() != AnchorName {
+		t.Fatal(entries, err)
+	}
+
+	// Sealed active/ambiguous owners and read-only probe handles cannot use
+	// the startup cleanup, even though they may know the matching hostname.
+	const persisted = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+	second, err := root.Create(persisted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second.Preserve()
+	if err := second.DiscardUnregistered(); err != ErrIdentity {
+		t.Fatal(err)
+	}
+	if err := second.Close(); err != nil {
+		t.Fatal(err)
+	}
+	proof, err := root.Probe(persisted, root.Identity(), second.Device, second.Inode)
+	if proof == nil || err != nil {
+		t.Fatal(proof, err)
+	}
+	defer proof.Close()
+	if err := proof.DiscardUnregistered(); err != ErrIdentity {
+		t.Fatal(err)
+	}
+
+	const replaced = "11111111-2222-4333-8444-555555555555"
+	third, err := root.Create(replaced)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer third.Close()
+	// Replace only the UUID pathname, leaving the original live descriptor.
+	if err := os.Rename(filepath.Join(dir, replaced), filepath.Join(dir, "detached")); err != nil {
+		t.Fatal(err)
+	}
+	substitute := filepath.Join(dir, replaced)
+	if err := os.WriteFile(substitute, []byte("replacement must survive"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := third.DiscardUnregistered(); err != ErrIdentity {
+		t.Fatal(err)
+	}
+	intact := func() {
+		t.Helper()
+		got, err := os.ReadFile(substitute)
+		if err != nil || string(got) != "replacement must survive" {
+			t.Fatal(string(got), err)
+		}
+	}
+	intact()
+	// Simulate the narrower race: the replacement occurred after public
+	// path validation, but before the atomic capture. The private captured
+	// entry must be checked and restored instead of deleted.
+	staging, err := os.MkdirTemp(dir, ".test-capture-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := os.Open(staging)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer q.Close()
+	if err := root.discardCapturedOwner(int(q.Fd()), replaced, stamp{third.Device, third.Inode}); !errors.Is(err, ErrIdentity) {
+		t.Fatalf("capture accepted a replacement: %v", err)
+	}
+	intact()
+	if captured, err := os.ReadDir(staging); err != nil || len(captured) != 0 {
+		t.Fatal(captured, err)
+	}
 }

@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -234,4 +235,59 @@ func TestGuardedMessageHiddenAcrossRedisReplicas(t *testing.T) {
 	if a, b := mockWrites.lookedUpAlice.Load(), mockWrites.lookedUpBob.Load(); a != 2 || b != 0 {
 		t.Fatal("wrong gRPC projection targets", a, b)
 	}
+}
+
+func TestFrameStartupDiscardsDefinitiveLegacyRejections(t *testing.T) {
+	dir, install, token := t.TempDir(), newWSEventID(), strings.Repeat("07", 32)
+	if err := os.WriteFile(filepath.Join(dir, frameguard.AnchorName), []byte(install+"\n"), 0400); err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := grpc.NewServer() // real transport, no MessageEventService
+	defer legacy.Stop()
+	go func() { _ = legacy.Serve(l) }()
+	cc, err := grpc.NewClient(l.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cc.Close()
+	rpc := historyv1.NewMessageEventServiceClient(cc)
+	cfg := frameguard.Config{Directory: dir, Installation: install, Token: token}
+	for range 5 {
+		if f, e := openFrameClient(t.Context(), cfg, rpc); f != nil || e == nil || !strings.Contains(e.Error(), "registration not supported") {
+			t.Fatal(f, e)
+		}
+	}
+	assertOnlyAnchor := func() {
+		t.Helper()
+		files, e := os.ReadDir(dir)
+		if e != nil || len(files) != 1 || files[0].Name() != frameguard.AnchorName {
+			t.Fatalf("definitively rejected startups left files: %v, %v", files, e)
+		}
+	}
+	assertOnlyAnchor()
+
+	// Exercise cancellation after the provisional witness has been created,
+	// but before invoking the RPC. A nil stub must never be reached.
+	root, err := frameguard.Open(dir, install)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	id := newWSEventID()
+	owner, err := root.Create(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Close()
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	f := &frameClient{root: root, owner: owner, ownerID: id}
+	if err := f.register(cancelled); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	assertOnlyAnchor()
 }

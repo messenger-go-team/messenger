@@ -43,6 +43,8 @@ type MessageEventServiceClient interface {
 	GetMessageEvent(ctx context.Context, in *GetMessageEventRequest, opts ...grpc.CallOption) (*GetMessageEventResponse, error)
 	// Register one live Chat process generation, after it locks its local owner
 	// file. Capability is carried only as authenticated internal metadata.
+	// UNIMPLEMENTED guarantees registration was never attempted by this peer.
+	// Every ambiguous result must preserve the owner's original file/inode.
 	RegisterFrameOwner(ctx context.Context, in *RegisterFrameOwnerRequest, opts ...grpc.CallOption) (*RegisterFrameOwnerResponse, error)
 	// Check that this exact live owner still has guarded transport authority.
 	// Read only: must never create/recreate an owner after a restart.
@@ -139,6 +141,8 @@ type MessageEventServiceServer interface {
 	GetMessageEvent(context.Context, *GetMessageEventRequest) (*GetMessageEventResponse, error)
 	// Register one live Chat process generation, after it locks its local owner
 	// file. Capability is carried only as authenticated internal metadata.
+	// UNIMPLEMENTED guarantees registration was never attempted by this peer.
+	// Every ambiguous result must preserve the owner's original file/inode.
 	RegisterFrameOwner(context.Context, *RegisterFrameOwnerRequest) (*RegisterFrameOwnerResponse, error)
 	// Check that this exact live owner still has guarded transport authority.
 	// Read only: must never create/recreate an owner after a restart.
