@@ -501,7 +501,7 @@ migrate() {
         --mount "type=bind,source=$release,target=/release,readonly" --workdir /release \
         --entrypoint /release/migrate "$(docker inspect --format '{{.Image}}' "$postgres")" \
         -service=all -direction=up
-    [[ $(schema) == '3:false,12:false' ]] || die 'expected Auth schema 3 and History schema 12, both clean'
+    [[ $(schema) == '3:false,13:false' ]] || die 'expected Auth schema 3 and History schema 13, both clean'
     local auth_runtime
     auth_runtime=$("${compose[@]}" config --format json | python3 -c '
 import json
@@ -531,6 +531,7 @@ GRANT UPDATE (id) ON history.messages TO messenger36_history;
 GRANT UPDATE (public_last_delivered_seq, public_last_read_seq) ON history.chat_members TO messenger36_history;
 GRANT SELECT ON history.group_member_state, history.group_membership_periods TO messenger36_history;
 GRANT SELECT, INSERT ON history.group_invite_commands TO messenger36_history;
+GRANT SELECT ON history.message_events TO messenger36_history;
 GRANT EXECUTE ON FUNCTION history.start_group_membership(uuid, uuid, text),
     history.end_group_membership(uuid, uuid, uuid) TO messenger36_history;
 COMMIT;
@@ -687,13 +688,13 @@ fi
 for service in auth history; do
     files=("$release/services/$service/migrations/"*.up.sql)
     case "$service:${#files[@]}:${files[-1]##*/}" in
-        auth:3:000003_push_session.up.sql|history:12:000012_group_owner_exit.up.sql) ;;
+        auth:3:000003_push_session.up.sql|history:13:000013_message_events.up.sql) ;;
         *) die "unsupported $service migrations in release" ;;
     esac
 done
 before=$(schema)
 case "$before" in
-    [123]:false,[1-9]:false|[123]:false,10:false|[123]:false,11:false|[123]:false,12:false) ;;
+    [123]:false,[1-9]:false|[123]:false,10:false|[123]:false,11:false|[123]:false,12:false|[123]:false,13:false) ;;
     *) die "unexpected DB schema: $before" ;;
 esac
 verify_replica_ingress
@@ -780,7 +781,7 @@ write_overlay "$id-previous" "$previous_replicas" "$previous_send_interval" "$pr
 write_overlay "$id-next" 2 "$next_send_interval" "$next_send_burst" > "$run/next/compose.yaml"
 "${compose[@]}" --file "$run/next/compose.yaml" config --quiet
 
-if [[ $before != '3:false,12:false' ]]; then
+if [[ $before != '3:false,13:false' ]]; then
     "${compose[@]}" exec -T --interactive=false postgres sh -ec \
         'exec pg_dump -Fc -U "$POSTGRES_USER" -d messenger_stage' > "$run/before-migration.dump"
     test -s "$run/before-migration.dump"

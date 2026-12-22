@@ -140,6 +140,7 @@ func groupRuntime(t *testing.T, db *sql.DB) (*sql.DB, string) {
 		"; GRANT SELECT ON history.group_member_state,history.group_membership_periods,history.messages,history.attachments TO "+quoted+
 		"; GRANT UPDATE(last_seq) ON history.chats TO "+quoted+
 		"; GRANT SELECT, INSERT ON history.group_invite_commands TO "+quoted+
+		"; GRANT SELECT ON history.message_events TO "+quoted+
 		"; GRANT EXECUTE ON FUNCTION history.start_group_membership(uuid,uuid,text),history.end_group_membership(uuid,uuid,uuid) TO "+quoted)
 	return runtime, quoted
 }
