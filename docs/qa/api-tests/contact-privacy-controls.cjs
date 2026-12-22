@@ -152,20 +152,33 @@ const contactHeader = compile(resolve(planned, contactResponse.headers["Cache-Co
 const contactsBody = compile(json(contactResponse));
 const contactWire = (cacheControl, body) => contactHeader(cacheControl) && contactsBody(body)
   && (body.origins_included !== true || cacheControl === "private, no-store");
-for (const body of [legacy, { contacts: [] }]) {
-  assert.ok(contactWire("no-store", body));
-  assert.ok(contactWire("private, no-store", body));
-  assert.ok(!contactWire("private", body));
-  assert.ok(!contactWire(undefined, body));
+const contactsReadMatrix = [
+  { server: "old", optIn: false, expanded: false, cache: "no-store" },
+  { server: "old", optIn: true, expanded: false, cache: "no-store" },
+  { server: "new", optIn: false, expanded: false, cache: "private, no-store" },
+  { server: "new", optIn: true, expanded: true, cache: "private, no-store" },
+];
+function matchesContactsRead({ server, optIn }, cache, body) {
+  const expectExpansion = server === "new" && optIn;
+  const expectCache = server === "new" ? "private, no-store" : "no-store";
+  return contactWire(cache, body) && cache === expectCache
+    && Object.hasOwn(body, "origins_included") === expectExpansion
+    && body.contacts.every((item) => Object.hasOwn(item, "origin") === expectExpansion);
 }
-for (const body of [
-  { contacts: [], origins_included: true },
-  { contacts: [{ ...user, origin: "manual" }], origins_included: true },
-]) {
-  assert.ok(contactWire("private, no-store", body));
-  assert.ok(!contactWire("no-store", body));
-  assert.ok(!contactWire("public", body));
-  assert.ok(!contactWire(undefined, body));
+for (const input of contactsReadMatrix) {
+  for (const rows of [[], [user]]) {
+    const variants = {
+      legacy: { contacts: rows },
+      expanded: { contacts: rows.map((row) => ({ ...row, origin: "manual" })), origins_included: true },
+    };
+    const expected = input.expanded ? variants.expanded : variants.legacy;
+    const other = input.expanded ? variants.legacy : variants.expanded;
+    assert.ok(matchesContactsRead(input, input.cache, expected), JSON.stringify(input));
+    assert.ok(!matchesContactsRead(input, input.cache, other), "reject wrong projection");
+    assert.ok(!matchesContactsRead(input, undefined, expected));
+    assert.ok(!matchesContactsRead(input, "public", expected));
+    assert.ok(!matchesContactsRead(input, input.cache === "no-store" ? "private, no-store" : "no-store", expected));
+  }
 }
 examples(get.parameters[0].schema, ["true"], [true, "1", "false", "True", ["true", "true"]]);
 examples(requestSchema(setPolicy), [{ mode: "all" }, { mode: "manual_contacts" }], [
@@ -185,6 +198,25 @@ examples(json(response(check, "200")), [
   decision("allow", { post_commit_contact: { contact_revision: "" } }),
   decision("allow", { post_commit_contact: { ...contactRevision, user_id: a } }),
 ]);
+const decisionResponse = response(check, "200");
+const decisionExamples = decisionResponse.content["application/json"].examples;
+assert.deepEqual(decisionExamples.allWithoutContact.value,
+  decision("allow", { post_commit_contact: contactRevision }));
+assert.deepEqual(decisionExamples.allowWithoutAuto.value, decision("allow"));
+assert.deepEqual(decisionExamples.deny.value, decision("deny"));
+const decisionVariants = spec.components.schemas.DirectMessageDecision.oneOf;
+assert.equal(decisionVariants.length, 3);
+const responseCases = ["deny", "allowWithoutAuto", "allWithoutContact"];
+for (const [index, variant] of decisionVariants.entries()) {
+  const expectedCase = responseCases[index];
+  examples(variant, [decisionExamples[expectedCase].value],
+    responseCases.filter((name) => name !== expectedCase).map((name) => decisionExamples[name].value));
+}
+require("./contact-privacy-scenarios.cjs")({
+  validateDecision: compile(json(decisionResponse)),
+  examples: decisionExamples,
+});
+
 examples(requestSchema(accepted), [{ ...pair, ...contactRevision, message_id: b }], [
   { ...pair, message_id: b }, { ...pair, ...contactRevision },
   { ...pair, ...contactRevision, message_id: b, origin: "manual" },

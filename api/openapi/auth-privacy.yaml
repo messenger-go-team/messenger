@@ -32,8 +32,11 @@ paths:
         Без include_origin тело в точности совместимо с auth.yaml; с
         include_origin=true после включения расширения возвращаются
         origins_included=true и обязательное origin в каждой строке.
-        Legacy 200 без origins_included, включая пустой список, не
-        подтверждает поддержку расширения. Не кэшировать ни одну проекцию.
+        Старый Auth игнорирует include_origin и в обоих случаях возвращает
+        старую форму без origins_included и без origin. Новый Auth без
+        параметра возвращает ту же форму; новый Auth с параметром возвращает
+        только расширенную форму. Это правило действует и для пустого списка.
+        Legacy 200 не подтверждает поддержку расширения. Не кэшировать ответы.
       parameters:
         - name: include_origin
           in: query
@@ -221,9 +224,15 @@ paths:
       description: >-
         History передаёт сервером подтверждённую пару пользователей;
         метод не читает клиентский JWT и не меняет контакты.
-        deny безопасно покрывает обе стороны блокировки, ограниченный
-        режим и отсутствующий аккаунт. Любой иной исход, кроме
-        валидного allow, не разрешает запись.
+        Если оба аккаунта существуют, блокировки нет, получатель в режиме
+        all и у него нет записи об отправителе, обязателен allow вместе
+        с post_commit_contact. При любом другом разрешении возвращается
+        allow без этого поля. deny возвращается при блокировке в любую
+        сторону, ограниченном режиме без manual или отсутствии аккаунта.
+        Auth не определяет, первое ли это сообщение. History сохраняет
+        намерение применить подсказку только атомарно с первым принятым
+        сообщением этого направления и доставляет его после commit.
+        Любой иной исход, кроме валидного allow, не разрешает запись.
       servers:
         - url: http://auth:8080
       security:
@@ -244,6 +253,21 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DirectMessageDecision'
+              examples:
+                allWithoutContact:
+                  summary: Режим all, записи получателя и блокировки нет
+                  value:
+                    decision: allow
+                    post_commit_contact:
+                      contact_revision: revision_1
+                allowWithoutAuto:
+                  summary: Разрешено при существующем контакте получателя
+                  value:
+                    decision: allow
+                deny:
+                  summary: Нейтральный отказ, причина не передаётся
+                  value:
+                    decision: deny
         '401':
           $ref: '#/components/responses/Unauthorized'
         '422':
@@ -521,7 +545,15 @@ components:
               const: deny
         - type: object
           additionalProperties: false
+          description: Разрешено; условия для автооперации отсутствуют.
           required: [decision]
+          properties:
+            decision:
+              const: allow
+        - type: object
+          additionalProperties: false
+          description: Обязательный вариант в all без записи получателя и без блокировки.
+          required: [decision, post_commit_contact]
           properties:
             decision:
               const: allow
