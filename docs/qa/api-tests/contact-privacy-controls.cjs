@@ -66,6 +66,8 @@ const legacyContactOperations = [get, add, remove];
 const getPolicy = operation("/auth/privacy/incoming-messages", "get");
 const setPolicy = operation("/auth/privacy/incoming-messages", "put");
 const listBlocks = operation("/auth/privacy/blocks", "get");
+const block = operation("/auth/privacy/blocks/{user_id}", "put");
+const unblock = operation("/auth/privacy/blocks/{user_id}", "delete");
 const check = operation("/internal/dm-policy/check", "post");
 const accepted = operation("/internal/dm-policy/accepted", "post");
 
@@ -116,6 +118,10 @@ assert.deepEqual(origin, { $ref: "#/components/schemas/ContactOrigin" });
 
 const a = "8f4f2c3a-9ad8-4c6a-8f90-3d24b54a21a0";
 const b = "23968cc7-c30c-47b0-a741-6b81249aa5e7";
+// Match Auth/History's hexadecimal UUID normalization, not case folding of
+// opaque tokens or symbolic names used only by the fixtures.
+const isUUID = (id) => typeof id === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
+const canonicalID = (id) => isUUID(id) ? id.toLowerCase() : id;
 const user = { id: a, username: "Alice", avatar_version: null };
 const pair = { sender_id: a, recipient_id: b };
 const contactRevision = { contact_revision: "revision_1" };
@@ -153,7 +159,20 @@ const contactResponse = response(get, "200");
 const contactHeader = compile(resolve(planned, contactResponse.headers["Cache-Control"].$ref).schema);
 const contactsBody = compile(json(contactResponse));
 const contactWire = (cacheControl, body) => contactHeader(cacheControl) && contactsBody(body)
+  && body.contacts.every(({ id }) => isUUID(id))
+  && new Set(body.contacts.map(({ id }) => canonicalID(id))).size === body.contacts.length
   && (body.origins_included !== true || cacheControl === "private, no-store");
+for (const otherID of [a, a.toUpperCase()]) {
+  const other = { ...user, id: otherID };
+  assert.ok(!contactWire("no-store", { contacts: [user, other] }), "legacy IDs must be unique");
+  for (const otherOrigin of ["manual", "auto"]) {
+    const rows = [{ ...user, origin: "manual" }, { ...other, origin: otherOrigin }];
+    for (const contacts of [rows, [...rows].reverse()]) {
+      assert.ok(!contactWire("private, no-store", { contacts, origins_included: true }),
+        "expanded IDs must be unique regardless of origin and order");
+    }
+  }
+}
 const contactsReadMatrix = [
   { server: "old", optIn: false, expanded: false, cache: "no-store" },
   { server: "old", optIn: true, expanded: false, cache: "no-store" },
@@ -193,14 +212,34 @@ examples(blocksSchema, [{ user_ids: [] }, { user_ids: [b, a] }], [
 // The response shape does not express ordering; also assert the wire rule.
 const validateBlockList = compile(blocksSchema);
 const blocksWire = (body) => validateBlockList(body) && body.user_ids.every(
-  (id, index, list) => index === 0 || list[index - 1].toLowerCase() < id.toLowerCase(),
+  (id, index, list) => isUUID(id) && (index === 0 || canonicalID(list[index - 1]) < canonicalID(id)),
 );
 assert.ok(blocksWire({ user_ids: [] }));
 assert.ok(blocksWire({ user_ids: [b, a] }));
 assert.ok(!blocksWire({ user_ids: [a, b] }), "reject reversed UUID order");
+assert.ok(blocksWire({ user_ids: [b, a.toUpperCase()] }), "order uses UUID values");
+for (const duplicate of [[a, a.toUpperCase()], [a.toUpperCase(), a]]) {
+  assert.ok(!blocksWire({ user_ids: duplicate }), "reject duplicate UUIDs despite different case");
+}
 examples(requestSchema(check), [pair], [
   { ...pair, actor_id: a }, { chat_id: b, sender_id: a }, { ...pair, body: "test" },
 ]);
+// Like projections, the typed schema cannot compare canonical UUID values.
+// Validate the semantic condition for both internal request shapes as well.
+function pairWire(op) {
+  const validate = compile(requestSchema(op));
+  return (body) => validate(body) && isUUID(body.sender_id) && isUUID(body.recipient_id)
+    && canonicalID(body.sender_id) !== canonicalID(body.recipient_id)
+    && (!Object.hasOwn(body, "message_id") || isUUID(body.message_id));
+}
+for (const [op, payload] of [[check, pair], [accepted, { ...pair, ...contactRevision, message_id: b }]]) {
+  const valid = pairWire(op);
+  assert.ok(valid(payload));
+  assert.ok(valid({ ...payload, sender_id: a.toUpperCase() }));
+  assert.ok(!valid({ ...payload, recipient_id: a }));
+  assert.ok(!valid({ ...payload, recipient_id: a.toUpperCase() }));
+  assert.ok(!valid({ ...payload, recipient_id: "urn:uuid:" + b }));
+}
 examples(json(response(check, "200")), [
   decision("deny"), decision("allow"), decision("allow", { post_commit_contact: contactRevision }),
 ], [
@@ -252,6 +291,8 @@ require("./contact-privacy-scenarios.cjs")({
   examples: decisionExamples,
   user,
   secondUserId: b,
+  canonicalID,
+  isUUID,
 });
 
 examples(requestSchema(accepted), [{ ...pair, ...contactRevision, message_id: b }], [
@@ -264,6 +305,9 @@ examples(response(add, "429").headers["Retry-After"].schema,
 for (const [op, status, code] of [
   [get, "401", "unauthorized"], [get, "422", "validation_error"],
   [add, "404", "user_not_found"], [add, "429", "manual_contact_limit"],
+  [add, "422", "validation_error"], [remove, "422", "validation_error"],
+  [block, "404", "user_not_found"], [block, "422", "validation_error"],
+  [unblock, "422", "validation_error"],
   [check, "503", "temporarily_unavailable"], [accepted, "409", "idempotency_conflict"],
 ]) {
   const known = { code, message: "Текст для человека" };

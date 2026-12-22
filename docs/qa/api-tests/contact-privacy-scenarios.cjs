@@ -3,7 +3,7 @@
 // can rerun them through its real entry points.
 const assert = require("node:assert/strict");
 
-module.exports = ({ validateDecision, validateRead, examples, user, secondUserId }) => {
+module.exports = ({ validateDecision, validateRead, examples, user, secondUserId, canonicalID, isUUID }) => {
   const absent = "absent";
   const directions = [[], ["A-blocks-B"], ["B-blocks-A"], ["A-blocks-B", "B-blocks-A"]];
   const accounts = [[true, true], [true, false], [false, true], [false, false]];
@@ -56,14 +56,17 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
     const seenDirections = new Set();
     const pending = [];
     let deliveries = 0;
-    function send({ actor = "A", recipient = "B", chatId = [actor, recipient].sort().join(":"),
+    function send({ actor = "A", recipient = "B", chatId,
       key, body = "fixture", attachmentIds = [], replyToMessageId = "", member = true,
       decision = examples.allWithoutContact.value, store = "ok", writable = true }) {
-      // The public send contract uses chat, sender and client message UUID.
-      // Compare already canonical IDs exactly, including order and optional reply.
+      // Model already validated send inputs. The real WS parser normalizes
+      // UUIDs, not message text; attachment order and optional reply matter.
       if (!member) return "forbidden";
-      const operation = JSON.stringify([chatId, actor, key]);
-      const fingerprint = JSON.stringify([body, attachmentIds, replyToMessageId]);
+      actor = canonicalID(actor);
+      recipient = canonicalID(recipient);
+      chatId = canonicalID(chatId ?? [actor, recipient].sort().join(":"));
+      const operation = JSON.stringify([chatId, actor, canonicalID(key)]);
+      const fingerprint = JSON.stringify([body, attachmentIds.map(canonicalID), canonicalID(replyToMessageId)]);
       const previous = accepted.get(operation);
       if (previous) return previous.fingerprint === fingerprint ? previous.ack : "idempotency_conflict";
       if (!writable || !validateDecision(decision)) return "temporarily_unavailable";
@@ -86,7 +89,7 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
     return {
       send,
       pending,
-      markPrior: (actor, recipient) => seenDirections.add(JSON.stringify([actor, recipient])),
+      markPrior: (actor, recipient) => seenDirections.add(JSON.stringify([canonicalID(actor), canonicalID(recipient)])),
       counts: () => [accepted.size, deliveries, pending.length],
     };
   }
@@ -145,6 +148,26 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
       "adding a reply to the saved payload is also a conflict");
     assert.deepEqual(h.counts(), [3, 3, 3]);
   }
+  {
+    const h = history();
+    const first = {
+      actor: user.id, recipient: secondUserId,
+      chatId: "abcdef01-0000-4000-8000-000000000001",
+      key: "abcdef02-0000-4000-8000-000000000002",
+      attachmentIds: ["abcdef03-0000-4000-8000-000000000003"],
+      replyToMessageId: "abcdef04-0000-4000-8000-000000000004",
+      body: "Case-sensitive text",
+    };
+    const same = Object.fromEntries(Object.entries(first).map(([field, value]) => [
+      field, field === "body" ? value : Array.isArray(value) ? value.map((id) => id.toUpperCase()) : value.toUpperCase(),
+    ]));
+    assert.equal(h.send(first), "saved-1");
+    assert.equal(h.send({ ...same, decision: deny }), "saved-1", "same UUIDs preserve an exact retry");
+    assert.equal(h.send({ ...same, body: first.body.toUpperCase() }), "idempotency_conflict",
+      "UUID normalization does not change message text");
+    assert.equal(h.send({ ...same, key: "abcdef05-0000-4000-8000-000000000005" }), "saved-2");
+    assert.deepEqual(h.counts(), [2, 2, 1], "the differently cased pair is not a new direction");
+  }
   for (const keys of [["concurrent-A", "concurrent-B"], ["concurrent-B", "concurrent-A"]]) {
     const h = history();
     // Two replicas got the same valid offer; each possible serial order
@@ -174,6 +197,9 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
   const day = 24 * 60 * 60;
   const now = 2 * day;
   const admission503 = { status: 503, code: "temporarily_unavailable" };
+  const invalid422 = { status: 422, code: "validation_error" };
+  const missing404 = { status: 404, code: "user_not_found" };
+  const unauth401 = { status: 401, code: "unauthorized" };
   function authState() {
     // Durable Auth scope: handled events span all pairs, quota/mode belong
     // to the owner, contact changes are directional, and any actual change
@@ -183,6 +209,8 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
   }
   function contacts({ auth = authState(), owner = "B", peer = "A", origin = absent,
     manualTimes = [], revision = 1 } = {}) {
+    owner = canonicalID(owner);
+    peer = canonicalID(peer);
     const pair = JSON.stringify([owner, peer]);
     const unorderedPair = JSON.stringify([owner, peer].sort());
     if (!auth.owners.has(owner)) auth.owners.set(owner, { manualTimes, mode: "all" });
@@ -198,8 +226,20 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
       ownBlock: blocks.blockedBy.has(owner), mode: ownerState.mode,
       manualTimes: [...ownerState.manualTimes], handled: [...auth.handled],
     });
+    // Symbolic A to E IDs denote validated accounts in the policy diagrams.
+    // Real UUID inputs and bad path parameters are exercised below.
+    function authorizeTarget(writesRecord) {
+      if (!isUUID(peer) && !/^[A-E]$/.test(peer)) return invalid422;
+      if (writesRecord && owner === peer) return invalid422;
+      if (auth.absentAccounts.has(owner)) return unauth401;
+      if (writesRecord && auth.absentAccounts.has(peer)) return missing404;
+      return null;
+    }
     function mutate(op, { compatible = true, time = now } = {}) {
       if (!compatible) return admission503;
+      const rejected = authorizeTarget(op === "put");
+      if (rejected) return rejected;
+      if (owner === peer) return { status: 204 };
       if (op === "delete") {
         contact.origin = absent;
         // An accepted removal advances the pair marker even if it is empty.
@@ -218,6 +258,9 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
     }
     function setBlock(wantBlock, compatible = true) {
       if (!compatible) return admission503;
+      const rejected = authorizeTarget(wantBlock);
+      if (rejected) return rejected;
+      if (owner === peer) return { status: 204 };
       if (wantBlock !== blocks.blockedBy.has(owner)) {
         if (wantBlock) blocks.blockedBy.add(owner);
         else blocks.blockedBy.delete(owner);
@@ -227,24 +270,27 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
     }
     function setMode(mode, compatible) {
       if (!compatible) return admission503;
+      if (auth.absentAccounts.has(owner)) return unauth401;
+      if (mode !== "all" && mode !== "manual_contacts") return invalid422;
       ownerState.mode = mode;
       return { status: 200 };
     }
     function apply(event, compatible = true) {
       if (!compatible) return admission503;
-      assert.equal(event.recipient, owner, "fixture dispatch uses the actual recipient");
-      assert.equal(event.actor, peer, "fixture dispatch uses the actual sender");
-      const expected = JSON.stringify([event.actor, event.recipient, event.revision]);
-      if (auth.handled.has(event.message)) {
-        return auth.handled.get(event.message) === expected
+      const [actor, recipient, message] = [event.actor, event.recipient, event.message].map(canonicalID);
+      assert.equal(recipient, owner, "fixture dispatch uses the actual recipient");
+      assert.equal(actor, peer, "fixture dispatch uses the actual sender");
+      const expected = JSON.stringify([actor, recipient, event.revision]);
+      if (auth.handled.has(message)) {
+        return auth.handled.get(message) === expected
           ? { status: 204 } : { status: 409, code: "idempotency_conflict" };
       }
-      const bothExist = !auth.absentAccounts.has(event.actor) && !auth.absentAccounts.has(event.recipient);
+      const bothExist = !auth.absentAccounts.has(actor) && !auth.absentAccounts.has(recipient);
       if (bothExist && !blocks.blockedBy.size && contact.origin === absent && event.revision === currentRevision()) {
         contact.origin = "auto";
         contact.revision++;
       }
-      auth.handled.set(event.message, expected);
+      auth.handled.set(message, expected);
       return { status: 204 };
     }
     return { snapshot, mutate, setMode, apply,
@@ -253,6 +299,76 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
     };
   }
   const event = { message: "saved-1", actor: "A", recipient: "B", revision: "revision_1" };
+  {
+    const auth = authState();
+    const owner = secondUserId;
+    const peer = user.id;
+    const otherPeer = "abcdef10-0000-4000-8000-000000000010";
+    const other = contacts({ auth, owner, peer: otherPeer, origin: "manual", manualTimes: Array(100).fill(now) });
+    const reverse = contacts({ auth, owner: peer, peer: owner, origin: "manual" });
+    const self = contacts({ auth, owner, peer: owner.toUpperCase() });
+    const invalid = contacts({ auth, owner, peer: "not-a-uuid" });
+    const missing = contacts({ auth, owner: owner.toUpperCase(), peer: peer.toUpperCase() });
+    auth.absentAccounts.add(peer);
+    for (const [target, put, deletion] of [
+      [self, invalid422, { status: 204 }],
+      [invalid, invalid422, invalid422],
+      [missing, missing404, { status: 204 }],
+    ]) {
+      const current = target.snapshot();
+      const others = [other.snapshot(), reverse.snapshot()];
+      assert.deepEqual(target.mutate("put"), put, "invalid target fails even at capacity");
+      assert.deepEqual(target.block(), put);
+      assert.deepEqual(target.snapshot(), current, "a rejected PUT does not change state or quota");
+      assert.deepEqual(target.unblock(), deletion);
+      assert.deepEqual(target.snapshot(), current, "no block to remove");
+      assert.deepEqual(target.mutate("delete"), deletion);
+      assert.deepEqual(target.mutate("delete"), deletion, "same response on repeated deletion");
+      if (target === missing) {
+        const after = target.snapshot();
+        assert.equal(after.origin, absent);
+        assert.equal(after.revision, current.revision + 2, "accepted distinct-target DELETE still invalidates its marker");
+        assert.deepEqual({ ...after, revision: current.revision, contactRevision: current.contactRevision }, current);
+      } else {
+        assert.deepEqual(target.snapshot(), current, "self or malformed DELETE has no effect");
+      }
+      assert.deepEqual([other.snapshot(), reverse.snapshot()], others);
+    }
+    const before = reverse.snapshot();
+    assert.deepEqual(reverse.mutate("put"), unauth401);
+    assert.deepEqual(reverse.mutate("delete"), unauth401);
+    assert.deepEqual(reverse.block(), unauth401);
+    assert.deepEqual(reverse.unblock(), unauth401);
+    assert.deepEqual(reverse.setMode("manual_contacts", true), unauth401);
+    assert.deepEqual(reverse.snapshot(), before, "a missing actor cannot write");
+    const validOwner = other.snapshot();
+    assert.deepEqual(other.setMode("bad_mode", true), invalid422);
+    assert.deepEqual(other.snapshot(), validOwner);
+  }
+  {
+    const auth = authState();
+    const actor = user.id;
+    const recipient = secondUserId;
+    const canonical = { message: "abcdef11-0000-4000-8000-000000000011", actor, recipient, revision: "revision_1" };
+    const mixed = { ...canonical, message: canonical.message.toUpperCase(),
+      actor: actor.toUpperCase(), recipient: recipient.toUpperCase() };
+    const first = contacts({ auth, owner: recipient, peer: actor });
+    const alias = contacts({ auth, owner: mixed.recipient, peer: mixed.actor });
+    const reverse = contacts({ auth, owner: mixed.actor, peer: mixed.recipient });
+    assert.equal(reverse.block().status, 204);
+    assert.ok(first.snapshot().blocked && alias.snapshot().blocked);
+    assert.equal(reverse.unblock().status, 204);
+    assert.equal(first.snapshot().contactRevision, alias.snapshot().contactRevision);
+    const fresh = { ...canonical, revision: first.snapshot().contactRevision };
+    assert.deepEqual(first.apply(fresh), { status: 204 });
+    const before = alias.snapshot();
+    assert.deepEqual(alias.apply({ ...mixed, revision: fresh.revision }), { status: 204 });
+    assert.deepEqual(alias.snapshot(), before, "UUID casing does not create a second ledger entry or pair");
+    assert.equal(before.origin, "auto");
+    assert.equal(before.handled.length, 1);
+    assert.deepEqual(alias.apply({ ...mixed, revision: fresh.revision.toUpperCase() }),
+      { status: 409, code: "idempotency_conflict" }, "opaque revisions remain case-sensitive");
+  }
   {
     const old = contacts({ origin: "manual" });
     assert.equal(old.apply(event).status, 204);
@@ -292,29 +408,36 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
     assert.equal(c.mutate("put", { time: now + 0.125 }).status, 204, "left boundary expires exactly");
   }
   {
-    // Reconciliation is a read, not another write. The account tag is UI
-    // request context (not a public response field).
-    function reconcileUnknown(action, freshRead) {
-      if (freshRead?.status !== 200 || freshRead.account !== action.account ||
-          freshRead.session !== action.session || freshRead.resource !== action.resource) {
+    // These tags belong to local request context, never to the wire body.
+    const context = { account: secondUserId, session: "current-B" };
+    const actionContext = { ...context, generation: 1 };
+    const readContext = { ...context, generation: 2, reconciles: actionContext.generation };
+    const sameScope = (first, second) => canonicalID(first.account) === canonicalID(second.account)
+      && first.session === second.session && first.resource === second.resource;
+    const canStartRecovery = (action, latest) => sameScope(action, latest)
+      && action.generation === latest.generation;
+    function reconcileUnknown(action, freshRead, latest = { ...readContext, resource: action.resource }) {
+      if (freshRead?.status !== 200 || !sameScope(action, freshRead) || !sameScope(freshRead, latest)
+          || freshRead.generation !== latest.generation || freshRead.generation <= action.generation
+          || freshRead.reconciles !== action.generation) {
         return "state_unknown";
       }
       if (!validateRead(action.resource, freshRead)) return "state_unknown";
       const body = freshRead.body;
+      const peer = canonicalID(action.peer);
       const current = action.resource === "contacts"
-        ? body.contacts.find(({ id }) => id === action.peer)?.origin ?? absent
-        : action.resource === "mode" ? body.mode : body.user_ids.includes(action.peer);
+        ? body.contacts.find(({ id }) => canonicalID(id) === peer)?.origin ?? absent
+        : action.resource === "mode" ? body.mode : body.user_ids.some((id) => canonicalID(id) === peer);
       return current === action.desired ? "no_write_needed" : "new_explicit_intent";
     }
-    const context = { account: "B", session: "current-B" };
     const headers = { "cache-control": "private, no-store", "content-type": "application/json; charset=utf-8" };
-    const contactPut = { ...context, resource: "contacts", peer: user.id, desired: "manual" };
+    const contactPut = { ...actionContext, resource: "contacts", peer: user.id, desired: "manual" };
     const contactDelete = { ...contactPut, desired: absent };
-    const modePut = { ...context, resource: "mode", desired: "manual_contacts" };
-    const blockPut = { ...context, resource: "blocks", peer: user.id, desired: true };
+    const modePut = { ...actionContext, resource: "mode", desired: "manual_contacts" };
+    const blockPut = { ...actionContext, resource: "blocks", peer: user.id, desired: true };
     const blockDelete = { ...blockPut, desired: false };
     const currentView = (c, overrides = {}) => ({
-      ...context, status: 200, resource: "contacts", headers,
+      ...readContext, status: 200, resource: "contacts", headers,
       body: {
         origins_included: true,
         contacts: c.snapshot().origin === absent ? [] : [{ ...user, origin: c.snapshot().origin }],
@@ -322,10 +445,10 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
       ...overrides,
     });
     const modeView = (c, overrides = {}) => ({
-      ...context, status: 200, resource: "mode", headers, body: { mode: c.snapshot().mode }, ...overrides,
+      ...readContext, status: 200, resource: "mode", headers, body: { mode: c.snapshot().mode }, ...overrides,
     });
     const blockView = (c, overrides = {}) => ({
-      ...context, status: 200, resource: "blocks", headers,
+      ...readContext, status: 200, resource: "blocks", headers,
       body: { user_ids: c.snapshot().ownBlock ? [user.id] : [] },
       ...overrides,
     });
@@ -340,6 +463,10 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
         { origins_included: true, contacts: [null] },
         { origins_included: true, contacts: [user] },
         { origins_included: true, contacts: [{ ...user, origin: "untyped" }] },
+        { origins_included: true, contacts: [{ ...user, id: "urn:uuid:" + user.id, origin: "manual" }] },
+        { origins_included: true, contacts: [
+          { ...user, origin: "auto" }, { ...user, id: user.id.toUpperCase(), origin: "manual" },
+        ] },
         { origins_included: true, contacts: [], blocked_by: [secondUserId] },
       ]],
       [{ ...modePut, desired: "all" }, modeView(firstDevice), [
@@ -347,7 +474,9 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
       ]],
       [blockDelete, blockView(firstDevice), [
         null, {}, { user_ids: [null] }, { user_ids: ["invalid"] },
+        { user_ids: ["urn:uuid:" + user.id] },
         { user_ids: [secondUserId, secondUserId] },
+        { user_ids: [secondUserId, secondUserId.toUpperCase()] },
         { user_ids: [user.id, secondUserId] },
         { user_ids: [], blocked_by: [secondUserId] },
       ]],
@@ -369,11 +498,59 @@ module.exports = ({ validateDecision, validateRead, examples, user, secondUserId
         { headers: { ...headers, "content-type": "invalid" } },
         { status: 503 }, { status: 404 }, { account: "C" },
         { session: "replaced-B" }, { resource: "unrelated" },
+        { generation: 1 }, { generation: undefined }, { reconciles: undefined },
       ]) {
         assert.equal(reconcileUnknown(action, { ...current, ...overrides }), "state_unknown",
           JSON.stringify([action.resource, overrides]));
       }
     }
+    for (const [oldAction, snapshot] of [
+      [contactDelete, currentView(firstDevice)], [modePut, modeView(firstDevice)], [blockDelete, blockView(firstDevice)],
+    ]) {
+      const current = { ...actionContext, resource: oldAction.resource };
+      assert.ok(canStartRecovery(oldAction, current));
+      assert.ok(!canStartRecovery(oldAction, { ...current, generation: 3 }), "a newer action prevents stale recovery");
+      assert.ok(!canStartRecovery(oldAction, { ...current, session: "new-login-B" }));
+      assert.ok(!canStartRecovery(oldAction, { ...current, account: user.id }));
+      assert.equal(reconcileUnknown(oldAction, { ...snapshot, generation: 1 }, current), "state_unknown",
+        "a recovery read gets a generation of its own");
+      assert.notEqual(reconcileUnknown(oldAction, snapshot), "state_unknown", "current response can be used");
+      for (const latest of [
+        { ...current, generation: 3 }, // New write or refresh started.
+        { ...current, generation: 4 }, // More recent read already superseded the old one.
+        { ...current, generation: 2, session: "new-login-B" },
+        { ...current, generation: 2, account: user.id },
+        { ...current, generation: 2, resource: "unrelated" },
+      ]) {
+        assert.equal(reconcileUnknown(oldAction, snapshot, latest), "state_unknown",
+          "ignore a delayed snapshot: " + JSON.stringify(latest));
+      }
+      // A newer change may target a different peer within the same full list.
+      const newAction = { ...oldAction, generation: 3, peer: secondUserId.toUpperCase() };
+      const newScope = { ...current, generation: 3 };
+      assert.ok(canStartRecovery(newAction, newScope));
+      const newRead = { ...snapshot, generation: 4, reconciles: 3 };
+      const latestRead = { ...newScope, generation: 4 };
+      assert.notEqual(reconcileUnknown(newAction, newRead, latestRead), "state_unknown");
+      assert.equal(reconcileUnknown(oldAction, newRead, latestRead), "state_unknown",
+        "the old action cannot consume a later operation's response");
+    }
+    const mixedContactView = currentView(firstDevice, {
+      body: { origins_included: true, contacts: [{ ...user, origin: "manual" }] },
+    });
+    const mixedBlockView = blockView(firstDevice, { body: { user_ids: [user.id] } });
+    const peer = user.id.toUpperCase();
+    const account = context.account.toUpperCase();
+    for (const [action, read, desiredResult] of [
+      [contactDelete, mixedContactView, "new_explicit_intent"],
+      [contactPut, mixedContactView, "no_write_needed"],
+      [blockDelete, mixedBlockView, "new_explicit_intent"],
+      [blockPut, mixedBlockView, "no_write_needed"],
+    ]) {
+      assert.equal(reconcileUnknown({ ...action, account, peer }, read), desiredResult,
+        "an accepted expanded response cannot mistake different UUID casing for absence");
+    }
+
     assert.equal(firstDevice.mutate("put").status, 204); // Reply lost on the first device.
     assert.equal(reconcileUnknown(contactPut, currentView(firstDevice)), "no_write_needed");
     assert.equal(secondDevice.mutate("delete").status, 204);
