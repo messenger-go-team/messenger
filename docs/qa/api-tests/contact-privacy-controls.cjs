@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { MIMEType } = require("node:util");
 const Ajv2020 = require("ajv/dist/2020");
 const addFormats = require("ajv-formats");
 const YAML = require("yaml");
@@ -62,6 +63,7 @@ const get = operation("/contacts", "get");
 const add = operation("/contacts/{contact_id}", "put");
 const remove = operation("/contacts/{contact_id}", "delete");
 const legacyContactOperations = [get, add, remove];
+const getPolicy = operation("/auth/privacy/incoming-messages", "get");
 const setPolicy = operation("/auth/privacy/incoming-messages", "put");
 const listBlocks = operation("/auth/privacy/blocks", "get");
 const check = operation("/internal/dm-policy/check", "post");
@@ -221,9 +223,35 @@ for (const [index, variant] of decisionVariants.entries()) {
   examples(variant, [decisionExamples[expectedCase].value],
     responseCases.filter((name) => name !== expectedCase).map((name) => decisionExamples[name].value));
 }
+// These are the actual planned GET schemas and response headers. A client
+// reconciling an uncertain write must not interpret a malformed 200 as
+// absence of a contact or block.
+function getWireValidator(op, validateBody = compile(json(response(op, "200")))) {
+  const header = response(op, "200").headers["Cache-Control"];
+  const validateCache = compile(resolve(planned, header.$ref).schema);
+  return ({ headers, body }) => {
+    const media = headers?.["content-type"];
+    if (typeof media !== "string") return false;
+    try {
+      if (new MIMEType(media).essence !== "application/json") return false;
+    } catch {
+      return false;
+    }
+    const cache = headers?.["cache-control"];
+    return validateCache(cache) && validateBody(body, cache);
+  };
+}
+const reconcileReads = {
+  contacts: getWireValidator(get, (body, cache) => contactWire(cache, body) && body.origins_included === true),
+  mode: getWireValidator(getPolicy),
+  blocks: getWireValidator(listBlocks, blocksWire),
+};
 require("./contact-privacy-scenarios.cjs")({
   validateDecision: compile(json(decisionResponse)),
+  validateRead: (resource, read) => Object.hasOwn(reconcileReads, resource) && reconcileReads[resource](read),
   examples: decisionExamples,
+  user,
+  secondUserId: b,
 });
 
 examples(requestSchema(accepted), [{ ...pair, ...contactRevision, message_id: b }], [

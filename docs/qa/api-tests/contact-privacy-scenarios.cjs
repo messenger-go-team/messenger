@@ -3,7 +3,7 @@
 // can rerun them through its real entry points.
 const assert = require("node:assert/strict");
 
-module.exports = ({ validateDecision, examples }) => {
+module.exports = ({ validateDecision, validateRead, examples, user, secondUserId }) => {
   const absent = "absent";
   const directions = [[], ["A-blocks-B"], ["B-blocks-A"], ["A-blocks-B", "B-blocks-A"]];
   const accounts = [[true, true], [true, false], [false, true], [false, false]];
@@ -178,7 +178,8 @@ module.exports = ({ validateDecision, examples }) => {
     // Durable Auth scope: handled events span all pairs, quota/mode belong
     // to the owner, contact changes are directional, and any actual change
     // to either directed block advances the same pair-wide generation.
-    return { handled: new Map(), owners: new Map(), pairs: new Map(), blocks: new Map() };
+    return { handled: new Map(), owners: new Map(), pairs: new Map(), blocks: new Map(),
+      absentAccounts: new Set() };
   }
   function contacts({ auth = authState(), owner = "B", peer = "A", origin = absent,
     manualTimes = [], revision = 1 } = {}) {
@@ -238,7 +239,8 @@ module.exports = ({ validateDecision, examples }) => {
         return auth.handled.get(event.message) === expected
           ? { status: 204 } : { status: 409, code: "idempotency_conflict" };
       }
-      if (!blocks.blockedBy.size && contact.origin === absent && event.revision === currentRevision()) {
+      const bothExist = !auth.absentAccounts.has(event.actor) && !auth.absentAccounts.has(event.recipient);
+      if (bothExist && !blocks.blockedBy.size && contact.origin === absent && event.revision === currentRevision()) {
         contact.origin = "auto";
         contact.revision++;
       }
@@ -297,46 +299,81 @@ module.exports = ({ validateDecision, examples }) => {
           freshRead.session !== action.session || freshRead.resource !== action.resource) {
         return "state_unknown";
       }
+      if (!validateRead(action.resource, freshRead)) return "state_unknown";
       const body = freshRead.body;
-      let current;
-      if (action.resource === "contacts") {
-        if (body?.origins_included !== true || !Array.isArray(body.contacts)) return "state_unknown";
-        current = body.contacts.find(({ id }) => id === action.peer)?.origin ?? absent;
-      } else if (action.resource === "mode") {
-        if (!["all", "manual_contacts"].includes(body?.mode)) return "state_unknown";
-        current = body.mode;
-      } else if (action.resource === "blocks") {
-        if (!Array.isArray(body?.user_ids)) return "state_unknown";
-        current = body.user_ids.includes(action.peer);
-      } else {
-        return "state_unknown";
-      }
+      const current = action.resource === "contacts"
+        ? body.contacts.find(({ id }) => id === action.peer)?.origin ?? absent
+        : action.resource === "mode" ? body.mode : body.user_ids.includes(action.peer);
       return current === action.desired ? "no_write_needed" : "new_explicit_intent";
     }
     const context = { account: "B", session: "current-B" };
-    const contactPut = { ...context, resource: "contacts", peer: "A", desired: "manual" };
+    const headers = { "cache-control": "private, no-store", "content-type": "application/json; charset=utf-8" };
+    const contactPut = { ...context, resource: "contacts", peer: user.id, desired: "manual" };
     const contactDelete = { ...contactPut, desired: absent };
     const modePut = { ...context, resource: "mode", desired: "manual_contacts" };
-    const blockPut = { ...context, resource: "blocks", peer: "A", desired: true };
+    const blockPut = { ...context, resource: "blocks", peer: user.id, desired: true };
     const blockDelete = { ...blockPut, desired: false };
     const currentView = (c, overrides = {}) => ({
-      ...context, status: 200, resource: "contacts",
+      ...context, status: 200, resource: "contacts", headers,
       body: {
         origins_included: true,
-        contacts: c.snapshot().origin === absent ? [] : [{ id: "A", origin: c.snapshot().origin }],
+        contacts: c.snapshot().origin === absent ? [] : [{ ...user, origin: c.snapshot().origin }],
       },
       ...overrides,
     });
     const modeView = (c, overrides = {}) => ({
-      ...context, status: 200, resource: "mode", body: { mode: c.snapshot().mode }, ...overrides,
+      ...context, status: 200, resource: "mode", headers, body: { mode: c.snapshot().mode }, ...overrides,
     });
     const blockView = (c, overrides = {}) => ({
-      ...context, status: 200, resource: "blocks", body: { user_ids: c.snapshot().ownBlock ? ["A"] : [] },
+      ...context, status: 200, resource: "blocks", headers,
+      body: { user_ids: c.snapshot().ownBlock ? [user.id] : [] },
       ...overrides,
     });
     const auth = authState();
     const firstDevice = contacts({ auth });
     const secondDevice = contacts({ auth });
+    // Enumerate each response's actual successful body, then reject
+    // malformed/headerless/wrong-scope siblings before interpreting state.
+    for (const [action, current, badBodies] of [
+      [contactDelete, currentView(firstDevice), [
+        null, { contacts: [] }, { origins_included: false, contacts: [] },
+        { origins_included: true, contacts: [null] },
+        { origins_included: true, contacts: [user] },
+        { origins_included: true, contacts: [{ ...user, origin: "untyped" }] },
+        { origins_included: true, contacts: [], blocked_by: [secondUserId] },
+      ]],
+      [{ ...modePut, desired: "all" }, modeView(firstDevice), [
+        null, {}, { mode: "invalid" }, { mode: "all", user_id: user.id },
+      ]],
+      [blockDelete, blockView(firstDevice), [
+        null, {}, { user_ids: [null] }, { user_ids: ["invalid"] },
+        { user_ids: [secondUserId, secondUserId] },
+        { user_ids: [user.id, secondUserId] },
+        { user_ids: [], blocked_by: [secondUserId] },
+      ]],
+    ]) {
+      assert.equal(reconcileUnknown(action, current), "no_write_needed");
+      for (const bad of badBodies) {
+        assert.equal(reconcileUnknown(action, { ...current, body: bad }),
+          "state_unknown", JSON.stringify([action.resource, bad]));
+      }
+      for (const overrides of [
+        { headers: undefined },
+        { headers: { "content-type": "application/json" } },
+        { headers: { "cache-control": "private, no-store" } },
+        { headers: { ...headers, "cache-control": "no-store" } },
+        { headers: { ...headers, "cache-control": "private" } },
+        { headers: { ...headers, "cache-control": "public" } },
+        { headers: { ...headers, "content-type": "text/plain" } },
+        { headers: { ...headers, "content-type": "application/json-invalid" } },
+        { headers: { ...headers, "content-type": "invalid" } },
+        { status: 503 }, { status: 404 }, { account: "C" },
+        { session: "replaced-B" }, { resource: "unrelated" },
+      ]) {
+        assert.equal(reconcileUnknown(action, { ...current, ...overrides }), "state_unknown",
+          JSON.stringify([action.resource, overrides]));
+      }
+    }
     assert.equal(firstDevice.mutate("put").status, 204); // Reply lost on the first device.
     assert.equal(reconcileUnknown(contactPut, currentView(firstDevice)), "no_write_needed");
     assert.equal(secondDevice.mutate("delete").status, 204);
@@ -442,6 +479,38 @@ module.exports = ({ validateDecision, examples }) => {
       mode: modeChanged.snapshot().mode, recipientOrigin: modeChanged.snapshot().origin }), deny,
     "auto from a prior accepted message is not manual in the new mode");
 
+  }
+  {
+    // All nonempty subsets of accounts disappearing after a successful
+    // first send but before its pending intent reaches Auth.
+    for (const missing of [["A"], ["B"], ["A", "B"]]) {
+      const h = history();
+      assert.equal(h.send({ key: "first-before-account-disappears" }), "saved-1");
+      assert.deepEqual(h.counts(), [1, 1, 1]);
+      const pending = h.pending[0];
+      const auth = authState();
+      const receiver = contacts({ auth });
+      for (const id of missing) auth.absentAccounts.add(id);
+      assert.equal(receiver.apply(pending).status, 204);
+      assert.equal(receiver.snapshot().origin, absent, "an absent sender or recipient makes delivery a no-op");
+      assert.equal(receiver.snapshot().handled.length, 1, "the no-op reserves message_id globally");
+      assert.equal(receiver.apply(pending).status, 204, "an exact repeat during account absence is replayable");
+      // Even if both IDs are present again, replaying the processed event
+      // does not change the result, regardless of current eligibility.
+      auth.absentAccounts.clear();
+      const restored = contacts({ auth });
+      const old = restored.snapshot();
+      assert.equal(restored.apply(pending).status, 204);
+      assert.deepEqual(restored.snapshot(), old);
+      assert.equal(restored.snapshot().origin, absent);
+      const conflict = { status: 409, code: "idempotency_conflict" };
+      assert.deepEqual(restored.apply({ ...pending, revision: "revision_2" }), conflict);
+      const other = contacts({ auth, owner: "C" });
+      assert.deepEqual(other.apply({ ...pending, recipient: "C" }), conflict);
+      assert.equal(other.snapshot().origin, absent);
+      assert.equal(h.send({ key: "later-after-no-op" }), "saved-2");
+      assert.deepEqual(h.counts(), [2, 2, 1], "the no-op did not start a later auto attempt");
+    }
   }
   {
     const reverse = { ...event, message: "saved-2", actor: "B", recipient: "A" };
