@@ -1,0 +1,99 @@
+[
+  {
+    "name": "one deny",
+    "raw": "{\"decision\":\"deny\"}",
+    "expected": "forbidden"
+  },
+  {
+    "name": "one escaped allow with JSON whitespace",
+    "raw": " \t\r\n{\"dec\\u0069sion\":\"allow\"}\r\n ",
+    "expected": "allow"
+  },
+  {
+    "name": "one allow with one hint",
+    "raw": "{\"decision\":\"allow\",\"post_commit_contact\":{\"contact_revision\":\"revision_1\"}}",
+    "expected": "allow_with_post_commit_hint"
+  },
+  {
+    "name": "deny then allow: duplicate top-level name",
+    "raw": "{\"decision\":\"deny\",\"decision\":\"allow\"}",
+    "expected": "temporarily_unavailable",
+    "permissiveDecision": "allow"
+  },
+  {
+    "name": "allow then deny: duplicate top-level name",
+    "raw": "{\"decision\":\"allow\",\"decision\":\"deny\"}",
+    "expected": "temporarily_unavailable",
+    "permissiveDecision": "deny"
+  },
+  {
+    "name": "duplicate name after unescaping",
+    "raw": "{\"decision\":\"deny\",\"dec\\u0069sion\":\"allow\"}",
+    "expected": "temporarily_unavailable",
+    "permissiveDecision": "allow"
+  },
+  {
+    "name": "duplicate nested revision",
+    "raw": "{\"decision\":\"allow\",\"post_commit_contact\":{\"contact_revision\":\"old\",\"contact_revision\":\"revision_1\"}}",
+    "expected": "temporarily_unavailable",
+    "permissiveDecision": "allow"
+  },
+  {
+    "name": "duplicate escaped nested revision",
+    "raw": "{\"decision\":\"allow\",\"post_commit_contact\":{\"contact_revision\":\"old\",\"contact_\\u0072evision\":\"revision_1\"}}",
+    "expected": "temporarily_unavailable",
+    "permissiveDecision": "allow"
+  },
+  {
+    "name": "duplicate hint object",
+    "raw": "{\"decision\":\"allow\",\"post_commit_contact\":{},\"post_commit_contact\":{\"contact_revision\":\"revision_1\"}}",
+    "expected": "temporarily_unavailable",
+    "permissiveDecision": "allow"
+  },
+  {
+    "name": "case is significant for decoded names",
+    "raw": "{\"decision\":\"allow\",\"Decision\":\"deny\"}",
+    "expected": "temporarily_unavailable",
+    "permissiveDecision": "allow"
+  },
+  {
+    "name": "two JSON values",
+    "raw": "{\"decision\":\"allow\"}{\"decision\":\"deny\"}",
+    "expected": "temporarily_unavailable"
+  },
+  {
+    "name": "non-whitespace trailing text",
+    "raw": "{\"decision\":\"allow\"}true",
+    "expected": "temporarily_unavailable"
+  },
+  {
+    "name": "broken JSON",
+    "raw": "{\"decision\":\"allow\",}",
+    "expected": "temporarily_unavailable"
+  },
+  {
+    "name": "array instead of a JSON object",
+    "raw": "[{\"decision\":\"allow\"}]",
+    "expected": "temporarily_unavailable"
+  },
+  {
+    "name": "null instead of a JSON object",
+    "raw": "null",
+    "expected": "temporarily_unavailable"
+  },
+  {
+    "name": "YAML is not JSON",
+    "raw": "{decision: allow}",
+    "expected": "temporarily_unavailable"
+  },
+  {
+    "name": "invalid UTF-8 byte in a JSON string",
+    "rawHex": "7b226465636973696f6e223a22616c6c6f77ff227d",
+    "expected": "temporarily_unavailable"
+  },
+  {
+    "name": "BOM is not JSON whitespace",
+    "rawHex": "efbbbf7b226465636973696f6e223a22616c6c6f77227d",
+    "expected": "temporarily_unavailable"
+  }
+]

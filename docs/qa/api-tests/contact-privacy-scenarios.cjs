@@ -3,7 +3,7 @@
 // docs/qa/contact-privacy-scenarios.md.
 const assert = require("node:assert/strict");
 
-module.exports = ({ validateAuthWire, validateRead, examples, user, secondUserId, canonicalID }) => {
+module.exports = ({ decodeFixtureDecision, rawPolicyCases, validateRead, examples, user, secondUserId, canonicalID }) => {
   const absent = "absent";
   const directions = [[], ["A-blocks-B"], ["B-blocks-A"], ["A-blocks-B", "B-blocks-A"]];
   const accounts = [[true, true], [true, false], [false, true], [false, false]];
@@ -23,12 +23,13 @@ module.exports = ({ validateAuthWire, validateRead, examples, user, secondUserId
   };
 
   const policyHeaders = { "Content-Type": "application/json", "Cache-Control": "private, no-store" };
+  const jsonBytes = (body) => Buffer.from(JSON.stringify(body));
   // Transport admission only: none of these outcomes proves a commit.
   function authResult(response) {
-    if (response?.inBudget !== true || response.status !== 200 || !validateAuthWire(response)) {
-      return "temporarily_unavailable";
-    }
-    const { decision, post_commit_contact } = response.body;
+    if (response?.inBudget !== true || response.status !== 200) return "temporarily_unavailable";
+    const policy = decodeFixtureDecision(response);
+    if (!policy) return "temporarily_unavailable";
+    const { decision, post_commit_contact } = policy;
     if (decision === "deny") return "forbidden";
     return post_commit_contact ? "allow_with_post_commit_hint" : "allow";
   }
@@ -43,7 +44,7 @@ module.exports = ({ validateAuthWire, validateRead, examples, user, secondUserId
             const state = { mode, recipientOrigin, blocks, senderExists, recipientExists, senderOrigin, existingChat };
             const expected = blocks.length || !senderExists || !recipientExists ? "deny" : unblocked;
             const answer = examples[expected].value;
-            assert.equal(authResult({ status: 200, inBudget: true, headers: policyHeaders, body: answer }), outcomes[expected],
+            assert.equal(authResult({ status: 200, inBudget: true, headers: policyHeaders, raw: jsonBytes(answer) }), outcomes[expected],
               JSON.stringify(state));
             distribution[expected]++;
             policyCases++;
@@ -55,7 +56,13 @@ module.exports = ({ validateAuthWire, validateRead, examples, user, secondUserId
   assert.equal(policyCases, 576);
   assert.deepEqual(distribution, { allWithoutContact: 6, allowWithoutAuto: 18, deny: 552 });
   const allow = examples.allWithoutContact.value;
-  const reply = { status: 200, inBudget: true, headers: policyHeaders, body: allow };
+  const reply = { status: 200, inBudget: true, headers: policyHeaders, raw: jsonBytes(allow) };
+  for (const { name, raw, rawHex, expected, permissiveDecision } of rawPolicyCases) {
+    if (permissiveDecision !== undefined) assert.equal(JSON.parse(raw).decision, permissiveDecision, name);
+    if (rawHex !== undefined) assert.match(rawHex, /^(?:[0-9a-f]{2})+$/i, name);
+    const bytes = rawHex === undefined ? Buffer.from(raw) : Buffer.from(rawHex, "hex");
+    assert.equal(authResult({ ...reply, raw: bytes }), expected, name);
+  }
   for (const headers of [
     { "cOnTeNt-TyPe": "Application/JSON; charset=utf-8", "CACHE-CONTROL": "private, no-store" },
     [["CONTENT-TYPE", 'application/json; charset="utf-8"; profile="v1, stable"'],
@@ -64,11 +71,12 @@ module.exports = ({ validateAuthWire, validateRead, examples, user, secondUserId
     assert.equal(authResult({ ...reply, headers }), "allow_with_post_commit_hint");
   }
   for (const response of [
-    undefined, null, {}, { ...reply, body: undefined }, { ...reply, body: null }, { ...reply, body: {} },
+    undefined, null, {}, { ...reply, raw: undefined }, { ...reply, raw: null }, { ...reply, raw: jsonBytes({}) },
+    { ...reply, raw: undefined, body: allow },
     { ...reply, inBudget: false }, { ...reply, inBudget: undefined },
-    { ...reply, body: { decision: "unknown" } },
-    { ...reply, body: { decision: "allow", version: 2 } },
-    { ...reply, body: { decision: "allow", post_commit_contact: {} } },
+    { ...reply, raw: jsonBytes({ decision: "unknown" }) },
+    { ...reply, raw: jsonBytes({ decision: "allow", version: 2 }) },
+    { ...reply, raw: jsonBytes({ decision: "allow", post_commit_contact: {} }) },
     ...[201, 202, 204, 401, 403, 422, 500, 503].map((status) => ({ ...reply, status })),
     ...[
       undefined, {}, { "Content-Type": "application/json" }, { "Cache-Control": "private, no-store" },

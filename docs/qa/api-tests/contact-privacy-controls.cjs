@@ -322,13 +322,30 @@ function jsonWireValidator(op, validateBody = compile(json(response(op, "200")))
     return validateCache(cache) && validateBody(body, cache);
   };
 }
+const validateParsedDecision = jsonWireValidator(check);
+function decodeFixtureDecision({ headers, raw }) {
+  // Fixture adapter, not a proposed History decoder: the existing YAML
+  // parser flags duplicate decoded names and JSON.parse enforces JSON syntax.
+  // DM-02 must exercise real History's raw HTTP path when it exists.
+  if (!Buffer.isBuffer(raw)) return undefined;
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw);
+    const syntax = YAML.parseDocument(text, { schema: "json", strict: true, uniqueKeys: true });
+    if (syntax.errors.length) return undefined;
+    const body = JSON.parse(text);
+    return validateParsedDecision({ headers, body }) ? body : undefined;
+  } catch {
+    return undefined;
+  }
+}
 const reconcileReads = {
   contacts: jsonWireValidator(get, (body, cache) => contactWire(cache, body) && body.origins_included === true),
   mode: jsonWireValidator(getPolicy),
   blocks: jsonWireValidator(listBlocks, blocksWire),
 };
 require("./contact-privacy-scenarios.cjs")({
-  validateAuthWire: jsonWireValidator(check),
+  decodeFixtureDecision,
+  rawPolicyCases: require("./contact-privacy-raw-policy-fixtures.json"),
   validateRead: (resource, read) => Object.hasOwn(reconcileReads, resource) && reconcileReads[resource](read),
   examples: decisionExamples,
   user,
