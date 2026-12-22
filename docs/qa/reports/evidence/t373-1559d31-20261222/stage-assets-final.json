@@ -1,0 +1,53 @@
+{
+  "utc": "2026-12-22T11:04:00.835Z",
+  "active": {
+    "run": 51036957347,
+    "job": 157575230591,
+    "at": "2026-12-22T10:43:27Z",
+    "deploymentId": 8755402762,
+    "atChecked": "2026-12-22T11:03:59.889Z",
+    "sha": "1559d31561c260ac2f68f28afc2256d4bdc48664"
+  },
+  "files": [
+    {
+      "path": "/app/",
+      "http": 200,
+      "sha256": "c3b322016b9f04cca1b8ee23fa8c120530c2ca8595f07fac8b55cb43c4779a63",
+      "mime": "text/html",
+      "matchesBefore": true,
+      "matches3603353": true
+    },
+    {
+      "path": "/app/sw.js",
+      "http": 200,
+      "sha256": "68ac4f7123378fb0a4cfed4b5de4a14a5a6b238ab6125a87480b07f16b8a5c49",
+      "mime": "application/javascript",
+      "matchesBefore": true,
+      "matches3603353": true
+    },
+    {
+      "path": "/app/manifest.webmanifest",
+      "http": 200,
+      "sha256": "8ba9be768ad55629cb72f0023b15889e2f883a3acf9713f3d211f69334a067ad",
+      "mime": "text/plain",
+      "matchesBefore": true,
+      "matches3603353": true
+    },
+    {
+      "path": "/app/assets/index-DDNiSj2X.js",
+      "http": 200,
+      "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+      "mime": "application/javascript",
+      "matchesBefore": true,
+      "matches3603353": true
+    },
+    {
+      "path": "/app/assets/index-HahPu4Kn.css",
+      "http": 200,
+      "sha256": "f708a37e1410c5943ec26141c7955e7e83370fe90f5b1566b098d61b86dfba32",
+      "mime": "text/css",
+      "matchesBefore": true,
+      "matches3603353": true
+    }
+  ]
+}

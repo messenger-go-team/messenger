@@ -1,0 +1,14 @@
+{
+  "utc": "2026-12-22T11:01:59.9402378Z",
+  "physical": true,
+  "manufacturer": "OPPO",
+  "model": "CPH2801",
+  "android": "16",
+  "chrome": "159.0.8154.107",
+  "chromeWebApkInstalledForStaging": true,
+  "twaInstalled": true,
+  "twaVersion": "0.1.4",
+  "testClientInForeground": false,
+  "automaticLaunch": "tool denied",
+  "ios": "physical run delegated, evidence pending"
+}
