@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/messenger-go-team/messenger/pkg/jwtauth"
 	"github.com/messenger-go-team/messenger/services/history/internal/attachments"
+	"github.com/messenger-go-team/messenger/services/history/internal/messages"
 	"github.com/messenger-go-team/messenger/services/history/internal/postgres"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -202,10 +203,15 @@ func TestHistoryAttachmentReadinessRuntimeRole(t *testing.T) {
 	exec("GRANT SELECT, INSERT ON history.group_invite_commands TO " + role)
 	checkHealth(false, "v12 closure column missing")
 	applyHistoryMigration(t, owner, "000012_group_owner_exit")
-	checkHealth(true, "membership privileges and owner exit migration available")
+	checkHealth(false, "v13 message event view missing")
+	applyHistoryMigration(t, owner, "000013_message_events")
+	checkHealth(false, "v13 message event view grant missing")
+	exec("GRANT SELECT ON history.message_events TO " + role)
+	checkHealth(true, "membership privileges and event view available")
 	for _, privilege := range append(membershipPrivileges,
 		"SELECT ON history.group_invite_commands",
 		"INSERT ON history.group_invite_commands",
+		"SELECT ON history.message_events",
 	) {
 		exec("REVOKE " + privilege + " FROM " + role)
 		checkHealth(false, privilege+" revoked")
@@ -244,6 +250,30 @@ func TestHistoryAttachmentReadinessRuntimeRole(t *testing.T) {
 	status, response := postAttachmentTestHTTP(t, server, "/chats/"+chat+"/attachments", historyJWT(t, userA), media, body, int64(body.Len()))
 	if status != http.StatusCreated {
 		t.Fatalf("upload under runtime grants = %d, want 201 (body %s)", status, response)
+	}
+	// This is an ordinary app writer, not the migration owner. Saves still
+	// work and produce NEW without direct privileges on mutation storage.
+	event, err := repo.Save(t.Context(), messages.Input{ChatID: chat, SenderID: userA, ClientID: messageKey(t), Body: "runtime NEW"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seq int64
+	if err := runtime.QueryRowContext(t.Context(), `SELECT seq FROM history.message_events
+		WHERE chat_id=$1 AND message_id=$2 AND kind='message.new'`, chat, event.ID).Scan(&seq); err != nil || seq != event.Seq {
+		t.Fatal(seq, err)
+	}
+	if _, err := runtime.ExecContext(t.Context(), `SELECT * FROM history.record_message_mutation(
+		$1,$2,$3,$4,'message.hidden',1::smallint,decode(repeat('00',32),'hex'))`, chat, event.ID, userA, messageKey(t)); err == nil {
+		t.Fatal("mutation execution enabled for runtime before the contract rollout")
+	} else {
+		checkMessageEventError(t, err, "42501")
+	}
+	for _, object := range []string{"history.message_mutation_events", "history.message_mutation_commands"} {
+		if _, err := runtime.ExecContext(t.Context(), "SELECT 1 FROM "+object+" LIMIT 0"); err == nil {
+			t.Fatal("unexpected access to mutation storage:", object)
+		} else {
+			checkMessageEventError(t, err, "42501")
+		}
 	}
 }
 

@@ -27,6 +27,7 @@ GRANT UPDATE (id) ON history.messages TO qa_history;
 GRANT UPDATE (due_at, state, updated_at) ON history.later_entries TO qa_history;
 GRANT SELECT ON history.group_member_state, history.group_membership_periods TO qa_history;
 GRANT SELECT, INSERT ON history.group_invite_commands TO qa_history;
+GRANT SELECT ON history.message_events TO qa_history;
 GRANT EXECUTE ON FUNCTION history.start_group_membership(uuid, uuid, text),
     history.end_group_membership(uuid, uuid, uuid) TO qa_history;
 
