@@ -146,6 +146,14 @@ module.exports = ({ validateAuthWire, validateRead, examples, user, secondUserId
   const retryAfter = (oldest, time) => Math.ceil(oldest + day - time);
   assert.equal(retryAfter(now - day + 0.125, now), 1);
   assert.equal(retryAfter(now, now), 86400);
+  // The first window consults only durable spends. Pre-cutover legacy
+  // requests can share a timestamp with activation, but have no ledger row.
+  const cutover = now - day / 2;
+  const counted = (spends, time) => spends.filter((at) => at >= cutover && inWindow(at, time)).length;
+  const firstWindow = [cutover, ...Array(99).fill(cutover + 1)];
+  assert.equal(counted(Array(101).fill(cutover - 1), now), 0);
+  assert.equal(counted(firstWindow, now), 100);
+  assert.equal(counted(firstWindow, cutover + day), 99, "ordinary expiry after activation or rollback");
 
   // Local request metadata, not fields read from an HTTP body.
   const account = secondUserId;
