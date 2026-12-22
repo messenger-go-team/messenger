@@ -102,7 +102,7 @@ func assertMigrationTestInt(t *testing.T, db *sql.DB, query string, want int) {
 
 func migrationTestVersion(service string) int {
 	if service == "history" {
-		return 12
+		return 13
 	}
 	return 3
 }
@@ -122,6 +122,9 @@ func TestMigrationsIntegration(t *testing.T) {
 	t.Run("group owner schema rollback", testGroupOwnerSchemaRollback)
 	t.Run("group owner schema lock contention", testGroupOwnerSchemaLockContention)
 	t.Run("group closure after down preflight", testGroupOwnerDowngradeRace)
+	t.Run("event journal upgrade and rollback", testMessageEventSchemaRoundTrip)
+	t.Run("event journal locks", testMessageEventSchemaLockContention)
+	t.Run("event journal write after down preflight", testMessageEventSchemaDowngradeRace)
 
 	t.Run("round trip and constraints", func(t *testing.T) {
 		config, db := newMigrationTestDatabase(t)
@@ -139,7 +142,7 @@ func TestMigrationsIntegration(t *testing.T) {
 		apply("auth", directionUp)
 		assertMigrationTestInt(t, db, "SELECT count(*) FROM pg_class WHERE relname = 'history_schema_migrations'", 0)
 		apply("history", directionUp)
-		assertMigrationTestInt(t, db, "SELECT count(*) FROM information_schema.tables WHERE table_schema IN ('auth', 'history')", 17)
+		assertMigrationTestInt(t, db, "SELECT count(*) FROM information_schema.tables WHERE table_schema IN ('auth', 'history')", 20)
 		for _, service := range services {
 			assertMigrationTestInt(t, db, fmt.Sprintf("SELECT count(*) FROM %s_schema_migrations WHERE version = %d AND NOT dirty", service, migrationTestVersion(service)), 1)
 		}
@@ -245,7 +248,7 @@ WHERE c.user_id = '00000000-0000-4000-8000-000000000001'`).Scan(&usernames); err
 
 		apply("auth", directionDown)
 		assertMigrationTestInt(t, db, "SELECT count(*) FROM history.messages", 2)
-		assertMigrationTestInt(t, db, "SELECT count(*) FROM history_schema_migrations WHERE version = 12 AND NOT dirty", 1)
+		assertMigrationTestInt(t, db, fmt.Sprintf("SELECT count(*) FROM history_schema_migrations WHERE version = %d AND NOT dirty", migrationTestVersion("history")), 1)
 		apply("history", directionDown)
 		assertMigrationTestInt(t, db, "SELECT count(*) FROM information_schema.tables WHERE table_schema IN ('auth', 'history')", 0)
 		for _, service := range services {
