@@ -27,6 +27,18 @@ func seedOwnerGroup(t *testing.T, db *sql.DB) {
 const ownerExitSQL = `SELECT history.end_group_membership($1, $2, (
 	SELECT current_membership_id FROM history.group_member_state WHERE chat_id=$1 AND user_id=$2))`
 
+func applyHistoryV12ForOwnerTest(t *testing.T, cfg databaseConfig) {
+	t.Helper()
+	if err := migrateService("history", directionUp, 1, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if steps := migrationTestVersion("history") - 12; steps > 0 {
+		if err := migrateService("history", directionDown, steps, cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func testGroupOwnerSchemaRollback(t *testing.T) {
 	cfg, db := newMigrationTestDatabase(t)
 	applyHistoryV11ForInviteTest(t, cfg)
@@ -55,7 +67,9 @@ func testGroupOwnerSchemaRollback(t *testing.T) {
 	}
 	change := func(direction string, want int) {
 		t.Helper()
-		if err := migrateService("history", direction, 1, cfg); err != nil {
+		if direction == directionUp {
+			applyHistoryV12ForOwnerTest(t, cfg)
+		} else if err := migrateService("history", direction, 1, cfg); err != nil {
 			t.Fatal(err)
 		}
 		assertMigrationTestInt(t, db, "SELECT version FROM history_schema_migrations WHERE NOT dirty", want)
@@ -130,7 +144,9 @@ func testGroupOwnerSchemaLockContention(t *testing.T) {
 			if err := reader.Commit(); err != nil {
 				t.Fatal(err)
 			}
-			if err := migrateService("history", tc.direction, 1, cfg); err != nil {
+			if tc.direction == directionUp {
+				applyHistoryV12ForOwnerTest(t, cfg)
+			} else if err := migrateService("history", tc.direction, 1, cfg); err != nil {
 				t.Fatal("migration must succeed after releasing the reader:", err)
 			}
 			assertMigrationTestInt(t, db, "SELECT version FROM history_schema_migrations WHERE NOT dirty", tc.after)
@@ -140,9 +156,7 @@ func testGroupOwnerSchemaLockContention(t *testing.T) {
 
 func testGroupOwnerDowngradeRace(t *testing.T) {
 	cfg, db := newMigrationTestDatabase(t)
-	if err := migrateService("history", directionUp, 1, cfg); err != nil {
-		t.Fatal(err)
-	}
+	applyHistoryV12ForOwnerTest(t, cfg)
 	seedOwnerGroup(t, db)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()

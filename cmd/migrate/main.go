@@ -351,6 +351,16 @@ func (d *checkedDownDriver) check() error {
 				return errors.New("closed groups prevent History v12 downgrade")
 			}
 		}
+		if d.service == "history" && version == 13 {
+			var exists bool
+			if err := d.database.QueryRow(`SELECT EXISTS (SELECT FROM history.message_mutation_events)
+				OR EXISTS (SELECT FROM history.message_mutation_commands)`).Scan(&exists); err != nil {
+				return fmt.Errorf("check saved message mutations before rollback: %w", err)
+			}
+			if exists {
+				return errors.New("message mutations prevent History v13 downgrade")
+			}
+		}
 		body, _, err := d.source.ReadDown(uint(version))
 		if err != nil {
 			return fmt.Errorf("read rollback migration %d: %w", version, err)
@@ -385,6 +395,8 @@ func (d *historyUpDriver) Run(body io.Reader) error {
 		return restoreVetoedVersion(d.Driver, err, 11, 10)
 	case "P0260":
 		return restoreVetoedVersion(d.Driver, err, 12, 11)
+	case "P0263":
+		return restoreVetoedVersion(d.Driver, err, 13, 12)
 	}
 	return err
 }
@@ -411,6 +423,8 @@ func (d *checkedDownDriver) Run(body io.Reader) error {
 		vetoedVersion = 11
 	case "P0261", "P0262":
 		vetoedVersion = 12
+	case "P0264", "P0265":
+		vetoedVersion = 13
 	default:
 		return err
 	}

@@ -111,6 +111,7 @@ func (r *Repository) Ready(ctx context.Context) error {
 		`SELECT chat_id,user_id,current_membership_id,role,last_read_seq FROM history.group_member_state LIMIT 0`,
 		`SELECT membership_id,chat_id,user_id,joined_after_seq,left_through_seq FROM history.group_membership_periods LIMIT 0`,
 		`SELECT chat_id,inviter_id,command_key,username FROM history.group_invite_commands LIMIT 0`,
+		`SELECT chat_id,seq,kind,message_id,message_seq,actor_id,viewer_id,occurred_at FROM history.message_events LIMIT 0`,
 	} {
 		rows, err := r.DB.QueryContext(ctx, q)
 		if err != nil {
