@@ -135,8 +135,72 @@ func (r *Repository) AddClosedGroupMember(ctx context.Context, viewer, chat, key
 	return tx.Commit()
 }
 
+type groupTransactionStarter interface {
+	BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
+}
+
+type groupEndQuery interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+// Read eligibility, current role and the exact target in one snapshot.
+// An absent period intentionally has different precedence for a current
+// non-owner (403) and a current owner or outsider (404).
+func groupEndDecision(ctx context.Context, db groupEndQuery, viewer, chat, membership string) (string, bool, error) {
+	var role string
+	var target sql.NullString
+	var ended bool
+	err := db.QueryRowContext(ctx, `SELECT COALESCE(s.role,''),p.user_id,p.left_through_seq IS NOT NULL
+   FROM history.chats c
+   LEFT JOIN history.group_member_state s
+     ON s.chat_id=c.id AND s.user_id=$2 AND s.current_membership_id IS NOT NULL
+   LEFT JOIN history.group_membership_periods p
+     ON p.chat_id=c.id AND p.membership_id=$3
+   WHERE c.id=$1 AND c.group_kind IS NOT NULL`, chat, viewer, membership).Scan(&role, &target, &ended)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, groups.ErrNotFound
+	}
+	if err != nil {
+		return "", false, err
+	}
+	if !target.Valid || target.String != viewer {
+		switch role {
+		case "":
+			return "", false, groups.ErrNotFound
+		case "owner":
+			if !target.Valid {
+				return "", false, groups.ErrNotFound
+			}
+		default:
+			return "", false, groups.ErrOwnerRequired
+		}
+	}
+	return target.String, ended, nil
+}
+
 func (r *Repository) EndGroupMembership(ctx context.Context, viewer, chat, membership string) error {
-	tx, err := r.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if r.FramePriority == nil {
+		return endGroupMembership(ctx, r.DB, viewer, chat, membership, false)
+	}
+	// Reject unauthorized work before it can reserve a priority slot or
+	// hold back live admissions. The actual change repeats this decision
+	// under the chat lock, after earlier grants have finished.
+	_, ended, err := groupEndDecision(ctx, r.DB, viewer, chat, membership)
+	if err != nil {
+		return err
+	}
+	if ended {
+		// Idempotent no-op, still recheck the current authorization under the
+		// legacy chat lock but never wait for unrelated open grants or write.
+		return endGroupMembership(ctx, r.DB, viewer, chat, membership, true)
+	}
+	return r.FramePriority.Run(ctx, chat, func(writeCtx context.Context, conn *sql.Conn) error {
+		return endGroupMembership(writeCtx, conn, viewer, chat, membership, false)
+	})
+}
+
+func endGroupMembership(ctx context.Context, db groupTransactionStarter, viewer, chat, membership string, replayOnly bool) error {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return err
 	}
@@ -144,38 +208,20 @@ func (r *Repository) EndGroupMembership(ctx context.Context, viewer, chat, membe
 	if _, _, err := lockGroup(ctx, tx, chat); err != nil {
 		return err
 	}
-	role, err := activeGroupRole(ctx, tx, chat, viewer)
-	if err != nil {
+	target, ended, err := groupEndDecision(ctx, tx, viewer, chat, membership)
+	if err != nil || ended {
 		return err
 	}
-	var target string
-	var ended bool
-	err = tx.QueryRowContext(ctx, `SELECT user_id,left_through_seq IS NOT NULL
-	  FROM history.group_membership_periods WHERE chat_id=$1 AND membership_id=$2`, chat, membership).Scan(&target, &ended)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	if target != viewer {
-		switch role {
-		case "":
-			return groups.ErrNotFound
-		case "owner":
-			if errors.Is(err, sql.ErrNoRows) {
-				return groups.ErrNotFound
-			}
-		default:
-			return groups.ErrOwnerRequired
-		}
-	}
-	if ended {
-		return nil
+	if replayOnly {
+		// A past period is immutable in normal operation. Never let a change
+		// between the no-op preflight and the locked read bypass priority.
+		return ErrFrameUnavailable
 	}
 	// The v12 storage function closes the period and atomically promotes the
 	// next owner or marks the group closed. A former owner can replay only
 	// their own ended period; the authorization above is not skipped.
 	var endedNow bool
-	if err := tx.QueryRowContext(ctx, `SELECT history.end_group_membership($1,$2,$3)`,
-		chat, target, membership).Scan(&endedNow); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT history.end_group_membership($1,$2,$3)`, chat, target, membership).Scan(&endedNow); err != nil {
 		return err
 	}
 	if !endedNow {

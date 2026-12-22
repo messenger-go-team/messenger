@@ -108,6 +108,12 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		defer func() { _ = admissionDB.Close(); _ = terminalDB.Close() }()
 		admissionDB.SetMaxOpenConns(4)
 		terminalDB.SetMaxOpenConns(2)
+		// Priority waiters pin a physical connection. Do not take slots
+		// away from normal reads or from admission Close/Retire.
+		priorityDB := stdlib.OpenDB(*dbcfg)
+		defer func() { _ = priorityDB.Close() }()
+		priorityDB.SetMaxOpenConns(2)
+		repo.FramePriority = postgres.NewFramePriority(priorityDB)
 		store := postgres.FrameStore{Admission: admissionDB, Terminal: terminalDB}
 		frameService = &messageEventsGRPC{root: root, store: store, token: c.MessageFrames.Token}
 		probe := frameService.ready

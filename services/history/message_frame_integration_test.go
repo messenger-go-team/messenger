@@ -69,6 +69,9 @@ func TestMessageFrameAuthorityPostgresAndGRPC(t *testing.T) {
 		t.Fatal(err)
 	}
 	root, err := frameguard.Open(rootDir, installation)
+	if err == frameguard.ErrUnsupported {
+		t.Skip("guarded integration requires a local ext4/XFS temporary directory")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

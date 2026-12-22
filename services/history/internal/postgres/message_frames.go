@@ -360,8 +360,8 @@ func messageFrameProjection(ctx context.Context, db frameQuerier, ref *historyv1
 	return &out, nil
 }
 
-// FramePriority is the single entry point for future authorized visibility
-// writers. It holds a bounded scheduling lock, not the authority of a frame.
+// FramePriority schedules guarded leave/kick and future visibility writers.
+// It holds a bounded scheduling lock, not the authority of a frame.
 // Close/Retire have their own physical pool. Callers must perform preflight
 // auth before taking priority and *recheck* it in their write transaction on conn.
 type FramePriority struct {

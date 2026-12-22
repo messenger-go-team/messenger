@@ -88,10 +88,8 @@ func TestGuardedMessageHiddenAcrossRedisReplicas(t *testing.T) {
 	redisURL, redis := redisIntegrationClient(t)
 	prefix := "chat308-" + newWSEventID()
 	history, _ := setupRedisTestHistory(t)
-	dir, install, token := t.TempDir(), newWSEventID(), strings.Repeat("07", 32)
-	if err := os.WriteFile(filepath.Join(dir, frameguard.AnchorName), []byte(install+"\n"), 0400); err != nil {
-		t.Fatal(err)
-	}
+	dir, install := guardedFixtureRoot(t)
+	token := strings.Repeat("07", 32)
 	frameConfig := frameguard.Config{Directory: dir, Installation: install, Token: token}
 	mockWrites := &test308MutationAuthority{commandID: newWSEventID(), messageID: newWSEventID(), token: token}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -238,10 +236,8 @@ func TestGuardedMessageHiddenAcrossRedisReplicas(t *testing.T) {
 }
 
 func TestFrameStartupDiscardsDefinitiveLegacyRejections(t *testing.T) {
-	dir, install, token := t.TempDir(), newWSEventID(), strings.Repeat("07", 32)
-	if err := os.WriteFile(filepath.Join(dir, frameguard.AnchorName), []byte(install+"\n"), 0400); err != nil {
-		t.Fatal(err)
-	}
+	dir, install := guardedFixtureRoot(t)
+	token := strings.Repeat("07", 32)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -290,4 +286,23 @@ func TestFrameStartupDiscardsDefinitiveLegacyRejections(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertOnlyAnchor()
+}
+
+func guardedFixtureRoot(t *testing.T) (string, string) {
+	t.Helper()
+	dir, install := t.TempDir(), newWSEventID()
+	if err := os.WriteFile(filepath.Join(dir, frameguard.AnchorName), []byte(install+"\n"), 0400); err != nil {
+		t.Fatal(err)
+	}
+	root, err := frameguard.Open(dir, install)
+	if err == frameguard.ErrUnsupported {
+		t.Skip("guarded integration requires a local ext4/XFS temporary directory")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return dir, install
 }
