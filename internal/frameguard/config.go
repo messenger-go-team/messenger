@@ -8,6 +8,11 @@ import (
 const ServiceHeader = "x-message-frame-service"
 const OwnerHeader = "x-message-frame-owner"
 
+// RegisterFrameOwner sends this trailer only on a definitive rejection before
+// attempting registration. An RPC status alone does not carry that evidence.
+const RegistrationOutcomeTrailer = "x-message-frame-registration"
+const RegistrationNotAttempted = "not-attempted"
+
 type Config struct {
 	Directory, Installation, Token string
 }

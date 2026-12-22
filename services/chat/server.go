@@ -63,6 +63,10 @@ func newHistoryConn(address string) (*grpc.ClientConn, error) {
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithNoProxy(),
 		grpc.WithDisableServiceConfig(),
+		// Owner registration must not follow an unknown outcome with a new
+		// application attempt. Transparent retry before server processing
+		// does not create another attempt at the History handler.
+		grpc.WithDisableRetry(),
 	)
 }
 

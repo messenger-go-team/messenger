@@ -12,6 +12,7 @@ import (
 	historyv1 "github.com/messenger-go-team/messenger/api/gen/history/v1"
 	"github.com/messenger-go-team/messenger/internal/frameguard"
 	"github.com/messenger-go-team/messenger/services/history/internal/postgres"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
@@ -88,25 +89,35 @@ func (s *messageEventsGRPC) MutateMessage(ctx context.Context, _ *historyv1.Muta
 	return nil, status.Error(codes.Unimplemented, "message mutation writes not enabled")
 }
 
+func ownerRegistrationNotAttempted(ctx context.Context, err error) (*historyv1.RegisterFrameOwnerResponse, error) {
+	// If delivery fails, Chat gets no proof and keeps the original inode.
+	_ = grpc.SetTrailer(ctx, metadata.Pairs(frameguard.RegistrationOutcomeTrailer, frameguard.RegistrationNotAttempted))
+	return nil, err
+}
+
 func (s *messageEventsGRPC) RegisterFrameOwner(ctx context.Context, r *historyv1.RegisterFrameOwnerRequest) (*historyv1.RegisterFrameOwnerResponse, error) {
 	if err := s.authenticate(ctx); err != nil {
-		return nil, err
+		return ownerRegistrationNotAttempted(ctx, err)
 	}
 	hash, err := ownerHash(ctx)
 	if err != nil {
-		return nil, err
+		return ownerRegistrationNotAttempted(ctx, err)
 	}
 	o := postgres.FrameOwner{ID: r.GetOwnerId(), Identity: frameguard.Identity{Installation: r.GetInstallationId(), Boot: r.GetBootId(),
 		Device: r.GetRootDevice(), Inode: r.GetRootInode()}, OwnerDevice: r.GetOwnerDevice(), OwnerInode: r.GetOwnerInode()}
 	proof, err := s.root.Probe(o.ID, o.Identity, o.OwnerDevice, o.OwnerInode)
 	if proof != nil {
 		_ = proof.Close()
-		return nil, status.Error(codes.FailedPrecondition, "frame owner lock is not held")
+		return ownerRegistrationNotAttempted(ctx, status.Error(codes.FailedPrecondition, "frame owner lock is not held"))
 	}
 	if err != nil {
-		return nil, status.Error(codes.FailedPrecondition, "frame owner cannot be verified")
+		return ownerRegistrationNotAttempted(ctx, status.Error(codes.FailedPrecondition, "frame owner cannot be verified"))
 	}
-	if ok, err := s.store.Register(ctx, o, hash); err != nil || !ok {
+	ok, err := s.store.Register(ctx, o, hash)
+	if errors.Is(err, postgres.ErrFrameRegistrationNotAttempted) {
+		return ownerRegistrationNotAttempted(ctx, status.Error(codes.Unavailable, "frame owner registration not attempted"))
+	}
+	if err != nil || !ok {
 		return nil, status.Error(codes.Unavailable, "frame owner registration refused")
 	}
 	return &historyv1.RegisterFrameOwnerResponse{}, nil

@@ -14,6 +14,7 @@ import (
 	"github.com/messenger-go-team/messenger/internal/frameguard"
 	"github.com/messenger-go-team/messenger/pkg/jwtauth"
 	"github.com/messenger-go-team/messenger/pkg/messageattachments"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
@@ -95,7 +96,8 @@ func openFrameClient(ctx context.Context, cfg frameguard.Config, rpc historyv1.M
 // register decides while the startup witness is still locked and has not
 // escaped to any writer. The internal RPC contract permits UNIMPLEMENTED
 // only before entering registration (including a legacy server with no
-// method). A canceled, lost or ambiguous response is not such evidence.
+// method). A supported peer can also mark an exact pre-write rejection
+// in trailers. A canceled, lost or unmarked error is not such evidence.
 func (f *frameClient) register(ctx context.Context) error {
 	start, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
@@ -109,12 +111,24 @@ func (f *frameClient) register(ctx context.Context) error {
 		return errors.Join(err, f.owner.DiscardUnregistered())
 	}
 	i := f.root.Identity()
+	var trailer metadata.MD
 	_, err := f.rpc.RegisterFrameOwner(f.credentials(start, true), &historyv1.RegisterFrameOwnerRequest{
 		OwnerId: f.ownerID, InstallationId: i.Installation, BootId: i.Boot, RootDevice: i.Device, RootInode: i.Inode,
 		OwnerDevice: f.owner.Device, OwnerInode: f.owner.Inode,
-	})
-	if err != nil && start.Err() == nil && status.Code(err) == codes.Unimplemented {
-		return errors.Join(errors.New("guarded frame owner registration not supported"), f.owner.DiscardUnregistered())
+	}, grpc.Trailer(&trailer))
+	if err != nil && start.Err() == nil {
+		switch status.Code(err) {
+		case codes.Unimplemented:
+			return errors.Join(errors.New("guarded frame owner registration not supported"), f.owner.DiscardUnregistered())
+		case codes.Unauthenticated, codes.PermissionDenied, codes.FailedPrecondition, codes.Unavailable:
+			if marks := trailer.Get(frameguard.RegistrationOutcomeTrailer); len(marks) == 1 && marks[0] == frameguard.RegistrationNotAttempted {
+				message := "guarded frame owner registration not attempted"
+				if status.Code(err) == codes.Unauthenticated {
+					message = "guarded frame owner registration authentication rejected"
+				}
+				return errors.Join(errors.New(message), f.owner.DiscardUnregistered())
+			}
+		}
 	}
 	f.owner.Preserve()
 	if err != nil {

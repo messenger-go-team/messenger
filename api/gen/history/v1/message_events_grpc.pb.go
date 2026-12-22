@@ -44,6 +44,9 @@ type MessageEventServiceClient interface {
 	// Register one live Chat process generation, after it locks its local owner
 	// file. Capability is carried only as authenticated internal metadata.
 	// UNIMPLEMENTED guarantees registration was never attempted by this peer.
+	// A supported server can mark pre-write errors with the trailer
+	// x-message-frame-registration: not-attempted. Status codes alone are
+	// not proof for other failures. Never retry a possibly processed call.
 	// Every ambiguous result must preserve the owner's original file/inode.
 	RegisterFrameOwner(ctx context.Context, in *RegisterFrameOwnerRequest, opts ...grpc.CallOption) (*RegisterFrameOwnerResponse, error)
 	// Check that this exact live owner still has guarded transport authority.
@@ -142,6 +145,9 @@ type MessageEventServiceServer interface {
 	// Register one live Chat process generation, after it locks its local owner
 	// file. Capability is carried only as authenticated internal metadata.
 	// UNIMPLEMENTED guarantees registration was never attempted by this peer.
+	// A supported server can mark pre-write errors with the trailer
+	// x-message-frame-registration: not-attempted. Status codes alone are
+	// not proof for other failures. Never retry a possibly processed call.
 	// Every ambiguous result must preserve the owner's original file/inode.
 	RegisterFrameOwner(context.Context, *RegisterFrameOwnerRequest) (*RegisterFrameOwnerResponse, error)
 	// Check that this exact live owner still has guarded transport authority.

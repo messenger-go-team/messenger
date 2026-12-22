@@ -16,6 +16,11 @@ const frameLockTimeout = "100ms"
 
 var ErrFrameUnavailable = errors.New("message frame guard unavailable")
 
+// Only known failures before the registration statement may carry this
+// evidence to the RPC. Do not attach it to an uncertain COMMIT result or
+// a rejected registration which could conflict with an existing owner.
+var ErrFrameRegistrationNotAttempted = errors.New("message frame owner registration not attempted")
+
 type FrameOwner struct {
 	ID string
 	frameguard.Identity
@@ -182,9 +187,18 @@ func beginFrameTx(ctx context.Context, db *sql.DB) (*sql.Tx, error) {
 func (f FrameStore) Register(ctx context.Context, o FrameOwner, hash []byte) (bool, error) {
 	tx, err := beginFrameTx(ctx, f.Admission)
 	if err != nil {
-		return false, err
+		return false, errors.Join(ErrFrameRegistrationNotAttempted, err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	// This check cannot write anything. The registration statement still
+	// uses its own gate row lock; a positive probe is not write authority.
+	var enabled bool
+	if err := tx.QueryRowContext(ctx, `SELECT history.message_frame_enabled()`).Scan(&enabled); err != nil {
+		return false, errors.Join(ErrFrameRegistrationNotAttempted, err)
+	}
+	if !enabled {
+		return false, ErrFrameRegistrationNotAttempted
+	}
 	var yes bool
 	err = tx.QueryRowContext(ctx, `SELECT history.register_message_frame_owner($1,$2,$3,$4,$5,$6,$7,$8)`,
 		o.ID, o.Installation, o.Boot, o.Device, o.Inode, o.OwnerDevice, o.OwnerInode, hash).Scan(&yes)

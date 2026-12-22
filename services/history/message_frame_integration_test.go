@@ -157,12 +157,26 @@ func TestMessageFrameAuthorityPostgresAndGRPC(t *testing.T) {
 	run("GRANT EXECUTE ON FUNCTION history.message_frame_pending(uuid,uuid) TO " + runtimeRole)
 	checkReady(http.StatusOK, healthpb.HealthCheckResponse_SERVING)
 
-	_, err = rpc.RegisterFrameOwner(ctx, registration)
-	expect(err, codes.Unauthenticated)
-	_, err = rpc.RegisterFrameOwner(metadata.AppendToOutgoingContext(ownerCtx, frameguard.ServiceHeader, token), registration)
-	expect(err, codes.Unauthenticated)
-	_, err = rpc.RegisterFrameOwner(ownerCtx, registration)
-	expect(err, codes.OK)
+	checkRegistration := func(c context.Context, req *historyv1.RegisterFrameOwnerRequest, code codes.Code, notAttempted bool) {
+		t.Helper()
+		var trailers metadata.MD
+		_, e := rpc.RegisterFrameOwner(c, req, grpc.Trailer(&trailers))
+		expect(e, code)
+		marks := trailers.Get(frameguard.RegistrationOutcomeTrailer)
+		if notAttempted && (len(marks) != 1 || marks[0] != frameguard.RegistrationNotAttempted) ||
+			!notAttempted && len(marks) != 0 {
+			t.Fatalf("unexpected proof of no registration for %s: %v", code, marks)
+		}
+	}
+	checkRegistration(ctx, registration, codes.Unauthenticated, true)
+	checkRegistration(metadata.AppendToOutgoingContext(ownerCtx, frameguard.ServiceHeader, token), registration, codes.Unauthenticated, true)
+	checkRegistration(serviceCtx, registration, codes.PermissionDenied, true)
+	noWitness := &historyv1.RegisterFrameOwnerRequest{OwnerId: messageKey(t), InstallationId: stamp.Installation, BootId: stamp.Boot, RootDevice: stamp.Device, RootInode: stamp.Inode, OwnerDevice: owner.Device, OwnerInode: owner.Inode}
+	checkRegistration(ownerCtx, noWitness, codes.FailedPrecondition, true)
+	run("REVOKE EXECUTE ON FUNCTION history.message_frame_enabled() FROM " + runtimeRole)
+	checkRegistration(ownerCtx, registration, codes.Unavailable, true)
+	run("GRANT EXECUTE ON FUNCTION history.message_frame_enabled() TO " + runtimeRole)
+	checkRegistration(ownerCtx, registration, codes.OK, false)
 	checkOwner := func(c context.Context, code codes.Code) {
 		t.Helper()
 		_, e := rpc.CheckFrameOwner(c, &historyv1.CheckFrameOwnerRequest{
@@ -175,8 +189,7 @@ func TestMessageFrameAuthorityPostgresAndGRPC(t *testing.T) {
 	checkOwner(serviceCtx, codes.PermissionDenied)
 	checkOwner(ctx, codes.Unauthenticated)
 
-	_, err = rpc.RegisterFrameOwner(wrongCtx, registration)
-	expect(err, codes.Unavailable)
+	checkRegistration(wrongCtx, registration, codes.Unavailable, false)
 	_, err = rpc.MutateMessage(serviceCtx, &historyv1.MutateMessageRequest{})
 	expect(err, codes.Unimplemented)
 

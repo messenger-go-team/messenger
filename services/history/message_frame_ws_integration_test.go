@@ -121,9 +121,6 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 	t.Cleanup(func() { _ = kv.Close() })
 	db := historyDatabase(t)
 	applyHistoryMigration(t, db, "000014_message_frame_guards")
-	if _, err := db.ExecContext(t.Context(), "UPDATE history.message_frame_gate SET enabled=true"); err != nil {
-		t.Fatal(err)
-	}
 	store := newFrameRoleFixture(t, db)
 	// Match the guarded History listener's production pool size. Prewarm the
 	// four slots because this test triggers all four sockets in one instant.
@@ -178,18 +175,25 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 	var ready atomic.Bool
 	ready.Store(true)
 	membership := frameMembershipRPCFixture{history: &historyGRPC{repo: &postgres.Repository{DB: store.Admission}}}
-	var loseRegistration atomic.Bool
+	var loseRegistration, replaceRegistrationResponse atomic.Bool
 	committedRegistration := make(chan *historyv1.RegisterFrameOwnerRequest, 1)
 	startHistory := func(listener net.Listener, guarded bool, onReady func(context.Context) error) *grpc.Server {
 		t.Helper()
 		server := grpc.NewServer(grpc.UnaryInterceptor(func(ctx context.Context, r any, i *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 			out, e := handler(ctx, r)
-			if e == nil && i.FullMethod == historyv1.MessageEventService_RegisterFrameOwner_FullMethodName && loseRegistration.Swap(false) {
-				// The production handler already committed registration in
-				// PostgreSQL. Do not send a success response to its caller.
-				committedRegistration <- r.(*historyv1.RegisterFrameOwnerRequest)
-				<-ctx.Done()
-				return nil, status.FromContextError(ctx.Err()).Err()
+			if e == nil && i.FullMethod == historyv1.MessageEventService_RegisterFrameOwner_FullMethodName {
+				if loseRegistration.Swap(false) {
+					// The handler committed in PostgreSQL. Lose the response.
+					committedRegistration <- r.(*historyv1.RegisterFrameOwnerRequest)
+					<-ctx.Done()
+					return nil, status.FromContextError(ctx.Err()).Err()
+				}
+				if replaceRegistrationResponse.Swap(false) {
+					// An unrelated RPC failure status is not a no-write
+					// receipt: the exact owner has already committed.
+					committedRegistration <- r.(*historyv1.RegisterFrameOwnerRequest)
+					return nil, status.Error(codes.Unauthenticated, "injected status after commit")
+				}
 			}
 			return out, e
 		}))
@@ -218,6 +222,49 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 			"MESSAGE_FRAME_ROOT": witnessPath, "MESSAGE_FRAME_INSTALLATION_ID": install, "MESSAGE_FRAME_TOKEN": token,
 		}
 	}
+	expectStartupFailure := func(cfg map[string]string, want string) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, bin)
+		cmd.Env = guardedFixtureEnv(cfg)
+		if out, err := cmd.CombinedOutput(); err == nil || ctx.Err() != nil ||
+			!strings.Contains(string(out), want) || strings.Contains(string(out), "server listening") {
+			t.Fatalf("expected unready startup with %q: %v: %s", want, err, out)
+		}
+	}
+	assertNoRegistration := func(witnessPath string) {
+		t.Helper()
+		var count int
+		err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM history.message_frame_owners").Scan(&count)
+		if err != nil || count != 0 {
+			t.Fatalf("definitively rejected startup registered an owner: %d, %v", count, err)
+		}
+		files, err := os.ReadDir(witnessPath)
+		if err != nil || len(files) != 1 || files[0].Name() != frameguard.AnchorName {
+			t.Fatalf("definitively rejected startup left orphan witness files: %v, %v", files, err)
+		}
+	}
+	expectStartupFailure(chatConfig(dir), "guarded frame owner registration not attempted")
+	assertNoRegistration(dir) // definitively disabled database gate
+	if _, err := db.ExecContext(t.Context(), "UPDATE history.message_frame_gate SET enabled=true"); err != nil {
+		t.Fatal(err)
+	}
+	badToken := chatConfig(dir)
+	badToken["MESSAGE_FRAME_TOKEN"] = strings.Repeat("08", 32)
+	for range 5 {
+		expectStartupFailure(badToken, "guarded frame owner registration")
+	}
+	assertNoRegistration(dir)
+
+	otherDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(otherDir, frameguard.AnchorName), []byte(install+"\n"), 0400); err != nil {
+		t.Fatal(err)
+	}
+	expectStartupFailure(chatConfig(otherDir), "guarded frame owner registration not attempted")
+	assertNoRegistration(otherDir) // same installation UUID, different directory inode
+	assertNoRegistration(dir)
+
 	start := func(witnessPath string) string {
 		t.Helper()
 		return startGuardedChatFixture(t, bin, chatConfig(witnessPath))
@@ -434,30 +481,31 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 
 	// A third Chat process loses the reply after real SQL commit. It must
 	// exit unready and leave the identical inode for the History reaper.
+	verifyCommittedWitness := func() {
+		t.Helper()
+		select {
+		case registration := <-committedRegistration:
+			var persisted bool
+			err := db.QueryRowContext(t.Context(), `SELECT NOT retired AND owner_device=$2 AND owner_inode=$3
+				FROM history.message_frame_owners WHERE owner_id=$1`, registration.GetOwnerId(), registration.GetOwnerDevice(), registration.GetOwnerInode()).Scan(&persisted)
+			if err != nil || !persisted {
+				t.Fatal("the losing registration must have committed", persisted, err)
+			}
+			proof, err := root.Probe(registration.GetOwnerId(), root.Identity(), registration.GetOwnerDevice(), registration.GetOwnerInode())
+			if proof == nil || err != nil {
+				t.Fatalf("unknown result removed the exact committed witness: %v, %v", proof, err)
+			}
+			_ = proof.Close()
+		default:
+			t.Fatal("response was not lost or replaced after a recorded commit")
+		}
+	}
 	loseRegistration.Store(true)
-	failedCtx, failedCancel := context.WithTimeout(t.Context(), 6*time.Second)
-	defer failedCancel()
-	failed := exec.CommandContext(failedCtx, bin)
-	failed.Env = guardedFixtureEnv(chatConfig(dir))
-	if out, e := failed.CombinedOutput(); e == nil || failedCtx.Err() != nil || !strings.Contains(string(out), "guarded frame owner registration failed") {
-		t.Fatalf("expected startup to refuse an unknown registration result: %v: %s", e, out)
-	}
-	select {
-	case registration := <-committedRegistration:
-		var persisted bool
-		err := db.QueryRowContext(t.Context(), `SELECT NOT retired AND owner_device=$2 AND owner_inode=$3
-			FROM history.message_frame_owners WHERE owner_id=$1`, registration.GetOwnerId(), registration.GetOwnerDevice(), registration.GetOwnerInode()).Scan(&persisted)
-		if err != nil || !persisted {
-			t.Fatal("the losing registration must have committed", persisted, err)
-		}
-		proof, err := root.Probe(registration.GetOwnerId(), root.Identity(), registration.GetOwnerDevice(), registration.GetOwnerInode())
-		if proof == nil || err != nil {
-			t.Fatalf("lost response removed the exact committed witness: %v, %v", proof, err)
-		}
-		_ = proof.Close()
-	default:
-		t.Fatal("response was not lost after a recorded commit")
-	}
+	expectStartupFailure(chatConfig(dir), "guarded frame owner registration")
+	verifyCommittedWitness()
+	replaceRegistrationResponse.Store(true)
+	expectStartupFailure(chatConfig(dir), "guarded frame owner registration")
+	verifyCommittedWitness()
 
 	var edits, deletes int
 	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FILTER(WHERE kind='message.edited'),count(*) FILTER(WHERE kind='message.deleted') FROM history.message_events WHERE chat_id=$1 AND message_id=$2`, chat, target.ID).Scan(&edits, &deletes); err != nil || edits != 1 || deletes != 1 {
