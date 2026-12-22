@@ -349,6 +349,9 @@ func inspectRedisEvent(data []byte, now time.Time) (valid, expired bool) {
 	}
 
 	switch wsString(event["type"]) {
+	case frameNoticeType:
+		_, ok := parseFrameNotice(data)
+		return ok, false
 	case "message.new":
 		var body *string
 		if json.Unmarshal(payload["body"], &body) != nil || body == nil {

@@ -38,6 +38,7 @@ type wsEndpoint struct {
 	state            *redisState
 	typing           typingTracker
 	history          historyv1.HistoryServiceClient
+	frames           *frameClient
 	historyReadiness *historyReadiness
 	historyTimeout   time.Duration
 	sendLimiter      *sendLimiter
@@ -174,6 +175,15 @@ func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = conn.Close() }()
 	socket.conn = conn
+	if ws.frames != nil {
+		wire, ok := conn.NetConn().(*wireConn)
+		if !ok {
+			return
+		}
+		wire.upgraded.Store(true)
+		socket.wire = wire
+	}
+
 	user, registered := ws.hub.register(ws.fanoutCtx, socket)
 	if !registered {
 		if !time.Now().Before(socket.expiresAt) {

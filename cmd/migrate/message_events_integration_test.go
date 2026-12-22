@@ -30,7 +30,7 @@ func testMessageEventSchemaRoundTrip(t *testing.T) {
 			if err := migrateService("history", directionUp, 1, cfg); err != nil {
 				t.Fatal(err)
 			}
-			if err := migrateService("history", directionDown, migrationTestVersion("history")-initial, cfg); err != nil {
+			if err := migrateService("history", directionDown, 13-initial, cfg); err != nil {
 				t.Fatal(err)
 			}
 			seedPreJournal(t, db)

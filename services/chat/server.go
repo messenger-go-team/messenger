@@ -29,6 +29,16 @@ func run(ctx context.Context, cfg config, logger *slog.Logger) error {
 	}
 	var ready atomic.Bool
 	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), historyv1.NewHistoryServiceClient(history), healthpb.NewHealthClient(history), logger)
+	if cfg.MessageFrames.Enabled() {
+		frames, err := openFrameClient(ctx, cfg.MessageFrames, historyv1.NewMessageEventServiceClient(history))
+		if err != nil {
+			_ = listener.Close()
+			return err
+		}
+		defer frames.Close()
+		ws.frames = frames
+		listener = wireListener{listener}
+	}
 	if cfg.RedisURL != "" {
 		broker, err := newRedisBroker(redisBrokerConfig{URL: cfg.RedisURL, Prefix: cfg.RedisPrefix}, ws.hub, logger)
 		if err != nil {

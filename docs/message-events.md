@@ -2,7 +2,7 @@
 
 Это контракт, а не включение функции. #306 добавляет
 [хранилище журнала History v13](db/schema.md#historymessage_events-306);
-новые команды, видимость и серверная догрузка ещё выключены. [Снимок и догрузка REST](../api/openapi/history-events.yaml),
+#308 добавляет [защищённый транспорт Chat](chat-message-events-308.md) в выключенном режиме; новые записи мутаций, новый клиент и серверная догрузка ещё выключены. [Снимок и догрузка REST](../api/openapi/history-events.yaml),
 [команды и события WS](../api/ws/events.md#15-изменения-сообщений-305) и
 [внутренний RPC](../api/proto/message_events.proto) описывают один и тот же commit.
 До выката работают прежние [History](../api/openapi/history.yaml) и WS v1.

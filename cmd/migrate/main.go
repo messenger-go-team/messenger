@@ -361,6 +361,19 @@ func (d *checkedDownDriver) check() error {
 				return errors.New("message mutations prevent History v13 downgrade")
 			}
 		}
+		if d.service == "history" && version == 14 {
+			var exists bool
+			if err := d.database.QueryRow(`SELECT history.message_frame_enabled()
+			  OR EXISTS (SELECT FROM history.message_frame_owners WHERE NOT retired)
+			  OR EXISTS (SELECT FROM history.message_frame_lanes WHERE chat_id IS NOT NULL)
+			  OR EXISTS (SELECT FROM history.message_mutation_events)
+			  OR EXISTS (SELECT FROM history.message_mutation_commands)`).Scan(&exists); err != nil {
+				return fmt.Errorf("check frame owners and mutations before rollback: %w", err)
+			}
+			if exists {
+				return errors.New("active frame owners or recorded mutations prevent History v14 downgrade")
+			}
+		}
 		body, _, err := d.source.ReadDown(uint(version))
 		if err != nil {
 			return fmt.Errorf("read rollback migration %d: %w", version, err)
@@ -397,6 +410,8 @@ func (d *historyUpDriver) Run(body io.Reader) error {
 		return restoreVetoedVersion(d.Driver, err, 12, 11)
 	case "P0263":
 		return restoreVetoedVersion(d.Driver, err, 13, 12)
+	case "P0268":
+		return restoreVetoedVersion(d.Driver, err, 14, 13)
 	}
 	return err
 }
@@ -425,6 +440,8 @@ func (d *checkedDownDriver) Run(body io.Reader) error {
 		vetoedVersion = 12
 	case "P0264", "P0265":
 		vetoedVersion = 13
+	case "P0269", "P0270":
+		vetoedVersion = 14
 	default:
 		return err
 	}

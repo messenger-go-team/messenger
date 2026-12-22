@@ -28,6 +28,13 @@ GRANT UPDATE (due_at, state, updated_at) ON history.later_entries TO qa_history;
 GRANT SELECT ON history.group_member_state, history.group_membership_periods TO qa_history;
 GRANT SELECT, INSERT ON history.group_invite_commands TO qa_history;
 GRANT SELECT ON history.message_events TO qa_history;
+GRANT EXECUTE ON FUNCTION history.message_frame_enabled(),
+    history.register_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea),
+    history.open_message_frame(uuid,bytea,smallint,bigint,uuid,uuid,uuid),
+    history.close_message_frame(uuid,bytea,smallint,bigint),
+    history.active_message_frame_owners(uuid),
+    history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint),
+    history.message_frame_pending(uuid) TO qa_history;
 GRANT EXECUTE ON FUNCTION history.start_group_membership(uuid, uuid, text),
     history.end_group_membership(uuid, uuid, uuid) TO qa_history;
 

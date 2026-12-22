@@ -72,6 +72,10 @@ func (ws *wsEndpoint) handleWSCommand(ctx context.Context, socket *socketSession
 		ws.replyWSErrorPayload(socket, cmd, wsErrorPayload{Code: wsRateLimited, RetryAfterMS: retryAfterMS})
 		return
 	}
+	if isWSMutationType(cmd.kind) {
+		ws.handleWSMutation(ctx, socket, cmd)
+		return
+	}
 	if ws.history == nil {
 		ws.replyWSError(socket, cmd, "temporarily_unavailable")
 		return
@@ -126,6 +130,9 @@ func (ws *wsEndpoint) handleWSCommand(ctx context.Context, socket *socketSession
 	created := saved.GetCreatedAt()
 	seq := saved.GetSeq()
 	attachments, validAttachments := savedWSAttachments(cmd.attachmentIDs, saved.GetAttachments())
+	if ws.frames != nil && saved.GetDuplicate() && len(saved.GetAttachments()) == 0 {
+		validAttachments = true
+	}
 	if !validAttachments || !validWSUUID(saved.GetMessageId()) || seq < 1 || seq > wsMaxMessageSeq ||
 		created == nil || created.CheckValid() != nil {
 		ws.hub.metrics.saveDuration.WithLabelValues("invalid_response").Observe(saveDuration)
@@ -156,6 +163,12 @@ func (ws *wsEndpoint) handleWSCommand(ctx context.Context, socket *socketSession
 		return
 	}
 
+	if ws.frames != nil {
+		if err := ws.publishFrameNotice(ws.fanoutCtx, socket.userID, cmd.chatID, seq, false); err != nil && ws.fanoutCtx.Err() == nil {
+			ws.logger.Warn("saved message reference fanout failed")
+		}
+		return
+	}
 	event := newWSEnvelope("message.new", newWSEventID(), wsNewPayload{
 		wsAckPayload: ack,
 		SenderID:     socket.userID,
@@ -240,7 +253,7 @@ func (ws *wsEndpoint) replyWSErrorPayload(socket *socketSession, cmd wsCommand, 
 		payload.Message = "Курсор вне допустимого диапазона."
 	case "idempotency_conflict":
 		payload.Message = "Этот идентификатор уже использован с другим текстом или вложениями."
-		if cmd.replyToMessageID != "" {
+		if cmd.replyToMessageID != "" || isWSMutationType(cmd.kind) {
 			payload.Message = "Этот идентификатор уже использован с другими параметрами."
 		}
 	case "reply_unavailable":
