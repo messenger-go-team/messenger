@@ -24,6 +24,13 @@ type messageEventsGRPC struct {
 	token string
 }
 
+func (s *messageEventsGRPC) ready(ctx context.Context) error {
+	if err := s.root.Check(); err != nil {
+		return err
+	}
+	return s.store.Ready(ctx)
+}
+
 func oneFrameCredential(ctx context.Context, key string) string {
 	md, _ := metadata.FromIncomingContext(ctx)
 	values := md.Get(key)

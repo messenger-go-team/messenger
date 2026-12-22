@@ -255,3 +255,92 @@ func TestGuardedWireZeroAndPartialDoNotContinue(t *testing.T) {
 		})
 	}
 }
+
+func TestGuardedWireNativeCloseOrdersWithFinalAttempt(t *testing.T) {
+	l, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	peer, err := net.DialTCP("tcp", nil, l.Addr().(*net.TCPAddr))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	raw, err := l.AcceptTCP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	wire := &wireConn{Conn: raw}
+	wire.upgraded.Store(true)
+	frame, _ := encodeTextFrame([]byte("exactly one admitted frame"))
+	// A terminal transition in progress must not make an admission wait.
+	wire.finalMu.Lock()
+	bypassed := make(chan bool, 1)
+	go func() {
+		sent, err := wire.tryText(frame, func() bool { return true })
+		bypassed <- !sent && err == nil
+	}()
+	select {
+	case dropped := <-bypassed:
+		wire.finalMu.Unlock()
+		if !dropped {
+			t.Fatal("terminal transition did not drop the contender")
+		}
+	case <-time.After(time.Second):
+		wire.finalMu.Unlock()
+		t.Fatal("final writer waited for native Close")
+	}
+
+	beforeSyscall, resume := make(chan struct{}), make(chan struct{})
+	resumed := false
+	defer func() {
+		if !resumed {
+			close(resume)
+		}
+	}()
+	result := make(chan error, 1)
+	go func() {
+		sent, err := wire.tryText(frame, func() bool { close(beforeSyscall); <-resume; return true })
+		if err == nil && !sent {
+			err = errors.New("admitted handoff unexpectedly dropped")
+		}
+		result <- err
+	}()
+	<-beforeSyscall
+	closing, closed := make(chan struct{}), make(chan error, 1)
+	go func() { close(closing); closed <- wire.Close() }()
+	<-closing
+	select {
+	case err := <-closed:
+		t.Fatalf("Close crossed the in-progress final attempt: %v", err)
+	case <-time.After(25 * time.Millisecond):
+	}
+	if wire.terminal.Load() {
+		t.Fatal("terminal transition did not wait for final attempt")
+	}
+	close(resume)
+	resumed = true
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("native close blocked after final attempt")
+	}
+	if sent, err := wire.tryText(frame, func() bool { return true }); sent || err != nil {
+		t.Fatal("started a frame after native close", sent, err)
+	}
+	if err := peer.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(peer)
+	if err != nil || !bytes.Equal(got, frame) {
+		t.Fatal("peer did not receive exactly the pre-close handoff", got, err)
+	}
+}

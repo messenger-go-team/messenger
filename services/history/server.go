@@ -110,12 +110,7 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		terminalDB.SetMaxOpenConns(2)
 		store := postgres.FrameStore{Admission: admissionDB, Terminal: terminalDB}
 		frameService = &messageEventsGRPC{root: root, store: store, token: c.MessageFrames.Token}
-		probe := func(ctx context.Context) error {
-			if err := root.Check(); err != nil {
-				return err
-			}
-			return store.Ready(ctx)
-		}
+		probe := frameService.ready
 		startup, cancel := context.WithTimeout(ctx, 3*time.Second)
 		err = probe(startup)
 		cancel()

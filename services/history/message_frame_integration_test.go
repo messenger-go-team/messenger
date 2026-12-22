@@ -6,10 +6,14 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,6 +26,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
@@ -37,26 +42,7 @@ func TestMessageFrameAuthorityPostgresAndGRPC(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	adminSetup := func() postgres.FrameStore {
-		t.Helper()
-		var name string
-		if err := db.QueryRowContext(ctx, "SELECT current_database()").Scan(&name); err != nil {
-			t.Fatal(err)
-		}
-		role := "frame_test_" + strings.ReplaceAll(messageKey(t), "-", "")
-		run("CREATE ROLE " + role + " LOGIN PASSWORD 'isolated-test-only'")
-		t.Cleanup(func() {
-			if _, err := db.ExecContext(context.Background(), "DROP OWNED BY "+role+"; DROP ROLE "+role); err != nil {
-				t.Error(err)
-			}
-		})
-		run("GRANT USAGE ON SCHEMA history TO " + role)
-		run("GRANT SELECT ON history.message_events, history.messages, history.chats, history.chat_members, history.group_member_state, history.group_membership_periods, history.attachments TO " + role)
-		run("GRANT EXECUTE ON FUNCTION history.message_frame_enabled(), history.register_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea), history.open_message_frame(uuid,bytea,smallint,bigint,uuid,uuid,uuid), history.close_message_frame(uuid,bytea,smallint,bigint), history.active_message_frame_owners(uuid), history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint), history.message_frame_pending(uuid) TO " + role)
-		raw := os.Getenv("HISTORY_TEST_DATABASE_URL")
-		return testFrameRolePools(t, raw, name, role)
-	}
-	store := adminSetup()
+	store := newFrameRoleFixture(t, db)
 	if err := store.Ready(ctx); err != postgres.ErrFrameUnavailable {
 		t.Fatalf("disabled gate readiness: %v", err)
 	}
@@ -101,6 +87,12 @@ func TestMessageFrameAuthorityPostgresAndGRPC(t *testing.T) {
 	token, cap := strings.Repeat("12", 32), strings.Repeat("23", 32)
 	service := &messageEventsGRPC{root: root, store: store, token: token}
 	historyv1.RegisterMessageEventServiceServer(server, service)
+	var ready atomic.Bool
+	ready.Store(true)
+	healthpb.RegisterHealthServer(server, &historyHealth{ready: &ready, check: service.ready})
+	web := httptest.NewServer(newServiceHandlerWithReadiness(&ready, newLogger(io.Discard, "history", 0), newHistoryHTTPRoutes(), service.ready))
+	t.Cleanup(web.Close)
+
 	go func() { _ = server.Serve(addr) }()
 	cc, err := grpc.NewClient(addr.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
@@ -108,6 +100,35 @@ func TestMessageFrameAuthorityPostgresAndGRPC(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = cc.Close() })
 	rpc := historyv1.NewMessageEventServiceClient(cc)
+	health := healthpb.NewHealthClient(cc)
+	checkReady := func(wantHTTP int, wantGRPC healthpb.HealthCheckResponse_ServingStatus) {
+		t.Helper()
+		res, e := web.Client().Get(web.URL + "/readyz")
+		if e != nil {
+			t.Fatal(e)
+		}
+		res.Body.Close()
+		if res.StatusCode != wantHTTP {
+			t.Fatalf("HTTP ready=%d want %d", res.StatusCode, wantHTTP)
+		}
+		got, e := health.Check(ctx, &healthpb.HealthCheckRequest{Service: historyv1.HistoryService_ServiceDesc.ServiceName})
+		if e != nil || got.GetStatus() != wantGRPC {
+			t.Fatalf("gRPC ready=%s want %s: %v", got.GetStatus(), wantGRPC, e)
+		}
+	}
+	checkReady(http.StatusOK, healthpb.HealthCheckResponse_SERVING)
+	for _, ddl := range [][2]string{
+		{"ALTER TABLE history.message_frame_lanes RENAME TO displaced_lanes", "ALTER TABLE history.displaced_lanes RENAME TO message_frame_lanes"},
+		{"DROP INDEX history.message_frame_open_idx", "CREATE INDEX message_frame_open_idx ON history.message_frame_lanes(chat_id,message_id,viewer_id) WHERE chat_id IS NOT NULL"},
+		{"ALTER TABLE history.message_mutation_events DISABLE TRIGGER message_frame_mutation_guard", "ALTER TABLE history.message_mutation_events ENABLE TRIGGER message_frame_mutation_guard"},
+		{"DROP TRIGGER message_frame_period_guard ON history.group_membership_periods", "CREATE TRIGGER message_frame_period_guard BEFORE DELETE OR UPDATE OF chat_id,user_id,membership_id,joined_after_seq,left_through_seq ON history.group_membership_periods FOR EACH ROW EXECUTE FUNCTION history.guard_message_frame_change()"},
+	} {
+		run(ddl[0])
+		checkReady(http.StatusServiceUnavailable, healthpb.HealthCheckResponse_NOT_SERVING)
+		run(ddl[1])
+		checkReady(http.StatusOK, healthpb.HealthCheckResponse_SERVING)
+	}
+
 	serviceCtx := metadata.NewOutgoingContext(ctx, metadata.Pairs(frameguard.ServiceHeader, token))
 	ownerCtx := metadata.AppendToOutgoingContext(serviceCtx, frameguard.OwnerHeader, cap)
 	wrongCtx := metadata.AppendToOutgoingContext(serviceCtx, frameguard.OwnerHeader, strings.Repeat("34", 32))
@@ -119,6 +140,20 @@ func TestMessageFrameAuthorityPostgresAndGRPC(t *testing.T) {
 	}
 	stamp := root.Identity()
 	registration := &historyv1.RegisterFrameOwnerRequest{OwnerId: id, InstallationId: stamp.Installation, BootId: stamp.Boot, RootDevice: stamp.Device, RootInode: stamp.Inode, OwnerDevice: owner.Device, OwnerInode: owner.Inode}
+	var runtimeRole string
+	if e := store.Admission.QueryRowContext(ctx, "SELECT current_user").Scan(&runtimeRole); e != nil {
+		t.Fatal(e)
+	}
+	if !strings.HasPrefix(runtimeRole, "frame_test_") {
+		t.Fatal("unexpected fixture runtime role")
+	}
+	// The catalog probe verifies actual EXECUTE without giving the runtime
+	// direct rights to the durable lease tables.
+	run("REVOKE EXECUTE ON FUNCTION history.message_frame_pending(uuid) FROM " + runtimeRole)
+	checkReady(http.StatusServiceUnavailable, healthpb.HealthCheckResponse_NOT_SERVING)
+	run("GRANT EXECUTE ON FUNCTION history.message_frame_pending(uuid) TO " + runtimeRole)
+	checkReady(http.StatusOK, healthpb.HealthCheckResponse_SERVING)
+
 	_, err = rpc.RegisterFrameOwner(ctx, registration)
 	expect(err, codes.Unauthenticated)
 	_, err = rpc.RegisterFrameOwner(metadata.AppendToOutgoingContext(ownerCtx, frameguard.ServiceHeader, token), registration)
@@ -298,6 +333,34 @@ func waitForFrameLock(t *testing.T, db *sql.DB, chat string, granted bool) {
 		time.Sleep(time.Millisecond)
 	}
 	t.Fatalf("did not observe writer lock, granted=%v", granted)
+}
+
+func newFrameRoleFixture(t *testing.T, db *sql.DB) postgres.FrameStore {
+	t.Helper()
+	ctx := t.Context()
+	run := func(query string) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Helper()
+	var name string
+	if err := db.QueryRowContext(ctx, "SELECT current_database()").Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	role := "frame_test_" + strings.ReplaceAll(messageKey(t), "-", "")
+	run("CREATE ROLE " + role + " LOGIN PASSWORD 'isolated-test-only'")
+	t.Cleanup(func() {
+		if _, err := db.ExecContext(context.Background(), "DROP OWNED BY "+role+"; DROP ROLE "+role); err != nil {
+			t.Error(err)
+		}
+	})
+	run("GRANT USAGE ON SCHEMA history TO " + role)
+	run("GRANT SELECT ON history.message_events, history.messages, history.chats, history.chat_members, history.group_member_state, history.group_membership_periods, history.attachments TO " + role)
+	run("GRANT EXECUTE ON FUNCTION history.message_frame_enabled(), history.register_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea), history.open_message_frame(uuid,bytea,smallint,bigint,uuid,uuid,uuid), history.close_message_frame(uuid,bytea,smallint,bigint), history.active_message_frame_owners(uuid), history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint), history.message_frame_pending(uuid) TO " + role)
+	raw := os.Getenv("HISTORY_TEST_DATABASE_URL")
+	return testFrameRolePools(t, raw, name, role)
 }
 
 func testFrameRolePools(t *testing.T, raw, name, role string) postgres.FrameStore {

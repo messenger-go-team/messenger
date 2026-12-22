@@ -33,26 +33,107 @@ type frameQuerier interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
+const messageFrameStructuresSQL = `
+WITH api(signature) AS (VALUES
+ ('history.message_frame_enabled()'),
+ ('history.register_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea)'),
+ ('history.open_message_frame(uuid,bytea,smallint,bigint,uuid,uuid,uuid)'),
+ ('history.close_message_frame(uuid,bytea,smallint,bigint)'),
+ ('history.active_message_frame_owners(uuid)'),
+ ('history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint)'),
+ ('history.message_frame_pending(uuid)')
+), tables(relation, fields) AS (VALUES
+ ('history.message_frame_gate', ARRAY['singleton:boolean','enabled:boolean']),
+ ('history.message_frame_owners', ARRAY['owner_id:uuid','installation_id:uuid','boot_id:uuid',
+   'root_device:bigint','root_inode:bigint','owner_device:bigint','owner_inode:bigint','capability_hash:bytea','retired:boolean']),
+ ('history.message_frame_lanes', ARRAY['owner_id:uuid','lane:smallint','generation:bigint',
+   'chat_id:uuid','message_id:uuid','viewer_id:uuid'])
+), required_indexes(index_name, relation, columns, unique_index, predicate) AS (VALUES
+ ('history.message_frame_gate_pkey','history.message_frame_gate',ARRAY['singleton'],true,NULL::text),
+ ('history.message_frame_owners_pkey','history.message_frame_owners',ARRAY['owner_id'],true,NULL::text),
+ ('history.message_frame_lanes_pkey','history.message_frame_lanes',ARRAY['owner_id','lane'],true,NULL::text),
+ ('history.message_frame_open_idx','history.message_frame_lanes',ARRAY['chat_id','message_id','viewer_id'],false,'(chat_id IS NOT NULL)')
+), required_constraints(relation, constraint_name, kind, reference) AS (VALUES
+ ('history.message_frame_gate','message_frame_gate_singleton_check','c',NULL::text),
+ ('history.message_frame_owners','message_frame_owners_root_device_check','c',NULL::text),
+ ('history.message_frame_owners','message_frame_owners_root_inode_check','c',NULL::text),
+ ('history.message_frame_owners','message_frame_owners_check','c',NULL::text),
+ ('history.message_frame_owners','message_frame_owners_owner_inode_check','c',NULL::text),
+ ('history.message_frame_owners','message_frame_owners_capability_hash_check','c',NULL::text),
+ ('history.message_frame_lanes','message_frame_lanes_lane_check','c',NULL::text),
+ ('history.message_frame_lanes','message_frame_lanes_generation_check','c',NULL::text),
+ ('history.message_frame_lanes','message_frame_lanes_check','c',NULL::text),
+ ('history.message_frame_lanes','message_frame_lanes_owner_id_fkey','f','history.message_frame_owners')
+), guard(relation, name, flags, function_name, columns) AS (VALUES
+ ('history.message_frame_gate','keep_message_frame_gate',19,'history.keep_message_frame_gate()',ARRAY['enabled']),
+ ('history.message_mutation_events','message_frame_mutation_guard',7,'history.guard_message_frame_change()',ARRAY[]::text[]),
+ ('history.messages','message_frame_message_guard',27,'history.guard_message_frame_change()',ARRAY[]::text[]),
+ ('history.chats','message_frame_chat_guard',27,'history.guard_message_frame_change()',ARRAY['group_closed_at','group_kind','id','type']),
+ ('history.chat_members','message_frame_legacy_member_guard',27,'history.guard_message_frame_change()',ARRAY['chat_id','user_id']),
+ ('history.group_member_state','message_frame_member_guard',27,'history.guard_message_frame_change()',ARRAY['chat_id','current_membership_id','user_id']),
+ ('history.group_membership_periods','message_frame_period_guard',27,'history.guard_message_frame_change()',ARRAY['chat_id','joined_after_seq','left_through_seq','membership_id','user_id']),
+ ('history.messages','message_frame_truncate_messages',34,'history.guard_message_frame_change()',ARRAY[]::text[]),
+ ('history.chats','message_frame_truncate_chats',34,'history.guard_message_frame_change()',ARRAY[]::text[]),
+ ('history.chat_members','message_frame_truncate_members',34,'history.guard_message_frame_change()',ARRAY[]::text[]),
+ ('history.group_member_state','message_frame_truncate_group_members',34,'history.guard_message_frame_change()',ARRAY[]::text[]),
+ ('history.group_membership_periods','message_frame_truncate_periods',34,'history.guard_message_frame_change()',ARRAY[]::text[]),
+ ('history.message_mutation_events','message_frame_truncate_mutations',34,'history.guard_message_frame_change()',ARRAY[]::text[])
+)
+SELECT NOT pg_is_in_recovery() AND current_setting('session_replication_role') IN ('origin','local')
+ AND has_schema_privilege('history','USAGE')
+ AND NOT EXISTS (SELECT FROM api a WHERE has_function_privilege(to_regprocedure(a.signature),'EXECUTE') IS NOT TRUE)
+ AND to_regprocedure('history.require_message_frame_quiescent(uuid,uuid,uuid)') IS NOT NULL
+ AND NOT EXISTS (SELECT FROM tables t WHERE NOT EXISTS (
+   SELECT FROM pg_class c WHERE c.oid=to_regclass(t.relation) AND c.relkind='r' AND c.relpersistence='p'
+   AND ARRAY(SELECT a.attname||':'||format_type(a.atttypid,a.atttypmod) FROM pg_attribute a
+     WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum)=t.fields
+   AND NOT EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
+     AND a.attnotnull=(t.relation='history.message_frame_lanes' AND a.attname IN ('chat_id','message_id','viewer_id')))
+
+ ))
+ AND NOT EXISTS (SELECT FROM required_indexes i WHERE NOT EXISTS (
+   SELECT FROM pg_index ix WHERE ix.indexrelid=to_regclass(i.index_name) AND ix.indrelid=to_regclass(i.relation)
+    AND ix.indisvalid AND ix.indisready AND ix.indislive AND ix.indisunique=i.unique_index
+    AND pg_get_expr(ix.indpred,ix.indrelid) IS NOT DISTINCT FROM i.predicate
+    AND ARRAY(SELECT a.attname::text FROM unnest(ix.indkey) WITH ORDINALITY AS col(num,pos)
+      JOIN pg_attribute a ON a.attrelid=ix.indrelid AND a.attnum=col.num
+      ORDER BY col.pos)=i.columns
+ ))
+ AND NOT EXISTS (SELECT FROM required_constraints r WHERE NOT EXISTS (
+   SELECT FROM pg_constraint k WHERE k.conrelid=to_regclass(r.relation) AND k.conname=r.constraint_name
+     AND k.contype::text=r.kind AND k.convalidated AND NOT k.condeferrable
+     AND (r.reference IS NULL OR k.confrelid=to_regclass(r.reference))
+ ))
+ AND NOT EXISTS (SELECT FROM guard g WHERE NOT EXISTS (
+   SELECT FROM pg_trigger tr WHERE tr.tgrelid=to_regclass(g.relation) AND tr.tgname=g.name
+     AND NOT tr.tgisinternal AND tr.tgenabled IN ('O','A') AND tr.tgtype=g.flags
+     AND tr.tgfoid=to_regprocedure(g.function_name) AND tr.tgqual IS NULL AND tr.tgnargs=0
+     AND ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid=tr.tgrelid
+                AND a.attnum=ANY(tr.tgattr::smallint[]) ORDER BY a.attname::text COLLATE "C")=g.columns
+ ))
+`
+
 func (f FrameStore) Ready(ctx context.Context) error {
 	for _, db := range []*sql.DB{f.Admission, f.Terminal} {
 		var ready bool
-		err := db.QueryRowContext(ctx, `SELECT history.message_frame_enabled() AND NOT pg_is_in_recovery()
-          AND bool_and(has_function_privilege(signature,'EXECUTE'))
-          FROM unnest(ARRAY['history.message_frame_enabled()',
-          'history.register_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea)',
-          'history.open_message_frame(uuid,bytea,smallint,bigint,uuid,uuid,uuid)',
-          'history.close_message_frame(uuid,bytea,smallint,bigint)',
-          'history.active_message_frame_owners(uuid)',
-          'history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint)',
-          'history.message_frame_pending(uuid)']) signature`).Scan(&ready)
-		if err != nil {
+		if err := db.QueryRowContext(ctx, messageFrameStructuresSQL).Scan(&ready); err != nil {
+			return err
+		}
+		if !ready {
+			return ErrFrameUnavailable
+		}
+		if err := db.QueryRowContext(ctx, `SELECT history.message_frame_enabled()`).Scan(&ready); err != nil {
 			return err
 		}
 		if !ready {
 			return ErrFrameUnavailable
 		}
 	}
-	return nil
+	// Parse and authorize the actual projection without executing it or
+	// changing data. The terminal pool does not need to read these tables.
+	_, err := f.Admission.ExecContext(ctx, "EXPLAIN "+messageFrameProjectionSQL,
+		"00000000-0000-0000-0000-000000000000", int64(0), "00000000-0000-0000-0000-000000000000")
+	return err
 }
 
 func beginFrameTx(ctx context.Context, db *sql.DB) (*sql.Tx, error) {
@@ -170,23 +251,12 @@ func (f FrameStore) Retire(ctx context.Context, o FrameOwner) error {
 	return tx.Commit()
 }
 
-func messageFrameProjection(ctx context.Context, db frameQuerier, ref *historyv1.GetMessageEventRequest) (*historyv1.GetMessageEventResponse, error) {
-	// No point-in-time previous body. For edits/deletions and private hides,
-	// return only the event reference. Only an unmodified NEW has a body.
-	// Older group NEW support uses the same visibility as the current period;
-	// mutations still only exist for personal chats.
-	var out historyv1.GetMessageEventResponse
-	var event historyv1.MessageEvent
-	var kind string
-	var created historyv1.NewMessageProjection
-	var createdAt time.Time
-	var files attachmentList
-	err := db.QueryRowContext(ctx, `SELECT e.chat_id,e.seq,e.message_id,e.message_seq,e.kind,
+const messageFrameProjectionSQL = `SELECT e.chat_id,e.seq,e.message_id,e.message_seq,e.kind,
   CASE WHEN e.kind='message.new' THEN m.sender_id::text ELSE '' END,
   CASE WHEN e.kind='message.new' THEN m.client_msg_id::text ELSE '' END,
   CASE WHEN e.kind='message.new' THEN m.body ELSE '' END,
   m.created_at,e.kind='message.new' AND m.reply_to_message_id IS NOT NULL,
-  CASE WHEN e.kind='message.new' THEN `+messageAttachmentsSQL+` ELSE '[]'::json END
+  CASE WHEN e.kind='message.new' THEN ` + messageAttachmentsSQL + ` ELSE '[]'::json END
  FROM history.message_events e
  JOIN history.chats c ON c.id=e.chat_id
  JOIN history.messages m ON m.chat_id=e.chat_id AND m.id=e.message_id AND m.seq=e.message_seq
@@ -206,7 +276,20 @@ func messageFrameProjection(ctx context.Context, db frameQuerier, ref *historyv1
    ((next.kind='message.hidden' AND next.viewer_id=$3)
       OR (next.kind IN ('message.edited','message.deleted') AND next.seq>e.seq
           AND e.kind IN ('message.new','message.edited'))))))
- `, ref.GetChatId(), ref.GetSeq(), ref.GetRequesterId()).Scan(&event.ChatId, &event.Seq, &event.MessageId,
+ `
+
+func messageFrameProjection(ctx context.Context, db frameQuerier, ref *historyv1.GetMessageEventRequest) (*historyv1.GetMessageEventResponse, error) {
+	// No point-in-time previous body. For edits/deletions and private hides,
+	// return only the event reference. Only an unmodified NEW has a body.
+	// Older group NEW support uses the same visibility as the current period;
+	// mutations still only exist for personal chats.
+	var out historyv1.GetMessageEventResponse
+	var event historyv1.MessageEvent
+	var kind string
+	var created historyv1.NewMessageProjection
+	var createdAt time.Time
+	var files attachmentList
+	err := db.QueryRowContext(ctx, messageFrameProjectionSQL, ref.GetChatId(), ref.GetSeq(), ref.GetRequesterId()).Scan(&event.ChatId, &event.Seq, &event.MessageId,
 		&event.MessageSeq, &kind, &created.SenderId, &created.ClientMsgId, &created.Body, &createdAt, &created.HasReply, &files)
 	if err != nil {
 		return nil, err
@@ -271,6 +354,16 @@ func (p *FramePriority) Run(ctx context.Context, chat string, write func(context
 	if _, err := conn.ExecContext(ctx, `SELECT pg_advisory_lock(139,hashtext(($1::uuid)::text))`, chat); err != nil {
 		return err
 	}
+	defer func() {
+		// In the normal case release before returning the writer's result.
+		// Merely closing TCP could let its subsequent fanout reach another
+		// History session before PostgreSQL notices the old socket close.
+		// If confirmation is lost, the defer above still discards the
+		// physical session, and no durable admission is implicitly cleared.
+		release, cancel := context.WithTimeout(context.WithoutCancel(ctx), 100*time.Millisecond)
+		defer cancel()
+		_, _ = conn.ExecContext(release, `SELECT pg_advisory_unlock(139,hashtext(($1::uuid)::text))`, chat)
+	}()
 	poll := time.NewTicker(5 * time.Millisecond)
 	defer poll.Stop()
 	for {

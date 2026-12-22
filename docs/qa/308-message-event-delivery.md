@@ -24,7 +24,9 @@
   собирается из тестовых ответов Chat.
 - #308 порядок commit/выдачи и приватность: `TestMessageFrameAuthorityPostgresAndGRPC`
   применяет v14 на настоящем PostgreSQL, запускает реальный History gRPC
-  и ограниченную роль. Проверяет очередь PostgreSQL, два порядка операций,
+  и ограниченную роль. HTTP и gRPC перестают сообщать готовность при потере
+  таблицы, индекса, функции для runtime или при выключенном/удалённом триггере.
+  После восстановления схемы готовность возвращается. Проверяет очередь PostgreSQL, два порядка операций,
   запрещённое снятие чужого допуска, приватную проекцию и позднее открытие.
   Запись редакций в тесте идёт через хранилище #306 как синтетическое состояние,
   не через ещё выключенный RPC мутаций.
@@ -32,8 +34,16 @@
   две настоящие Chat WS-реплики, Redis и тестовый TLS reverse proxy. Проверяет
   два канала Redis и три вкладки. Вместо ещё не реализованной записи
   #309-#311 в этом тесте узкий gRPC-стенд с повтором сохранённого результата.
+- Публичные правки и удаления: `TestMessageFramePublicMutationsThroughTwoChatReplicas`.
+  Два реальных бинарника Chat, четыре вкладки участников и посторонний
+  пользователь, реальный Redis, PostgreSQL, gRPC-проверка членства и допуск.
+  Только будущая запись мутаций создаёт синтетические записи в настоящем
+  журнале. Тест проверяет адресатов, форму ссылок, неизменную позицию, повтор
+  без второй публикации и отказ постороннего. Отключение публичной публикации
+  в отдельной тестовой сборке приводит к падению этого теста в наблюдателе Redis.
 - Граница транспорта: `TestGuardedWireZeroAndPartialDoNotContinue`,
   `TestGuardedWireGorillaControlAndTerminal`, `TestGuardedWireCloseInterruptsNormalWrite`,
+  `TestGuardedWireNativeCloseOrdersWithFinalAttempt`,
   `TestEncodeGuardedFrameWireLimits`, `TestLifetimeWitnessExactInode` и
   `TestLifetimeWitnessSurvivesProcessPause`.
 - Установка/откат: `TestMigrationsIntegration` и

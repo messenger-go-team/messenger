@@ -20,6 +20,7 @@ import (
 type wireConn struct {
 	net.Conn
 	mu       sync.Mutex
+	finalMu  sync.Mutex // native Close vs final nonblocking send; not held by ordinary writes
 	upgraded atomic.Bool
 	terminal atomic.Bool
 }
@@ -39,7 +40,13 @@ func (l wireListener) Accept() (net.Conn, error) {
 }
 
 func (w *wireConn) Close() error {
-	// Must be able to interrupt a regular write blocked while holding mu.
+	// Do not take mu: an ordinary writer may be blocked in Conn.Write.
+	w.finalMu.Lock()
+	defer w.finalMu.Unlock()
+	return w.closeFinalLocked()
+}
+
+func (w *wireConn) closeFinalLocked() error {
 	w.terminal.Store(true)
 	return w.Conn.Close()
 }
@@ -144,6 +151,10 @@ func (w *wireConn) tryText(frame []byte, admitted func() bool) (bool, error) {
 		return false, nil
 	}
 	defer w.mu.Unlock()
+	if !w.finalMu.TryLock() {
+		return false, nil
+	}
+	defer w.finalMu.Unlock()
 	if !w.upgraded.Load() || w.terminal.Load() || !admitted() {
 		return false, nil
 	}
@@ -157,7 +168,7 @@ func (w *wireConn) tryText(frame []byte, admitted func() bool) (bool, error) {
 	if err != nil {
 		// The syscall is over, including RawConn.Control: Close here cannot
 		// contend with this operation's descriptor reference. Never send a tail.
-		_ = w.Close()
+		_ = w.closeFinalLocked()
 		return false, err
 	}
 	return true, nil
