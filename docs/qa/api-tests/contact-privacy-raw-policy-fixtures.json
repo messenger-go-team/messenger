@@ -15,6 +15,27 @@
     "expected": "allow_with_post_commit_hint"
   },
   {
+    "name": "a lone CR before the JSON value",
+    "raw": "\r{\"decision\":\"allow\"}",
+    "expected": "allow"
+  },
+  {
+    "name": "lone CR inside the object",
+    "raw": "{\"decision\"\r:\r\"allow\",\r\"post_commit_contact\":{\r\"contact_revision\":\"revision_1\"\r}}",
+    "expected": "allow_with_post_commit_hint"
+  },
+  {
+    "name": "a lone CR after the JSON value",
+    "raw": "{\"decision\":\"deny\"}\r",
+    "expected": "forbidden"
+  },
+  {
+    "name": "lone CR does not hide an escaped duplicate name",
+    "raw": "{\"decision\":\"deny\",\r\"decisi\\u006Fn\":\"allow\"}\r",
+    "expected": "temporarily_unavailable",
+    "permissiveDecision": "allow"
+  },
+  {
     "name": "deny then allow: duplicate top-level name",
     "raw": "{\"decision\":\"deny\",\"decision\":\"allow\"}",
     "expected": "temporarily_unavailable",

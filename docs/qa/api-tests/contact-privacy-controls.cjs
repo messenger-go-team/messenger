@@ -328,15 +328,22 @@ function decodeFixtureDecision({ headers, raw }) {
   // parser flags duplicate decoded names and JSON.parse enforces JSON syntax.
   // DM-02 must exercise real History's raw HTTP path when it exists.
   if (!Buffer.isBuffer(raw)) return undefined;
+  let text, body;
   try {
-    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw);
-    const syntax = YAML.parseDocument(text, { schema: "json", strict: true, uniqueKeys: true });
-    if (syntax.errors.length) return undefined;
-    const body = JSON.parse(text);
-    return validateParsedDecision({ headers, body }) ? body : undefined;
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw);
+    body = JSON.parse(text);
   } catch {
     return undefined;
   }
+  if (!validateParsedDecision({ headers, body })) return undefined;
+  // After JSON.parse succeeds, literal CR and tabs can only be structural
+  // whitespace. Escaped property names and escaped control characters stay
+  // untouched for the duplicate scanner.
+  const scanText = text.replace(/\r\n?/g, "\n").replace(/\t/g, " ");
+  const syntax = YAML.parseDocument(scanText, { schema: "json", strict: true, uniqueKeys: true });
+  if (syntax.errors.some(({ code }) => code === "DUPLICATE_KEY")) return undefined;
+  assert.equal(syntax.errors.length, 0, "duplicate scanner cannot handle a valid JSON decision fixture");
+  return body;
 }
 const reconcileReads = {
   contacts: jsonWireValidator(get, (body, cache) => contactWire(cache, body) && body.origins_included === true),

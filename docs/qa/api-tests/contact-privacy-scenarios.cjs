@@ -57,6 +57,19 @@ module.exports = ({ decodeFixtureDecision, rawPolicyCases, validateRead, example
   assert.deepEqual(distribution, { allWithoutContact: 6, allowWithoutAuto: 18, deny: 552 });
   const allow = examples.allWithoutContact.value;
   const reply = { status: 200, inBudget: true, headers: policyHeaders, raw: jsonBytes(allow) };
+  // Accepted decision keys/values use plain ASCII tokens. Try each
+  // allowed response, including hex-escaped names, with every JSON
+  // whitespace character outside those tokens.
+  for (const [name, { value }] of Object.entries(examples)) {
+    const plain = JSON.stringify(value);
+    const escaped = plain.replace(/[a-z_0-9-]/g, (ch) => "\\u" + ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0"));
+    for (const text of [plain, escaped]) {
+      for (const space of ["", " ", "\t", "\n", "\r", "\r\n", " \t\r\n\r"]) {
+        const raw = Buffer.from(text.replace(/[{}:,]/g, (separator) => space + separator + space));
+        assert.equal(authResult({ ...reply, raw }), outcomes[name], JSON.stringify({ name, space, text }));
+      }
+    }
+  }
   for (const { name, raw, rawHex, expected, permissiveDecision } of rawPolicyCases) {
     if (permissiveDecision !== undefined) assert.equal(JSON.parse(raw).decision, permissiveDecision, name);
     if (rawHex !== undefined) assert.match(rawHex, /^(?:[0-9a-f]{2})+$/i, name);
