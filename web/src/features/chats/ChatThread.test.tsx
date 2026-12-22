@@ -58,12 +58,13 @@ async function checkFullFieldEdits(field: HTMLInputElement, original: string) {
   field.setSelectionRange(2048, 2048)
   await user.keyboard('X')
   expect(field).toHaveValue(original)
+  expect([field.selectionStart, field.selectionEnd]).toEqual([2048, 2048])
 
   field.setSelectionRange(2048, 2049)
   await user.paste('XY')
   expect(field).toHaveValue(original)
+  expect([field.selectionStart, field.selectionEnd]).toEqual([2048, 2049])
 
-  field.setSelectionRange(2048, 2049)
   await user.paste('🚀')
   expect(field).toHaveValue(original.slice(0, 2048) + '🚀' + original.slice(2049))
 }

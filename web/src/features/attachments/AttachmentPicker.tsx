@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { formatAttachmentSize } from '@/api/attachments'
 import { limitTextEdit } from '@/lib/codePoints'
+import { useCodePointLimit } from '@/lib/useCodePointLimit'
 import type { AttachmentDraftFile } from './useAttachmentDraft'
 import './attachments.css'
 
@@ -186,6 +187,7 @@ export function AttachmentPicker({
   onClose,
 }: AttachmentPickerProps) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const captionRef = useCodePointLimit(maxCaptionLength)
   const clipRef = useRef<HTMLButtonElement>(null)
   const chooseRef = useRef<HTMLInputElement>(null)
   const describedBy = useId()
@@ -349,6 +351,7 @@ export function AttachmentPicker({
                 <div className="attachment-caption-row">
                   <input
                     type="text"
+                    ref={captionRef}
                     className="attachment-caption"
                     aria-label="Добавить подпись"
                     placeholder="Добавить подпись"
