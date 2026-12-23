@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { clipToCodePoints, codePointLength, limitTextEdit } from '@/lib/codePoints'
+import {
+  clipToCodePoints,
+  codePointLength,
+  limitTextEdit,
+  singleLineInsertion,
+} from '@/lib/codePoints'
 
 const qa4096 = `🙂${'Ж'.repeat(4094)}Ω`
 
@@ -19,6 +24,18 @@ describe('codePoints', () => {
     expect(limitTextEdit(qa4096, 'X' + qa4096, 4096)).toBeNull()
     expect(limitTextEdit(qa4096, '', 4096)).toBe('')
     expect(limitTextEdit('', qa4096 + 'X', 4096)).toBe(qa4096)
+  })
+
+  it('counts emoji at the clipping boundary without leaving half a surrogate pair', () => {
+    expect(clipToCodePoints('🙂🚀Ω', 2)).toBe('🙂🚀')
+    expect(clipToCodePoints('🙂🚀', 2)).toBe('🙂🚀')
+  })
+
+  it('counts internal line breaks as spaces and drops only trailing line breaks', () => {
+    expect(singleLineInsertion('X\nY')).toBe('X Y')
+    expect(singleLineInsertion('X\r\nY\rZ\n\n')).toBe('X Y Z')
+    expect(singleLineInsertion('\nX\n\nY \r\n')).toBe(' X  Y ')
+    expect(singleLineInsertion('\r\n')).toBe('')
   })
 
   it('clips 4097 code points to 4096 without splitting the emoji', () => {

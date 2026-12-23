@@ -56,6 +56,19 @@ for (const target of ['message', 'photo caption']) {
     await expect(field).toHaveValue(prefix + 'B' + suffix)
 
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await test.step('undo and redo a clipped initial paste as one native edit', async () => {
+      for (const text of ['x'.repeat(4096), full, almostFull + '🚀']) {
+        await field.fill('')
+        await paste(field, text + '!')
+        await expect(field).toHaveValue(text)
+        await expect(field).toHaveJSProperty('maxLength', -1)
+        await field.press('ControlOrMeta+z')
+        await expect(field).toHaveValue('')
+        await field.press('ControlOrMeta+Shift+z')
+        await expect(field).toHaveValue(text)
+      }
+    })
+
     await placeCaret(field)
     await field.press('Shift+ArrowRight')
     await paste(field, 'XY')
@@ -80,13 +93,28 @@ for (const target of ['message', 'photo caption']) {
       await paste(field, 'XY\n')
       await expect(field).toHaveValue(almostFull)
       expect(await selection(field)).toEqual([caret, caret])
+    })
 
-      // Chromium turns an internal line break into a space, consuming one more slot.
-      await placeCaret(field, prefix + suffix)
-      await field.press('ArrowLeft')
+    await test.step('a rejected multiline paste keeps the preceding edit undoable', async () => {
+      // 4093 code points before typing. In a single-line input the internal break
+      // becomes a space, so X Y needs three slots while only two remain.
+      const original = prefix + 'A' + suffix.slice(2)
+      const typed = prefix + 'Aa' + suffix.slice(2)
+      await placeCaret(field, original)
+      await field.press('a')
+      await expect(field).toHaveValue(typed)
       await paste(field, 'X\nY')
-      await expect(field).toHaveValue(prefix + suffix)
-      expect(await selection(field)).toEqual([caret - 1, caret - 1])
+      await expect(field).toHaveValue(typed)
+      expect(await selection(field)).toEqual([caret + 1, caret + 1])
+      await field.press('ControlOrMeta+z')
+      await expect(field).toHaveValue(original)
+      await field.press('ControlOrMeta+Shift+z')
+      await expect(field).toHaveValue(typed)
+
+      // After undo there are three slots again. CRLF consumes one of them.
+      await field.press('ControlOrMeta+z')
+      await paste(field, 'X\r\nY')
+      await expect(field).toHaveValue(prefix + 'AX Y' + suffix.slice(2))
     })
 
     await test.step('a rejected keystroke leaves the last accepted edit undoable', async () => {

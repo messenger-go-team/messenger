@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type ChangeEvent, type CompositionEvent } from 'react'
-import { codePointLength, limitTextEdit } from './codePoints'
+import { limitTextEdit, singleLineInsertion } from './codePoints'
 
 function selection(input: HTMLInputElement, composing: boolean) {
   return {
@@ -8,6 +8,20 @@ function selection(input: HTMLInputElement, composing: boolean) {
     direction: input.selectionDirection ?? undefined,
     composing,
   }
+}
+
+// Let the browser clip this edit itself so it records one native undo step.
+// The limit is in UTF-16 units of the accepted prefix, never a fixed code-point count.
+function clipNextInsertion(input: HTMLInputElement, units: number) {
+  input.maxLength = units
+  const reset = () => {
+    window.clearTimeout(timer)
+    input.removeEventListener('input', reset)
+    input.removeAttribute('maxlength')
+  }
+  // A later listener may cancel beforeinput, in which case no input event fires.
+  const timer = window.setTimeout(reset, 0)
+  input.addEventListener('input', reset)
 }
 
 /** Keep provisional IME text in the field and publish only completed edits. */
@@ -28,15 +42,20 @@ export function useCodePointLimit(
         const range = selection(input, false)
         before.current = range
 
-        // Prevent definite overflow before it changes the browser's undo history.
-        // Line breaks can disappear or become spaces. Check the actual result in onChange.
-        if (!input.value || !event.cancelable || !event.data) return
+        if (!event.cancelable || event.defaultPrevented) return
         if (event.inputType !== 'insertText' && event.inputType !== 'insertFromPaste') return
-        const minimum =
+        const text = event.data ?? event.dataTransfer?.getData('text/plain')
+        if (!text) return
+
+        // Rewriting input.value after a paste clears the browser's undo stack.
+        const next =
           input.value.slice(0, range.start) +
-          event.data.replace(/[\r\n]/g, '') +
+          singleLineInsertion(text) +
           input.value.slice(range.end)
-        if (minimum.length > max && codePointLength(minimum) > max) event.preventDefault()
+        if (next.length <= max) return
+        const accepted = limitTextEdit(input.value, next, max)
+        if (accepted === null) event.preventDefault()
+        else if (accepted !== next) clipNextInsertion(input, accepted.length)
       }
       input.addEventListener('beforeinput', beforeInput)
       return () => {
