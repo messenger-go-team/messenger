@@ -1,0 +1,266 @@
+{
+  "id": "REL-17",
+  "sha": "f6edc84306ed4f7dd7fd29b08bfda9e5b31b9b1c",
+  "started": "2026-12-20T18:24:12.525Z",
+  "steps": [
+    {
+      "label": "initials in profile and peer chat",
+      "utc": "2026-12-20T18:24:34.858Z",
+      "initial": "Q",
+      "version": null,
+      "ownInitial": true,
+      "peerInitial": true,
+      "missing": {
+        "status": 404,
+        "path": "/users/4d5e9666-ba99-4cd5-8020-9df1073b30ca/avatar",
+        "requestId": "B6CCXYKGCDIRR6U3OIVKDEDRMJ",
+        "utc": "2026-12-20T18:24:34.858Z"
+      },
+      "code": "avatar_not_found"
+    },
+    {
+      "label": "stored red appears in both clients",
+      "utc": "2026-12-20T18:24:46.983Z",
+      "upload": {
+        "status": 200,
+        "path": "/me/avatar",
+        "requestId": "3WSBM474L5ZVYVEY5VJWJQENEW",
+        "utc": "2026-12-20T18:24:46.983Z"
+      },
+      "fixture": "avatar-red.png",
+      "version": "e1fe244c-5157-48a8-bde2-41a18a9706aa",
+      "hash": "769b43a4567af0f1e2071af7cc42d11a5fb6b9e4a41a7935dbfbbd4e38ca988d",
+      "picture": {
+        "w": 96,
+        "h": 96,
+        "color": "red"
+      },
+      "peerPicture": {
+        "w": 96,
+        "h": 96,
+        "color": "red"
+      },
+      "api": {
+        "A": {
+          "status": 200,
+          "path": "/users/4d5e9666-ba99-4cd5-8020-9df1073b30ca/avatar",
+          "requestId": "3MPVF6EAV3PBX44EB5FZR2QEFE",
+          "utc": "2026-12-20T18:24:46.908Z",
+          "bytes": 218,
+          "hash": "769b43a4567af0f1e2071af7cc42d11a5fb6b9e4a41a7935dbfbbd4e38ca988d",
+          "version": "e1fe244c-5157-48a8-bde2-41a18a9706aa",
+          "mime": "image/png",
+          "cache": "private, no-store"
+        },
+        "B": {
+          "status": 200,
+          "path": "/users/4d5e9666-ba99-4cd5-8020-9df1073b30ca/avatar",
+          "requestId": "CE7CRKF5WGSABH6JZVUSLYHT6O",
+          "utc": "2026-12-20T18:24:35.499Z",
+          "bytes": 218,
+          "hash": "769b43a4567af0f1e2071af7cc42d11a5fb6b9e4a41a7935dbfbbd4e38ca988d",
+          "version": "e1fe244c-5157-48a8-bde2-41a18a9706aa",
+          "mime": "image/png",
+          "cache": "private, no-store"
+        }
+      }
+    },
+    {
+      "label": "stored blue appears in both clients",
+      "utc": "2026-12-20T18:24:47.683Z",
+      "upload": {
+        "status": 200,
+        "path": "/me/avatar",
+        "requestId": "DU26AZ3XCQPMAVWA3LEGFAWV6V",
+        "utc": "2026-12-20T18:24:47.682Z"
+      },
+      "fixture": "avatar-blue.jpg",
+      "version": "62cd41f5-b28b-4b67-ba52-7e5db5829a77",
+      "hash": "5f8562789108a8296bdfa55232033e23c4f2601d2a0c065e4320885af051d7ba",
+      "picture": {
+        "w": 96,
+        "h": 96,
+        "color": "blue"
+      },
+      "peerPicture": {
+        "w": 96,
+        "h": 96,
+        "color": "blue"
+      },
+      "api": {
+        "A": {
+          "status": 200,
+          "path": "/users/4d5e9666-ba99-4cd5-8020-9df1073b30ca/avatar",
+          "requestId": "DUBKKOGLSMESHXJ2QI2G2LVOLF",
+          "utc": "2026-12-20T18:24:47.626Z",
+          "bytes": 740,
+          "hash": "5f8562789108a8296bdfa55232033e23c4f2601d2a0c065e4320885af051d7ba",
+          "version": "62cd41f5-b28b-4b67-ba52-7e5db5829a77",
+          "mime": "image/jpeg",
+          "cache": "private, no-store"
+        },
+        "B": {
+          "status": 200,
+          "path": "/users/4d5e9666-ba99-4cd5-8020-9df1073b30ca/avatar",
+          "requestId": "T43FD7IKOG5YOYOKFBKZG6VKKN",
+          "utc": "2026-12-20T18:24:47.623Z",
+          "bytes": 740,
+          "hash": "5f8562789108a8296bdfa55232033e23c4f2601d2a0c065e4320885af051d7ba",
+          "version": "62cd41f5-b28b-4b67-ba52-7e5db5829a77",
+          "mime": "image/jpeg",
+          "cache": "private, no-store"
+        }
+      }
+    },
+    {
+      "label": "public upload rejected at 2 MiB + 1 byte",
+      "utc": "2026-12-20T18:24:59.234Z",
+      "requestBytes": 2097153,
+      "limit": 2097152,
+      "result": {
+        "status": 413,
+        "path": "/me/avatar",
+        "requestId": null,
+        "utc": "2026-12-20T18:24:59.234Z"
+      },
+      "code": null,
+      "mime": "text/html",
+      "photo": {
+        "status": 200,
+        "path": "/users/4d5e9666-ba99-4cd5-8020-9df1073b30ca/avatar",
+        "requestId": "D3VRRAWITQYJ2EOHND3DFO6Q2B",
+        "utc": "2026-12-20T18:24:59.150Z",
+        "bytes": 740,
+        "hash": "5f8562789108a8296bdfa55232033e23c4f2601d2a0c065e4320885af051d7ba",
+        "version": "62cd41f5-b28b-4b67-ba52-7e5db5829a77",
+        "mime": "image/jpeg",
+        "cache": "private, no-store"
+      }
+    },
+    {
+      "label": "UI upload interrupted and old photo remained after reload",
+      "utc": "2026-12-20T18:24:59.893Z",
+      "intentionalClientAbort": 1,
+      "warningText": "Ошибка загрузки\n\nЗагрузка фотографии не удалась. Попробуйте еще раз",
+      "photo": {
+        "status": 200,
+        "path": "/users/4d5e9666-ba99-4cd5-8020-9df1073b30ca/avatar",
+        "requestId": "AXLANA3LTX6Y4SXEY6W7II26AZ",
+        "utc": "2026-12-20T18:24:59.786Z",
+        "bytes": 740,
+        "hash": "5f8562789108a8296bdfa55232033e23c4f2601d2a0c065e4320885af051d7ba",
+        "version": "62cd41f5-b28b-4b67-ba52-7e5db5829a77",
+        "mime": "image/jpeg",
+        "cache": "private, no-store"
+      },
+      "peer": {
+        "status": 200,
+        "path": "/users/4d5e9666-ba99-4cd5-8020-9df1073b30ca/avatar",
+        "requestId": "3SOC2XEGRDYL4DNR642XGYN7Q3",
+        "utc": "2026-12-20T18:24:59.783Z",
+        "bytes": 740,
+        "hash": "5f8562789108a8296bdfa55232033e23c4f2601d2a0c065e4320885af051d7ba",
+        "version": "62cd41f5-b28b-4b67-ba52-7e5db5829a77",
+        "mime": "image/jpeg",
+        "cache": "private, no-store"
+      },
+      "imageStillBlue": true
+    }
+  ],
+  "status": "PASS",
+  "stageBefore": {
+    "run": 50638240309,
+    "job": 156252313010,
+    "at": "2026-12-20T14:36:13Z",
+    "deploymentId": 8706126536,
+    "atChecked": "2026-12-20T18:24:20.241Z",
+    "sha": "f6edc84306ed4f7dd7fd29b08bfda9e5b31b9b1c"
+  },
+  "browser": "159.0.8154.108",
+  "actors": {
+    "A": "4d5e9666-ba99-4cd5-8020-9df1073b30ca",
+    "B": "ac5f9ae6-cac9-4d6b-a1c3-7dae1cf486f1"
+  },
+  "assetsBefore": [
+    {
+      "/app/index.html": {
+        "sha256": "c3b322016b9f04cca1b8ee23fa8c120530c2ca8595f07fac8b55cb43c4779a63",
+        "at": "2026-12-20T18:24:21.646Z"
+      },
+      "/app/assets/index-HahPu4Kn.css": {
+        "sha256": "f708a37e1410c5943ec26141c7955e7e83370fe90f5b1566b098d61b86dfba32",
+        "at": "2026-12-20T18:24:21.778Z"
+      },
+      "/app/assets/index-DDNiSj2X.js": {
+        "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+        "at": "2026-12-20T18:24:21.958Z"
+      }
+    },
+    {
+      "/app/index.html": {
+        "sha256": "c3b322016b9f04cca1b8ee23fa8c120530c2ca8595f07fac8b55cb43c4779a63",
+        "at": "2026-12-20T18:24:21.737Z"
+      },
+      "/app/assets/index-HahPu4Kn.css": {
+        "sha256": "f708a37e1410c5943ec26141c7955e7e83370fe90f5b1566b098d61b86dfba32",
+        "at": "2026-12-20T18:24:21.937Z"
+      },
+      "/app/assets/index-DDNiSj2X.js": {
+        "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+        "at": "2026-12-20T18:24:22.055Z"
+      }
+    }
+  ],
+  "assetsAfter": [
+    {
+      "/app/index.html": {
+        "sha256": "c3b322016b9f04cca1b8ee23fa8c120530c2ca8595f07fac8b55cb43c4779a63",
+        "at": "2026-12-20T18:24:59.489Z"
+      },
+      "/app/assets/index-HahPu4Kn.css": {
+        "sha256": "f708a37e1410c5943ec26141c7955e7e83370fe90f5b1566b098d61b86dfba32",
+        "at": "2026-12-20T18:24:59.489Z"
+      },
+      "/app/assets/index-DDNiSj2X.js": {
+        "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+        "at": "2026-12-20T18:24:59.535Z"
+      }
+    },
+    {
+      "/app/index.html": {
+        "sha256": "c3b322016b9f04cca1b8ee23fa8c120530c2ca8595f07fac8b55cb43c4779a63",
+        "at": "2026-12-20T18:24:59.557Z"
+      },
+      "/app/assets/index-HahPu4Kn.css": {
+        "sha256": "f708a37e1410c5943ec26141c7955e7e83370fe90f5b1566b098d61b86dfba32",
+        "at": "2026-12-20T18:24:59.582Z"
+      },
+      "/app/assets/index-DDNiSj2X.js": {
+        "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+        "at": "2026-12-20T18:24:59.580Z"
+      }
+    }
+  ],
+  "fact": {
+    "initials": true,
+    "noPhotoStatus": 404,
+    "accepted": [
+      200,
+      200
+    ],
+    "rejected413": 413,
+    "rejectedBytes": 2097153,
+    "localAbort": 1,
+    "versionAndBytesPreserved": true,
+    "stillVisibleBoth": true
+  },
+  "stageAfter": {
+    "run": 50638240309,
+    "job": 156252313010,
+    "at": "2026-12-20T14:36:13Z",
+    "deploymentId": 8706126536,
+    "atChecked": "2026-12-20T18:25:01.955Z",
+    "sha": "f6edc84306ed4f7dd7fd29b08bfda9e5b31b9b1c"
+  },
+  "finished": "2026-12-20T18:25:02.110Z"
+}

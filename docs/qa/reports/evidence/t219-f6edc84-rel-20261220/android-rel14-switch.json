@@ -1,0 +1,213 @@
+{
+  "id": "REL-14",
+  "subcase": "A to B in the same Android PWA",
+  "started": "2026-12-20T18:03:28.467Z",
+  "steps": [
+    {
+      "action": "A profile confirmed",
+      "utc": "2026-12-20T18:03:31.803Z",
+      "verifiedActor": true,
+      "standalone": true
+    },
+    {
+      "action": "A sees one private reminder",
+      "utc": "2026-12-20T18:03:32.838Z",
+      "serverRows": 1,
+      "requestId": "XGSUDZ2TC2Q5QLNDXOHDLIZ54K"
+    },
+    {
+      "action": "A logged out",
+      "utc": "2026-12-20T18:03:33.362Z",
+      "status": 204,
+      "restoredLoginView": true
+    },
+    {
+      "action": "B identity confirmed",
+      "utc": "2026-12-20T18:03:34.022Z",
+      "status": 200,
+      "requestId": "PLZJM7QG6Z6D636O7QT2VDDLJI"
+    },
+    {
+      "action": "B list is empty after login",
+      "utc": "2026-12-20T18:03:34.295Z",
+      "serverRows": 0,
+      "requestId": "32EGY2QTAP3E7GKVZTBLUS5CTZ"
+    },
+    {
+      "action": "B list is empty after reload",
+      "utc": "2026-12-20T18:03:34.694Z",
+      "serverRows": 0,
+      "requestId": "QPADR56KEWR5OVV2CUHR7NOXIZ"
+    }
+  ],
+  "stage": [
+    {
+      "run": 50638240309,
+      "job": 156252313010,
+      "at": "2026-12-20T14:36:13Z",
+      "deploymentId": 8706126536,
+      "atChecked": "2026-12-20T18:03:30.725Z",
+      "sha": "f6edc84306ed4f7dd7fd29b08bfda9e5b31b9b1c"
+    },
+    {
+      "run": 50638240309,
+      "job": 156252313010,
+      "at": "2026-12-20T14:36:13Z",
+      "deploymentId": 8706126536,
+      "atChecked": "2026-12-20T18:03:36.684Z",
+      "sha": "f6edc84306ed4f7dd7fd29b08bfda9e5b31b9b1c"
+    }
+  ],
+  "responses": [
+    {
+      "phase": "A later",
+      "utc": "2026-12-20T18:03:32.178Z",
+      "path": "/auth/refresh",
+      "method": "POST",
+      "status": 200,
+      "fromWorker": false,
+      "requestId": "DW7YH2TVKV5OOF6PSI6HFQVC6A"
+    },
+    {
+      "phase": "A later",
+      "utc": "2026-12-20T18:03:32.197Z",
+      "path": "/me",
+      "method": "GET",
+      "status": 200,
+      "fromWorker": false,
+      "requestId": "CKGD27RWB5QVNS5DNBM2J2BOI2",
+      "role": "A"
+    },
+    {
+      "phase": "A later",
+      "utc": "2026-12-20T18:03:32.256Z",
+      "path": "/later",
+      "method": "GET",
+      "status": 200,
+      "fromWorker": false,
+      "requestId": "XGSUDZ2TC2Q5QLNDXOHDLIZ54K",
+      "count": 1,
+      "hasEntryA": true,
+      "hasMarkerA": true,
+      "distinct": true
+    },
+    {
+      "phase": "A logout",
+      "utc": "2026-12-20T18:03:33.212Z",
+      "path": "/auth/logout",
+      "method": "POST",
+      "status": 204,
+      "fromWorker": false,
+      "requestId": "CTPP2OKDFX4EYLORAEGWR6HPSO"
+    },
+    {
+      "phase": "B login",
+      "utc": "2026-12-20T18:03:33.892Z",
+      "path": "/auth/login",
+      "method": "POST",
+      "status": 200,
+      "fromWorker": false,
+      "requestId": "J4HDZ4ZL7DYYOEEFGAUN52LGPJ"
+    },
+    {
+      "phase": "B login",
+      "utc": "2026-12-20T18:03:33.930Z",
+      "path": "/me",
+      "method": "GET",
+      "status": 200,
+      "fromWorker": false,
+      "requestId": "PLZJM7QG6Z6D636O7QT2VDDLJI",
+      "role": "B"
+    },
+    {
+      "phase": "B login",
+      "utc": "2026-12-20T18:03:34.016Z",
+      "path": "/later",
+      "method": "GET",
+      "status": 200,
+      "fromWorker": false,
+      "requestId": "32EGY2QTAP3E7GKVZTBLUS5CTZ",
+      "count": 0,
+      "hasEntryA": false,
+      "hasMarkerA": false,
+      "distinct": true
+    },
+    {
+      "phase": "B later after reload",
+      "utc": "2026-12-20T18:03:34.463Z",
+      "path": "/auth/refresh",
+      "method": "POST",
+      "status": 200,
+      "fromWorker": false,
+      "requestId": "NW5JSLXRETW4H6HFTI4M2MJ7RG"
+    },
+    {
+      "phase": "B later after reload",
+      "utc": "2026-12-20T18:03:34.495Z",
+      "path": "/me",
+      "method": "GET",
+      "status": 200,
+      "fromWorker": false,
+      "requestId": "L4JFJCV5AAO3MXDOF5LSI5FYOH",
+      "role": "B"
+    },
+    {
+      "phase": "B later after reload",
+      "utc": "2026-12-20T18:03:34.544Z",
+      "path": "/later",
+      "method": "GET",
+      "status": 200,
+      "fromWorker": false,
+      "requestId": "QPADR56KEWR5OVV2CUHR7NOXIZ",
+      "count": 0,
+      "hasEntryA": false,
+      "hasMarkerA": false,
+      "distinct": true
+    }
+  ],
+  "status": "PASS",
+  "device": {
+    "model": "CPH2801",
+    "android": "16",
+    "chrome": "159.0.8154.107"
+  },
+  "appBefore": {
+    "standalone": true,
+    "online": true,
+    "visible": true,
+    "scope": "https://staging.tidingm.ru/app/",
+    "workerControls": true,
+    "script": "https://staging.tidingm.ru/app/sw.js",
+    "cache": [
+      "tiding-shell-d4bd901da570"
+    ],
+    "entry": "/app/assets/index-DDNiSj2X.js",
+    "sameTargetHash": "fa615834080a93d627da8bda5321f6fe7d880d074932261f268b4b2d8946d28e"
+  },
+  "appAfter": {
+    "standalone": true,
+    "online": true,
+    "visible": true,
+    "scope": "https://staging.tidingm.ru/app/",
+    "workerControls": true,
+    "script": "https://staging.tidingm.ru/app/sw.js",
+    "cache": [
+      "tiding-shell-d4bd901da570"
+    ],
+    "entry": "/app/assets/index-DDNiSj2X.js",
+    "sameTargetHash": "fa615834080a93d627da8bda5321f6fe7d880d074932261f268b4b2d8946d28e"
+  },
+  "fact": {
+    "aCount": 1,
+    "bCount": 0,
+    "bAfterReload": 0,
+    "logout": 204,
+    "loginB": 200,
+    "meB": 200,
+    "restoredSameWindow": true,
+    "noAData": true,
+    "markerSHA256": "8445a802f981292866d57fea4d9d0c653731d6cc85c12710c8b924cc599673d7",
+    "chatId": "5d4167c5-19d9-4dbb-a6b8-e48326636f7d"
+  },
+  "finished": "2026-12-20T18:03:36.741Z"
+}

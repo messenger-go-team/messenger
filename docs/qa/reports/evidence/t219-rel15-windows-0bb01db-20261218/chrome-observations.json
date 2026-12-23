@@ -1,0 +1,230 @@
+{
+  "source": "chrome://serviceworker-internals/; accessibility tree of installed Tiding, only staging scope, private paths and account names omitted",
+  "launch": {
+    "utc": "2026-12-18T14:43:11.058Z",
+    "appId": "cdiohopijjblmeepjafkbcnjgenefjmg",
+    "location": "chrome://apps/"
+  },
+  "firstWindow": {
+    "time": "2026-12-18T14:43:47.388Z",
+    "titleTiding": true,
+    "origin": true,
+    "appMenu": true,
+    "browserTab": false,
+    "loggedIn": true,
+    "login": false,
+    "offline": false,
+    "retry": false,
+    "len": 146,
+    "profileUtc": "2026-12-18T14:44:03.611Z",
+    "testAccountConfirmed": true
+  },
+  "states": [
+    {
+      "event": "chrome-reopened",
+      "utc": "2026-12-18T14:41:30.419Z",
+      "profileDefault": true,
+      "registration": [
+        "Scope: https://staging.tidingm.ru/app/",
+        "Origin: https://staging.tidingm.ru",
+        "Registration ID: 13",
+        "Navigation preload enabled: false",
+        "Active worker:",
+        "Installation Status: ACTIVATED",
+        "Running Status: RUNNING",
+        "Fetch handler existence: EXISTS",
+        "Script: https://staging.tidingm.ru/app/sw.js",
+        "Version ID: 41",
+        "Client:",
+        "URL: https://staging.tidingm.ru/app/…"
+      ]
+    },
+    {
+      "event": "return-from-pinned-tab",
+      "utc": "2026-12-18T14:42:38.047Z",
+      "profileDefault": true,
+      "registration": [
+        "Scope: https://staging.tidingm.ru/app/",
+        "Origin: https://staging.tidingm.ru",
+        "Registration ID: 13",
+        "Navigation preload enabled: false",
+        "Active worker:",
+        "Installation Status: ACTIVATED",
+        "Running Status: RUNNING",
+        "Fetch handler existence: EXISTS",
+        "Script: https://staging.tidingm.ru/app/sw.js",
+        "Version ID: 41",
+        "Client:",
+        "URL: https://staging.tidingm.ru/app/…"
+      ]
+    },
+    {
+      "event": "with-installed-pwa",
+      "utc": "2026-12-18T14:44:14.553Z",
+      "profileDefault": true,
+      "registration": [
+        "Scope: https://staging.tidingm.ru/app/",
+        "Origin: https://staging.tidingm.ru",
+        "Registration ID: 13",
+        "Navigation preload enabled: false",
+        "Active worker:",
+        "Installation Status: ACTIVATED",
+        "Running Status: RUNNING",
+        "Fetch handler existence: EXISTS",
+        "Script: https://staging.tidingm.ru/app/sw.js",
+        "Version ID: 41",
+        "Client:",
+        "URL: https://staging.tidingm.ru/app/…",
+        "Client:",
+        "URL: https://staging.tidingm.ru/app/…"
+      ]
+    },
+    {
+      "event": "after-standalone-window-close",
+      "utc": "2026-12-18T14:44:47.750Z",
+      "profileDefault": true,
+      "registration": [
+        "Scope: https://staging.tidingm.ru/app/",
+        "Origin: https://staging.tidingm.ru",
+        "Registration ID: 13",
+        "Navigation preload enabled: false",
+        "Active worker:",
+        "Installation Status: ACTIVATED",
+        "Running Status: RUNNING",
+        "Fetch handler existence: EXISTS",
+        "Script: https://staging.tidingm.ru/app/sw.js",
+        "Version ID: 41",
+        "Client:",
+        "URL: https://staging.tidingm.ru/app/…"
+      ]
+    },
+    {
+      "event": "pre-offline-new-session",
+      "utc": "2026-12-18T14:49:45.254Z",
+      "profileDefault": true,
+      "registration": [
+        "Scope: https://staging.tidingm.ru/app/",
+        "Origin: https://staging.tidingm.ru",
+        "Registration ID: 13",
+        "Navigation preload enabled: false",
+        "Active worker:",
+        "Installation Status: ACTIVATED",
+        "Running Status: RUNNING",
+        "Fetch handler existence: EXISTS",
+        "Script: https://staging.tidingm.ru/app/sw.js",
+        "Version ID: 41",
+        "Client:",
+        "URL: https://staging.tidingm.ru/app/…"
+      ]
+    },
+    {
+      "event": "pwa-from-Start-with-offline-screen",
+      "utc": "2026-12-18T15:08:44.082Z",
+      "profileDefault": true,
+      "registration": [
+        "Scope: https://staging.tidingm.ru/app/",
+        "Origin: https://staging.tidingm.ru",
+        "Registration ID: 13",
+        "Navigation preload enabled: false",
+        "Active worker:",
+        "Installation Status: ACTIVATED",
+        "Running Status: STOPPED",
+        "Fetch handler existence: EXISTS",
+        "Script: https://staging.tidingm.ru/app/sw.js",
+        "Version ID: 41",
+        "Client:",
+        "URL: https://staging.tidingm.ru/app/…",
+        "Client:",
+        "URL: https://staging.tidingm.ru/app/…"
+      ]
+    },
+    {
+      "event": "after-retry-two-Windows-clients",
+      "utc": "2026-12-18T15:10:38.527Z",
+      "profileDefault": true,
+      "registration": [
+        "Scope: https://staging.tidingm.ru/app/",
+        "Origin: https://staging.tidingm.ru",
+        "Registration ID: 13",
+        "Navigation preload enabled: false",
+        "Active worker:",
+        "Installation Status: ACTIVATED",
+        "Running Status: RUNNING",
+        "Fetch handler existence: EXISTS",
+        "Script: https://staging.tidingm.ru/app/sw.js",
+        "Version ID: 41",
+        "Client:",
+        "URL: https://staging.tidingm.ru/app/…",
+        "Client:",
+        "URL: https://staging.tidingm.ru/app/…"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "tag": "after-wifi-before-retry",
+      "time": "2026-12-18T15:08:32.524Z",
+      "titleTiding": true,
+      "origin": true,
+      "appMenu": true,
+      "browserTab": false,
+      "loggedIn": false,
+      "login": false,
+      "offline": true,
+      "retry": true,
+      "len": 53,
+      "ownWindow": true,
+      "route": "root/other",
+      "banner": true,
+      "retryButton": true,
+      "networkFailure": true,
+      "noKnownAccountName": true,
+      "message": "Нет соединения. Проверьте сеть и повторите."
+    },
+    {
+      "tag": "recovered-after-retry",
+      "time": "2026-12-18T15:09:20.784Z",
+      "titleTiding": true,
+      "origin": true,
+      "appMenu": true,
+      "browserTab": false,
+      "loggedIn": true,
+      "login": false,
+      "offline": false,
+      "retry": false,
+      "len": 15,
+      "ownWindow": true,
+      "route": "/",
+      "banner": false,
+      "retryButton": false,
+      "networkFailure": false,
+      "initialControlUtc": "2026-12-18T15:08:52.538Z",
+      "firstActionChangedScreen": false,
+      "pointerClickUtc": "2026-12-18T15:09:11.325Z",
+      "navRecovered": true
+    },
+    {
+      "tag": "A-landing-chats",
+      "utc": "2026-12-18T15:09:38.494Z",
+      "standalone": true,
+      "staging": true,
+      "root": "/",
+      "activeNav": true,
+      "chats": 2,
+      "overlap": 2,
+      "olderMarker": true,
+      "emptyLater": false,
+      "retry": false
+    },
+    {
+      "tag": "recovery-control",
+      "utc": "2026-12-18T15:10:30.670Z",
+      "method": "visible retry button, no reload",
+      "standalone": true,
+      "rows": 2,
+      "offlineNoticeGone": true,
+      "servicePermissionPromptSeen": true,
+      "permissionChangedByQA": false
+    }
+  ]
+}

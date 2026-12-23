@@ -1,0 +1,11 @@
+{
+  "utc": "2026-12-18T15:13:14.6883566Z",
+  "sameStartMenuShortcut": true,
+  "processesWithNetworkOverride": 0,
+  "localRelayLastEvent": {
+    "utc": "2026-12-18T15:11:02.637Z",
+    "event": "closed",
+    "opened": 35,
+    "blocked": 0
+  }
+}

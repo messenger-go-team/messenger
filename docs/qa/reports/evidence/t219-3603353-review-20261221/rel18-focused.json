@@ -1,0 +1,239 @@
+{
+  "case": "REL-18",
+  "variant": "search error versus Figma search frames, plus compact composer geometry",
+  "sha": "3603353270ea4bb2941d57aa3722b7761ce5efdc",
+  "start": "2026-12-21T20:12:27.089Z",
+  "shots": [
+    {
+      "file": "360-chat-composer.png",
+      "width": 360,
+      "height": 800,
+      "sha256": "3668710b606ee463054e487f5772b983e90bdabcf6d2fa9436b1e20333102b80",
+      "utc": "2026-12-21T20:12:31.720Z"
+    },
+    {
+      "file": "360-contact-search-error.png",
+      "width": 360,
+      "height": 800,
+      "sha256": "764bb898990d7360722a6db809283975778c1df50fd51cbca86e375c33af73b2",
+      "utc": "2026-12-21T20:12:32.295Z"
+    },
+    {
+      "file": "768-chat-composer.png",
+      "width": 768,
+      "height": 1024,
+      "sha256": "c1ca1ed5160d9a9e11c7ce5bb2341d30416f665ce84b9374d00795eb9a35c60a",
+      "utc": "2026-12-21T20:12:33.283Z"
+    },
+    {
+      "file": "768-contact-search-error.png",
+      "width": 768,
+      "height": 1024,
+      "sha256": "7fc7e8459a113b9c56b60f7895ebcaa55e25067d60a3a1e4d0372c7047638304",
+      "utc": "2026-12-21T20:12:33.871Z"
+    },
+    {
+      "file": "1440-chat-composer.png",
+      "width": 1440,
+      "height": 900,
+      "sha256": "8ee8bf185fa4cc0c49f147a043a4499dbe1e6ac3e713dd3dbc8958ce4b4c5ff8",
+      "utc": "2026-12-21T20:12:34.561Z"
+    },
+    {
+      "file": "1440-contacts-no-filter.png",
+      "width": 1440,
+      "height": 900,
+      "sha256": "90ede8cc6932d8703b1b01b80384301a7ec80b6d510ec7bf32d05d19649a07c8",
+      "utc": "2026-12-21T20:12:34.837Z"
+    },
+    {
+      "file": "1440-contact-search-error.png",
+      "width": 1440,
+      "height": 900,
+      "sha256": "7a66e462767bebf6f72e49bf76c203751c02a26f24635ddff5b88f361180c189",
+      "utc": "2026-12-21T20:12:35.219Z"
+    }
+  ],
+  "views": [
+    {
+      "width": 360,
+      "height": 800,
+      "composer": {
+        "field": {
+          "x": 57,
+          "y": 747,
+          "w": 230,
+          "h": 42
+        },
+        "frame": {
+          "x": 16,
+          "y": 746,
+          "w": 272,
+          "h": 44
+        },
+        "send": {
+          "x": 300,
+          "y": 746,
+          "w": 44,
+          "h": 44
+        },
+        "attachment": true
+      },
+      "contacts": {
+        "search": {
+          "x": 16,
+          "y": 56,
+          "w": 328,
+          "h": 44
+        },
+        "button": {
+          "x": 245.921875,
+          "y": 133,
+          "w": 98.078125,
+          "h": 44
+        },
+        "placeholder": false,
+        "searchStatus": 503,
+        "errorText": "Не удалось выполнить поиск",
+        "retry": {
+          "x": 122,
+          "y": 290,
+          "w": 116,
+          "h": 44
+        },
+        "recovered": 200
+      }
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "composer": {
+        "field": {
+          "x": 65,
+          "y": 971,
+          "w": 622,
+          "h": 42
+        },
+        "frame": {
+          "x": 24,
+          "y": 970,
+          "w": 664,
+          "h": 44
+        },
+        "send": {
+          "x": 700,
+          "y": 970,
+          "w": 44,
+          "h": 44
+        },
+        "attachment": true
+      },
+      "contacts": {
+        "search": {
+          "x": 92,
+          "y": 80,
+          "w": 652,
+          "h": 44
+        },
+        "button": {
+          "x": 645.921875,
+          "y": 157,
+          "w": 98.078125,
+          "h": 44
+        },
+        "placeholder": false,
+        "searchStatus": 503,
+        "errorText": "Не удалось выполнить поиск",
+        "retry": {
+          "x": 360,
+          "y": 314,
+          "w": 116,
+          "h": 44
+        },
+        "recovered": 200
+      }
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "composer": {
+        "field": {
+          "x": 457,
+          "y": 845,
+          "w": 906,
+          "h": 38
+        },
+        "frame": {
+          "x": 416,
+          "y": 844,
+          "w": 948,
+          "h": 40
+        },
+        "send": {
+          "x": 1376,
+          "y": 844,
+          "w": 40,
+          "h": 40
+        },
+        "attachment": true
+      },
+      "contacts": {
+        "search": {
+          "x": 64,
+          "y": 56,
+          "w": 312,
+          "h": 40
+        },
+        "button": {
+          "x": 289,
+          "y": 157,
+          "w": 86,
+          "h": 32
+        },
+        "placeholder": true,
+        "searchStatus": 503,
+        "errorText": "Не удалось найти пользователей",
+        "retry": {
+          "x": 64,
+          "y": 282,
+          "w": 143.234375,
+          "h": 32
+        },
+        "recovered": 200
+      }
+    }
+  ],
+  "stageBefore": {
+    "run": 50827803732,
+    "job": 156866978574,
+    "at": "12/21/2026 14:57:27",
+    "deploymentId": 8730123915,
+    "atChecked": "2026-12-21T20:12:29.198Z",
+    "sha": "3603353270ea4bb2941d57aa3722b7761ce5efdc"
+  },
+  "browser": "159.0.8154.108",
+  "assets": {
+    "/app/index.html": {
+      "sha256": "c3b322016b9f04cca1b8ee23fa8c120530c2ca8595f07fac8b55cb43c4779a63",
+      "at": "2026-12-21T20:12:34.608Z"
+    },
+    "/app/assets/index-HahPu4Kn.css": {
+      "sha256": "f708a37e1410c5943ec26141c7955e7e83370fe90f5b1566b098d61b86dfba32",
+      "at": "2026-12-21T20:12:34.631Z"
+    },
+    "/app/assets/index-DDNiSj2X.js": {
+      "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+      "at": "2026-12-21T20:12:34.630Z"
+    }
+  },
+  "stageAfter": {
+    "run": 50827803732,
+    "job": 156866978574,
+    "at": "12/21/2026 14:57:27",
+    "deploymentId": 8730123915,
+    "atChecked": "2026-12-21T20:12:37.539Z",
+    "sha": "3603353270ea4bb2941d57aa3722b7761ce5efdc"
+  },
+  "status": "COMPLETE",
+  "finish": "2026-12-21T20:12:37.683Z"
+}

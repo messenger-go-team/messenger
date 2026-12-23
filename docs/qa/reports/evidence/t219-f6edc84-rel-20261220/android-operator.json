@@ -1,0 +1,10 @@
+{
+  "phase": "operator-confirmations",
+  "method": "Ручной запуск на подключённом OPPO, сверка Chrome через USB",
+  "browserOffline": "PWA открыта без сети, вижу экран Tiding",
+  "browserOnline": "сеть восстановилась и tiding открылся на вкладке Требует внимания",
+  "installedOnline": "Открыл Tiding из нового ярлыка без адресной строки",
+  "offlineStartInitiallyInBrowser": true,
+  "manualTimesRecorded": false,
+  "installedOfflineAndRestore": "Офлайн открылась оболочка Tiding, после возврата сети приложение заработало"
+}

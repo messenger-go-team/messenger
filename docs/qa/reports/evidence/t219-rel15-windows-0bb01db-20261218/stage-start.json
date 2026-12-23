@@ -1,0 +1,45 @@
+{
+  "utcStart": "2026-12-18T14:39:35.373Z",
+  "utcEnd": "2026-12-18T14:39:50.109Z",
+  "deployment": 8664521592,
+  "revision": "0bb01db2306223b0479f33ef9502f599d989fdff",
+  "deploymentStatus": "success",
+  "logURL": "https://github.com/messenger-go-team/messenger/actions/runs/50307656790",
+  "deployedAt": "2026-12-18T13:44:34Z",
+  "artifact": 17230996281,
+  "zipSHA256": "8d979bcb739ae1558b254ebb977438ff22bd7c747582502a013f1a93960a2e94",
+  "live": [
+    {
+      "utc": "2026-12-18T14:39:47.611Z",
+      "path": "/app/",
+      "status": 200,
+      "bytes": 584,
+      "sha256": "c3b322016b9f04cca1b8ee23fa8c120530c2ca8595f07fac8b55cb43c4779a63",
+      "matchesCI": true
+    },
+    {
+      "utc": "2026-12-18T14:39:47.845Z",
+      "path": "/app/sw.js",
+      "status": 200,
+      "bytes": 9598,
+      "sha256": "68ac4f7123378fb0a4cfed4b5de4a14a5a6b238ab6125a87480b07f16b8a5c49",
+      "matchesCI": true
+    },
+    {
+      "utc": "2026-12-18T14:39:50.030Z",
+      "path": "/app/assets/index-DDNiSj2X.js",
+      "status": 200,
+      "bytes": 747235,
+      "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+      "matchesCI": true
+    },
+    {
+      "utc": "2026-12-18T14:39:50.109Z",
+      "path": "/app/manifest.webmanifest",
+      "status": 200,
+      "bytes": 651,
+      "sha256": "8ba9be768ad55629cb72f0023b15889e2f883a3acf9713f3d211f69334a067ad",
+      "matchesCI": true
+    }
+  ]
+}
