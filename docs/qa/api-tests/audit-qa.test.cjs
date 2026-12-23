@@ -1,16 +1,22 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const test = require("node:test");
-const { applyException, parseAudit } = require("./audit-qa.cjs");
+const { applyException, evaluateAudit, parseAudit } = require("./audit-qa.cjs");
 
 const manifest = require("./package.json");
 const lock = require("./package-lock.json");
+const readText = (file) => fs.readFileSync(path.join(__dirname, file), "utf8");
+const manifestText = readText("package.json");
+const lockText = readText("package-lock.json");
+const asText = (value) => JSON.stringify(value, null, 2) + "\n";
 const beforeExpiry = Date.parse("2027-01-05T23:59:59.999Z");
 const atExpiry = Date.parse("2027-01-06T00:00:00.000Z");
 const ctx = {
-  manifest,
-  lock,
+  manifestText,
+  lockText,
   installed: (node) => lock.packages[node]?.version,
   now: beforeExpiry,
 };
@@ -139,7 +145,7 @@ test("unrelated or unexplained derivative findings remain blocking", () => {
 test("lock graph, installation and QA-only dev scope must still coincide", () => {
   const wrongLock = structuredClone(lock);
   wrongLock.packages["node_modules/domutils"].version = "3.2.1";
-  assert.throws(() => verify(knownReport(), { ...ctx, lock: wrongLock }), /changed QA lock/);
+  assert.throws(() => verify(knownReport(), { ...ctx, lockText: asText(wrongLock) }), /changed QA lock/);
   assert.throws(() => verify(knownReport(), {
     ...ctx, installed: (node) => node.endsWith("/domutils") ? "3.2.1" : ctx.installed(node),
   }), /changed QA lock/);
@@ -148,16 +154,67 @@ test("lock graph, installation and QA-only dev scope must still coincide", () =>
   assert.throws(() => verify(alternate), /changed QA lock/);
   const extraCopy = structuredClone(lock);
   extraCopy.packages["node_modules/cheerio/node_modules/domutils"] = extraCopy.packages["node_modules/domutils"];
-  assert.throws(() => verify(knownReport(), { ...ctx, lock: extraCopy }), /Unexplained/);
+  assert.throws(() => verify(knownReport(), { ...ctx, lockText: asText(extraCopy) }), /Unexplained/);
   const badEdge = structuredClone(lock);
   delete badEdge.packages["node_modules/cheerio"].dependencies.domutils;
-  assert.throws(() => verify(knownReport(), { ...ctx, lock: badEdge }), /Unexplained/);
+  assert.throws(() => verify(knownReport(), { ...ctx, lockText: asText(badEdge) }), /Unexplained/);
   const production = structuredClone(lock);
   production.packages["node_modules/domutils"].dev = false;
-  assert.throws(() => verify(knownReport(), { ...ctx, lock: production }), /changed QA lock/);
+  assert.throws(() => verify(knownReport(), { ...ctx, lockText: asText(production) }), /changed QA lock/);
   for (const changed of [{ name: "production" }, { private: false }, { dependencies: { domutils: "3.2.2" } }]) {
-    assert.throws(() => verify(knownReport(), { ...ctx, manifest: { ...manifest, ...changed } }), /dev-only/);
+    assert.throws(() => verify(knownReport(), { ...ctx, manifestText: asText({ ...manifest, ...changed }) }), /dev-only/);
   }
+});
+
+test("a new dev consumer is blocked even if the npm findings are unchanged", () => {
+  const nextManifest = structuredClone(manifest);
+  const nextLock = structuredClone(lock);
+  nextManifest.devDependencies["qa-dom-consumer-fixture"] = "file:qa-dom-consumer-fixture";
+  nextLock.packages[""].devDependencies["qa-dom-consumer-fixture"] = "file:qa-dom-consumer-fixture";
+  nextLock.packages["node_modules/qa-dom-consumer-fixture"] = {
+    version: "1.0.0", resolved: "file:qa-dom-consumer-fixture", dev: true,
+    dependencies: { domutils: "^3.2.2" },
+  };
+
+  const result = completed(knownReport());
+  const report = JSON.parse(result.stdout);
+  report.metadata.dependencies.total++;
+  result.stdout = JSON.stringify(report);
+  const noLog = () => {};
+  assert.equal(evaluateAudit(result, noLog, () => ctx).length, 6);
+  assert.throws(() => evaluateAudit(result, noLog, () => ({
+    ...ctx, manifestText: asText(nextManifest), lockText: asText(nextLock),
+  })), /temporary exception needs a new review/);
+});
+
+test("manifest and lock are pinned independently, with LF and CRLF accepted", () => {
+  const crlf = (text) => text.replace(/\r?\n/g, "\r\n");
+  assert.equal(verify(knownReport(), {
+    ...ctx, manifestText: crlf(manifestText), lockText: crlf(lockText),
+  }).length, 6);
+  for (const change of [
+    { manifestText: asText({ ...manifest, description: "Different manifest" }) },
+    { lockText: asText({ ...lock, packages: { ...lock.packages,
+      "node_modules/qa-fixture": { version: "1.0.0", dev: true },
+    } }) },
+  ]) {
+    assert.throws(() => verify(knownReport(), { ...ctx, ...change }), /temporary exception needs a new review/);
+  }
+});
+
+test("success without a waiver never reads the graph or checks the waiver date", () => {
+  let contextReads = 0;
+  const changedAndExpired = () => {
+    contextReads++;
+    return { ...ctx, manifestText: "{}", lockText: "{}", now: atExpiry };
+  };
+  let evidence;
+  const report = (findings) => { evidence = findings; };
+  assert.deepEqual(evaluateAudit(completed({}, 0), report, changedAndExpired), []);
+  assert.deepEqual(evidence, {});
+  assert.equal(contextReads, 0);
+  assert.throws(() => evaluateAudit(completed(knownReport()), report, changedAndExpired), /expired/);
+  assert.equal(Object.keys(evidence).length, 7);
 });
 
 test("unknown audit schema, registry/child failure or inconsistent exit status fails closed", () => {

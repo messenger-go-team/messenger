@@ -1,12 +1,19 @@
 "use strict";
 
 const { spawnSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 
 const QA_PACKAGE = "messenger-api-contract-tests";
 const EXPIRES = "2027-01-06T00:00:00.000Z";
 const GHSA = "https://github.com/advisories/";
+// The waived graph is the complete reviewed install, not only the nodes that
+// npm chose to report. Only checkout line endings are normalized.
+const reviewedManifestSHA256 = "8cfb2173c28aa5f34c7a66d716622b89b379848e078d22f69ed427d35880ecd7";
+const reviewedLockSHA256 = "6e70fd4608763c87a14371d870385b439cc32ff9c0c67a694aeb6c2ae5831e5e";
+const fingerprint = (text) => createHash("sha256").update(text.replace(/\r\n/g, "\n")).digest("hex");
+
 // Only these six direct findings for the installed domutils@3.2.2.
 // Keep the npm source ID, severity and affected range as well as the GHSA.
 const accepted = new Map([
@@ -108,10 +115,12 @@ function parseAudit({ error, signal, status, stdout, stderr }) {
   return report.vulnerabilities;
 }
 
-function applyException(findings, { manifest, lock, installed, now }) {
+function applyException(findings, { manifestText, lockText, installed, now }) {
   if (!Number.isFinite(now) || now >= Date.parse(EXPIRES)) {
     reject("The temporary QA domutils exception expired at " + EXPIRES + ".");
   }
+  const manifest = JSON.parse(manifestText);
+  const lock = JSON.parse(lockText);
   const root = lock?.packages?.[""];
   if (manifest?.name !== QA_PACKAGE || manifest.private !== true || lock?.name !== QA_PACKAGE ||
       lock.lockfileVersion !== 3 || root?.name !== QA_PACKAGE ||
@@ -171,7 +180,16 @@ function applyException(findings, { manifest, lock, installed, now }) {
     if (rank(finding.severity) >= rank("moderate")) verify(name);
   }
   if (!ids.size) reject("No approved direct advisories found.");
+  if (fingerprint(manifestText) !== reviewedManifestSHA256 || fingerprint(lockText) !== reviewedLockSHA256) {
+    reject("The reviewed QA package.json or package-lock.json changed; the temporary exception needs a new review.");
+  }
   return [...ids].sort();
+}
+
+function evaluateAudit(result, reportFindings, exceptionContext) {
+  const findings = parseAudit(result);
+  reportFindings(findings);
+  return result.status === 0 ? [] : applyException(findings, exceptionContext());
 }
 
 function run() {
@@ -184,23 +202,23 @@ function run() {
     "--include=dev", "--include=optional", "--include=peer",
     "--registry=https://registry.npmjs.org", "--offline=false", "--prefer-online",
   ], { cwd: __dirname, encoding: "utf8", windowsHide: true, timeout: 90000, maxBuffer: 8 * 1024 * 1024 });
-  const findings = parseAudit(result);
-  // Preserve direct and derivative findings in CI logs, even when waived.
-  // JSON.stringify keeps registry strings from becoming special log commands.
-  console.log("npm audit findings:", JSON.stringify(findings));
-  if (result.status === 0) {
-    console.log("npm audit passed without using the QA exception.");
-    return;
-  }
-  const ids = applyException(findings, {
-    manifest: readJSON(path.join(__dirname, "package.json")),
-    lock: readJSON(path.join(__dirname, "package-lock.json")),
+  const ids = evaluateAudit(result, (findings) => {
+    // Preserve all findings, even when blocked; keep registry strings from
+    // becoming special CI log commands.
+    console.log("npm audit findings:", JSON.stringify(findings));
+  }, () => ({
+    manifestText: fs.readFileSync(path.join(__dirname, "package.json"), "utf8"),
+    lockText: fs.readFileSync(path.join(__dirname, "package-lock.json"), "utf8"),
     installed(node, name) {
       const pkg = readJSON(path.join(__dirname, node, "package.json"));
       return pkg.name === name ? pkg.version : null;
     },
     now: Date.now(),
-  });
+  }));
+  if (!ids.length) {
+    console.log("npm audit passed without using the QA exception.");
+    return;
+  }
   console.warn("Temporary QA-only exception expires " + EXPIRES + ": " + ids.join(", "));
 }
 
@@ -212,4 +230,4 @@ if (require.main === module) {
     process.exitCode = 1;
   }
 }
-module.exports = { applyException, parseAudit };
+module.exports = { applyException, evaluateAudit, parseAudit };
