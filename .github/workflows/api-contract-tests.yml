@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
@@ -32,8 +34,10 @@ jobs:
           cache-dependency-path: docs/qa/api-tests/package-lock.json
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts
+      - name: Verify the QA audit gate
+        run: npm run check:audit
       - name: Audit dependencies
-        run: npm audit --audit-level=moderate
+        run: npm run audit:ci
       - name: Check collection, schemas and dependency compatibility
         run: npm run check
       - name: Run positive and intentional negative controls against private Compose
