@@ -8,6 +8,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"os"
 	"os/exec"
@@ -132,7 +134,8 @@ func (p *frameCutoverProcess) shutdown(t *testing.T) {
 
 // Real binaries, Redis, TCP/WebSocket and PostgreSQL. There are no synthetic
 // saves: the normal message.send/ACK and message.new paths must survive both
-// complete pre-mutation transitions. Public ingress is deliberately absent.
+// complete pre-mutation transitions. The TLS clients trust a temporary
+// loopback TLS relay; no public ingress is opened.
 func TestFrameModeColdCutover(t *testing.T) {
 	raw := os.Getenv("CHAT_TEST_REDIS_URL")
 	if raw == "" {
@@ -291,7 +294,19 @@ func TestFrameModeColdCutover(t *testing.T) {
 			t.Helper()
 			addr := process.listening(t).Addr
 			wait("Chat readiness", func() bool { return httpStatus(addr) == http.StatusOK })
-			c, r, e := dial(addr, user)
+			destination, err := url.Parse("http://" + addr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			relay := httptest.NewTLSServer(httputil.NewSingleHostReverseProxy(destination))
+			t.Cleanup(relay.Close)
+			tlsClient := relay.Client().Transport.(*http.Transport).TLSClientConfig
+			d := websocket.Dialer{
+				HandshakeTimeout: 3 * time.Second, TLSClientConfig: tlsClient,
+				Subprotocols: []string{"messenger.v1", "bearer." + historyJWT(t, user)},
+			}
+			c, r, e := d.DialContext(t.Context(), "wss"+strings.TrimPrefix(relay.URL, "https")+"/ws",
+				http.Header{"Origin": []string{origin}})
 			if e != nil {
 				if r != nil {
 					_ = r.Body.Close()

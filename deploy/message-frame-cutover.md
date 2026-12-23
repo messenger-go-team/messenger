@@ -96,7 +96,7 @@
    `strict_compose up -d --no-deps --no-build --pull never --force-recreate
    --wait --scale chat=2 chat`. Сверьте OCI digest, точное число и
    `com.docker.compose.config-hash` каждого контейнера с
-   `strict_compose config --hash`. Совпадать должны две копии Chat между
+   `strict_compose config --hash='*'`. Совпадать должны две копии Chat между
    собой и конфигурация каждого сервиса с целевой. Сверьте привязку к
    общему каталогу; без вывода секретов подтвердите, что runtime-роли и
    health соответствуют strict. Как владелец БД проверьте gate и ровно две
@@ -104,14 +104,61 @@
    группа должна стать готовой. Если стартовал только один экземпляр,
    не выставляйте его наружу и не поднимайте legacy соседний процесс.
 4. После проверки адресов health запустите внутренний ingress под
-   закрытым внешним edge. Проверьте две **одновременные** тестовые WSS
-   с реальными разными upstream по логам ingress. В обоих направлениях
+   закрытым внешним edge и используйте [локальный TLS-пробник](#wss-до-открытия-edge).
+   Проверьте две **одновременные** тестовые WSS с реальными разными
+   upstream по логам ingress. В обоих направлениях
    отправьте обычное сообщение: ACK, доставка во вторую вкладку с тем же
    ID и seq до REST/reconnect, ровно одна запись в History. Закройте
    тестовые соединения и подтвердите отсутствие открытых допусков:
    `SELECT count(*) FROM history.message_frame_lanes WHERE chat_id IS NOT NULL;`
    должно вернуть 0. Не открывайте edge и не возобновляйте автоматизацию,
    пока проверки не завершены и команда не приняла выбранный режим.
+
+## WSS до открытия edge
+
+Внутренний ingress сам работает по HTTP на 8080, а внешний edge должен
+по-прежнему отвечать 503. Не снимайте maintenance для smoke. Запустите
+временный TLS Nginx в проверенной сети того же проекта, с публикацией
+только на IPv4 loopback. Его [конфигурация](production/message-frame-probe-nginx.conf)
+направляет запросы в `ingress:8080` через стандартный Nginx upstream.
+Сверьте, что имя `ingress` в указанной сети принадлежит проверенному
+Compose-контейнеру и не имеет лишних адресов. На VPS используйте
+`NGINX_IMAGE` с принятым OCI digest, `PROJECT_NETWORK` с проверенной сетью
+и уникальное имя `PROBE_NAME`:
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  probe_dir=$(mktemp -d)
+  openssl req -new -x509 -newkey rsa:2048 -nodes -days 1 \
+    -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' \
+    -keyout "$probe_dir/key.pem" -out "$probe_dir/cert.pem"
+  docker run --detach --rm --pull never --name "$PROBE_NAME" --network "$PROJECT_NETWORK" \
+    --publish 127.0.0.1::8443 \
+    --mount "type=bind,src=$(realpath deploy/production/message-frame-probe-nginx.conf),dst=/etc/nginx/nginx.conf,readonly" \
+    --mount "type=bind,src=$probe_dir,dst=/probe,readonly" "$NGINX_IMAGE"
+  docker port "$PROBE_NAME" 8443/tcp
+  printf 'Private probe CA: %s/cert.pem\n' "$probe_dir"
+)
+```
+
+Сверьте, что Docker опубликовал один адрес `127.0.0.1:<port>`, и что
+публичный HTTPS до и после запуска по-прежнему возвращает 503. Для
+проверки с другого компьютера используйте SSH local port forwarding
+к этому loopback-порту. Переносится только сертификат `cert.pem` для
+проверки TLS, не закрытый ключ и не доверие на уровне всей системы.
+Клиент подключается к `wss://127.0.0.1:<port>/ws`, доверяет только
+подготовленному сертификату и явно передаёт реальный разрешённый
+`Origin: https://tidingm.ru` и обычные подпротоколы авторизации
+(`messenger.v1` и `bearer.<access_token>`). Не добавляйте временный Origin в
+Chat и не отключайте проверку TLS. Используйте только тестовых пользователей
+и сохранённый тестовый чат. После выполнения smoke закройте тестовые
+соединения, сверьте по их `X-Request-ID` два конечных upstream со
+статусом 101 в логе внутреннего ingress и остановите только временный
+контейнер `docker stop "$PROBE_NAME"`. Удалите созданные файлы cert/key
+после остановки. Не оставляйте пробник запущенным при открытии edge.
+При любом отказе публичный маршрут остаётся закрытым.
 
 ## Безопасная остановка, возврат к legacy и перезагрузка хоста
 
