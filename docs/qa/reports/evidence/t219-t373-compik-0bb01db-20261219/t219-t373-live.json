@@ -1,0 +1,634 @@
+{
+  "started_utc": "2026-12-19T01:17:25.401Z",
+  "environment": "Compik Windows, live staging",
+  "web_revision": "0bb01db2306223b0479f33ef9502f599d989fdff",
+  "web_artifact": 17230996281,
+  "t373": {
+    "chrome_offline_shell": {
+      "status": "PASS",
+      "ms": 1741.58,
+      "browser": "159.0.8154.108",
+      "test_mode": "isolated Windows browser profile, headless, existing production browser executable",
+      "before": {
+        "active": {
+          "state": "activated",
+          "script": "/app/sw.js"
+        },
+        "controller": "/app/sw.js",
+        "scope": "/app/",
+        "standalone": false,
+        "shell_cache_names": [
+          "tiding-shell-d4bd901da570"
+        ],
+        "shell_public_paths": [
+          "/app/assets/android-tiding-wordmark-DV4Avbbt.png",
+          "/app/assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2",
+          "/app/assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2",
+          "/app/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2",
+          "/app/assets/geist-latin-wght-normal-BgDaEnEv.woff2",
+          "/app/assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2",
+          "/app/assets/index-DDNiSj2X.js",
+          "/app/assets/index-HahPu4Kn.css",
+          "/app/assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2",
+          "/app/assets/inter-cyrillic-wght-normal-DqGufNeO.woff2",
+          "/app/assets/inter-greek-ext-wght-normal-DlzME5K_.woff2",
+          "/app/assets/inter-greek-wght-normal-CkhJZR-_.woff2",
+          "/app/assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2",
+          "/app/assets/inter-latin-wght-normal-Dx4kXJAl.woff2",
+          "/app/assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2",
+          "/app/assets/napominanie-DYPsNx2_.mp3",
+          "/app/assets/sms-DW047lHm.mp3",
+          "/app/assets/tiding-wordmark-OJ390rhJ.svg",
+          "/app/icons/icon-192-v2.png",
+          "/app/icons/icon-512-maskable-v2.png",
+          "/app/icons/icon-512-v2.png",
+          "/app/index.html",
+          "/app/manifest.webmanifest"
+        ],
+        "shell_entries_outside_public_allowlist": 0,
+        "app_scripts": [
+          "/app/assets/index-DDNiSj2X.js"
+        ],
+        "notification_permission": "default"
+      },
+      "offline": {
+        "document": 200,
+        "served_by_worker": true,
+        "active": {
+          "state": "activated",
+          "script": "/app/sw.js"
+        },
+        "controller": "/app/sw.js",
+        "scope": "/app/",
+        "standalone": false,
+        "shell_cache_names": [
+          "tiding-shell-d4bd901da570"
+        ],
+        "shell_public_paths": [
+          "/app/assets/android-tiding-wordmark-DV4Avbbt.png",
+          "/app/assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2",
+          "/app/assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2",
+          "/app/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2",
+          "/app/assets/geist-latin-wght-normal-BgDaEnEv.woff2",
+          "/app/assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2",
+          "/app/assets/index-DDNiSj2X.js",
+          "/app/assets/index-HahPu4Kn.css",
+          "/app/assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2",
+          "/app/assets/inter-cyrillic-wght-normal-DqGufNeO.woff2",
+          "/app/assets/inter-greek-ext-wght-normal-DlzME5K_.woff2",
+          "/app/assets/inter-greek-wght-normal-CkhJZR-_.woff2",
+          "/app/assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2",
+          "/app/assets/inter-latin-wght-normal-Dx4kXJAl.woff2",
+          "/app/assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2",
+          "/app/assets/napominanie-DYPsNx2_.mp3",
+          "/app/assets/sms-DW047lHm.mp3",
+          "/app/assets/tiding-wordmark-OJ390rhJ.svg",
+          "/app/icons/icon-192-v2.png",
+          "/app/icons/icon-512-maskable-v2.png",
+          "/app/icons/icon-512-v2.png",
+          "/app/index.html",
+          "/app/manifest.webmanifest"
+        ],
+        "shell_entries_outside_public_allowlist": 0,
+        "app_scripts": [
+          "/app/assets/index-DDNiSj2X.js"
+        ],
+        "notification_permission": "default"
+      },
+      "online": {
+        "document": 200,
+        "active": {
+          "state": "activated",
+          "script": "/app/sw.js"
+        },
+        "controller": "/app/sw.js",
+        "scope": "/app/",
+        "standalone": false,
+        "shell_cache_names": [
+          "tiding-shell-d4bd901da570"
+        ],
+        "shell_public_paths": [
+          "/app/assets/android-tiding-wordmark-DV4Avbbt.png",
+          "/app/assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2",
+          "/app/assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2",
+          "/app/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2",
+          "/app/assets/geist-latin-wght-normal-BgDaEnEv.woff2",
+          "/app/assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2",
+          "/app/assets/index-DDNiSj2X.js",
+          "/app/assets/index-HahPu4Kn.css",
+          "/app/assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2",
+          "/app/assets/inter-cyrillic-wght-normal-DqGufNeO.woff2",
+          "/app/assets/inter-greek-ext-wght-normal-DlzME5K_.woff2",
+          "/app/assets/inter-greek-wght-normal-CkhJZR-_.woff2",
+          "/app/assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2",
+          "/app/assets/inter-latin-wght-normal-Dx4kXJAl.woff2",
+          "/app/assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2",
+          "/app/assets/napominanie-DYPsNx2_.mp3",
+          "/app/assets/sms-DW047lHm.mp3",
+          "/app/assets/tiding-wordmark-OJ390rhJ.svg",
+          "/app/icons/icon-192-v2.png",
+          "/app/icons/icon-512-maskable-v2.png",
+          "/app/icons/icon-512-v2.png",
+          "/app/index.html",
+          "/app/manifest.webmanifest"
+        ],
+        "shell_entries_outside_public_allowlist": 0,
+        "app_scripts": [
+          "/app/assets/index-DDNiSj2X.js"
+        ],
+        "notification_permission": "default"
+      }
+    },
+    "edge_offline_shell": {
+      "status": "PASS",
+      "ms": 1008.13,
+      "browser": "159.0.4402.55",
+      "test_mode": "isolated Windows browser profile, headless, existing production browser executable",
+      "before": {
+        "active": {
+          "state": "activated",
+          "script": "/app/sw.js"
+        },
+        "controller": "/app/sw.js",
+        "scope": "/app/",
+        "standalone": false,
+        "shell_cache_names": [
+          "tiding-shell-d4bd901da570"
+        ],
+        "shell_public_paths": [
+          "/app/assets/android-tiding-wordmark-DV4Avbbt.png",
+          "/app/assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2",
+          "/app/assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2",
+          "/app/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2",
+          "/app/assets/geist-latin-wght-normal-BgDaEnEv.woff2",
+          "/app/assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2",
+          "/app/assets/index-DDNiSj2X.js",
+          "/app/assets/index-HahPu4Kn.css",
+          "/app/assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2",
+          "/app/assets/inter-cyrillic-wght-normal-DqGufNeO.woff2",
+          "/app/assets/inter-greek-ext-wght-normal-DlzME5K_.woff2",
+          "/app/assets/inter-greek-wght-normal-CkhJZR-_.woff2",
+          "/app/assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2",
+          "/app/assets/inter-latin-wght-normal-Dx4kXJAl.woff2",
+          "/app/assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2",
+          "/app/assets/napominanie-DYPsNx2_.mp3",
+          "/app/assets/sms-DW047lHm.mp3",
+          "/app/assets/tiding-wordmark-OJ390rhJ.svg",
+          "/app/icons/icon-192-v2.png",
+          "/app/icons/icon-512-maskable-v2.png",
+          "/app/icons/icon-512-v2.png",
+          "/app/index.html",
+          "/app/manifest.webmanifest"
+        ],
+        "shell_entries_outside_public_allowlist": 0,
+        "app_scripts": [
+          "/app/assets/index-DDNiSj2X.js"
+        ],
+        "notification_permission": "default"
+      },
+      "offline": {
+        "document": 200,
+        "served_by_worker": true,
+        "active": {
+          "state": "activated",
+          "script": "/app/sw.js"
+        },
+        "controller": "/app/sw.js",
+        "scope": "/app/",
+        "standalone": false,
+        "shell_cache_names": [
+          "tiding-shell-d4bd901da570"
+        ],
+        "shell_public_paths": [
+          "/app/assets/android-tiding-wordmark-DV4Avbbt.png",
+          "/app/assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2",
+          "/app/assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2",
+          "/app/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2",
+          "/app/assets/geist-latin-wght-normal-BgDaEnEv.woff2",
+          "/app/assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2",
+          "/app/assets/index-DDNiSj2X.js",
+          "/app/assets/index-HahPu4Kn.css",
+          "/app/assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2",
+          "/app/assets/inter-cyrillic-wght-normal-DqGufNeO.woff2",
+          "/app/assets/inter-greek-ext-wght-normal-DlzME5K_.woff2",
+          "/app/assets/inter-greek-wght-normal-CkhJZR-_.woff2",
+          "/app/assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2",
+          "/app/assets/inter-latin-wght-normal-Dx4kXJAl.woff2",
+          "/app/assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2",
+          "/app/assets/napominanie-DYPsNx2_.mp3",
+          "/app/assets/sms-DW047lHm.mp3",
+          "/app/assets/tiding-wordmark-OJ390rhJ.svg",
+          "/app/icons/icon-192-v2.png",
+          "/app/icons/icon-512-maskable-v2.png",
+          "/app/icons/icon-512-v2.png",
+          "/app/index.html",
+          "/app/manifest.webmanifest"
+        ],
+        "shell_entries_outside_public_allowlist": 0,
+        "app_scripts": [
+          "/app/assets/index-DDNiSj2X.js"
+        ],
+        "notification_permission": "default"
+      },
+      "online": {
+        "document": 200,
+        "active": {
+          "state": "activated",
+          "script": "/app/sw.js"
+        },
+        "controller": "/app/sw.js",
+        "scope": "/app/",
+        "standalone": false,
+        "shell_cache_names": [
+          "tiding-shell-d4bd901da570"
+        ],
+        "shell_public_paths": [
+          "/app/assets/android-tiding-wordmark-DV4Avbbt.png",
+          "/app/assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2",
+          "/app/assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2",
+          "/app/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2",
+          "/app/assets/geist-latin-wght-normal-BgDaEnEv.woff2",
+          "/app/assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2",
+          "/app/assets/index-DDNiSj2X.js",
+          "/app/assets/index-HahPu4Kn.css",
+          "/app/assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2",
+          "/app/assets/inter-cyrillic-wght-normal-DqGufNeO.woff2",
+          "/app/assets/inter-greek-ext-wght-normal-DlzME5K_.woff2",
+          "/app/assets/inter-greek-wght-normal-CkhJZR-_.woff2",
+          "/app/assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2",
+          "/app/assets/inter-latin-wght-normal-Dx4kXJAl.woff2",
+          "/app/assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2",
+          "/app/assets/napominanie-DYPsNx2_.mp3",
+          "/app/assets/sms-DW047lHm.mp3",
+          "/app/assets/tiding-wordmark-OJ390rhJ.svg",
+          "/app/icons/icon-192-v2.png",
+          "/app/icons/icon-512-maskable-v2.png",
+          "/app/icons/icon-512-v2.png",
+          "/app/index.html",
+          "/app/manifest.webmanifest"
+        ],
+        "shell_entries_outside_public_allowlist": 0,
+        "app_scripts": [
+          "/app/assets/index-DDNiSj2X.js"
+        ],
+        "notification_permission": "default"
+      }
+    },
+    "live_manifest": {
+      "status": "PASS",
+      "ms": 94.4,
+      "start_url": "./",
+      "scope": "./",
+      "display": "standalone",
+      "icons": [
+        {
+          "path": "/app/icons/icon-192-v2.png",
+          "size": 192,
+          "purpose": "any",
+          "sha256": "dc447d058a5f5c995ff7a5bf60a196b943e2829e504e97d5d0f9ba7316c71b72"
+        },
+        {
+          "path": "/app/icons/icon-512-v2.png",
+          "size": 512,
+          "purpose": "any",
+          "sha256": "3148a7f6bbfc62bac5a4361e0a472cb2346fbd476de79dd831be5eb6afdc0129"
+        },
+        {
+          "path": "/app/icons/icon-512-maskable-v2.png",
+          "size": 512,
+          "purpose": "maskable",
+          "sha256": "3148a7f6bbfc62bac5a4361e0a472cb2346fbd476de79dd831be5eb6afdc0129"
+        }
+      ]
+    },
+    "chrome_push": {
+      "status": "BLOCKED",
+      "ms": 157.12,
+      "config": {
+        "http": 200,
+        "enabled": true,
+        "bound_count": 0
+      },
+      "permission": "granted_in_test_profile",
+      "reason": "Push toggle remained disabled"
+    },
+    "edge_push": {
+      "status": "BLOCKED",
+      "ms": 171.13,
+      "config": {
+        "http": 200,
+        "enabled": true,
+        "bound_count": 0
+      },
+      "permission": "granted_in_test_profile",
+      "reason": "Push toggle remained disabled"
+    },
+    "chrome_account_switch": {
+      "status": "BLOCKED",
+      "ms": 11019.35,
+      "error_type": "TimeoutError"
+    }
+  },
+  "t219": {
+    "REL01": {
+      "status": "PASS",
+      "registration": [
+        201,
+        201
+      ],
+      "session": [
+        {
+          "auth": 200,
+          "me": 200,
+          "ms": 265.91
+        },
+        {
+          "auth": 200,
+          "me": 200,
+          "ms": 264.46
+        }
+      ]
+    },
+    "REL04": {
+      "status": "PASS",
+      "personal": [
+        201,
+        200
+      ],
+      "same_chat": true
+    },
+    "REL03": {
+      "status": "BLOCKED",
+      "ms": 11095.91,
+      "error_type": "TimeoutError"
+    },
+    "REL05_REL08": {
+      "status": "PASS",
+      "ms": 723.42,
+      "ack_matches": true,
+      "received_before_open": true,
+      "delivered_ms": 279.41,
+      "read_ms": 590.04,
+      "wss_frames_on_both": true
+    },
+    "REL06": {
+      "status": "PASS",
+      "ms": 454.44,
+      "sessions": [
+        {
+          "history_http": 200,
+          "count": 1,
+          "ms": 254.43
+        },
+        {
+          "history_http": 200,
+          "count": 1,
+          "ms": 199.51
+        }
+      ]
+    },
+    "REL10": {
+      "status": "PARTIAL",
+      "ms": 61.19,
+      "reconnect_and_no_duplicate": true,
+      "before_open_and_after_seq": "NOT RUN"
+    },
+    "search_viewports": {
+      "status": "PASS",
+      "ms": 234.11,
+      "widths": [
+        {
+          "requested_width": 360,
+          "viewport": 360,
+          "document": 360,
+          "body": 360,
+          "overflow": false
+        },
+        {
+          "requested_width": 375,
+          "viewport": 375,
+          "document": 375,
+          "body": 375,
+          "overflow": false
+        },
+        {
+          "requested_width": 768,
+          "viewport": 768,
+          "document": 768,
+          "body": 768,
+          "overflow": false
+        },
+        {
+          "requested_width": 1440,
+          "viewport": 1440,
+          "document": 1440,
+          "body": 1440,
+          "overflow": false
+        }
+      ]
+    },
+    "REL13": {
+      "status": "PARTIAL",
+      "ms": 493.53,
+      "hit_and_context": true,
+      "second_chat": "NOT RUN"
+    },
+    "REL11_REL12": {
+      "status": "BLOCKED",
+      "ms": 11782.04,
+      "error_type": "TimeoutError"
+    },
+    "REL17": {
+      "status": "PARTIAL",
+      "ms": 747.59,
+      "own_upload_http": 200,
+      "peer_avatar_decoded": true,
+      "rejection_and_fallback": "NOT RUN"
+    },
+    "REL18": {
+      "status": "PASS",
+      "type": "responsive viewport emulation on Windows",
+      "layout": {
+        "login": {
+          "status": "PASS",
+          "ms": 335.15,
+          "widths": [
+            {
+              "requested_width": 360,
+              "viewport": 360,
+              "document": 360,
+              "body": 360,
+              "overflow": false
+            },
+            {
+              "requested_width": 375,
+              "viewport": 375,
+              "document": 375,
+              "body": 375,
+              "overflow": false
+            },
+            {
+              "requested_width": 768,
+              "viewport": 768,
+              "document": 768,
+              "body": 768,
+              "overflow": false
+            },
+            {
+              "requested_width": 1440,
+              "viewport": 1440,
+              "document": 1440,
+              "body": 1440,
+              "overflow": false
+            }
+          ]
+        },
+        "chat": {
+          "status": "PASS",
+          "ms": 479.41,
+          "widths": [
+            {
+              "requested_width": 360,
+              "viewport": 360,
+              "document": 360,
+              "body": 360,
+              "overflow": false
+            },
+            {
+              "requested_width": 375,
+              "viewport": 375,
+              "document": 375,
+              "body": 375,
+              "overflow": false
+            },
+            {
+              "requested_width": 768,
+              "viewport": 768,
+              "document": 768,
+              "body": 768,
+              "overflow": false
+            },
+            {
+              "requested_width": 1440,
+              "viewport": 1440,
+              "document": 1440,
+              "body": 1440,
+              "overflow": false
+            }
+          ]
+        },
+        "search": {
+          "status": "PASS",
+          "ms": 234.11,
+          "widths": [
+            {
+              "requested_width": 360,
+              "viewport": 360,
+              "document": 360,
+              "body": 360,
+              "overflow": false
+            },
+            {
+              "requested_width": 375,
+              "viewport": 375,
+              "document": 375,
+              "body": 375,
+              "overflow": false
+            },
+            {
+              "requested_width": 768,
+              "viewport": 768,
+              "document": 768,
+              "body": 768,
+              "overflow": false
+            },
+            {
+              "requested_width": 1440,
+              "viewport": 1440,
+              "document": 1440,
+              "body": 1440,
+              "overflow": false
+            }
+          ]
+        },
+        "later": {
+          "status": "PASS",
+          "ms": 167.37,
+          "widths": [
+            {
+              "requested_width": 360,
+              "viewport": 360,
+              "document": 360,
+              "body": 360,
+              "overflow": false
+            },
+            {
+              "requested_width": 375,
+              "viewport": 375,
+              "document": 375,
+              "body": 375,
+              "overflow": false
+            },
+            {
+              "requested_width": 768,
+              "viewport": 768,
+              "document": 768,
+              "body": 768,
+              "overflow": false
+            },
+            {
+              "requested_width": 1440,
+              "viewport": 1440,
+              "document": 1440,
+              "body": 1440,
+              "overflow": false
+            }
+          ]
+        },
+        "profile": {
+          "status": "PASS",
+          "ms": 206.53,
+          "widths": [
+            {
+              "requested_width": 360,
+              "viewport": 360,
+              "document": 360,
+              "body": 360,
+              "overflow": false
+            },
+            {
+              "requested_width": 375,
+              "viewport": 375,
+              "document": 375,
+              "body": 375,
+              "overflow": false
+            },
+            {
+              "requested_width": 768,
+              "viewport": 768,
+              "document": 768,
+              "body": 768,
+              "overflow": false
+            },
+            {
+              "requested_width": 1440,
+              "viewport": 1440,
+              "document": 1440,
+              "body": 1440,
+              "overflow": false
+            }
+          ]
+        }
+      }
+    }
+  },
+  "frontend_before": {
+    "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+    "ms": 11520.41
+  },
+  "frontend_after": {
+    "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+    "ms": 191.61
+  },
+  "finished_utc": "2026-12-19T01:18:24.137Z"
+}

@@ -1,0 +1,11 @@
+{
+  "name": "Tiding.lnk",
+  "location": "Start menu",
+  "appId": "cdiohopijjblmeepjafkbcnjgenefjmg",
+  "profile": "Default",
+  "launcher": "chrome_proxy.exe",
+  "exists": true,
+  "chrome": "159.0.8154.59",
+  "shortcutTimeUTC": "2026-12-17T21:55:11.5586204Z",
+  "chromeRunningAtFirstCheck": true
+}

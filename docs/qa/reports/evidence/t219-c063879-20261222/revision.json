@@ -1,0 +1,17 @@
+{
+  "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f",
+  "deploymentId": 8758283306,
+  "deploymentLog": "https://github.com/messenger-go-team/messenger/actions/runs/51059965408/job/157653548719",
+  "readinessAtDeployment": {
+    "webArchive": "c063879",
+    "auth": "12:41:51.762 UTC",
+    "history": "12:41:52.837 UTC",
+    "chat1": "12:41:52.087 UTC",
+    "chat2": "12:41:52.306 UTC"
+  },
+  "activeDeploymentRecheckedBeforeAfter": true,
+  "runtimeSshStatus": "permission-denied-publickey",
+  "candidateApprovedForThisSha": false,
+  "lastKnownApprovedCandidate": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+  "serviceWorkerSameAsF6edc84": true
+}

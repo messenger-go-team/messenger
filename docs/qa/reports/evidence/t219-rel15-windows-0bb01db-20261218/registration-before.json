@@ -1,0 +1,14 @@
+{
+  "utc": "2026-12-17T21:57:07.229Z",
+  "appId": "cdiohopijjblmeepjafkbcnjgenefjmg",
+  "registrationId": 13,
+  "scope": "https://staging.tidingm.ru/app/",
+  "scriptURL": "https://staging.tidingm.ru/app/sw.js",
+  "versionId": 37,
+  "isActive": true,
+  "resourceId": 84,
+  "scriptResourceSize": 9598,
+  "registrationSHA256": "a9813f9dcfe1cec924f6038390859f5a5ca95177d2a709b420ff993c9e67522a",
+  "measuredSHA256": "a9813f9dcfe1cec924f6038390859f5a5ca95177d2a709b420ff993c9e67522a",
+  "cache": "tiding-shell-2addf3d82b0b"
+}

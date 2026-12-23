@@ -1,0 +1,108 @@
+{
+  "source": "chrome://serviceworker-internals/",
+  "observation": "Accessibility text from Chrome on Compik, Default. Only the staging scope retained. Client paths, identifiers and private content omitted. Tiding opened from chrome://apps/.",
+  "beforeAppLaunch": {
+    "observedUtc": "2026-12-17T21:58:18.826Z",
+    "defaultProfile": true,
+    "registration": [
+      "Scope: https://staging.tidingm.ru/app/",
+      "Storage key:",
+      "Origin: https://staging.tidingm.ru",
+      "Registration ID: 13",
+      "Navigation preload enabled: false",
+      "Navigation preload header length: 4",
+      "Active worker:",
+      "Installation Status: ACTIVATED",
+      "Running Status: STOPPED",
+      "Fetch handler existence: EXISTS",
+      "Fetch handler type: NOT_SKIPPABLE",
+      "Script: https://staging.tidingm.ru/app/sw.js",
+      "Version ID: 37",
+      "Client:",
+      "URL: https://staging.tidingm.ru/app/…"
+    ]
+  },
+  "installedPwa": {
+    "launchUtc": "2026-12-17T21:59:32.605Z",
+    "observedUtc": "2026-12-17T22:01:30.451Z",
+    "separateChromeWindow": true,
+    "appWindowTitle": "Tiding",
+    "treeAvailable": true,
+    "stagingOriginInWindow": true,
+    "appMenu": "Настройка приложения \"Tiding\" и управление им",
+    "addressFieldInAccessibilityTree": true,
+    "browserTabItems": false,
+    "sharesWindowWithDiagnostics": false
+  },
+  "whileAppOpen": {
+    "observedUtc": "2026-12-17T22:01:38.113Z",
+    "defaultProfile": true,
+    "registration": [
+      "Scope: https://staging.tidingm.ru/app/",
+      "Storage key:",
+      "Origin: https://staging.tidingm.ru",
+      "Registration ID: 13",
+      "Navigation preload enabled: false",
+      "Navigation preload header length: 4",
+      "Active worker:",
+      "Installation Status: ACTIVATED",
+      "Running Status: RUNNING",
+      "Fetch handler existence: EXISTS",
+      "Fetch handler type: NOT_SKIPPABLE",
+      "Script: https://staging.tidingm.ru/app/sw.js",
+      "Version ID: 37",
+      "Client:",
+      "URL: https://staging.tidingm.ru/app/…",
+      "Client:",
+      "URL: https://staging.tidingm.ru/app/…"
+    ]
+  },
+  "afterWindowClosedBeforeRefreshingDiagnostics": {
+    "windowCloseUtc": "2026-12-17T22:02:35.061Z",
+    "pwaWindowGone": true,
+    "observedUtc": "2026-12-17T22:02:41.739Z",
+    "defaultProfile": true,
+    "registration": [
+      "Scope: https://staging.tidingm.ru/app/",
+      "Storage key:",
+      "Origin: https://staging.tidingm.ru",
+      "Registration ID: 13",
+      "Navigation preload enabled: false",
+      "Navigation preload header length: 4",
+      "Active worker:",
+      "Installation Status: ACTIVATED",
+      "Running Status: RUNNING",
+      "Fetch handler existence: EXISTS",
+      "Fetch handler type: NOT_SKIPPABLE",
+      "Script: https://staging.tidingm.ru/app/sw.js",
+      "Version ID: 37",
+      "Client:",
+      "URL: https://staging.tidingm.ru/app/…",
+      "Client:",
+      "URL: https://staging.tidingm.ru/app/…"
+    ]
+  },
+  "afterRefreshingDiagnosticsOnly": {
+    "windowCloseUtc": "2026-12-17T22:02:35.061Z",
+    "pwaWindowGone": true,
+    "observedUtc": "2026-12-17T22:02:56.358Z",
+    "defaultProfile": true,
+    "registration": [
+      "Scope: https://staging.tidingm.ru/app/",
+      "Storage key:",
+      "Origin: https://staging.tidingm.ru",
+      "Registration ID: 13",
+      "Navigation preload enabled: false",
+      "Navigation preload header length: 4",
+      "Active worker:",
+      "Installation Status: ACTIVATED",
+      "Running Status: RUNNING",
+      "Fetch handler existence: EXISTS",
+      "Fetch handler type: NOT_SKIPPABLE",
+      "Script: https://staging.tidingm.ru/app/sw.js",
+      "Version ID: 37",
+      "Client:",
+      "URL: https://staging.tidingm.ru/app/…"
+    ]
+  }
+}

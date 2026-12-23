@@ -1,0 +1,57 @@
+{
+  "observation_day_utc": "2026-12-19",
+  "timezone_msk": "UTC+03:00",
+  "repo_main": "a1d1fe08df465025330d35d5ea9bdce9ba50481a",
+  "last_successful_staging_release": {
+    "sha": "0bb01db2306223b0479f33ef9502f599d989fdff",
+    "github_run": 50307656790,
+    "release_job": 155177559709,
+    "released_utc": "2026-12-18T13:44:33.679Z",
+    "health_at_release": {
+      "Auth": "healthz/readyz OK",
+      "History": "healthz/readyz OK",
+      "Chat-1": "healthz/readyz OK",
+      "Chat-2": "healthz/readyz OK"
+    },
+    "wss_at_release": "101 messenger.v1"
+  },
+  "main_staging_ci": {
+    "run": 50373579185,
+    "job": 155406545548,
+    "conclusion": "failure",
+    "release_job_50374069903": "skipped"
+  },
+  "frontend": {
+    "artifact_id": 17230996281,
+    "artifact_run": 50306202394,
+    "public_script": "/app/assets/index-DDNiSj2X.js",
+    "script_sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+    "manifest_sha256": "8ba9be768ad55629cb72f0023b15889e2f883a3acf9713f3d211f69334a067ad",
+    "sw_sha256": "68ac4f7123378fb0a4cfed4b5de4a14a5a6b238ab6125a87480b07f16b8a5c49",
+    "hashes_identical_to_downloaded_artifact": true
+  },
+  "public_get": {
+    "status": 200,
+    "tls_verification_result": 0,
+    "bytes": 584,
+    "total_ms": 304.115
+  },
+  "local_readonly_monitoring": {
+    "configured_ssh_alias_file": false,
+    "grafana_tunnel_13000": false,
+    "live_revisions": "BLOCKED",
+    "t156_status": "NOT RUN"
+  },
+  "ordinary_qa_attachment_http": 200,
+  "web_push_flag": {
+    "http": 200,
+    "enabled": true
+  },
+  "historical_t219": {
+    "pr": 271,
+    "state": "OPEN",
+    "sha": "f06235eeefd3c7a688791493f9a6d9d954b6ef33",
+    "pass": 18,
+    "blocked": 2
+  }
+}

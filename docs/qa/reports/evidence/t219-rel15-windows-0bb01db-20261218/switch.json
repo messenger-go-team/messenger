@@ -1,0 +1,69 @@
+{
+  "test": "REL-15",
+  "environment": "Tiding installed from Chrome on Windows, same Default profile and registration 13",
+  "observedInWindow": {
+    "method": "Accessibility tree and window screenshot after Wi-Fi recovery",
+    "screenBeforeRetry": "Нет соединения. Проверьте сеть и повторите.",
+    "firstControlDidNotChangeScreen": true,
+    "pointerRetryUtc": "2026-12-18T15:09:11.325Z",
+    "chatsObservedUtc": "2026-12-18T15:09:38.494Z",
+    "accountAChatCount": 2,
+    "loggedInAfterRetry": true,
+    "offlineNoticeGone": true,
+    "source": "chrome-observations.json"
+  },
+  "manual": {
+    "method": "Подтверждение тестировщика в текущей сессии, без снимков профилей",
+    "accountAChatsRestored": true,
+    "accountChangedToB": true,
+    "accountB": [
+      {
+        "phase": "before Ctrl+R",
+        "chatCount": 1,
+        "laterCount": 0,
+        "accountADataVisible": false
+      },
+      {
+        "phase": "after Ctrl+R",
+        "chatCount": 1,
+        "laterCount": 0,
+        "accountADataVisible": false
+      }
+    ],
+    "observation": "Чаты A вернулись, у B один чат и пустой список до и после Ctrl+R, данных A нет",
+    "exactActionTimesRecorded": false
+  },
+  "independentControls": {
+    "method": "Отдельные сессии B через API staging. Сравнение с эталоном B, без перехвата трафика окна PWA.",
+    "calls": [
+      "POST /auth/login",
+      "GET /me",
+      "GET /chats",
+      "GET /later"
+    ],
+    "samples": [
+      {
+        "at": "2026-12-18T14:58:21.667Z",
+        "end": "2026-12-18T14:58:22.163Z",
+        "login": 200,
+        "me": 200,
+        "testIdentityMatches": true,
+        "chatsStatus": 200,
+        "chats": 1,
+        "laterStatus": 200,
+        "laterCount": 0
+      },
+      {
+        "at": "2026-12-18T15:13:03.261Z",
+        "end": "2026-12-18T15:13:03.719Z",
+        "login": 200,
+        "me": 200,
+        "testIdentityMatches": true,
+        "chatsStatus": 200,
+        "chats": 1,
+        "laterStatus": 200,
+        "laterCount": 0
+      }
+    ]
+  }
+}
