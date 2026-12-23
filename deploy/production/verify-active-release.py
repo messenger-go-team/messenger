@@ -48,6 +48,18 @@ def verify(sha, digest, release, web_root, include_chat):
     compose = ("compose", "--project-name", "messenger-production",
                "--env-file", str(Path.home() / "messenger-production" / "secrets.env"),
                "--env-file", str(release / "images.env"), "-f", str(Path(__file__).with_name("compose.yaml")))
+    # The ordinary production Compose and update steps are legacy-only.
+    # This local owner query reads no application content or secret values.
+    def query(statement):
+        return docker(*compose, "exec", "-T", "postgres", "sh", "-ec",
+                      'test "$POSTGRES_DB" = messenger_production; '
+                      'exec psql -XAt -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "$1"',
+                      "sh", statement)
+
+    installed = query("SELECT to_regclass('history.message_frame_gate') IS NOT NULL "
+                      "OR to_regprocedure('history.message_frame_enabled()') IS NOT NULL")
+    require(installed == "f" or (installed == "t" and query("SELECT history.message_frame_enabled()") == "f"),
+            "guarded or unknown message transport mode; use the cold cutover runbook")
     service_counts = {"auth": 1, "history": 1}
     if include_chat:
         service_counts["chat"] = 2

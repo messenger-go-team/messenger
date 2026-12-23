@@ -41,6 +41,8 @@ class ActiveReleaseTest(unittest.TestCase):
         self.running = dict(auth="auth", history="history", chat="chat\nchat2")
         self.container_image = dict(auth="auth.id", history="history.id", chat="chat.id", chat2="chat.id")
         self.revisions = dict.fromkeys(self.image, self.sha)
+        self.frame_gate = "f"
+        self.frame_mode = "f"
         self.docker = self.enterContext(patch.object(active_release, "docker", side_effect=self.inspect))
 
     def inspect(self, *args):
@@ -48,6 +50,8 @@ class ActiveReleaseTest(unittest.TestCase):
             name = next(name for name in self.image if f"messenger-{name}@" in args[-1])
             return f"{self.image[name]} {self.revisions[name]}"
         if args[0] == "compose":
+            if "exec" in args:
+                return self.frame_gate if "to_regclass" in args[-1] else self.frame_mode
             return self.running[args[-1]]
         self.assertEqual(args[0], "inspect")
         return self.container_image[args[-1]]
@@ -100,3 +104,14 @@ class ActiveReleaseTest(unittest.TestCase):
         self.running["chat"] = "chat"
         with self.assertRaisesRegex(ValidationError, "chat: expected 2"):
             self.verify(include_chat=True)
+
+
+    def test_ordinary_verification_refuses_guarded_or_unknown_mode(self):
+        for installed, enabled in (("t", "t"), ("t", ""), ("", "f")):
+            with self.subTest(installed=installed, enabled=enabled):
+                self.frame_gate, self.frame_mode = installed, enabled
+                with self.assertRaisesRegex(ValidationError, "guarded or unknown message transport mode"):
+                    self.verify()
+        self.frame_gate = "t"
+        self.frame_mode = "f"
+        self.verify()

@@ -493,6 +493,22 @@ http {{
             assert "saved DB dump" in a_log
             assert "HTTPS /chats/00000000-0000-4000-8000-000000000001/receipts -> 401" in a_log
             assert sql("SELECT version,dirty FROM public.history_schema_migrations;") == f"{HISTORY_CURRENT_VERSION}|f"
+            # Exercise the actual early guard with a synthetic enabled gate.
+            # Do not send traffic between enabling and restoring this fixture.
+            runtime_ids = out(*compose, "ps", "-q")
+            sql("UPDATE history.message_frame_gate SET enabled=true")
+            try:
+                assert "guarded or unknown message transport mode" in deploy(B, b, 1)
+                refused = subprocess.run([*script, "rollback"], env=env, text=True,
+                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                assert refused.returncode == 1 and "guarded or unknown message transport mode" in refused.stdout
+                assert (state / "current").read_text().strip() == a_activation
+                assert not (state / "pending").exists()
+                assert out(*compose, "ps", "-q") == runtime_ids
+                assert sql("SELECT history.message_frame_enabled()") == "t"
+            finally:
+                sql("UPDATE history.message_frame_gate SET enabled=false")
+            print("PASS: default deploy and rollback refuse a guarded gate before changing runtime or snapshot")
             history_container = out(*compose, "ps", "-q", "history")
             mounts = json.loads(out("docker", "inspect", "--format", "{{json .Mounts}}", history_container))
             assert any(m["Destination"] == "/var/lib/messenger/attachments" and

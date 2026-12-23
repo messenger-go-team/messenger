@@ -629,6 +629,18 @@ docker inspect "$ingress" --format '{{range $name, $_ := .NetworkSettings.Networ
 docker inspect "$ingress" --format '{{range .Mounts}}{{if eq .Destination "/etc/nginx/messenger/snippets"}}{{println .Source}}{{end}}{{end}}' | grep -Fx "$snippets" >/dev/null \
     || die 'ingress is not using the configured snippet directory'
 
+# This script only maintains the default (legacy) transport. It recreates
+# replicas without the strict settings, so it must not run a forward switch,
+# pending recovery or rollback against an enabled guarded deployment.
+frame_gate=$(db -Atc "SELECT to_regclass('history.message_frame_gate') IS NOT NULL
+    OR to_regprocedure('history.message_frame_enabled()') IS NOT NULL") || die 'cannot confirm message transport mode'
+case "$frame_gate" in
+    f) ;; # pre-v14
+    t) [[ $(db -Atc 'SELECT history.message_frame_enabled()') == f ]] ||
+        die 'guarded or unknown message transport mode; use the cold cutover runbook' ;;
+    *) die 'cannot confirm message transport mode' ;;
+esac
+
 if [[ $1 == rollback ]]; then
     rollback
     exit

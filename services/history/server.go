@@ -48,6 +48,13 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	presenceDB.SetConnMaxLifetime(30 * time.Minute)
 	startup, cancel := context.WithTimeout(ctx, 5*time.Second)
 	err = db.PingContext(startup)
+	if err == nil && !c.MessageFrames.Enabled() {
+		err = postgres.RequireLegacyFrameMode(startup, db)
+		if err != nil {
+			cancel()
+			return errors.New("cannot confirm legacy message transport mode")
+		}
+	}
 	cancel()
 	if err != nil {
 		return errors.New("connect to history database failed")
@@ -188,7 +195,7 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	if frameService != nil {
 		historyv1.RegisterMessageEventServiceServer(rpc, frameService)
 	}
-	healthpb.RegisterHealthServer(rpc, &historyHealth{ready: &ready, check: checkRPCReady})
+	healthpb.RegisterHealthServer(rpc, &historyHealth{ready: &ready, check: checkRPCReady, guarded: frameService != nil})
 	return serveHistory(ctx, web, rpc, httpListener, grpcListener, &ready, c.ShutdownTimeout, logger)
 }
 

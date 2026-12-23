@@ -30,6 +30,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/status"
 )
@@ -198,7 +199,7 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 			return out, e
 		}))
 		t.Cleanup(server.Stop)
-		healthpb.RegisterHealthServer(server, &historyHealth{ready: &ready, check: onReady})
+		healthpb.RegisterHealthServer(server, &historyHealth{ready: &ready, check: onReady, guarded: guarded})
 		historyv1.RegisterHistoryServiceServer(server, membership)
 		if guarded {
 			historyv1.RegisterMessageEventServiceServer(server, frameMutationFixture{messageEventsGRPC: svc, priority: postgres.NewFramePriority(db)})
@@ -471,7 +472,20 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 	}
 	var legacyChecks atomic.Int64
 	legacy := startHistory(rebind(), false, func(context.Context) error { legacyChecks.Add(1); return nil })
-	waitReady(addrA, http.StatusServiceUnavailable, func() bool { return legacyChecks.Load() > 0 })
+	legacyHealth, err := grpc.NewClient(grpcAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = legacyHealth.Close() })
+	probeCtx, cancelProbe := context.WithTimeout(t.Context(), 3*time.Second)
+	legacyResult, err := healthpb.NewHealthClient(legacyHealth).Check(probeCtx, &healthpb.HealthCheckRequest{
+		Service: historyv1.HistoryService_ServiceDesc.ServiceName,
+	}, grpc.WaitForReady(true))
+	cancelProbe()
+	if err != nil || legacyResult.GetStatus() != healthpb.HealthCheckResponse_SERVING || legacyChecks.Load() == 0 {
+		t.Fatalf("legacy History did not answer a successful health probe: %v, %v", legacyResult, err)
+	}
+	waitReady(addrA, http.StatusServiceUnavailable, nil)
 	expectUnavailableWS(addrA)
 	legacy.Stop()
 	startHistory(rebind(), true, svc.ready)

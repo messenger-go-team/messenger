@@ -18,8 +18,9 @@ const (
 // Each Chat replica shares this cache between /readyz and authenticated
 // WebSocket admission, so a reconnect burst cannot fan out Health.Check RPCs.
 type historyReadiness struct {
-	ctx    context.Context
-	client healthpb.HealthClient
+	ctx     context.Context
+	client  healthpb.HealthClient
+	service string
 
 	mu        sync.Mutex
 	pending   chan struct{}
@@ -27,11 +28,15 @@ type historyReadiness struct {
 	expiresAt time.Time
 }
 
-func newHistoryReadiness(ctx context.Context, client healthpb.HealthClient) *historyReadiness {
+func newHistoryReadiness(ctx context.Context, client healthpb.HealthClient, guarded bool) *historyReadiness {
 	if client == nil {
 		return nil
 	}
-	return &historyReadiness{ctx: ctx, client: client}
+	service := historyv1.HistoryService_ServiceDesc.ServiceName
+	if guarded {
+		service = historyv1.MessageEventService_ServiceDesc.ServiceName
+	}
+	return &historyReadiness{ctx: ctx, client: client, service: service}
 }
 
 func (h *historyReadiness) ready(ctx context.Context) bool {
@@ -77,7 +82,7 @@ func (h *historyReadiness) refresh(pending chan struct{}, start time.Time) {
 	// can stop waiting, but the other waiters still get a bounded result.
 	ctx, cancel := context.WithTimeout(h.ctx, historyProbeTimeout)
 	result, err := h.client.Check(ctx, &healthpb.HealthCheckRequest{
-		Service: historyv1.HistoryService_ServiceDesc.ServiceName,
+		Service: h.service,
 	})
 	serving := err == nil && ctx.Err() == nil && result.GetStatus() == healthpb.HealthCheckResponse_SERVING
 	cancel()

@@ -131,6 +131,28 @@ func requireFrameStructures(ctx context.Context, db frameQuerier) error {
 	return nil
 }
 
+// RequireLegacyFrameMode permits pre-v14 databases and a disabled v14 gate.
+// An enabled gate must not silently fall back when a restart loses the env.
+// The administrator may change the gate only with the fleet stopped.
+func RequireLegacyFrameMode(ctx context.Context, db *sql.DB) error {
+	var installed bool
+	if err := db.QueryRowContext(ctx, `SELECT to_regclass('history.message_frame_gate') IS NOT NULL
+		OR to_regprocedure('history.message_frame_enabled()') IS NOT NULL`).Scan(&installed); err != nil {
+		return err
+	}
+	if !installed {
+		return nil
+	}
+	var enabled bool
+	if err := db.QueryRowContext(ctx, `SELECT history.message_frame_enabled()`).Scan(&enabled); err != nil {
+		return err
+	}
+	if enabled {
+		return ErrFrameUnavailable
+	}
+	return nil
+}
+
 func (f FrameStore) Ready(ctx context.Context) error {
 	for _, db := range []*sql.DB{f.Admission, f.Terminal} {
 		if err := requireFrameStructures(ctx, db); err != nil {

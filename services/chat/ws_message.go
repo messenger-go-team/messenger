@@ -62,8 +62,13 @@ func (ws *wsEndpoint) handleWSCommand(ctx context.Context, socket *socketSession
 		ws.handleWSReceipt(ctx, socket, cmd)
 		return
 	}
+	mutation := isWSMutationType(cmd.kind)
 	if wait := ws.sendLimiter.take(socket.userID); wait > 0 {
-		ws.sendRejections.Inc()
+		if mutation {
+			ws.mutationRejections.Inc()
+		} else {
+			ws.sendRejections.Inc()
+		}
 		// Round up so a sub-millisecond wait never becomes an early retry.
 		retryAfterMS := wait.Milliseconds()
 		if wait%time.Millisecond != 0 {
@@ -72,7 +77,7 @@ func (ws *wsEndpoint) handleWSCommand(ctx context.Context, socket *socketSession
 		ws.replyWSErrorPayload(socket, cmd, wsErrorPayload{Code: wsRateLimited, RetryAfterMS: retryAfterMS})
 		return
 	}
-	if isWSMutationType(cmd.kind) {
+	if mutation {
 		ws.handleWSMutation(ctx, socket, cmd)
 		return
 	}

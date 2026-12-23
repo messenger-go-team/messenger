@@ -31,21 +31,22 @@ type wsEndpoint struct {
 	fanoutCtx    context.Context
 	cancelFanout context.CancelFunc
 
-	hub              *connectionHub
-	presenceRPC      *presenceBatcher
-	broker           Broker
-	redis            *redisBroker
-	state            *redisState
-	typing           typingTracker
-	history          historyv1.HistoryServiceClient
-	frames           *frameClient
-	historyReadiness *historyReadiness
-	historyTimeout   time.Duration
-	sendLimiter      *sendLimiter
-	sendRejections   prometheus.Counter
-	receiptLimiter   *sendLimiter
-	receiptSlots     chan struct{}
-	logger           *slog.Logger
+	hub                *connectionHub
+	presenceRPC        *presenceBatcher
+	broker             Broker
+	redis              *redisBroker
+	state              *redisState
+	typing             typingTracker
+	history            historyv1.HistoryServiceClient
+	frames             *frameClient
+	historyReadiness   *historyReadiness
+	historyTimeout     time.Duration
+	sendLimiter        *sendLimiter
+	sendRejections     prometheus.Counter
+	mutationRejections prometheus.Counter
+	receiptLimiter     *sendLimiter
+	receiptSlots       chan struct{}
+	logger             *slog.Logger
 
 	mu     sync.Mutex
 	active sync.WaitGroup
@@ -72,7 +73,7 @@ func newWSEndpoint(cfg config, ready *atomic.Bool, timing wsTiming,
 		broker:           memoryBroker{hub: hub},
 		typing:           typingTracker{byUser: make(map[string]map[string]*typingGroup)},
 		history:          history,
-		historyReadiness: newHistoryReadiness(fanoutCtx, historyHealth),
+		historyReadiness: newHistoryReadiness(fanoutCtx, historyHealth, cfg.MessageFrames.Enabled()),
 		historyTimeout:   cfg.HistoryRPCTimeout,
 		sendLimiter:      newSendLimiter(cfg.SendInterval, cfg.SendBurst, time.Now),
 		receiptLimiter:   newSendLimiter(wsReceiptInterval, wsReceiptBurst, time.Now),
@@ -80,6 +81,11 @@ func newWSEndpoint(cfg config, ready *atomic.Bool, timing wsTiming,
 		sendRejections: prometheus.NewCounter(prometheus.CounterOpts{
 			Name:        "chat_ws_message_send_rejected_total",
 			Help:        "Number of valid message.send commands rejected by Chat before calling History.",
+			ConstLabels: prometheus.Labels{"reason": wsRateLimited},
+		}),
+		mutationRejections: prometheus.NewCounter(prometheus.CounterOpts{
+			Name:        "chat_ws_message_mutation_rejected_total",
+			Help:        "Number of valid message mutation commands rejected by Chat before calling History.",
 			ConstLabels: prometheus.Labels{"reason": wsRateLimited},
 		}),
 		upgrader: websocket.Upgrader{
