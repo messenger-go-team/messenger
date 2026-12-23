@@ -13,7 +13,9 @@ RUN CGO_ENABLED=0 go build -o /migrate ./cmd/migrate && CGO_ENABLED=0 go build -
 
 FROM node:24.16.0-bookworm-slim
 WORKDIR /workspace/docs/qa/api-tests
-COPY docs/qa/api-tests/package.json docs/qa/api-tests/package-lock.json ./
+# Keep Docker aligned with npm's host lock precedence. The exact-name wildcard
+# lets this COPY accept an absent npm-shrinkwrap.json.
+COPY docs/qa/api-tests/package.json docs/qa/api-tests/package-lock.json docs/qa/api-tests/npm-shrinkwrap.jso[n] ./
 RUN npm ci --ignore-scripts
 COPY docs/qa/api-tests/audit-qa.cjs ./
 ARG QA_AUDIT_RUN_ID

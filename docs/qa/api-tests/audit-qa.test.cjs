@@ -1,17 +1,38 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
-const { applyException, evaluateAudit, parseAudit } = require("./audit-qa.cjs");
+const { applyException, evaluateAudit, parseAudit, readExceptionFiles } = require("./audit-qa.cjs");
 
-const manifest = require("./package.json");
-const lock = require("./package-lock.json");
-const readText = (file) => fs.readFileSync(path.join(__dirname, file), "utf8");
-const manifestText = readText("package.json");
-const lockText = readText("package-lock.json");
+// Policy tests must not require the live project to keep vulnerable packages.
+// This fixture models only the approved graph, with independent test pins.
+const manifest = {
+  name: "messenger-api-contract-tests", private: true, devDependencies: { "@usebruno/cli": "4.3.0" },
+};
+const dev = (version, dependencies) => ({ version, dev: true, dependencies });
+const lock = {
+  name: manifest.name,
+  lockfileVersion: 3,
+  packages: {
+    "": { name: manifest.name, devDependencies: manifest.devDependencies },
+    "node_modules/@usebruno/cli": dev("4.3.0", { "@usebruno/js": "0.55.0" }),
+    "node_modules/@usebruno/js": dev("0.55.0", { cheerio: "1.2.0" }),
+    "node_modules/cheerio": dev("1.2.0", { "cheerio-select": "2.1.0", domutils: "3.2.2", htmlparser2: "10.1.0" }),
+    "node_modules/cheerio-select": dev("2.1.0", { "css-select": "5.2.2", domutils: "3.2.2" }),
+    "node_modules/css-select": dev("5.2.2", { domutils: "3.2.2" }),
+    "node_modules/htmlparser2": dev("10.1.0", { domutils: "3.2.2" }),
+    "node_modules/domutils": dev("3.2.2"),
+  },
+};
 const asText = (value) => JSON.stringify(value, null, 2) + "\n";
+const manifestText = asText(manifest);
+const lockText = asText(lock);
+const sha256 = (text) => createHash("sha256").update(text).digest("hex");
+const testPins = { manifest: sha256(manifestText), lock: sha256(lockText) };
 const beforeExpiry = Date.parse("2027-01-05T23:59:59.999Z");
 const atExpiry = Date.parse("2027-01-06T00:00:00.000Z");
 const ctx = {
@@ -58,7 +79,7 @@ function completed(vulnerabilities, status = 1) {
     metadata: { vulnerabilities: { ...counts, total: values.length }, dependencies: { total: 489 } },
   }) };
 }
-const verify = (v, context = ctx) => applyException(parseAudit(completed(v)), context);
+const verify = (v, context = ctx) => applyException(parseAudit(completed(v)), context, testPins);
 
 test("only the six approved direct advisories and their observed derivatives are accepted", () => {
   const report = knownReport();
@@ -173,7 +194,7 @@ test("a new dev consumer is blocked even if the npm findings are unchanged", () 
   nextLock.packages[""].devDependencies["qa-dom-consumer-fixture"] = "file:qa-dom-consumer-fixture";
   nextLock.packages["node_modules/qa-dom-consumer-fixture"] = {
     version: "1.0.0", resolved: "file:qa-dom-consumer-fixture", dev: true,
-    dependencies: { domutils: "^3.2.2" },
+    dependencies: { domutils: "*" },
   };
 
   const result = completed(knownReport());
@@ -181,10 +202,10 @@ test("a new dev consumer is blocked even if the npm findings are unchanged", () 
   report.metadata.dependencies.total++;
   result.stdout = JSON.stringify(report);
   const noLog = () => {};
-  assert.equal(evaluateAudit(result, noLog, () => ctx).length, 6);
+  assert.equal(evaluateAudit(result, noLog, () => ctx, testPins).length, 6);
   assert.throws(() => evaluateAudit(result, noLog, () => ({
     ...ctx, manifestText: asText(nextManifest), lockText: asText(nextLock),
-  })), /temporary exception needs a new review/);
+  }), testPins), /temporary exception needs a new review/);
 });
 
 test("manifest and lock are pinned independently, with LF and CRLF accepted", () => {
@@ -210,11 +231,32 @@ test("success without a waiver never reads the graph or checks the waiver date",
   };
   let evidence;
   const report = (findings) => { evidence = findings; };
-  assert.deepEqual(evaluateAudit(completed({}, 0), report, changedAndExpired), []);
+  assert.deepEqual(evaluateAudit(completed({}, 0), report, changedAndExpired, testPins), []);
   assert.deepEqual(evidence, {});
   assert.equal(contextReads, 0);
-  assert.throws(() => evaluateAudit(completed(knownReport()), report, changedAndExpired), /expired/);
+  assert.throws(() => evaluateAudit(completed(knownReport()), report, changedAndExpired, testPins), /expired/);
   assert.equal(Object.keys(evidence).length, 7);
+});
+
+test("npm's preferred shrinkwrap is rejected only when a waiver is needed", (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "bruno-audit-test-"));
+  const packageFile = path.join(temp, "package.json");
+  const lockFile = path.join(temp, "package-lock.json");
+  const shrinkwrap = path.join(temp, "npm-shrinkwrap.json");
+  t.after(() => {
+    for (const file of [shrinkwrap, lockFile, packageFile]) fs.rmSync(file, { force: true });
+    fs.rmdirSync(temp);
+  });
+  fs.writeFileSync(packageFile, manifestText);
+  fs.writeFileSync(lockFile, lockText);
+
+  const getContext = () => ({ ...ctx, ...readExceptionFiles(temp) });
+  const noLog = () => {};
+  const raw = completed(knownReport());
+  assert.equal(evaluateAudit(raw, noLog, getContext, testPins).length, 6);
+  fs.copyFileSync(lockFile, shrinkwrap);
+  assert.throws(() => evaluateAudit(raw, noLog, getContext, testPins), /does not cover npm-shrinkwrap/);
+  assert.deepEqual(evaluateAudit(completed({}, 0), noLog, getContext, testPins), []);
 });
 
 test("unknown audit schema, registry/child failure or inconsistent exit status fails closed", () => {

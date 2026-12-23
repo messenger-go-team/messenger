@@ -10,8 +10,10 @@ const EXPIRES = "2027-01-06T00:00:00.000Z";
 const GHSA = "https://github.com/advisories/";
 // The waived graph is the complete reviewed install, not only the nodes that
 // npm chose to report. Only checkout line endings are normalized.
-const reviewedManifestSHA256 = "8cfb2173c28aa5f34c7a66d716622b89b379848e078d22f69ed427d35880ecd7";
-const reviewedLockSHA256 = "6e70fd4608763c87a14371d870385b439cc32ff9c0c67a694aeb6c2ae5831e5e";
+const reviewedFiles = Object.freeze({
+  manifest: "8cfb2173c28aa5f34c7a66d716622b89b379848e078d22f69ed427d35880ecd7",
+  lock: "6e70fd4608763c87a14371d870385b439cc32ff9c0c67a694aeb6c2ae5831e5e",
+});
 const fingerprint = (text) => createHash("sha256").update(text.replace(/\r\n/g, "\n")).digest("hex");
 
 // Only these six direct findings for the installed domutils@3.2.2.
@@ -115,7 +117,7 @@ function parseAudit({ error, signal, status, stdout, stderr }) {
   return report.vulnerabilities;
 }
 
-function applyException(findings, { manifestText, lockText, installed, now }) {
+function applyException(findings, { manifestText, lockText, installed, now }, pins) {
   if (!Number.isFinite(now) || now >= Date.parse(EXPIRES)) {
     reject("The temporary QA domutils exception expired at " + EXPIRES + ".");
   }
@@ -180,16 +182,28 @@ function applyException(findings, { manifestText, lockText, installed, now }) {
     if (rank(finding.severity) >= rank("moderate")) verify(name);
   }
   if (!ids.size) reject("No approved direct advisories found.");
-  if (fingerprint(manifestText) !== reviewedManifestSHA256 || fingerprint(lockText) !== reviewedLockSHA256) {
+  if (fingerprint(manifestText) !== pins.manifest || fingerprint(lockText) !== pins.lock) {
     reject("The reviewed QA package.json or package-lock.json changed; the temporary exception needs a new review.");
   }
   return [...ids].sort();
 }
 
-function evaluateAudit(result, reportFindings, exceptionContext) {
+function readExceptionFiles(dir) {
+  // npm-shrinkwrap.json takes precedence over package-lock.json. Do not waive
+  // findings based on a file that npm may not have used for its audit.
+  if (fs.lstatSync(path.join(dir, "npm-shrinkwrap.json"), { throwIfNoEntry: false })) {
+    reject("The temporary QA exception does not cover npm-shrinkwrap.json.");
+  }
+  return {
+    manifestText: fs.readFileSync(path.join(dir, "package.json"), "utf8"),
+    lockText: fs.readFileSync(path.join(dir, "package-lock.json"), "utf8"),
+  };
+}
+
+function evaluateAudit(result, reportFindings, exceptionContext, pins) {
   const findings = parseAudit(result);
   reportFindings(findings);
-  return result.status === 0 ? [] : applyException(findings, exceptionContext());
+  return result.status === 0 ? [] : applyException(findings, exceptionContext(), pins);
 }
 
 function run() {
@@ -207,14 +221,13 @@ function run() {
     // becoming special CI log commands.
     console.log("npm audit findings:", JSON.stringify(findings));
   }, () => ({
-    manifestText: fs.readFileSync(path.join(__dirname, "package.json"), "utf8"),
-    lockText: fs.readFileSync(path.join(__dirname, "package-lock.json"), "utf8"),
+    ...readExceptionFiles(__dirname),
     installed(node, name) {
       const pkg = readJSON(path.join(__dirname, node, "package.json"));
       return pkg.name === name ? pkg.version : null;
     },
     now: Date.now(),
-  }));
+  }), reviewedFiles);
   if (!ids.length) {
     console.log("npm audit passed without using the QA exception.");
     return;
@@ -230,4 +243,4 @@ if (require.main === module) {
     process.exitCode = 1;
   }
 }
-module.exports = { applyException, evaluateAudit, parseAudit };
+module.exports = { applyException, evaluateAudit, parseAudit, readExceptionFiles };
