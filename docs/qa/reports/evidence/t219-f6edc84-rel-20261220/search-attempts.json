@@ -1,0 +1,18 @@
+{
+  "revision": "f6edc84306ed4f7dd7fd29b08bfda9e5b31b9b1c",
+  "earlier": [
+    {
+      "utc": "2026-12-20T17:45:03.245Z",
+      "attempt": "01",
+      "condition": "После открытия поиска на 360 px скрыта шапка чата. Селектор кнопки не подошёл. Переход не был выполнен.",
+      "appVerdict": "not observed"
+    },
+    {
+      "utc": "2026-12-20T17:48:09.317Z",
+      "attempt": "02",
+      "condition": "Сценарий использовал /app/chats для списка, штатный маршрут списка /app/. Переход не был выполнен.",
+      "appVerdict": "not observed"
+    }
+  ],
+  "accepted": "search-03"
+}

@@ -1,0 +1,22 @@
+{
+  "phase": "retention-after-switch",
+  "independentFromAndroidSession": true,
+  "results": [
+    {
+      "role": "A",
+      "me": 200,
+      "later": 200,
+      "count": 1,
+      "savedMarker": true,
+      "utc": "2026-12-20T18:04:15.908Z"
+    },
+    {
+      "role": "B",
+      "me": 200,
+      "later": 200,
+      "count": 0,
+      "savedMarker": false,
+      "utc": "2026-12-20T18:04:15.766Z"
+    }
+  ]
+}

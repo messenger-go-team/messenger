@@ -1,0 +1,88 @@
+{
+  "observedUtc": "2026-12-18T14:45:56.262Z",
+  "origin": "https://staging.tidingm.ru",
+  "registrationId": 13,
+  "profile": "Default",
+  "appId": "cdiohopijjblmeepjafkbcnjgenefjmg",
+  "source": "staging REG record history for the two measured versions in the Chrome Service Worker WAL, sequential order; CRC32C checked",
+  "rows": [
+    {
+      "action": "put",
+      "version": 37,
+      "isActive": false
+    },
+    {
+      "action": "put",
+      "version": 37,
+      "isActive": true
+    },
+    {
+      "action": "put",
+      "version": 37,
+      "isActive": true
+    },
+    {
+      "action": "put",
+      "version": 37,
+      "isActive": true
+    },
+    {
+      "action": "put",
+      "version": 37,
+      "isActive": true
+    },
+    {
+      "action": "put",
+      "version": 37,
+      "isActive": true
+    },
+    {
+      "action": "put",
+      "version": 37,
+      "isActive": true
+    },
+    {
+      "action": "put",
+      "version": 37,
+      "isActive": true
+    },
+    {
+      "action": "put",
+      "version": 37,
+      "isActive": true
+    },
+    {
+      "action": "put",
+      "version": 41,
+      "isActive": false
+    },
+    {
+      "action": "put",
+      "version": 41,
+      "isActive": true
+    },
+    {
+      "action": "put",
+      "version": 41,
+      "isActive": true
+    },
+    {
+      "action": "put",
+      "version": 41,
+      "isActive": true
+    }
+  ],
+  "previousBaselineRechecked": true,
+  "matchingPathsAndHashes": 20,
+  "onlyBefore": [
+    "/app/assets/index-CX2uOUIU.css",
+    "/app/assets/index-DvFLUyFX.js"
+  ],
+  "onlyAfter": [
+    "/app/assets/index-DDNiSj2X.js",
+    "/app/assets/index-HahPu4Kn.css"
+  ],
+  "changedAtSamePath": [
+    "/app/index.html"
+  ]
+}
