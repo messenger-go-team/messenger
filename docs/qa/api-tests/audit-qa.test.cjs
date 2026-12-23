@@ -1,0 +1,155 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const { applyException, parseAudit } = require("./audit-qa.cjs");
+
+const manifest = require("./package.json");
+const lock = require("./package-lock.json");
+const beforeExpiry = Date.parse("2027-01-05T23:59:59.999Z");
+const atExpiry = Date.parse("2027-01-06T00:00:00.000Z");
+const ctx = {
+  manifest,
+  lock,
+  installed: (node) => lock.packages[node]?.version,
+  now: beforeExpiry,
+};
+
+function advisory(id, source, severity, range, name = "domutils") {
+  return { source, name, dependency: name, url: "https://github.com/advisories/" + id, severity, range };
+}
+const six = [
+  advisory("GHSA-42h4-gpjh-8xhf", 1254456, "high", ">=1.3.0 <=4.0.2"),
+  advisory("GHSA-qx47-vpjg-465w", 1254457, "moderate", ">=3.1.0 <=4.0.2"),
+  advisory("GHSA-f3vc-4w2g-4762", 1254458, "moderate", ">=1.1.0 <=4.0.2"),
+  advisory("GHSA-5pwf-qwq7-cwxj", 1254459, "moderate", ">=1.0.0 <=4.0.2"),
+  advisory("GHSA-pvqx-4ghw-x6gp", 1254460, "moderate", ">=1.5.0 <=4.0.2"),
+  advisory("GHSA-67qx-9g9r-35qr", 1254538, "high", ">=2.8.0 <=4.0.2"),
+];
+
+function entry(name, via, severity = "high") {
+  return { name, severity, isDirect: name === "@usebruno/cli", via, nodes: ["node_modules/" + name], effects: [] };
+}
+function knownReport() {
+  return {
+    "@usebruno/cli": entry("@usebruno/cli", ["@usebruno/js"]),
+    "@usebruno/js": entry("@usebruno/js", ["cheerio"]),
+    cheerio: entry("cheerio", ["cheerio-select", "domutils", "htmlparser2"]),
+    "cheerio-select": entry("cheerio-select", ["css-select", "domutils"]),
+    "css-select": entry("css-select", ["domutils"]),
+    htmlparser2: entry("htmlparser2", ["domutils"]),
+    domutils: entry("domutils", structuredClone(six)),
+  };
+}
+function completed(vulnerabilities, status = 1) {
+  const values = Object.values(vulnerabilities);
+  const counts = Object.fromEntries(["info", "low", "moderate", "high", "critical"].map(
+    (level) => [level, values.filter((x) => x.severity === level).length],
+  ));
+  return { status, signal: null, stdout: JSON.stringify({
+    auditReportVersion: 2,
+    vulnerabilities,
+    metadata: { vulnerabilities: { ...counts, total: values.length }, dependencies: { total: 489 } },
+  }) };
+}
+const verify = (v, context = ctx) => applyException(parseAudit(completed(v)), context);
+
+test("only the six approved direct advisories and their observed derivatives are accepted", () => {
+  const report = knownReport();
+  assert.deepEqual(verify(report), six.map((a) => a.url.split("/").at(-1)).sort());
+  report.domutils.via.pop();
+  assert.equal(verify(report).length, 5); // Fewer known advisories is fine.
+});
+
+test("expiry is exclusive; clean audits still pass without the waiver", () => {
+  assert.throws(() => verify(knownReport(), { ...ctx, now: atExpiry }), /expired/);
+  assert.throws(() => verify(knownReport(), { ...ctx, now: Number.NaN }), /expired/);
+  assert.deepEqual(parseAudit(completed({}, 0)), {});
+});
+
+test("the inherited moderate threshold is unchanged", () => {
+  const low = entry("unrelated-low", [advisory("GHSA-test-low", 100, "low", ">=1", "unrelated-low")], "low");
+  assert.doesNotThrow(() => parseAudit(completed({ "unrelated-low": low }, 0)));
+  const moderate = entry("unrelated", [advisory("GHSA-test-moderate", 101, "moderate", ">=1", "unrelated")], "moderate");
+  assert.throws(() => verify({ ...knownReport(), unrelated: moderate }), /Unapproved/);
+  assert.throws(() => parseAudit(completed({ unrelated: moderate }, 0)), /exit status/);
+});
+
+test("future, reclassified or altered domutils advisories never inherit the exception", () => {
+  for (const change of [
+    { url: "https://github.com/advisories/GHSA-dead-beef-safe" },
+    { url: six[0].url + "?shadow=1" },
+    { url: six[0].url.replace("github.com", "example.invalid") },
+    { url: null },
+    { source: 999 },
+    { range: "*" },
+    { severity: "critical" },
+    { name: "axios" },
+  ]) {
+    const report = knownReport();
+    Object.assign(report.domutils.via[0], change);
+    assert.throws(() => verify(report));
+  }
+  const report = knownReport();
+  report.domutils.via.push(report.domutils.via[0]);
+  assert.throws(() => verify(report), /Unapproved domutils advisory/);
+});
+
+test("unrelated or unexplained derivative findings remain blocking", () => {
+  const axios = entry("axios", [advisory("GHSA-6746-99mh-37fc", 1254470, "high", ">=1.7.6 <1.21.0", "axios")]);
+  assert.throws(() => verify({ ...knownReport(), axios }), /Unapproved/);
+  const direct = knownReport();
+  direct.cheerio.via.push(advisory("GHSA-new-cheerio", 123, "high", ">=1", "cheerio"));
+  assert.throws(() => verify(direct), /Unexplained/);
+  const cycle = knownReport();
+  cycle["css-select"].via = ["cheerio"];
+  assert.throws(() => verify(cycle), /Unexplained/);
+  const missing = knownReport();
+  delete missing.domutils;
+  assert.throws(() => verify(missing), /Unapproved/);
+  const mixed = knownReport();
+  mixed["cheerio-select"].via.push("axios");
+  assert.throws(() => verify(mixed), /Unexplained/);
+  const vulnerableDependent = { "some-other-package": entry("some-other-package", ["domutils"]) };
+  assert.throws(() => verify({ ...knownReport(), ...vulnerableDependent }), /Unapproved/);
+});
+
+test("lock graph, installation and QA-only dev scope must still coincide", () => {
+  const wrongLock = structuredClone(lock);
+  wrongLock.packages["node_modules/domutils"].version = "3.2.1";
+  assert.throws(() => verify(knownReport(), { ...ctx, lock: wrongLock }), /changed QA lock/);
+  assert.throws(() => verify(knownReport(), {
+    ...ctx, installed: (node) => node.endsWith("/domutils") ? "3.2.1" : ctx.installed(node),
+  }), /changed QA lock/);
+  const alternate = knownReport();
+  alternate.domutils.nodes.push("node_modules/cheerio/node_modules/domutils");
+  assert.throws(() => verify(alternate), /changed QA lock/);
+  const extraCopy = structuredClone(lock);
+  extraCopy.packages["node_modules/cheerio/node_modules/domutils"] = extraCopy.packages["node_modules/domutils"];
+  assert.throws(() => verify(knownReport(), { ...ctx, lock: extraCopy }), /Unexplained/);
+  const badEdge = structuredClone(lock);
+  delete badEdge.packages["node_modules/cheerio"].dependencies.domutils;
+  assert.throws(() => verify(knownReport(), { ...ctx, lock: badEdge }), /Unexplained/);
+  const production = structuredClone(lock);
+  production.packages["node_modules/domutils"].dev = false;
+  assert.throws(() => verify(knownReport(), { ...ctx, lock: production }), /changed QA lock/);
+  for (const changed of [{ name: "production" }, { private: false }, { dependencies: { domutils: "3.2.2" } }]) {
+    assert.throws(() => verify(knownReport(), { ...ctx, manifest: { ...manifest, ...changed } }), /dev-only/);
+  }
+});
+
+test("unknown audit schema, registry/child failure or inconsistent exit status fails closed", () => {
+  const valid = completed(knownReport());
+  for (const change of [
+    { stdout: "{}" }, { stdout: "not JSON" },
+    { stdout: JSON.stringify({ ...JSON.parse(valid.stdout), auditReportVersion: 99 }) },
+    { stdout: JSON.stringify({ ...JSON.parse(valid.stdout), error: { code: "ECONNRESET" } }) },
+    { stderr: "npm error unable to contact registry\n" }, { signal: "SIGTERM" },
+    { error: new Error("ETIMEDOUT") }, { status: 127 },
+    { status: 0 },
+    { stdout: JSON.stringify({ ...JSON.parse(valid.stdout), vulnerabilities: {} }) },
+  ]) {
+    assert.throws(() => parseAudit({ ...valid, ...change }));
+  }
+  assert.throws(() => parseAudit(completed({}, 1)), /exit status/);
+});
