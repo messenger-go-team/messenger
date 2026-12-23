@@ -38,7 +38,7 @@ const reject = (reason) => { throw new Error(reason); };
 const readJSON = (filename) => JSON.parse(fs.readFileSync(filename, "utf8"));
 
 function parseAudit({ error, signal, status, stdout, stderr }) {
-  if (error || signal || ![0, 1].includes(status) || /^npm (?:ERR!|error)\b/im.test(stderr ?? "")) {
+  if (error || signal || ![0, 1].includes(status) || /^npm (?:ERR!|error)(?=\s|$)/im.test(stderr ?? "")) {
     reject("npm audit could not complete normally.");
   }
 
@@ -71,6 +71,34 @@ function parseAudit({ error, signal, status, stdout, stderr }) {
     counts[finding.severity]++;
     counts.total++;
   }
+  // Verify causes for all findings before trusting the totals or npm's exit
+  // status. Otherwise a malformed "low" aggregate could hide a high cause.
+  const validated = new Set();
+  const active = new Set();
+  function verifySeverity(name) {
+    if (validated.has(name)) return;
+    if (active.has(name)) reject("npm audit cause cycle at " + JSON.stringify(name));
+    if (!own(report.vulnerabilities, name)) {
+      reject("npm audit finding references a missing audit cause: " + JSON.stringify(name));
+    }
+    active.add(name);
+    const finding = report.vulnerabilities[name];
+    for (const cause of finding.via) {
+      let causeSeverity;
+      if (typeof cause === "string") {
+        verifySeverity(cause);
+        causeSeverity = report.vulnerabilities[cause].severity;
+      } else {
+        causeSeverity = cause.severity;
+      }
+      if (rank(finding.severity) < rank(causeSeverity)) {
+        reject("npm audit finding understates cause severity: " + JSON.stringify(name));
+      }
+    }
+    active.delete(name);
+    validated.add(name);
+  }
+  for (const [name] of findings) verifySeverity(name);
   if (Object.entries(counts).some(([level, count]) => report.metadata.vulnerabilities[level] !== count)) {
     reject("npm audit findings do not match report totals.");
   }
@@ -152,7 +180,7 @@ function run() {
     reject("Use npm run audit:ci from the Bruno QA package.");
   }
   const result = spawnSync(process.execPath, [
-    cli, "audit", "--json", "--audit-level=moderate",
+    cli, "audit", "--json", "--audit-level=moderate", "--color=false",
     "--include=dev", "--include=optional", "--include=peer",
     "--registry=https://registry.npmjs.org", "--offline=false", "--prefer-online",
   ], { cwd: __dirname, encoding: "utf8", windowsHide: true, timeout: 90000, maxBuffer: 8 * 1024 * 1024 });

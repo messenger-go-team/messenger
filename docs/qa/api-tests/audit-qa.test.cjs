@@ -75,6 +75,27 @@ test("the inherited moderate threshold is unchanged", () => {
   assert.throws(() => parseAudit(completed({ unrelated: moderate }, 0)), /exit status/);
 });
 
+test("a reported low aggregate cannot hide a high advisory with exit 0 or exit 1", () => {
+  const high = advisory("GHSA-low-mask-test", 104, "high", ">=1", "mislabeled");
+  const mislabeled = entry("mislabeled", [high], "low");
+  assert.throws(() => parseAudit(completed({ mislabeled }, 0)), /severity/);
+  assert.throws(() => verify({ ...knownReport(), mislabeled }), /severity/);
+});
+
+test("derivative findings must preserve cause severity and resolve to an acyclic report", () => {
+  const low = entry("low", [advisory("GHSA-test-low", 100, "low", ">=1", "low")], "low");
+  const derived = entry("derived", ["low"], "low");
+  const actual = { low, derived };
+  assert.deepEqual(parseAudit(completed(actual, 0)), actual);
+  const known = knownReport();
+  known.cheerio.severity = "low";
+  assert.throws(() => parseAudit(completed(known)), /severity/);
+
+  assert.throws(() => parseAudit(completed({ derived }, 0)), /missing audit cause/);
+  const cycle = { first: entry("first", ["second"], "low"), second: entry("second", ["first"], "low") };
+  assert.throws(() => parseAudit(completed(cycle, 0)), /cycle/);
+});
+
 test("future, reclassified or altered domutils advisories never inherit the exception", () => {
   for (const change of [
     { url: "https://github.com/advisories/GHSA-dead-beef-safe" },
@@ -103,12 +124,13 @@ test("unrelated or unexplained derivative findings remain blocking", () => {
   assert.throws(() => verify(direct), /Unexplained/);
   const cycle = knownReport();
   cycle["css-select"].via = ["cheerio"];
-  assert.throws(() => verify(cycle), /Unexplained/);
+  assert.throws(() => verify(cycle), /cycle/);
   const missing = knownReport();
   delete missing.domutils;
-  assert.throws(() => verify(missing), /Unapproved/);
+  assert.throws(() => verify(missing), /missing audit cause/);
   const mixed = knownReport();
   mixed["cheerio-select"].via.push("axios");
+  mixed.axios = axios;
   assert.throws(() => verify(mixed), /Unexplained/);
   const vulnerableDependent = { "some-other-package": entry("some-other-package", ["domutils"]) };
   assert.throws(() => verify({ ...knownReport(), ...vulnerableDependent }), /Unapproved/);
@@ -144,7 +166,8 @@ test("unknown audit schema, registry/child failure or inconsistent exit status f
     { stdout: "{}" }, { stdout: "not JSON" },
     { stdout: JSON.stringify({ ...JSON.parse(valid.stdout), auditReportVersion: 99 }) },
     { stdout: JSON.stringify({ ...JSON.parse(valid.stdout), error: { code: "ECONNRESET" } }) },
-    { stderr: "npm error unable to contact registry\n" }, { signal: "SIGTERM" },
+    { stderr: "npm error unable to contact registry\n" },
+    { stderr: "npm ERR! code E503\n" }, { stderr: "npm ERR!" }, { signal: "SIGTERM" },
     { error: new Error("ETIMEDOUT") }, { status: 127 },
     { status: 0 },
     { stdout: JSON.stringify({ ...JSON.parse(valid.stdout), vulnerabilities: {} }) },
