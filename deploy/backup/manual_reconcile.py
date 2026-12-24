@@ -12,6 +12,7 @@ from capture_coordinator import (
     read_journal_entry, shared_lock, validate_plan,
 )
 from docker_stop_authority import ReceiptWriter
+from production_adapter import AdapterError
 from recovery_evidence import Evidence, PinnedContainer
 from runtime_capture import (
     CaptureRuntimeError, NS, PG_GATE, bounded_local, bounded_reader_receipt, exact_original, require,
@@ -27,7 +28,10 @@ WRITER_FENCES = (
     ("unexpected-state", "unexpected original writer state during recovery; recovery remains fenced"),
 )
 STOP_UNRESOLVED = dict(WRITER_FENCES)["unknown-stop"]
+START_UNRESOLVED = dict(WRITER_FENCES)["unknown-start"]
 START_FAILED = "writer START result did not settle or START did not dispatch; inspect evidence and retry"
+PROOF_ERRORS = (AdapterError, CaptureError, OSError, ValueError, subprocess.SubprocessError)
+READINESS_UNCONFIRMED = "read-only readiness unconfirmed"
 
 
 def load_record(plan, journal, now):
@@ -157,12 +161,12 @@ def decide_writer(permission, status):
     return "unexpected-state"
 
 
-def require_no_writer_fences(states):
-    for state, reason in WRITER_FENCES:
-        require(state not in states, reason)
+def writer_fence(states):
+    return next((reason for state, reason in WRITER_FENCES if state in states), None)
 
 
 def restore_writers(docker, plan, writers, permissions, evidence, deadline):
+    """Return the blocking reason, or None after successful restoration."""
     # Reinspect all original IDs once, after the reader boundary. A bad
     # status blocks that exact writer and terminalization, not independent
     # STARTs for peers whose own STOP and START are known.
@@ -182,9 +186,8 @@ def restore_writers(docker, plan, writers, permissions, evidence, deadline):
         # the remaining proof budget. False includes pending/failed writes.
         # A later owner independently verifies the slots at preflight.
         if not started:
-            return False
-    require_no_writer_fences(actions.values())
-    return True
+            return START_FAILED
+    return writer_fence(actions.values())
 
 
 def observe_readiness(docker, record, originals, ingress, postgres, docker_started, deadline):
@@ -206,8 +209,8 @@ def failed_start_diagnostic(docker, record, originals, ingress, postgres, docker
         require(time.monotonic_ns() < deadline, "manual diagnostic budget expired")
         check_inventory(docker, record, originals, ingress, postgres, deadline, writers_running=True)
         ready = observe_readiness(docker, record, originals, ingress, postgres, docker_started, deadline)
-    except (CaptureError, OSError, ValueError, subprocess.SubprocessError):
-        return "read-only readiness unconfirmed"
+    except PROOF_ERRORS:
+        return READINESS_UNCONFIRMED
     elapsed = (ready - record.armed_at_ns) // 1_000_000
     late = str(ready >= record.recovery_deadline_ns).lower()
     return f"read-only readiness 4/4 observed, ready_ms={elapsed}, sla_exceeded={late}"
@@ -225,43 +228,69 @@ def reconcile_locked(docker, plan, journal, *, owner_lock_fd):
     require(isinstance(gate, str) and PG_GATE.fullmatch(gate), "invalid recovery scope PostgreSQL gate")
     stop = {row.id: evidence.stop_state(row.id) for row in originals}
     start = {row.id: evidence.start_state(row.id) for row in originals}
-    readers = tuple(evidence.reader_state(reader) for reader in ("postgres", "archive"))
-    readers_unsent = all(state == "unsent" for state, _ in readers)
-    admitted = evidence.stops_admitted(tuple(stop))
-    if not admitted:
-        # Both locks are held. Neither completed STOPs nor any later
-        # operation can coexist with a genuinely unsealed dispatch batch.
-        require(phase in {"armed", "stopping", "recovering"} and readers_unsent
-                and "settled" not in stop.values()
-                and all(evidence.get("start-" + id_) is None for id_ in start),
-                "STOP batch non-dispatch contradicts the recovery evidence")
-        stop = dict.fromkeys(stop, "unsent")
-    permissions = {id_: writer_permission(stop[id_], state) for id_, state in start.items()}
-    require("conflicting-evidence" not in permissions.values(), WRITER_FENCES[0][1])
-    if phase in {"armed", "stopping"}:
-        require(readers_unsent, "reader evidence contradicts the recovery phase")
-    stops_unsent = all(value == "unsent" for value in stop.values())
-    if phase == "armed":
-        require(not admitted and stops_unsent, "armed phase has a dispatched STOP")
-    # Capture cannot have admitted a reader before *all* STOP receipts were
-    # durable. A live recovery that failed earlier can carry an unresolved
-    # STOP in stopping/recovering, but only with neither reader dispatched.
-    if "unknown-stop" in permissions.values():
-        require(phase in {"stopping", "recovering"} and readers_unsent, STOP_UNRESOLVED)
-    if not readers_unsent or phase in {"capturing", "recovered"}:
-        require(all(state == "settled" for state in stop.values()),
-                "reader phase contradicts writer STOP evidence")
-    if "start-if-stopped" not in permissions.values():
-        require_no_writer_fences(permissions.values())  # no peer can receive START
-    # Local validation holds both locks but is not charged to the independent
-    # Docker/readiness budget. The original outage clock never restarts.
-    docker_started = time.monotonic_ns()
-    deadline = docker_started + MANUAL_BUDGET_NS
-    check_inventory(docker, record, originals, ingress, postgres, deadline)
-    durable_readers = settle_readers(docker, plan, postgres, gate, evidence, deadline=deadline, states=readers)
-    if not restore_writers(docker, plan, originals, permissions, evidence, deadline):
+    # From here all original START slots are verified. Preserve their known
+    # uncertainty even if a later preflight or peer recovery refuses to run.
+    # Do not retry those checks or launch a diagnostic on invalid evidence.
+    prior_unknown_start = "unknown" in start.values()
+    try:
+        readers = tuple(evidence.reader_state(reader) for reader in ("postgres", "archive"))
+        readers_unsent = all(state == "unsent" for state, _ in readers)
+        admitted = evidence.stops_admitted(tuple(stop))
+        if not admitted:
+            # Both locks are held. Neither completed STOPs nor any later
+            # operation can coexist with a genuinely unsealed dispatch batch.
+            require(phase in {"armed", "stopping", "recovering"} and readers_unsent
+                    and "settled" not in stop.values()
+                    and all(evidence.get("start-" + id_) is None for id_ in start),
+                    "STOP batch non-dispatch contradicts the recovery evidence")
+            stop = dict.fromkeys(stop, "unsent")
+        permissions = {id_: writer_permission(stop[id_], state) for id_, state in start.items()}
+        require("conflicting-evidence" not in permissions.values(), WRITER_FENCES[0][1])
+        if phase in {"armed", "stopping"}:
+            require(readers_unsent, "reader evidence contradicts the recovery phase")
+        stops_unsent = all(value == "unsent" for value in stop.values())
+        if phase == "armed":
+            require(not admitted and stops_unsent, "armed phase has a dispatched STOP")
+        # Capture cannot have admitted a reader before *all* STOP receipts were
+        # durable. A live recovery that failed earlier can carry an unresolved
+        # STOP in stopping/recovering, but only with neither reader dispatched.
+        if "unknown-stop" in permissions.values():
+            require(phase in {"stopping", "recovering"} and readers_unsent, STOP_UNRESOLVED)
+        if not readers_unsent or phase in {"capturing", "recovered"}:
+            require(all(state == "settled" for state in stop.values()),
+                    "reader phase contradicts writer STOP evidence")
+        failure = None
+        if "start-if-stopped" not in permissions.values():
+            failure = writer_fence(permissions.values())  # no peer can receive START
+            require(failure in (None, START_UNRESOLVED), failure)
+        # Local validation holds both locks but is not charged to the independent
+        # Docker/readiness budget. The original outage clock never restarts.
+        docker_started = time.monotonic_ns()
+        deadline = docker_started + MANUAL_BUDGET_NS
+        durable_readers = False
+        if failure is None:
+            check_inventory(docker, record, originals, ingress, postgres, deadline)
+            durable_readers = settle_readers(docker, plan, postgres, gate, evidence, deadline=deadline, states=readers)
+            failure = restore_writers(docker, plan, originals, permissions, evidence, deadline)
+        require(failure in (None, START_UNRESOLVED, START_FAILED), failure)
+    except PROOF_ERRORS as exc:
+        if not prior_unknown_start:
+            raise
+        # Same redaction as backup_runtime.error_kind: only exact, internally
+        # authored CaptureRuntimeError messages are safe for the operator.
+        reason = (str(exc) if type(exc) is CaptureRuntimeError
+                  else f"recovery proof could not be verified ({type(exc).__name__})")
+        reason = reason.removesuffix("; recovery remains fenced")
+        raise CaptureRuntimeError(f"{reason}; {START_UNRESOLVED}; {READINESS_UNCONFIRMED}") from exc
+    # Without a legal peer START, skip reader settlement for this diagnostic
+    # only path. With peers, their recovery still required both reader proofs.
+    if failure in (START_UNRESOLVED, START_FAILED):
         diagnostic = failed_start_diagnostic(docker, record, originals, ingress, postgres, docker_started, deadline)
-        raise CaptureRuntimeError(f"{START_FAILED}; {diagnostic}; recovery remains fenced")
+        if failure == START_FAILED and prior_unknown_start:
+            failure = f"{failure}; {START_UNRESOLVED}"
+        fence = "; recovery remains fenced" if failure == START_FAILED else ""
+        raise CaptureRuntimeError(f"{failure}; {diagnostic}{fence}")
+    require(failure is None, failure)
     ready = observe_readiness(docker, record, originals, ingress, postgres, docker_started, deadline)
     require(durable_readers, "writers are ready but durable reader proof is missing")
     late = ready >= record.recovery_deadline_ns

@@ -654,13 +654,20 @@ class TestManualReconcile(unittest.TestCase):
                                  str(self.plan.state_dir), ID, uncertain),
                                 cwd=Path(__file__).parent, check=False, timeout=5)
         self.assertEqual(result.returncode, 23)
-        self.expect_fenced("START requests are unresolved")
+        self.expect_fenced("START requests are unresolved; recovery remains fenced; read-only readiness unconfirmed")
         self.assertEqual(self.docker.start_calls, [{row.id for row in self.authors[1:]}])
         self.assertEqual(self.docker.stopped, {uncertain})
         self.assertEqual(self.state()["phase"], "recovering")
         self.assertNotIn("all-four-ready", self.docker.events)
         self.docker.stopped.remove(uncertain)  # late engine START may have applied
-        self.expect_fenced("START requests are unresolved")
+        self.docker.rollover = True
+        with self.assertRaisesRegex(CaptureRuntimeError, "read-only readiness unconfirmed") as error:
+            reconcile(self.source, ID)
+        self.assertNotIn("ready_ms=", str(error.exception))
+        self.assertEqual(self.docker.events.count("all-four-ready"), 1)
+        self.assertEqual(self.state()["phase"], "recovering")
+        with self.assertRaises(CaptureError):
+            self.ordinary_fence()
         self.assertEqual(len(self.docker.start_calls), 1)
         self.assertEqual(self.evidence.start_state(uncertain), "unknown")
 
@@ -674,8 +681,9 @@ class TestManualReconcile(unittest.TestCase):
             self.evidence.start_intent(target)
         self.docker.pg_settled = True
         with patch("manual_reconcile.ArchiveReader.remove", return_value=False):
-            self.expect_fenced("readers did not both settle")
+            self.expect_fenced("readers did not both settle.*START requests are unresolved.*read-only readiness unconfirmed")
         self.assertFalse(self.docker.start_calls)
+        self.assertNotIn("all-four-ready", self.docker.events)
         self.assertEqual(self.evidence.reader_state("postgres"), ("settled", EXEC))
         self.assertEqual(self.evidence.reader_state("archive"), ("unknown", ARCHIVE))
         with patch("manual_reconcile.ArchiveReader.remove", return_value=True) as remove:
@@ -695,8 +703,9 @@ class TestManualReconcile(unittest.TestCase):
         unknown_start = self.authors[0].id
         self.docker.stopped.add(uncertain_stop)
         self.evidence.start_intent(unknown_start)
-        self.expect_fenced("STOP requests are unresolved")
+        self.expect_fenced("STOP requests are unresolved.*START requests are unresolved.*read-only readiness unconfirmed")
         self.assertEqual(self.docker.start_calls, [{row.id for row in self.authors[1:3]}])
+        self.assertNotIn("all-four-ready", self.docker.events)
         self.assertEqual(self.docker.stopped, {uncertain_stop, unknown_start})
         self.assertEqual(self.state()["phase"], "recovering")
 
@@ -772,7 +781,7 @@ class TestManualReconcile(unittest.TestCase):
         self.stops(count=3)
         uncertain = self.authors[3].id
         self.evidence.start_intent(uncertain)
-        self.expect_fenced("armed phase has a dispatched STOP")
+        self.expect_fenced("armed phase has a dispatched STOP.*START requests are unresolved.*read-only readiness unconfirmed")
         self.assertFalse(self.docker.start_calls)
         self.assertFalse(self.docker.events)
 
@@ -1384,6 +1393,22 @@ class TestManualReconcile(unittest.TestCase):
     def test_real_cli_applied_start_with_lost_reply_has_readonly_readiness_diagnostic(self):
         self.assert_private_cli_recovery(blocked=False, lost_start_response=True)
 
+    @unittest.skipIf(os.geteuid() == 0, "source CLI deliberately requires nonroot")
+    def test_real_cli_takeover_restores_three_safe_peers_then_observes_readiness(self):
+        self.assert_private_cli_recovery(blocked=False, prior_start_unresolved=True)
+
+    @unittest.skipIf(os.geteuid() == 0, "source CLI deliberately requires nonroot")
+    def test_real_cli_takeover_incomplete_diagnostic_inventory_reports_unconfirmed(self):
+        self.assert_private_cli_recovery(blocked=False, prior_start_unresolved=True,
+                                         incomplete_diagnostic_inspect=True)
+
+    @unittest.skipIf(os.geteuid() == 0, "source CLI deliberately requires nonroot")
+    def test_real_cli_takeover_incomplete_preflight_reports_unconfirmed_without_retry(self):
+        for fault in ("inventory", "peers"):
+            with self.subTest(fault=fault):
+                self.assert_private_cli_recovery(blocked=False, prior_start_unresolved=True,
+                                                 incomplete_before_start=fault)
+
     def runbook_cohort(self):
         required = {
             "backup_runtime.py", "capture_coordinator.py", "runtime_capture.py",
@@ -1481,7 +1506,8 @@ class TestManualReconcile(unittest.TestCase):
                                     archive_revoke=False, installation=None, previous_install=None,
                                     start_fault=None, receipt_fault=None, intent_stall=None,
                                     post_start_sync=False, pg_receipt_shortage=False,
-                                    lost_start_response=False):
+                                    lost_start_response=False, prior_start_unresolved=False,
+                                    incomplete_diagnostic_inspect=False, incomplete_before_start=None):
         # No Docker daemon, system daemon, credentials or application services.
         root = Path(tempfile.mkdtemp(prefix="cli-", dir=self.root))
         paths = Paths(root)
@@ -1499,7 +1525,15 @@ args = sys.argv[3:]
 if args[0:2] == ["container", "ls"]:
     print("\\n".join(rows))
 elif args[0:3] == ["container", "inspect", "--format"]:
-    for cid in args[4:]:
+    targets = args[4:]
+    with (root / "inspect-calls").open("a") as out:
+        out.write(str(len(targets)) + "\\n")
+    fault = root / "incomplete-inspect"
+    if fault.exists() and fault.read_text() in ("", "inventory" if len(targets) == 7 else "peers"):
+        assert len(targets) > 1
+        targets = targets[:1]
+        (root / "incomplete-inspect-observed").touch()
+    for cid in targets:
         project, service, image, ip = rows[cid]
         if "StartedAt" in args[3]:
             print(cid, "2026-12-22T11:30:10Z", 301 + int(cid, 16))
@@ -1588,7 +1622,8 @@ else:
                 evidence.reader_intent("archive", ARCHIVE)
             elif start_fault is None and intent_stall is None and not post_start_sync:
                 attempt = evidence.start_intent(previous.id)
-                evidence.start_done(previous.id, attempt)
+                if not prior_start_unresolved:
+                    evidence.start_done(previous.id, attempt)
             for row in (*missing, *((previous,) if blocked else ())):
                 (root / row.id).touch(mode=0o600)
         partial = plan.staging_dir / "postgres.dump"
@@ -1724,9 +1759,37 @@ with patch.object(ReceiptWriter, "arm", side_effect=unavailable_once):
                 self.assertEqual(subprocess.run(maintenance, capture_output=True, timeout=8).returncode, 1)
                 self.assertEqual(last.read_bytes(), b"previous-good-point\n")
                 self.assertFalse(tuple(paths.job.outbox.iterdir()))
-            if lost_start_response:
-                failed = missing[0].id
-                (root / "lost-start-response").write_text(failed)
+            if lost_start_response or prior_start_unresolved:
+                failed = missing[0].id if lost_start_response else previous.id
+                if lost_start_response:
+                    (root / "lost-start-response").write_text(failed)
+                original_journal = record.state_file.read_bytes()
+                if incomplete_before_start:
+                    self.assertTrue(prior_start_unresolved)
+                    fault = root / "incomplete-inspect"
+                    fault.write_text(incomplete_before_start)
+                    refused = subprocess.run(command, capture_output=True, text=True, timeout=8)
+                    self.assertEqual(refused.returncode, 1, refused.stderr)
+                    self.assertFalse(refused.stdout)
+                    self.assertIn("START requests are unresolved", refused.stderr)
+                    self.assertIn("read-only readiness unconfirmed", refused.stderr)
+                    self.assertNotIn("ready_ms=", refused.stderr)
+                    self.assertNotIn("sla_exceeded=", refused.stderr)
+                    self.assertTrue((root / "incomplete-inspect-observed").exists())
+                    expected = ["7"] if incomplete_before_start == "inventory" else ["7", "4"]
+                    self.assertEqual((root / "inspect-calls").read_text().splitlines(), expected)
+                    self.assertFalse((root / "start-calls").exists())
+                    self.assertFalse((root / "ready-calls").exists())
+                    self.assertFalse((root / "pg-commands").exists())
+                    self.assertTrue(all((root / row.id).exists() for row in missing))
+                    self.assertEqual(evidence.start_state(failed), "unknown")
+                    self.assertTrue(all(evidence.start_state(row.id) == "unsent" for row in missing))
+                    self.assertEqual(record.state_file.read_bytes(), original_journal)
+                    self.assertEqual(subprocess.run(maintenance, capture_output=True, timeout=8).returncode, 1)
+                    self.assertEqual(last.read_bytes(), b"previous-good-point\n")
+                    self.assertEqual(partial.read_bytes(), b"partial database bytes")
+                    self.assertFalse(tuple(paths.job.outbox.iterdir()))
+                    fault.unlink()  # a later owner may retry preflight, not unknown START
                 refused = subprocess.run(command, capture_output=True, text=True, timeout=12)
                 self.assertEqual(refused.returncode, 1, refused.stderr)
                 self.assertTrue(all(not (root / row.id).exists() for row in self.authors))
@@ -1737,7 +1800,8 @@ with patch.object(ReceiptWriter, "arm", side_effect=unavailable_once):
                                       [row.id for row in missing])
                 self.assertTrue((root / "ready-calls").exists(), refused.stderr)
                 self.assertEqual(len(set((root / "ready-calls").read_text().splitlines())), 4)
-                self.assertIn("START result did not settle", refused.stderr)
+                reason = "START result did not settle" if lost_start_response else "START requests are unresolved"
+                self.assertIn(reason, refused.stderr)
                 self.assertIn("read-only readiness 4/4", refused.stderr)
                 observed = re.search(r"ready_ms=(\d+), sla_exceeded=false", refused.stderr)
                 self.assertIsNotNone(observed, refused.stderr)
@@ -1748,9 +1812,30 @@ with patch.object(ReceiptWriter, "arm", side_effect=unavailable_once):
                     self.assertEqual(entry["phase"], "recovering")
                     self.assertNotIn("ready_ns", entry)
                 self.assertEqual(subprocess.run(maintenance, capture_output=True, timeout=8).returncode, 1)
+                ready_log = root / "ready-calls"
+                probes_before = ready_log.read_text().splitlines()
+                if incomplete_diagnostic_inspect:
+                    (root / "incomplete-inspect").touch()
                 again = subprocess.run(command, capture_output=True, text=True, timeout=8)
                 self.assertEqual(again.returncode, 1, again.stderr)
+                self.assertFalse(again.stdout)
                 self.assertIn("START requests are unresolved", again.stderr)
+                if incomplete_diagnostic_inspect:
+                    # Docker exits 0 but cannot prove the complete pinned scope.
+                    self.assertTrue((root / "incomplete-inspect-observed").exists())
+                    self.assertIn("read-only readiness unconfirmed", again.stderr)
+                    self.assertNotIn("ready_ms=", again.stderr)
+                    self.assertNotIn("sla_exceeded=", again.stderr)
+                    self.assertEqual(ready_log.read_text().splitlines(), probes_before)
+                else:
+                    observed_again = re.search(r"read-only readiness 4/4 observed, ready_ms=(\d+), sla_exceeded=false",
+                                               again.stderr)
+                    self.assertIsNotNone(observed_again, again.stderr)
+                    self.assertGreaterEqual(int(observed_again.group(1)), int(observed.group(1)))
+                    self.assertCountEqual(ready_log.read_text().splitlines()[len(probes_before):], probes_before)
+                self.assertEqual(evidence.start_state(failed), "unknown")
+                self.assertEqual(record.state_file.read_bytes(), original_journal)
+                self.assertEqual(subprocess.run(maintenance, capture_output=True, timeout=8).returncode, 1)
                 self.assertCountEqual((root / "start-calls").read_text().splitlines(),
                                       [row.id for row in missing])
                 self.assertEqual(last.read_bytes(), b"previous-good-point\n")
