@@ -61,6 +61,14 @@ function responseSchema(api, route, method, status) {
 }
 function validateResponse(api, route, method, status, body, headers = {}, options = {}) {
   const { response, validate } = responseSchema(api, route, method, status);
+  if (api === "auth" && (route === "/contacts" || route === "/contacts/{contact_id}")) {
+    for (const [name, rawHeader] of Object.entries(response.headers ?? {})) {
+      const header = resolve(specs.auth, rawHeader);
+      const value = headers[name.toLowerCase()];
+      if (value === undefined && !header.required) continue;
+      assert.ok(ajv.validate(header.schema, value), name + " does not match the contacts response contract");
+    }
+  }
   if (status === 204) {
     assert.equal(body, "", "204 must have no JSON body");
     return;
@@ -87,12 +95,8 @@ function validateResponse(api, route, method, status, body, headers = {}, option
   if (api === "auth" && route === "/contacts" && method === "get" && Number(status) === 200) {
     // Headers and body are separate in OpenAPI. Enforce the marker-dependent
     // rule on the full wire response, even when the contact list is empty.
-    const cacheControl = headers["cache-control"];
     if (body.origins_included === true) {
-      assert.equal(cacheControl, "private, no-store", "expanded contacts must be private and not stored");
-    } else {
-      assert.ok(cacheControl === "no-store" || cacheControl === "private, no-store",
-        "legacy contacts must not be stored");
+      assert.equal(headers["cache-control"], "private, no-store", "expanded contacts must be private and not stored");
     }
   }
   if (api === "history" && route === "/chats/{chat_id}/messages/{message_id}/context"

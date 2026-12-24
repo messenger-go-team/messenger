@@ -147,9 +147,6 @@ for (const route of ["/contacts/{contact_id}", "/auth/privacy/blocks/{user_id}"]
   examples(spec.paths[route].parameters[0].schema, [a, a.toUpperCase()], malformedIDs);
 }
 const legacy = { contacts: [user] };
-const liveHeader = specs.auth.paths["/contacts"].get.responses["200"].headers["Cache-Control"];
-assert.equal(liveHeader.required, true);
-assert.deepEqual(liveHeader.schema, { type: "string", enum: ["no-store", "private, no-store"] });
 const liveContacts = (body, cacheControl) => validateResponse("auth", "/contacts", "get", 200, body, {
   "content-type": "application/json",
   ...(cacheControl === undefined ? {} : { "cache-control": cacheControl }),
@@ -166,7 +163,7 @@ liveContacts({
 }, "private, no-store");
 for (const body of [expanded, expandedEmpty]) {
   for (const cache of [undefined, "no-store", "public"]) {
-    assert.throws(() => liveContacts(body, cache), /expanded contacts must be private and not stored/);
+    assert.throws(() => liveContacts(body, cache), /Cache-Control|expanded contacts must be private and not stored/);
   }
 }
 for (const id of malformedIDs) {
@@ -178,8 +175,53 @@ for (const id of malformedIDs) {
 }
 assert.throws(() => liveContacts({ contacts: [{ ...user, origin: "manual" }] }, "private, no-store"),
   /OpenAPI response mismatch/);
-validateResponse("auth", "/contacts/{contact_id}", "put", 204, "", {});
-validateResponse("auth", "/contacts/{contact_id}", "delete", 204, "", {});
+for (const cache of [undefined, "public"]) {
+  assert.throws(() => liveContacts(legacy, cache), /Cache-Control/);
+}
+for (const id of malformedIDs) {
+  assert.throws(() => liveContacts({ contacts: [{ ...user, id }] }, "no-store"), /OpenAPI response mismatch/);
+}
+
+const liveContactCases = [
+  ["get", "/contacts", [[401, "unauthorized"], [422, "validation_error"], [500, "internal_error"]]],
+  ["put", "/contacts/{contact_id}", [[204], [401, "unauthorized"], [404, "user_not_found"],
+    [422, "validation_error"], [500, "internal_error"]]],
+  ["delete", "/contacts/{contact_id}", [[204], [401, "unauthorized"], [422, "validation_error"],
+    [500, "internal_error"]]],
+];
+for (const [method, route, statuses] of liveContactCases) {
+  for (const [status, code] of statuses) {
+    const body = code ? { code, message: "Тестовый ответ" } : "";
+    const headers = {
+      ...(code ? { "content-type": "application/json" } : {}),
+      ...(status === 401 ? { "www-authenticate": "Bearer" } : {}),
+      "cache-control": "private, no-store",
+    };
+    const check = (changedBody = body, changedHeaders = headers) =>
+      validateResponse("auth", route, method, status, changedBody, changedHeaders);
+    check();
+    const legacyCache = { ...headers, "cache-control": "no-store" };
+    if (method === "get" && status === 422) {
+      assert.throws(() => check(body, legacyCache), /Cache-Control/);
+    } else {
+      check(body, legacyCache);
+    }
+    for (const invalid of [undefined, "public"]) {
+      assert.throws(() => check(body, { ...headers, "cache-control": invalid }), /Cache-Control/);
+    }
+    if (status === 401) {
+      for (const invalid of [undefined, "Basic"]) {
+        assert.throws(() => check(body, { ...headers, "www-authenticate": invalid }), /WWW-Authenticate/);
+      }
+    }
+    if (code) {
+      const wrongCode = code === "unauthorized" ? "validation_error" : "unauthorized";
+      assert.throws(() => check({ ...body, code: wrongCode }), /OpenAPI response mismatch/);
+    } else {
+      assert.throws(() => check({ unexpected: true }), /204 must have no JSON body/);
+    }
+  }
+}
 examples(json(response(get, "200")), [
   legacy, { contacts: [] }, { contacts: [], origins_included: true },
   { contacts: [{ ...user, origin: "manual" }], origins_included: true },

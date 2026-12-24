@@ -273,7 +273,8 @@ func TestDirectoryIntegration(t *testing.T) {
 		for _, malformed := range []string{"include_origin", "include_origin=", "include_origin=TRUE",
 			"include_origin=false", "include_origin=%ZZ", "include_origin=true&%69nclude_origin=true"} {
 			data := status("GET", "/contacts?"+malformed, bobJWT, "", 422)
-			if !strings.Contains(string(data), `"field":"include_origin"`) {
+			if !strings.Contains(string(data), `"code":"validation_error"`) ||
+				!strings.Contains(string(data), `"field":"include_origin"`) {
 				t.Fatalf("wrong validation field: %s", data)
 			}
 		}
@@ -313,6 +314,32 @@ func TestDirectoryIntegration(t *testing.T) {
 		status("DELETE", "/contacts/"+bob.ID, peerJWT, "", 204)
 		if got := summaries(status("GET", "/contacts", peerJWT, "", 200), "contacts"); len(got) != 0 {
 			t.Fatal("auto contact was not deleted")
+		}
+	})
+	t.Run("storage failure preserves the contact response contract", func(t *testing.T) {
+		// Move only this fixture's table out of the way; the real handlers
+		// must hide the PostgreSQL error without reporting success.
+		if _, err := db.Exec(`ALTER TABLE auth.contacts RENAME TO contacts_fixture_unavailable`); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if _, err := db.Exec(`ALTER TABLE auth.contacts_fixture_unavailable RENAME TO contacts`); err != nil {
+				t.Error(err)
+			}
+		})
+		for _, tc := range []struct{ method, path string }{
+			{"GET", "/contacts?include_origin=true"},
+			{"GET", "/contacts"},
+			{"PUT", "/contacts/" + bob.ID},
+			{"DELETE", "/contacts/" + bob.ID},
+		} {
+			data := status(tc.method, tc.path, aliceJWT, "", 500)
+			var body map[string]any
+			if err := json.Unmarshal(data, &body); err != nil || len(body) != 3 ||
+				body["code"] != "internal_error" || body["message"] != "Внутренняя ошибка сервера." ||
+				body["request_id"] == "" || body["request_id"] == nil {
+				t.Fatalf("unexpected failure for %s %s: %s (%v)", tc.method, tc.path, data, err)
+			}
 		}
 	})
 	t.Run("concurrent puts create one directed row", func(t *testing.T) {

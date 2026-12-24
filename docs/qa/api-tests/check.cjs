@@ -83,7 +83,11 @@ for (const [api, spec] of Object.entries(specs))
           api === "auth" && method === "get" && route === "/internal/users" && status === "500"
             ? "TestInternalUsernameLookupFailure"
             : undefined;
-        const goFailure = goAvatarFailure || goInternalFailure;
+        const goContactFailure =
+          api === "auth" && ["/contacts", "/contacts/{contact_id}"].includes(route) && status === "500"
+            ? "TestDirectoryIntegration"
+            : undefined;
+        const goFailure = goAvatarFailure || goInternalFailure || goContactFailure;
         if (goFailure) {
           const { validate } = responseSchema(api, route, method, status);
           assert.ok(validate, "missing response schema for " + goFailure);
@@ -245,9 +249,9 @@ for (const mutation of [
   assert.throws(() =>
     validateResponse("auth", "/me", "get", 200, mutation, headers),
   );
-validateResponse("auth", "/contacts/{contact_id}", "put", 204, "");
+validateResponse("auth", "/contacts/{contact_id}", "put", 204, "", { "cache-control": "no-store" });
 assert.throws(() =>
-  validateResponse("auth", "/contacts/{contact_id}", "put", 204, {}),
+  validateResponse("auth", "/contacts/{contact_id}", "put", 204, {}, { "cache-control": "no-store" }),
 );
 const token = {
   token_type: "Bearer",
