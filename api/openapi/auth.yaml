@@ -390,40 +390,42 @@ paths:
       operationId: listContacts
       summary: Получить контакты текущего пользователя
       description: >-
-        Возвращает весь односторонний список пользователя из access JWT,
-        без пагинации. Сортировка по возрастанию ASCII lower-case username;
-        в ответе сохраняется исходное написание. Принадлежность к контактам
-        определяется по id, отдельное поле is_contact не требуется.
+        Возвращает весь односторонний список владельца из access JWT,
+        без пагинации, по ASCII lower-case username. Без параметра нельзя
+        получить поля origin и origins_included. При include_origin=true
+        новый сервер возвращает origin для каждого контакта и
+        origins_included=true, в том числе для пустого списка. Старый сервер
+        игнорирует параметр и возвращает прежнюю форму без маркера.
       security:
         - accessToken: []
+      parameters:
+        - name: include_origin
+          in: query
+          required: false
+          description: При наличии требуется единственное точное строковое значение true.
+          schema:
+            type: string
+            const: 'true'
       responses:
         '200':
-          description: Список контактов.
+          description: >-
+            Ответ не кэшируется. Расширенная форма требует private, no-store;
+            legacy-форма на прежнем сервере может иметь no-store.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store, 'private, no-store']
           content:
             application/json:
               schema:
-                type: object
-                required: [contacts]
-                properties:
-                  contacts:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/UserSummary'
-              examples:
-                contacts:
-                  summary: Контакты отсортированы без учёта регистра
-                  value:
-                    contacts:
-                      - id: 23968cc7-c30c-47b0-a741-6b81249aa5e7
-                        username: Alice_1
-                      - id: 8f4f2c3a-9ad8-4c6a-8f90-3d24b54a21a0
-                        username: bob_2
-                empty:
-                  summary: Список контактов пуст
-                  value:
-                    contacts: []
+                oneOf:
+                  - $ref: '#/components/schemas/ContactsLegacy'
+                  - $ref: '#/components/schemas/ContactsWithOrigin'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
 
   /contacts/{contact_id}:
     parameters:
@@ -440,14 +442,15 @@ paths:
       summary: Добавить пользователя в контакты
       description: >-
         Добавляет контакт только в список пользователя из access JWT;
-        обратная запись не создаётся. Повторное добавление не создаёт дубликат.
+        обратная запись не создаётся. Явное добавление создаёт manual или
+        повышает auto до manual. Повторное добавление manual не меняет запись.
         Несуществующий пользователь даёт 404, собственный contact_id или
         некорректный UUID дают 422. Контакты не определяют права на чат.
       security:
         - accessToken: []
       responses:
         '204':
-          description: Контакт добавлен или уже существовал.
+          description: Ручной контакт создан, повышен или уже существовал.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -689,6 +692,44 @@ components:
           type: [string, 'null']
           format: uuid
           description: Текущая версия фото. Null означает отсутствие фото.
+    ContactsLegacy:
+      type: object
+      additionalProperties: false
+      required: [contacts]
+      properties:
+        contacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserSummary'
+    ContactWithOrigin:
+      type: object
+      additionalProperties: false
+      required: [id, username, origin]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        avatar_version:
+          type: [string, 'null']
+          format: uuid
+          description: Текущая версия фото. Null означает отсутствие фото.
+        origin:
+          type: string
+          enum: [manual, auto]
+    ContactsWithOrigin:
+      type: object
+      additionalProperties: false
+      required: [contacts, origins_included]
+      properties:
+        contacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContactWithOrigin'
+        origins_included:
+          type: boolean
+          const: true
     ApiError:
       type: object
       additionalProperties: false

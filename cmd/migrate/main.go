@@ -209,8 +209,8 @@ func migrateService(service, direction string, steps int, config databaseConfig)
 	}
 
 	migrationDriver := migratedb.Driver(driver)
-	if direction == directionUp && service == "history" {
-		migrationDriver = &historyUpDriver{Driver: driver}
+	if direction == directionUp {
+		migrationDriver = &checkedUpDriver{Driver: driver, service: service}
 	}
 	if direction == directionDown || direction == "check-down" {
 		migrationDriver = &checkedDownDriver{Driver: driver, source: sourceDriver, steps: steps, database: database, service: service}
@@ -301,6 +301,15 @@ func (d *checkedDownDriver) check() error {
 			}
 			if exists {
 				return errors.New("messages without text prevent rollback")
+			}
+		}
+		if d.service == "auth" && version == 4 {
+			var exists bool
+			if err := d.database.QueryRow(`SELECT EXISTS (SELECT FROM auth.contacts WHERE origin <> 'manual')`).Scan(&exists); err != nil {
+				return fmt.Errorf("check automatic contacts before rollback: %w", err)
+			}
+			if exists {
+				return errors.New("automatic contacts prevent Auth v4 downgrade")
 			}
 		}
 		if d.service == "history" && version == 5 {
@@ -395,11 +404,21 @@ func (d *checkedDownDriver) check() error {
 
 // Known lock refusals occur before any DDL. golang-migrate already
 // marked the target version dirty; restore the known previous clean version.
-type historyUpDriver struct{ migratedb.Driver }
+type checkedUpDriver struct {
+	migratedb.Driver
+	service string
+}
 
-func (d *historyUpDriver) Run(body io.Reader) error {
+func (d *checkedUpDriver) Run(body io.Reader) error {
 	err := d.Driver.Run(body)
-	switch migrationSQLState(err) {
+	code := migrationSQLState(err)
+	if d.service == "auth" && code == "P0271" {
+		return restoreVetoedVersion(d.Driver, err, 4, 3)
+	}
+	if d.service != "history" {
+		return err
+	}
+	switch code {
 	case "P0252":
 		return restoreVetoedVersion(d.Driver, err, 9, 8)
 	case "P0254":
@@ -417,15 +436,19 @@ func (d *historyUpDriver) Run(body io.Reader) error {
 }
 
 // Run restores the previous clean version only for explicit, transactional
-// History rollback vetoes. A writer can commit after preflight but before the SQL
+// rollback vetoes. A writer can commit after preflight but before the SQL
 // obtains its table lock. The migrate advisory lock is still held here.
 func (d *checkedDownDriver) Run(body io.Reader) error {
 	err := d.Driver.Run(body)
+	code := migrationSQLState(err)
+	if d.service == "auth" && (code == "P0272" || code == "P0273") {
+		return restoreVetoedVersion(d.Driver, err, 3, 4)
+	}
 	if d.service != "history" {
 		return err
 	}
 	var vetoedVersion int
-	switch migrationSQLState(err) {
+	switch code {
 	case "P0248":
 		vetoedVersion = 5
 	case "P0250":

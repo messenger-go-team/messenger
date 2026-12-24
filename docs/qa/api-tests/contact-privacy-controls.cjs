@@ -95,7 +95,10 @@ for (const [route, pathItem] of Object.entries(spec.paths)) {
       const ref = current.headers["Cache-Control"].$ref;
       const header = resolve(planned, ref);
       assert.equal(header.required, true);
-      const legacyStatus = livePath?.[method]?.responses[status] !== undefined
+      // Invalid include_origin is new in #322: old Auth ignored the
+      // parameter and never returned 422 from GET /contacts.
+      const legacyStatus = (livePath?.[method]?.responses[status] !== undefined
+        && !(op === get && status === "422"))
         || (legacyContactOperations.includes(op) && status === "500");
       assert.deepEqual(header.schema, legacyStatus
         ? { type: "string", enum: ["no-store", "private, no-store"] }
@@ -145,6 +148,10 @@ for (const route of ["/contacts/{contact_id}", "/auth/privacy/blocks/{user_id}"]
 }
 const legacy = { contacts: [user] };
 validateResponse("auth", "/contacts", "get", 200, legacy, { "content-type": "application/json" });
+validateResponse("auth", "/contacts", "get", 200,
+  { contacts: [{ ...user, origin: "manual" }], origins_included: true }, { "content-type": "application/json" });
+validateResponse("auth", "/contacts", "get", 200,
+  { contacts: [], origins_included: true }, { "content-type": "application/json" });
 validateResponse("auth", "/contacts/{contact_id}", "put", 204, "", {});
 validateResponse("auth", "/contacts/{contact_id}", "delete", 204, "", {});
 assert.throws(() => validateResponse("auth", "/contacts", "get", 200,

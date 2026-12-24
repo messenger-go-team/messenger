@@ -92,8 +92,13 @@ func TestDirectoryIntegration(t *testing.T) {
 		if code != want {
 			t.Fatalf("%s %s status=%d want=%d body=%s", method, path, code, want, data)
 		}
-		if headers.Get("Cache-Control") != "no-store" || headers.Get("X-Request-ID") == "" {
-			t.Fatal("missing response headers")
+		cache := headers.Get("Cache-Control")
+		contacts := path == "/contacts" || strings.HasPrefix(path, "/contacts?") || strings.HasPrefix(path, "/contacts/")
+		if headers.Get("X-Request-ID") == "" ||
+			(contacts && want != 401 && cache != "private, no-store") ||
+			(contacts && want == 401 && cache != "private, no-store" && cache != "no-store") ||
+			(!contacts && cache != "no-store") {
+			t.Fatalf("unexpected %s response headers: %v", path, headers)
 		}
 		if want == 204 && len(data) != 0 {
 			t.Fatal("204 response must be empty")
@@ -225,6 +230,90 @@ func TestDirectoryIntegration(t *testing.T) {
 		}
 		status("DELETE", "/contacts/"+zed.ID, aliceJWT, "", 204)
 		status("DELETE", "/contacts/"+zed.ID, aliceJWT, "", 204)
+	})
+	t.Run("contact origins are opt-in and explicit PUT promotes without rewriting a repeat", func(t *testing.T) {
+		peer := seed("Origin_1")
+		// Simulates existing auto data, not an enabled auto-add operation.
+		if _, err := db.Exec(`INSERT INTO auth.contacts(user_id, contact_id, origin, created_at)
+            VALUES($1,$2,'auto','2026-01-02T03:04:05Z'),($2,$1,'manual','2026-01-02T03:04:05Z')`, bob.ID, peer.ID); err != nil {
+			t.Fatal(err)
+		}
+		const query = "/contacts?include_origin=true"
+		type wire struct {
+			Contacts []auth.Contact `json:"contacts"`
+			Marked   bool           `json:"origins_included"`
+		}
+		expanded := func(path, token string, want []auth.ContactOrigin) {
+			t.Helper()
+			data := status("GET", path, token, "", 200)
+			var body wire
+			var keys map[string]json.RawMessage
+			if err := json.Unmarshal(data, &body); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(data, &keys); err != nil {
+				t.Fatal(err)
+			}
+			if !body.Marked || body.Contacts == nil || len(body.Contacts) != len(want) || len(keys) != 2 {
+				t.Fatalf("wrong expanded projection: %s", data)
+			}
+			for i, origin := range want {
+				if body.Contacts[i].Origin != origin || body.Contacts[i].ID != peer.ID {
+					t.Fatalf("wrong contact: %s", data)
+				}
+			}
+		}
+		emptyJWT := directoryTestJWT(t, secret, zed.ID, time.Now().Add(time.Minute))
+		expanded(query+"&user_id="+bob.ID, emptyJWT, nil)
+		expanded("/contacts?%69nclude_origin=tr%75e", bobJWT, []auth.ContactOrigin{auth.ContactAuto})
+		got := summaries(status("GET", "/contacts?legacy=%ZZ", bobJWT, "", 200), "contacts")
+		if len(got) != 1 || got[0].ID != peer.ID {
+			t.Fatalf("legacy projection changed: %v", got)
+		}
+		for _, malformed := range []string{"include_origin", "include_origin=", "include_origin=TRUE",
+			"include_origin=false", "include_origin=%ZZ", "include_origin=true&%69nclude_origin=true"} {
+			data := status("GET", "/contacts?"+malformed, bobJWT, "", 422)
+			if !strings.Contains(string(data), `"field":"include_origin"`) {
+				t.Fatalf("wrong validation field: %s", data)
+			}
+		}
+		status("GET", query, "", "", 401)
+		status("PUT", "/contacts/"+peer.ID, bobJWT, `{"origin":"auto","user_id":"`+alice.ID+`"}`, 204)
+		expanded(query, bobJWT, []auth.ContactOrigin{auth.ContactManual})
+		inspect := func() (string, bool) {
+			t.Helper()
+			var version string
+			var preserved bool
+			if err := db.QueryRow(`SELECT xmin::text, created_at='2026-01-02T03:04:05Z'
+                FROM auth.contacts WHERE user_id=$1 AND contact_id=$2`, bob.ID, peer.ID).Scan(&version, &preserved); err != nil {
+				t.Fatal(err)
+			}
+			return version, preserved
+		}
+		before, preserved := inspect()
+		status("PUT", "/contacts/"+peer.ID, bobJWT, "", 204)
+		after, stillPreserved := inspect()
+		if !preserved || !stillPreserved || before != after {
+			t.Fatal("promotion or retry changed creation time or rewrote manual")
+		}
+		status("DELETE", "/contacts/"+peer.ID, aliceJWT, "", 204) // wrong owner
+		expanded(query, bobJWT, []auth.ContactOrigin{auth.ContactManual})
+		status("DELETE", "/contacts/"+peer.ID, bobJWT, "", 204)
+		status("DELETE", "/contacts/"+peer.ID, bobJWT, "", 204)
+		expanded(query, bobJWT, nil)
+		peerJWT := directoryTestJWT(t, secret, peer.ID, time.Now().Add(time.Minute))
+		reverse := summaries(status("GET", "/contacts", peerJWT, "", 200), "contacts")
+		if len(reverse) != 1 || reverse[0].ID != bob.ID {
+			t.Fatal("deletion changed reverse contact")
+		}
+		if _, err := db.Exec(`UPDATE auth.contacts SET origin='auto' WHERE user_id=$1 AND contact_id=$2`,
+			peer.ID, bob.ID); err != nil {
+			t.Fatal(err)
+		}
+		status("DELETE", "/contacts/"+bob.ID, peerJWT, "", 204)
+		if got := summaries(status("GET", "/contacts", peerJWT, "", 200), "contacts"); len(got) != 0 {
+			t.Fatal("auto contact was not deleted")
+		}
 	})
 	t.Run("concurrent puts create one directed row", func(t *testing.T) {
 		start := make(chan struct{})

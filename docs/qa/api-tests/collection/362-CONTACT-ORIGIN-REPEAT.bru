@@ -1,0 +1,25 @@
+meta {
+  name: CONTACT-ORIGIN-REPEAT
+  type: http
+  seq: 362
+}
+
+get {
+  url: {{baseUrl}}/contacts?include_origin=true&include_origin=true
+  body: none
+  auth: none
+}
+
+settings {
+  followRedirects: false
+}
+
+script:pre-request {
+  const { prepare } = require("./support.cjs");
+  await prepare("CONTACT-ORIGIN-REPEAT", bru, req);
+}
+
+tests {
+  const { verify } = require("./support.cjs");
+  verify("CONTACT-ORIGIN-REPEAT", bru, req, res, test, expect);
+}
