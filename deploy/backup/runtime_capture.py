@@ -5,8 +5,10 @@ a private Unix socket; loss of that caller cannot kill Docker CLI work or
 release the deployment lock. No start is issued after an ambiguous STOP.
 """
 from collections import Counter
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import NamedTuple
 import errno
 import ipaddress
 import json
@@ -27,12 +29,15 @@ from capture_coordinator import (
     shared_lock, validate_plan, valid_backup_id,
 )
 from capture_staging import StageChannel
-from docker_stop_authority import StopAuthority, StopAuthorityError, dispatch_when_ready
+from docker_stop_authority import (
+    ReceiptWriter, STOP_RECEIPT_WAIT_NS, StopAuthority, StopAuthorityError, dispatch_when_ready,
+)
 from postgres_generation import (
     INSIDE_FUNCTION, INSIDE_ID, INSIDE_PROBE, INSPECT_FORMAT as PG_INSPECT_FORMAT,
     PostgresGeneration, certifies_restart, parse_host as parse_postgres_host,
 )
 from postgres_reader import PostgresReader, SETTLED
+from recovery_evidence import Evidence, RECOVERY_SLOTS
 from production_adapter import CONTAINER_FORMAT, VOLUME_FORMAT, FULL_ID, IMAGE_ID, parse_container_inspect, parse_volume_inspect
 
 
@@ -67,18 +72,38 @@ PG_TIMEOUT_PROBE = PG_RUNNER + "pg_run 3 /bin/sh -ec 'printf \"tiding-direct-pg-
 # reflects a signal. If the outer shell itself dies, no marker is emitted
 # and exec_die with a signal status still cannot prove settlement.
 PG_TERMINAL = (
+    # Preserve settlement when the owner dies after START. Publish only after
+    # awaiting the direct reader, or proving that admission did not happen.
+    'umask 077; mkdir -- "$3.settled" 2>/dev/null || :; '
     "printf 'tiding-capture-command-completed\\n' >&2; "
     'case "$status" in 0|78) exit "$status";; *) exit 79;; esac'
 )
-# Only the winner of one atomic removal can admit pg_dump. The PostgreSQL
-# reader never creates this exact private path; a later start therefore
-# cannot enter after revocation, including after a container restart.
+# Admission atomically removes the exact private path; revocation
+# atomically renames it to a witness in the same directory. Only one wins.
+# The same-container witness survives a lost receipt or capture owner.
+PG_VERIFY_SETTLED = ('test -d "$1.settled" && test ! -L "$1.settled" && test -O "$1.settled" && '
+                     'printf "settled:%s\\n" "$1"')
 PG_GATE = re.compile(r"/tmp/\.tiding-backup-pg-[0-9a-f]{32}")
-PG_CREATE_GATE = 'command -v rmdir >/dev/null; umask 077; mkdir -- "$1"; printf "opened:%s\\n" "$1"'
+PG_CREATE_GATE = (
+    'command -v rmdir >/dev/null; command -v mv >/dev/null; '
+    'test ! -e "$1.settled"; test ! -L "$1.settled"; '
+    'test ! -e "$1.revoked"; test ! -L "$1.revoked"; '
+    'umask 077; mkdir -- "$1"; printf "opened:%s\\n" "$1"'
+)
+PG_REVOKED_PREDICATE = (
+    'test ! -e "$1" && test ! -L "$1" && test -d "$1.revoked" '
+    '&& test ! -L "$1.revoked" && test -O "$1.revoked"'
+)
+PG_VERIFY_REVOKED = PG_REVOKED_PREDICATE + ' && printf "revoked:%s\\n" "$1"'
 PG_REVOKE_GATE = (
-    'if rmdir -- "$1" 2>/dev/null; then printf "revoked:%s\\n" "$1"; '
+    'revoked() { ' + PG_REVOKED_PREDICATE + '; }; '
+    'if ! revoked "$1" && test -d "$1" && test ! -L "$1" && test -O "$1" '
+    '&& test ! -e "$1.revoked" && test ! -L "$1.revoked"; then '
+    'mv -T -- "$1" "$1.revoked" 2>/dev/null || :; fi; '
+    'if revoked "$1"; then printf "revoked:%s\\n" "$1"; '
     'else printf "not-revoked:%s\\n" "$1"; fi'
 )
+PG_CLEAR_GATE_WITNESSES = 'rmdir -- "$1.settled" "$1.revoked" 2>/dev/null || :'
 PG_ADMIT = (
     INSIDE_FUNCTION
     + 'status=78; if generation=$(pg_generation 2>/dev/null) && test "$generation" = "$4" '
@@ -100,6 +125,10 @@ LAB_HANG_SCRIPT = (
 )
 ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "LANG": "C", "DOCKER_CONFIG": "/dev/null"}
 LOCALLY_UNDISPATCHED_ERRNOS = frozenset((errno.EAGAIN, errno.EMFILE, errno.ENFILE, errno.ENOMEM))
+# CPython reports these from the local executable setup / execve path
+# without returning any launched CLI. Retain the proof, but don't retry
+# a missing, inaccessible, invalid or text-busy executable in this run.
+LOCALLY_UNDISPATCHED_EXEC_ERRNOS = frozenset((errno.ENOENT, errno.EACCES, errno.ENOEXEC, errno.ETXTBSY))
 
 
 class CaptureRuntimeError(CaptureError):
@@ -146,6 +175,170 @@ class Snapshot:
 
     def wire(self):
         return vars(self)
+
+
+class CaptureOutcome(NamedTuple):
+    settled: bool
+    valid: bool
+    durable: bool = True
+
+
+class ReaderAdmission:
+    """An incomplete worker may not issue START after the owner has closed."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._admitted = False
+        self._settled = False
+        self._closed = False
+
+    def begin(self, deadline):
+        with self._lock:
+            if self._closed or time.monotonic_ns() >= deadline:
+                return False
+            self._admitted = True
+            return True
+
+    def settle(self):
+        with self._lock:
+            self._settled = True
+
+    def positively_settled(self):
+        with self._lock:
+            return self._settled
+
+    def close(self):
+        with self._lock:
+            self._closed = True
+            return self._settled or not self._admitted
+
+
+def bounded_local(action, deadline, *, release=None):
+    """Wait briefly for private disk work that itself cannot invoke Docker."""
+    until = min(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
+    gate = threading.Event()
+    allowed = False
+    saved = False
+
+    def write():
+        nonlocal saved
+        gate.wait()
+        if not allowed:
+            return
+        try:
+            action()
+            saved = True
+        except (OSError, CaptureError):
+            pass
+        finally:
+            if release is not None:
+                release()
+
+    try:
+        if time.monotonic_ns() >= until:
+            return False
+        worker = threading.Thread(target=write, daemon=True)
+        worker.start()
+        allowed = True
+    except (OSError, RuntimeError):
+        return False
+    finally:
+        gate.set()
+        if not allowed and release is not None:
+            release()
+    worker.join(max(0, until - time.monotonic_ns()) / NS)
+    return not worker.is_alive() and saved
+
+
+class StartIntent:
+    """One prearmed local worker owns the replaceable token and its receipt.
+
+    The caller alone can invoke Docker, only after this worker durably
+    prepares the exact token. If preparation overruns the bounded wait,
+    the caller cancels BEFORE any Popen; the worker may eventually save
+    positive non-dispatch but can never perform the daemon operation.
+    Its duplicate maintenance-lock FD prevents a later owner racing the
+    token even if the caller returns before local I/O completes.
+    """
+
+    def __init__(self, evidence, target, owner_fd, writer):
+        self.evidence, self.target, self.owner_fd, self.writer = evidence, target, owner_fd, writer
+        self._prepared = threading.Event()
+        self._decided = threading.Event()
+        self._ok = False
+        self._outcome = None
+
+    def write(self):
+        try:
+            if self._decided.is_set():
+                return  # cancelled before this worker even began
+            token = self.evidence.start_intent(self.target)
+            self._ok = True
+            self._prepared.set()
+            self._decided.wait()
+            if self._outcome is not None:
+                self.evidence.start_done(self.target, token, dispatched=self._outcome)
+        finally:
+            os.close(self.owner_fd)
+            self._prepared.set()
+
+    def prepare(self, deadline):
+        until = min(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
+        if self._prepared.wait(max(0, until - time.monotonic_ns()) / NS) and self._ok:
+            return True
+        self.close(False)  # caller has not and will not admit a START
+        return False
+
+    def finish(self, dispatched, deadline):
+        self.close(dispatched)
+        return self.writer.wait(deadline)
+
+    def close(self, dispatched=None):
+        # A single caller provides the cancellation or actual result. An
+        # ambiguous reply deliberately has no positive terminal receipt.
+        if not self._decided.is_set():
+            self._outcome = dispatched
+            self._decided.set()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_error):
+        self.close()
+
+
+def bounded_reader_receipt(evidence, kind, target, deadline, *, writer):
+    if evidence is None:
+        return True
+    return writer is not None and writer.persist(lambda: evidence.reader_done(kind, target), deadline)
+
+
+def bounded_payload_sync(output, deadline):
+    # Local outputs are unbuffered. Give the worker its own exact fd so
+    # closing the capture stream cannot retarget or invalidate its sync.
+    try:
+        output.flush()
+        fd = os.dup(output.fileno())
+    except OSError:
+        return False
+    return bounded_local(lambda: os.fsync(fd), deadline, release=lambda: os.close(fd))
+
+
+def mark_capture_admission(directory, record, snapshot_at, deadline):
+    """Bound preparation/fsync; only the lock owner may publish the phase."""
+    def run(fd, action):
+        pinned = os.dup(fd)
+        if not bounded_local(lambda: action(pinned), deadline, release=lambda: os.close(pinned)):
+            raise CaptureRuntimeError("capturing phase could not be durably recorded; no reader START")
+
+    def prepare(fd, payload):
+        def write(pinned):
+            require(os.write(pinned, payload) == len(payload), "short capture journal write")
+            os.fsync(pinned)
+        run(fd, write)
+
+    mark_phase(directory, record, "capturing", snapshot_at=snapshot_at,
+               prepare=prepare, sync_directory=lambda fd: run(fd, os.fsync))
 
 
 class Docker:
@@ -269,11 +462,12 @@ class Docker:
 
         # Probe both real helper operations on an independent, single-use
         # path while all writers are still ready. A minimized PostgreSQL
-        # image without rmdir (or a filesystem that denies it) must fail
-        # before STOP, not during recovery from another fault.
+        # image without rmdir or atomic gate rename must fail before STOP,
+        # not during recovery from another fault.
         probe = open_once()
         require(self.revoke_postgres_gate(postgres, probe, deadline) is True,
                 "PostgreSQL backup admission could not be positively revoked")
+        self.clear_postgres_gate_witnesses(postgres, probe, deadline)
         return open_once()
 
     def revoke_postgres_gate(self, postgres, gate, deadline):
@@ -287,10 +481,37 @@ class Docker:
                 return False  # absence is not evidence that we won admission
         except (OSError, ValueError, CaptureError, subprocess.SubprocessError):
             pass
-        return None  # includes a revoked gate whose positive receipt was lost
+        return None  # a subsequent call can retrieve a lost revocation receipt
+
+    def postgres_reader_settled(self, postgres, gate, deadline):
+        require(isinstance(gate, str) and PG_GATE.fullmatch(gate), "invalid PostgreSQL backup admission path")
+        try:
+            return self.read("exec", postgres.id, "/bin/sh", "-ec", PG_VERIFY_SETTLED, "gate", gate,
+                             deadline=deadline) == "settled:" + gate
+        except (OSError, ValueError, CaptureError, subprocess.SubprocessError):
+            return False
+
+    def postgres_gate_revoked(self, postgres, gate, deadline):
+        """Read an existing exact revocation witness, never change the gate."""
+        require(isinstance(gate, str) and PG_GATE.fullmatch(gate), "invalid PostgreSQL backup admission path")
+        try:
+            return self.read("exec", postgres.id, "/bin/sh", "-ec", PG_VERIFY_REVOKED, "gate", gate,
+                             deadline=deadline) == "revoked:" + gate
+        except (OSError, ValueError, CaptureError, subprocess.SubprocessError):
+            return False
+
+    def clear_postgres_gate_witnesses(self, postgres, gate, deadline):
+        require(isinstance(gate, str) and PG_GATE.fullmatch(gate), "invalid PostgreSQL backup admission path")
+        try:
+            self.read("exec", postgres.id, "/bin/sh", "-ec", PG_CLEAR_GATE_WITNESSES,
+                      "gate", gate, deadline=deadline)
+        except (OSError, ValueError, CaptureError, subprocess.SubprocessError):
+            pass
 
     def discard_postgres_gate(self, postgres, gate):
-        self.revoke_postgres_gate(postgres, gate, time.monotonic_ns() + 2 * NS)
+        deadline = time.monotonic_ns() + 2 * NS
+        self.revoke_postgres_gate(postgres, gate, deadline)
+        self.clear_postgres_gate_witnesses(postgres, gate, deadline)
 
     def prove_ready(self, original, ingress, deadline):
         exact = (*original, ingress)
@@ -319,7 +540,7 @@ class Docker:
                         return False
                     return True
 
-                probes = dispatch_when_ready(original, safe_probe, on_worker_error=lambda _old: False)
+                probes = dispatch_when_ready(original, safe_probe, on_worker_error=lambda _old: False, deadline=deadline)
                 if probes is None:
                     # No probes were dispatched, and reads are also safe serially.
                     probes = tuple(safe_probe(old) for old in original)
@@ -334,13 +555,73 @@ class Docker:
                 time.sleep(min(0.15, remaining))
         raise CaptureRuntimeError("not all original writers returned to readiness")
 
-    def transition(self, argv_rows, deadline):
+    def readiness_generations(self, rows, deadline):
+        """Detect exact IDs restarting even without an IP or status change."""
+        ids = tuple(row.id for row in rows)
+        require(ids and len(ids) == len(set(ids)) and all(FULL_ID.fullmatch(t) for t in ids),
+                "invalid readiness generation scope")
+        raw = self.read("container", "inspect", "--format", "{{.Id}} {{.State.StartedAt}} {{.State.Pid}}",
+                        *ids, deadline=deadline)
+        by_id = {}
+        for line in raw.splitlines():
+            fields = line.split()
+            require(len(fields) == 3 and fields[0] in ids and fields[0] not in by_id
+                    and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z", fields[1])
+                    and re.fullmatch(r"[1-9][0-9]{0,9}", fields[2]), "writer generation is not running")
+            by_id[fields[0]] = tuple(fields[1:])
+        require(set(by_id) == set(ids), "incomplete writer generation proof")
+        return by_id
+
+    def transition(self, argv_rows, deadline, *, evidence=None):
         """One process per exact target. On timeout, report ambiguous, never retry."""
+        # Duplicate the existing maintenance lock while the calling
+        # owner is still live. The group collector may return while a
+        # worker is paused, so a late worker must never dup a recycled FD.
+        leases, lease_lock = {}, threading.Lock()
+        if evidence is not None:
+            targets = [argv[-1] for argv in argv_rows]
+            require(len(targets) == len(set(targets)), "duplicate START targets")
+            for target in targets:
+                try:
+                    leases[target] = evidence.pin_owner()
+                except OSError:
+                    pass  # unpinned target cannot admit a START
+
         def run(argv):
             # Leave time for the caller's independent readiness probes after
             # spending part of the window on positively unsent local retries.
             budget = max(0, deadline - time.monotonic_ns())
             retry_until = deadline - min(5 * NS, budget // 3)
+            if time.monotonic_ns() >= retry_until:
+                return False  # no writer request admitted
+            if evidence is None:
+                return attempt(argv, retry_until, None)
+            with lease_lock:
+                owner_fd = leases.pop(argv[-1], None)
+            if owner_fd is None:
+                return False
+            try:
+                writer = ReceiptWriter.arm(retry_until)
+                if writer is None:
+                    return False  # no intent or daemon request admitted
+                with writer:
+                    intent = StartIntent(evidence, argv[-1], owner_fd, writer)
+                    # Transfer ownership before waking the worker; it may
+                    # complete immediately. Never close its FD from the
+                    # caller's finally after a successful submission.
+                    owner_fd = None
+                    if not writer.submit(intent.write):
+                        os.close(intent.owner_fd)
+                        return False
+                    with intent:
+                        if not intent.prepare(retry_until):
+                            return False
+                        return attempt(argv, retry_until, intent)
+            finally:
+                if owner_fd is not None:
+                    os.close(owner_fd)
+
+        def attempt(argv, retry_until, intent):
             backoff = .05
             while time.monotonic_ns() < retry_until:
                 try:
@@ -349,31 +630,54 @@ class Docker:
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     )
                 except OSError as exc:
-                    # Only retry a transient local fork/pipe failure. Once
-                    # the CLI starts, a failed/late reply may hide a daemon
-                    # mutation; never dispatch another command for that ID.
+                    # Only retry a transient local fork/pipe failure. A
+                    # recognised execve failure also proves non-dispatch,
+                    # but requires a fresh run after fixing the executable.
+                    if exc.errno in LOCALLY_UNDISPATCHED_EXEC_ERRNOS:
+                        break
                     if exc.errno not in LOCALLY_UNDISPATCHED_ERRNOS:
                         return False
                     remaining = (retry_until - time.monotonic_ns()) / NS
                     if remaining <= 0:
-                        return False
+                        break
                     time.sleep(min(backoff, remaining))
                     backoff = min(.5, backoff * 2)
                     continue
                 with proc:
                     try:
-                        return proc.wait(timeout=left(retry_until)) == 0
+                        done = proc.wait(timeout=left(retry_until)) == 0
+                        if done and intent is not None:
+                            return intent.finish(True, deadline)
+                        return done
                     except (CaptureRuntimeError, subprocess.SubprocessError):
                         proc.kill()
                         proc.wait()
                         return False
+            # Only proven local non-dispatch paths reach here: retry
+            # exhaustion, recognised execve failure, or expiry before
+            # Popen. A later owner may safely create a new attempt token.
+            if intent is not None:
+                intent.finish(False, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
             return False
-        results = dispatch_when_ready(argv_rows, run, on_worker_error=lambda _argv: False)
-        if results is None:
-            # Positive group non-dispatch: try each already fenced START
-            # once, serially, without risking a duplicate daemon request.
-            results = tuple(run(argv) for argv in argv_rows)
-        return all(results)
+        try:
+            results = dispatch_when_ready(argv_rows, run, on_worker_error=lambda _argv: False, deadline=deadline)
+            if results is None:
+                # Positive group non-dispatch: try each already fenced START
+                # once, serially, without risking a duplicate daemon request.
+                # Intent preparation and receipt waits are bounded per ID;
+                # a stalled or failed local write cannot starve safe peers.
+                results = []
+                for argv in argv_rows:
+                    try:
+                        results.append(run(argv))
+                    except Exception:
+                        results.append(False)
+            return all(results)
+        finally:
+            with lease_lock:
+                for fd in leases.values():
+                    os.close(fd)
+                leases.clear()  # a late, unclaimed worker may not dispatch
 
     def arm_stops(self, rows, ingress, deadline, *, postgres):
         owner = StopAuthority(self.socket_path, tuple(row.id for row in rows), ingress.id, postgres.id)
@@ -384,11 +688,15 @@ class Docker:
             raise CaptureRuntimeError("Docker STOP proof channel failed preflight") from exc
         return owner
 
-    def start(self, rows, *, deadline):
-        return self.transition([("start", row.id) for row in rows], deadline)
+    def start(self, rows, *, deadline, evidence=None):
+        """True only if every exact START succeeds and, with evidence, its
+        token-bound positive receipt was synced by the completed worker.
+        No inference from observed running state or pending writes.
+        """
+        return self.transition([("start", row.id) for row in rows], deadline, evidence=evidence)
 
     def capture(self, postgres, stage, plan, cutoff, settle_deadline, peer, fault=None, *, remote=False, stop_authority=None,
-                postgres_gate, postgres_generation):
+                postgres_gate, postgres_generation, evidence=None):
         """Run bounded readers and settle them before resuming the writers.
 
         An archive reader without its wrapper receipt can be fenced by the
@@ -399,7 +707,11 @@ class Docker:
         # ambiguous reader that prevents recovering the writers.
         remaining = (cutoff - time.monotonic_ns()) // NS - 3
         if remaining < 1:
-            return (True, False)
+            return CaptureOutcome(True, False)
+        drain_until = min(cutoff + 3 * NS, settle_deadline)
+        writer_reserve = min(WRITER_RETURN_RESERVE_NS, (settle_deadline - drain_until) // 2)
+        proof_until = settle_deadline - writer_reserve
+        pg_admission, archive_admission = ReaderAdmission(), ReaderAdmission()
         require(PG_GATE.fullmatch(postgres_gate) and INSIDE_ID.fullmatch(postgres_generation.inside),
                 "invalid PostgreSQL backup admission scope")
         label = "tiding-backup-" + plan.backup_id.lower()
@@ -420,7 +732,7 @@ class Docker:
             try:
                 channel = StageChannel(peer, plan.backup_id, cutoff)
             except (CaptureError, OSError):
-                return (True, False)  # no reader was launched
+                return CaptureOutcome(True, False)  # no reader was launched
 
         def read_stream(path, argv, stream_deadline):
             if time.monotonic_ns() >= cutoff or peer_lost(peer):
@@ -439,6 +751,8 @@ class Docker:
                 # capture filesystem. On ENOSPC, EIO or size limit, drain and
                 # verify terminal settlement rather than killing the reader.
                 with output:
+                    if peer_lost(peer) or not archive_admission.begin(cutoff):
+                        return True, False  # output setup may have consumed the admission window
                     proc = subprocess.Popen(
                         (*self.tool, *argv), cwd="/", env=ENV, stdin=subprocess.DEVNULL,
                         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -481,14 +795,10 @@ class Docker:
                             proc.wait()
                             return (False, False)
                         settled = not hard_timeout and status_tail == SETTLED
+                        if settled:
+                            archive_admission.settle()
                         if settled and code == 0 and saved and count > 0:
-                            try:
-                                if channel is None:
-                                    output.flush()
-                                    os.fsync(output.fileno())
-                            except OSError:
-                                return (True, False)
-                            return (True, True)
+                            return True, channel is not None or bounded_payload_sync(output, proof_until)
                         # Do not let a buffered output close after ENOSPC
                         # override a previously obtained positive daemon receipt.
                         return (settled, False)
@@ -497,21 +807,21 @@ class Docker:
                 # already launched Docker client's terminal reader proof.
                 return (not launched or settled, False)
 
-        def read_postgres(path, argv):
+        def read_postgres(path, argv, writer):
             if time.monotonic_ns() >= cutoff or peer_lost(peer):
-                return True, False
+                return CaptureOutcome(True, False)
             try:
                 output = (channel.output(path.name) if channel is not None else
                           open("/dev/full", "wb", buffering=0) if fault == "write-failure" else new_output(path))
             except OSError:
-                return True, False
+                return CaptureOutcome(True, False)
             settled, attempted = False, False
             try:
                 with output:
                     reader = PostgresReader(self.socket_path, postgres.id)
                     target = reader.prepare(argv, min(cutoff, time.monotonic_ns() + 5 * NS))
                     if target is None or time.monotonic_ns() >= cutoff or peer_lost(peer):
-                        return True, False
+                        return CaptureOutcome(True, False)
                     if stop_authority is not None:
                         stop_authority.watch_exec(postgres.id, target)
                     saved, count = True, 0
@@ -541,6 +851,14 @@ class Docker:
                                 )
                                 if revoked is True:
                                     return True
+                            # The exact wrapper can finish even if both the
+                            # attached response and its live event were lost.
+                            # Like a positive revoke, this only permits writer
+                            # recovery, never authorization of the dump.
+                            if self.postgres_reader_settled(
+                                postgres, postgres_gate, min(deadline, time.monotonic_ns() + 2 * NS),
+                            ):
+                                return True
                             pair = stop_authority.postgres_restart() if stop_authority is not None else None
                             if pair is not None and self.postgres_restart_ready(
                                     postgres, postgres_generation, pair, min(deadline, time.monotonic_ns() + 2 * NS)):
@@ -552,40 +870,59 @@ class Docker:
                                 time.sleep(min(.1, remaining))
                         return completed(target, deadline)
 
-                    # Read only within the capture window (plus a short
-                    # drain for the wrapper receipt), but keep waiting for
-                    # independent recovery proof in the emergency window.
-                    # Leave a tail for exact writer START and readiness.
-                    drain_until = min(cutoff + 3 * NS, settle_deadline)
-                    writer_reserve = min(WRITER_RETURN_RESERVE_NS, (settle_deadline - drain_until) // 2)
-                    proof_until = settle_deadline - writer_reserve
+                    if evidence is not None:
+                        evidence.reader_intent("postgres", target)
+                    if peer_lost(peer) or not pg_admission.begin(cutoff):
+                        durable = bounded_reader_receipt(evidence, "postgres", target, proof_until, writer=writer)
+                        return CaptureOutcome(True, False, durable)
                     attempted = True
-                    settled, valid = reader.stream(target, drain_until, proof_until, consume, reconcile)
-                    if settled and valid and saved and count > 0:
-                        if channel is None:
-                            output.flush()
-                            os.fsync(output.fileno())
-                        return True, True
-                    return settled, False
+                    settled, valid = reader.stream(target, drain_until, proof_until, consume, reconcile,
+                                                   admission_deadline=cutoff)
+                    if not settled:
+                        return CaptureOutcome(False, False, False)
+                    pg_admission.settle()
+                    durable = bounded_reader_receipt(evidence, "postgres", target, proof_until, writer=writer)
+                    valid = (durable and valid and saved and count > 0
+                             and (channel is not None or bounded_payload_sync(output, proof_until)))
+                    return CaptureOutcome(True, valid, durable)
             except (OSError, CaptureError, StopAuthorityError):
-                return not attempted or settled, False
+                return CaptureOutcome(not attempted or settled, False, False)
 
         def read_payload(spec):
             path, argv = spec
-            if argv is not None:
-                return read_postgres(path, argv)
+            writer = ReceiptWriter.arm(cutoff) if evidence is not None else None
+            if evidence is not None and writer is None:
+                # The worker has not created or admitted a reader; its
+                # peer can settle independently. This capture is invalid.
+                return CaptureOutcome(True, False)
+            with writer if writer is not None else nullcontext():
+                if argv is not None:
+                    return read_postgres(path, argv, writer)
+                return read_archive(path, writer)
+
+        def read_archive(path, writer):
             # Do not let the CLI combine a lost CREATE/START into one opaque
             # outcome. CREATE cannot launch a reader; only this worker can
             # issue one attached START for the newly issued full ID.
             now = time.monotonic_ns()
             if now >= cutoff or peer_lost(peer):
-                return (True, False)
+                return CaptureOutcome(True, False)
             authority = ArchiveReader(self.socket_path, plan.state_dir, self.project, self.volume)
             target = authority.prepare(label, postgres.image, ARCHIVE_SCRIPT, remaining,
                                        min(cutoff, now + 5 * NS))
             if target is None:
-                return (True, False)  # CREATE alone cannot start the archive
+                return CaptureOutcome(True, False)  # CREATE alone cannot start the archive
             settled, valid = False, False
+            intended = False
+            if evidence is not None:
+                try:
+                    evidence.reader_intent("archive", target)
+                    intended = True
+                except (OSError, CaptureError):
+                    # An intent write may have happened. No START was
+                    # admitted, but keep the exact helper for a subsequent
+                    # owner to reconcile if that intent became visible.
+                    return CaptureOutcome(True, False, False)
             try:
                 # Reserve time for positive Engine removal if the attached
                 # START lost its reply, instead of waiting away that budget.
@@ -595,16 +932,63 @@ class Docker:
                 # An unexpected error after CREATE may hide an issued START.
                 # Preserve the opportunity to prove settlement by removal.
                 pass
-            finally:
-                removed = authority.remove(target, min(settle_deadline, time.monotonic_ns() + 5 * NS),
-                                           name=label)
-            return (settled or removed, valid and removed)
+            if settled:
+                archive_admission.settle()
+                # Preserve the wrapper's positive proof before DELETE. If
+                # storage stalls, leave the helper for independent recovery.
+                if intended and not bounded_reader_receipt(evidence, "archive", target, proof_until, writer=writer):
+                    return CaptureOutcome(True, False, False)
+            remove_by = min(proof_until, time.monotonic_ns() + 5 * NS)
+            if settled:
+                removed = authority.remove(target, remove_by, name=label)
+            else:
+                removed = authority.remove(target, remove_by, name=label, retire=False)
+            if removed and not settled:
+                # For an uncertain START only a positive DELETE settles it.
+                # Capture this result before optional local ledger cleanup.
+                archive_admission.settle()
+                durable = intended and bounded_reader_receipt(evidence, "archive", target, proof_until, writer=writer)
+                if durable or evidence is None:
+                    bounded_local(lambda: authority._retire(label), proof_until)
+                return CaptureOutcome(True, False, durable or evidence is None)
+            return CaptureOutcome(settled, valid and removed, settled)
 
-        outcomes = dispatch_when_ready(corpus, read_payload, on_worker_error=lambda _spec: (False, False))
+        admissions = (pg_admission, archive_admission)
+
+        def await_readers(results):
+            wait = threading.Event()
+            finish_by = proof_until
+            while any(outcome is None for outcome in results):
+                now = time.monotonic_ns()
+                if now >= cutoff:
+                    # An intent, output open or CREATE stuck before START
+                    # must not consume the writer return reserve. Freeze
+                    # both gates; admitted readers still need proof.
+                    quiet = tuple(admission.close() for admission in admissions)
+                else:
+                    quiet = tuple(admission.positively_settled() for admission in admissions)
+                if all(done is not None or safe for done, safe in zip(results, quiet)):
+                    finish_by = min(finish_by, now + STOP_RECEIPT_WAIT_NS)
+                if now >= finish_by:
+                    return
+                wait.wait(min(.05, (finish_by - now) / NS))
+
+        # Workers may still flush local evidence after the collector exits,
+        # but neither may be admitted after its gate is closed.
+        outcomes = dispatch_when_ready(
+            corpus, read_payload, on_worker_error=lambda _spec: CaptureOutcome(False, False, False),
+            deadline=proof_until, await_results=await_readers,
+        )
+        postgres_safe, archive_safe = pg_admission.close(), archive_admission.close()
         if outcomes is None:
-            return (True, False)  # worker startup failed before either dispatch
-        settled = all(state for state, _ in outcomes)
-        valid = all(ok for _, ok in outcomes)
+            return CaptureOutcome(True, False)  # neither worker was admitted by the group
+        confirmed = tuple(
+            result if result is not None and result.settled else CaptureOutcome(safe, False, False)
+            for result, safe in zip(outcomes, (postgres_safe, archive_safe))
+        )
+        settled = all(outcome.settled for outcome in confirmed)
+        durable = all(outcome.durable for outcome in confirmed)
+        valid = durable and all(outcome.valid for outcome in confirmed)
         if channel is not None and settled and valid:
             try:
                 valid = channel.finish()
@@ -613,7 +997,7 @@ class Docker:
         if corrupt and settled and valid:
             with (stage / "postgres.dump").open("r+b") as output:
                 output.truncate(20)
-        return (settled, valid)
+        return CaptureOutcome(settled, valid, durable)
 
 
 def remove_stage(stage):
@@ -654,6 +1038,41 @@ def prune_recovered_stages(root, state_dir):
             (root / stage_id).rmdir()
 
 
+def prune_terminal_evidence(plan):
+    """Bound slot retention only for quiescent, exact project attempts.
+
+    Normal source delivery can remove the stage's private plaintext before
+    the next capture, so the scan is driven by evidence scopes, not stages.
+    Caller holds the common maintenance lock.
+    """
+    suffix = ".scope.evidence"
+    with private_directory(plan.state_dir) as journal:
+        for name in sorted(os.listdir(journal)):
+            if not name.endswith(suffix):
+                continue
+            stage_id = name[:-len(suffix)]
+            if not valid_backup_id(stage_id):
+                continue
+            path = plan.state_dir / f"{stage_id}.json"
+            try:
+                fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=journal)
+            except FileNotFoundError:
+                continue  # no authority to discard an orphan proof
+            try:
+                record = read_journal_entry(journal, path)
+                if (record["phase"] not in TERMINAL_PHASES or record["project"] != plan.project
+                        or record["shared_lock"] != str(plan.shared_lock)
+                        or record["staging_dir"] != str(plan.staging_dir.parent / stage_id)):
+                    continue
+                # Preserve terminal authority if its owner died just before
+                # the original lifetime/journal directory fsync finished.
+                os.fsync(fd)
+                os.fsync(journal)
+                Evidence(plan.state_dir, stage_id).prune_terminal(record)
+            finally:
+                os.close(fd)
+
+
 def exact_original(docker, authors, project, deadline):
     original = {row.id: row for row in authors}
     rows = {row.id: row for row in docker.inspect(tuple(original), deadline)}
@@ -662,6 +1081,25 @@ def exact_original(docker, authors, project, deadline):
         for id_, row in rows.items()
     ), "Docker recovery scope differs from the exact original writers")
     return rows
+
+
+def mark_untouched_when_ready(docker, journal, record, authors, ingress):
+    """Positive STOP non-dispatch still needs fresh readiness before unlocking."""
+    # No writer was stopped by us, so do not re-use an already expired
+    # interruption budget or classify an independent outage as backup downtime.
+    started = time.monotonic_ns()
+    finish_by = started + EMERGENCY_RECOVERY_NS
+    original = (*authors, ingress)
+    generation = docker.readiness_generations(original, finish_by)
+    ready = docker.prove_ready(authors, ingress, finish_by)
+    rows = exact_original(docker, original, record.project, finish_by)
+    require(all(row.status == "running" for row in rows.values()),
+            "an original container is not running after untouched readiness")
+    require(generation == docker.readiness_generations(original, finish_by),
+            "an original container generation changed during untouched readiness")
+    require(started <= ready <= time.monotonic_ns() < finish_by,
+            "untouched readiness is outside its proof budget")
+    mark_phase(journal, record, "watchdog_untouched")
 
 
 def record_stop_proofs(directory, identifier, proofs, *, late=False):
@@ -683,7 +1121,21 @@ def record_stop_proofs(directory, identifier, proofs, *, late=False):
         os.unlink(temp, dir_fd=directory)
 
 
-def start_missing(docker, authors, project, deadline, attempted):
+def bounded_stop_audit(directory, identifier, proofs, deadline, *, late=False):
+    """Retain the aggregate diagnostic without waiting indefinitely for disk."""
+    until = min(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
+    if time.monotonic_ns() >= until:
+        return False
+    try:
+        # The worker may finish after the caller; never use its recycled FD.
+        fd = os.dup(directory)
+    except OSError:
+        return False
+    return bounded_local(lambda: record_stop_proofs(fd, identifier, proofs, late=late),
+                         until, release=lambda: os.close(fd))
+
+
+def start_missing(docker, authors, project, deadline, attempted, *, evidence=None):
     if not authors:
         return True
     current = exact_original(docker, authors, project, deadline)
@@ -695,7 +1147,24 @@ def start_missing(docker, authors, project, deadline, attempted):
     # Do not retry an admitted START on a later pass if it is still
     # applying in Docker, even if an inspect still reports it as stopped.
     attempted.update(row.id for row in missing)
-    return docker.start(missing, deadline=deadline)
+    return docker.start(missing, deadline=deadline, evidence=evidence)
+
+
+CAPTURE_MIN_INODES = 8
+JOURNAL_MIN_INODES = RECOVERY_SLOTS + 4  # phase replacement and parallel STOP receipts
+JOURNAL_MIN_BYTES = 2 * 1024 * 1024
+
+
+def verify_capture_space(capture_root, state_dir, min_free, max_capture_bytes):
+    capture = os.statvfs(capture_root)
+    journal = os.statvfs(state_dir)
+    same_device = os.stat(capture_root).st_dev == os.stat(state_dir).st_dev
+    require(journal.f_bavail * journal.f_frsize >= JOURNAL_MIN_BYTES
+            and journal.f_favail >= JOURNAL_MIN_INODES, "recovery journal free-space check failed")
+    require(capture.f_bavail * capture.f_frsize >= min_free + 6 * max_capture_bytes + 2 * 1024 * 1024
+            + (JOURNAL_MIN_BYTES if same_device else 0)
+            and capture.f_favail >= CAPTURE_MIN_INODES + (JOURNAL_MIN_INODES if same_device else 0),
+            "capture free-space check failed")
 
 
 def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, min_free, grace, peer,
@@ -703,10 +1172,11 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
     """Run in the independent capture service, which owns mutations and the lock."""
     validate_plan(plan)
     from contextlib import ExitStack
-    with shared_lock(plan.shared_lock), private_directory(plan.state_dir) as journal, ExitStack() as cleanup:
+    with shared_lock(plan.shared_lock) as owner_lock_fd, private_directory(plan.state_dir) as journal, ExitStack() as cleanup:
         reject_unresolved_journals(plan, journal, time.monotonic_ns)
         require(plan.staging_dir.parent.is_dir(), "capture stage root is missing")
         prune_recovered_stages(plan.staging_dir.parent, plan.state_dir)
+        prune_terminal_evidence(plan)
         require(not peer_lost(peer), "backup source disconnected before preflight")
         require(preflight_release() is True, "verified release is not available on receiver")
         require(not peer_lost(peer), "backup source disconnected during release verification")
@@ -736,9 +1206,7 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
         match = re.search(r"pg_restore \(PostgreSQL\) ([0-9]+)", version)
         require(match is not None and match[1] == db[1].split(".")[0],
                 "pg_restore is not the pinned PostgreSQL major version")
-        disk = os.statvfs(plan.staging_dir.parent)
-        require(disk.f_bavail * disk.f_frsize >= min_free + 6 * docker.max_capture_bytes + 2 * 1024 * 1024
-                and disk.f_favail >= 8, "capture free-space check failed")
+        verify_capture_space(plan.staging_dir.parent, plan.state_dir, min_free, docker.max_capture_bytes)
         docker.prove_ready(authors, ingress, prepared_by)
         require(not peer_lost(peer), "backup source disconnected before stop")
         authority = docker.arm_stops(authors, ingress, prepared_by, postgres=postgres)
@@ -747,7 +1215,13 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
         postgres_generation = docker.postgres_generation(postgres, prepared_by)
         docker.verify_postgres_timeout(postgres, prepared_by)
         postgres_gate = docker.open_postgres_gate(postgres, prepared_by)
-        cleanup.callback(docker.discard_postgres_gate, postgres, postgres_gate)
+        gate_can_discard = True
+
+        def discard_if_safe():
+            if gate_can_discard:
+                docker.discard_postgres_gate(postgres, postgres_gate)
+
+        cleanup.callback(discard_if_safe)
         require(not peer_lost(peer), "capture caller disconnected while arming STOP proof")
         plan.staging_dir.mkdir(mode=0o700)
         started = time.monotonic_ns()
@@ -763,12 +1237,17 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
         start_replies_ok = True
         attempted_starts = set()
         stop_settled = False
+        entered_stop_dispatch = False
         readers_settled = True
+        durable_reader_proof = True
         pair_ok = False
         authorized = False
         alarm = None
+        evidence = Evidence(plan.state_dir, plan.backup_id, owner_lock_fd=owner_lock_fd)
         try:
-            # Fsync the scope before the first daemon mutation.
+            # Fsync both the exact scope and phase before the first daemon mutation.
+            evidence.scope(record, plan, authors, ingress, postgres, postgres_gate)
+            authority.evidence = evidence
             mark_phase(journal, record, "armed", initial=True)
             require(time.monotonic_ns() < cutoff and not peer_lost(peer), "source lost before STOP")
             alarm = threading.Timer(max(0, (budget - time.monotonic_ns()) / NS), deadline_notice)
@@ -780,17 +1259,19 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
             # If watchdog thread startup failed, the durable armed phase
             # already proves the service never reached mutation dispatch.
             mark_phase(journal, record, "stopping")
+            entered_stop_dispatch = True
             observed_proofs = authority.stop(grace, min(request_until, proof_until), proof_until)
             require(tuple(proof.target for proof in observed_proofs) == tuple(row.id for row in authors),
                     "Docker STOP proof scope differs from the original writers")
             proofs = observed_proofs
             stop_settled = all(proof.settled for proof in proofs)
-            try:
-                record_stop_proofs(journal, plan.backup_id, proofs)
-            except OSError:
-                durable_stop_proof = False
-            require(durable_stop_proof, "Docker STOP proof could not be persisted; recovery only")
-            require(stop_settled, "unconfirmed daemon STOP; no automatic START")
+            if stop_settled:
+                audit_by = (max(budget, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
+                            if all(proof.via == "not-sent" for proof in proofs) else budget)
+                durable_stop_proof = bounded_stop_audit(journal, plan.backup_id, proofs, audit_by)
+            require(durable_stop_proof and not getattr(authority, "evidence_fault", False),
+                    "Docker STOP proof could not be persisted; recovery only")
+            require(stop_settled, "unconfirmed daemon STOP; capture refused")
             require(all(proof.clean_stop for proof in proofs),
                     "Docker STOP failed or lost its response; recovery only")
             observed = exact_original(docker, authors, plan.project, budget)
@@ -802,12 +1283,14 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
             point = utc()
             snapshot_at = point.strftime("%Y-%m-%dT%H:%M:%SZ")
             backup_id = f"{point:%Y%m%dT%H%M%SZ}-{plan.backup_id.split('-')[-1]}"
-            mark_phase(journal, record, "capturing", snapshot_at=snapshot_at)
+            mark_capture_admission(journal, record, snapshot_at, cutoff)
             readers_settled = False  # an unexpected exception is not proof of reader exit
-            readers_settled, pair_ok = docker.capture(postgres, plan.staging_dir, plan, cutoff,
-                                                      settle_deadline, peer, fault, remote=stage_remote,
-                                                      stop_authority=authority, postgres_gate=postgres_gate,
-                                                      postgres_generation=postgres_generation)
+            gate_can_discard = False
+            readers_settled, pair_ok, durable_reader_proof = docker.capture(
+                postgres, plan.staging_dir, plan, cutoff, settle_deadline, peer, fault, remote=stage_remote,
+                stop_authority=authority, postgres_gate=postgres_gate,
+                postgres_generation=postgres_generation, evidence=evidence,
+            )
             pair_ok = pair_ok and time.monotonic_ns() < cutoff and not peer_lost(peer)
         finally:
             # The independent owner continues even after losing its caller.
@@ -817,44 +1300,62 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                     # STOP. Restore only settled peers; never issue START for
                     # the unknown ID merely because inspect calls it exited.
                     proven = {proof.target for proof in proofs if proof.settled}
+                    returnable = {proof.target for proof in proofs if proof.settled and proof.via != "not-sent"}
                     start_replies_ok &= start_missing(
-                        docker, tuple(row for row in authors if row.id in proven),
-                        plan.project, settle_deadline, attempted_starts,
+                        docker, tuple(row for row in authors if row.id in returnable),
+                        plan.project, settle_deadline, attempted_starts, evidence=evidence,
                     )
+                    # No duplicate aggregate write can gate the first wave
+                    # of safe returns when an individual receipt is pending.
+                    durable_stop_proof = bounded_stop_audit(journal, plan.backup_id, proofs, settle_deadline)
                     late = authority.reconcile(proofs, max(proof_until, settle_deadline - 5 * NS))
                     require(tuple(proof.target for proof in late) == tuple(row.id for row in authors),
                             "late Docker STOP proof scope differs")
                     late_proven = {proof.target for proof in late if proof.settled}
                     require(proven.issubset(late_proven), "late Docker STOP proof regressed")
                     if late_proven != proven:
-                        try:
-                            record_stop_proofs(journal, plan.backup_id, late, late=True)
-                        except OSError:
-                            durable_stop_proof = False
+                        returnable = {proof.target for proof in late if proof.via != "not-sent"}
                         start_replies_ok &= start_missing(
-                            docker, tuple(row for row in authors if row.id in late_proven - proven),
-                            plan.project, settle_deadline, attempted_starts,
+                            docker, tuple(row for row in authors if row.id in (late_proven - proven) & returnable),
+                            plan.project, settle_deadline, attempted_starts, evidence=evidence,
                         )
+                        durable_stop_proof &= bounded_stop_audit(
+                            journal, plan.backup_id, late, settle_deadline, late=True,
+                        )
+                    proofs = late
                     stop_settled = len(late_proven) == len(authors)
                     # Preserve the nonterminal phase if any ID remains fenced.
-                if stop_settled and readers_settled:
+                if stop_settled and all(proof.via == "not-sent" for proof in proofs):
+                    # An intent can overrun the nominal budget before any
+                    # wire attempt. Never START a writer we did not STOP.
+                    mark_untouched_when_ready(docker, journal, record, authors, ingress)
+                    gate_can_discard = True
+                elif stop_settled and readers_settled:
+                    returnable = {proof.target for proof in proofs if proof.via != "not-sent"}
+                    start_replies_ok &= start_missing(
+                        docker, tuple(row for row in authors if row.id in returnable),
+                        plan.project, settle_deadline, attempted_starts, evidence=evidence,
+                    )
+                    # Readiness is still useful for an incident, but it does
+                    # not settle a lost START. A delayed START could otherwise
+                    # affect a later capture after our lock was released.
+                    ready = docker.prove_ready(authors, ingress, settle_deadline)
+                    if alarm is not None and ready < budget:
+                        alarm.cancel()
+                    # The prior stopping/capturing phase and exact START
+                    # slots remain sufficient to fence a crashing owner.
+                    # Additional phase fsync must not delay safe START or
+                    # observing actual readiness.
                     journal_ok = True
                     try:
                         mark_phase(journal, record, "recovering")
                     except OSError:
-                        journal_ok = False  # failure to record must not prevent a safe START
-                    start_replies_ok &= start_missing(
-                        docker, authors, plan.project, settle_deadline, attempted_starts,
-                    )
-                    # START may have succeeded even if its reply was lost.
-                    # Always establish readiness independently; never replay
-                    # ambiguous START or authorize that attempt's snapshot.
-                    ready = docker.prove_ready(authors, ingress, settle_deadline)
+                        journal_ok = False
                     require(durable_stop_proof, "writers are ready but durable Docker STOP proof is missing")
+                    require(durable_reader_proof, "writers are ready but durable reader proof is missing")
+                    require(start_replies_ok, "writers are ready but a daemon START is unresolved")
                     authorized = (journal_ok and start_replies_ok and pair_ok
                                   and ready < budget and not peer_lost(peer))
-                    if alarm is not None and ready < budget:
-                        alarm.cancel()
                     if authorized:
                         # Re-attest after all original writers are ready. A
                         # privileged external reload outside our common lock
@@ -873,6 +1374,7 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                         "watchdog_restored" if ready < budget else "watchdog_restored_late"
                     )
                     mark_phase(journal, record, phase, capture_ok=authorized, ready_ns=ready)
+                    gate_can_discard = True
                 if not authorized:
                     # Only a quiescent stage is safe to remove. A durable nonterminal
                     # journal deliberately fences subsequent maintenance and capture.
@@ -880,9 +1382,12 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                     if record.state_file.exists():
                         terminal = read_journal_entry(journal, record.state_file)["phase"]
                     if terminal == "armed":
-                        mark_phase(journal, record, "watchdog_untouched")
+                        mark_untouched_when_ready(docker, journal, record, authors, ingress)
                         terminal = "watchdog_untouched"
-                    if terminal in TERMINAL_PHASES or terminal is None:
+                    if terminal is None and not entered_stop_dispatch:
+                        evidence.discard_unarmed()
+                        remove_stage(plan.staging_dir)
+                    elif terminal in TERMINAL_PHASES:
                         remove_stage(plan.staging_dir)
             finally:
                 # Uncertain or late recovery is also reported by the socket

@@ -155,6 +155,16 @@ class TestPostgresReader(unittest.TestCase):
             lambda *_: self.fail("unexpected event request"),
         ))
 
+    def test_expired_admission_cannot_issue_start_during_remaining_drain_window(self):
+        self.engine.mode = "valid"
+        target = self.reader.prepare(("/bin/sh", "-ec", "true"), deadline())
+        self.assertEqual(target, EXEC)
+        self.assertEqual((True, False), self.reader.stream(
+            target, deadline(), deadline(), lambda _: self.fail("unexpected data"),
+            lambda *_: self.fail("unexpected event request"), admission_deadline=time.monotonic_ns() - 1,
+        ))
+        self.assertEqual([path for path, _ in self.engine.requests], [ROOT + f"/containers/{PG}/exec"])
+
     def test_container_restart_evidence_is_fresh_exact_and_ordered(self):
         owner = StopAuthority(self.endpoint, (WRITER,), INGRESS, PG)
         owner._armed = True
