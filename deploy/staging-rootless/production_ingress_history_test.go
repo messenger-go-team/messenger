@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -42,7 +43,7 @@ func TestProductionIngressRetriesChatWithoutHistory(t *testing.T) {
 	auth, history, healthy := find("auth"), find("history"), find("chat")
 	redisNetwork := project + "_chat-redis"
 	network := project + "-prod-ws"
-	edge, degraded := network+"-ingress", network+"-degraded"
+	edge, degraded, privateTLS := network+"-ingress", network+"-degraded", network+"-private-tls"
 	prodDir, err := filepath.Abs("../production")
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +67,7 @@ func TestProductionIngressRetriesChatWithoutHistory(t *testing.T) {
 				t.Logf("isolated production ingress:\n%s", data)
 			}
 		}
-		docker("rm", "-f", edge, degraded)
+		docker("rm", "-f", privateTLS, edge, degraded)
 		for _, name := range []string{healthy, auth, history} {
 			docker("network", "disconnect", network, name)
 		}
@@ -76,13 +77,27 @@ func TestProductionIngressRetriesChatWithoutHistory(t *testing.T) {
 		stagingDocker(t, ctx, "network", "connect", "--alias", alias, network, name)
 	}
 	image := stagingDocker(t, ctx, "inspect", "--format", "{{.Image}}", healthy)
-	stagingDocker(t, ctx, "run", "-d", "--name", edge, "--network", network, "-p", "127.0.0.1::8080",
+	stagingDocker(t, ctx, "run", "-d", "--name", edge, "--network", network, "--network-alias", "ingress",
 		"--mount", "type=bind,src="+filepath.Join(prodDir, "nginx.conf")+",dst=/etc/nginx/nginx.conf,readonly",
 		"--mount", "type=bind,src="+snippets+",dst=/etc/nginx/messenger/snippets,readonly", string(match[1]))
-	address := stagingDocker(t, ctx, "port", edge, "8080")
+	// Exercise the exact localhost-only TLS bridge documented for the guarded
+	// cutover. It does not depend on the fixture/public edge accepting traffic.
+	cert := os.Getenv("SSL_CERT_FILE")
+	if !filepath.IsAbs(cert) {
+		t.Fatal("isolated release fixture must supply an absolute CA file")
+	}
+	key := filepath.Join(filepath.Dir(cert), "key.pem")
+	stagingDocker(t, ctx, "run", "-d", "--name", privateTLS, "--network", network, "-p", "127.0.0.1::8443",
+		"--mount", "type=bind,src="+filepath.Join(prodDir, "message-frame-probe-nginx.conf")+",dst=/etc/nginx/nginx.conf,readonly",
+		"--mount", "type=bind,src="+cert+",dst=/probe/cert.pem,readonly",
+		"--mount", "type=bind,src="+key+",dst=/probe/key.pem,readonly", string(match[1]))
+	address := stagingDocker(t, ctx, "port", privateTLS, "8443")
+	if host, _, err := net.SplitHostPort(address); err != nil || host != "127.0.0.1" {
+		t.Fatalf("private probe not bound to IPv4 loopback: %q", address)
+	}
 	client := &http.Client{Timeout: 4 * time.Second}
 	waitStagingCondition(t, 6*time.Second, "production Nginx available", func() bool {
-		resp, err := client.Get("http://" + address + "/")
+		resp, err := client.Get("https://" + address + "/")
 		if err != nil {
 			return false
 		}
@@ -95,7 +110,7 @@ func TestProductionIngressRetriesChatWithoutHistory(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req, err := http.NewRequestWithContext(ctx, method, "http://"+address+path, bytes.NewReader(payload))
+		req, err := http.NewRequestWithContext(ctx, method, "https://"+address+path, bytes.NewReader(payload))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -127,7 +142,7 @@ func TestProductionIngressRetriesChatWithoutHistory(t *testing.T) {
 		t.Helper()
 		dialer := websocket.Dialer{HandshakeTimeout: 5 * time.Second,
 			Subprotocols: []string{"messenger.v1", "bearer." + token}}
-		conn, resp, err := dialer.DialContext(ctx, "ws://"+address+"/ws", http.Header{"Origin": {origin}})
+		conn, resp, err := dialer.DialContext(ctx, "wss://"+address+"/ws", http.Header{"Origin": {origin}})
 		if err != nil {
 			if resp != nil {
 				_ = resp.Body.Close()
@@ -214,7 +229,7 @@ func TestProductionIngressRetriesChatWithoutHistory(t *testing.T) {
 			api("GET", "/chats/"+chat.ID+"/messages", users[1].Token, http.StatusOK, nil, &page)
 			for _, message := range page.Messages {
 				if message.Body == body {
-					t.Log("pinned production Nginx retried 503 → 101; message ACK and persisted History read confirmed")
+					t.Log("private loopback TLS bridge and pinned production ingress: WSS retried 503 -> 101, ACK and persisted History confirmed")
 					return
 				}
 			}

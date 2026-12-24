@@ -11,10 +11,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/messenger-go-team/messenger/internal/frameguard"
 	"github.com/messenger-go-team/messenger/pkg/jwtauth"
 )
 
 type config struct {
+	MessageFrames     frameguard.Config
 	ServiceName       string
 	HTTPAddr          string
 	LogLevel          slog.Level
@@ -106,6 +108,13 @@ func loadConfig(lookup func(string) (string, bool)) (config, error) {
 		}
 	default:
 		return config{}, fmt.Errorf("CHAT_BROKER must be memory or redis")
+	}
+	cfg.MessageFrames, err = frameguard.Load(value, value(jwtauth.SecretEnv, ""))
+	if err != nil {
+		return config{}, err
+	}
+	if cfg.MessageFrames.Enabled() && (!frameWireSupported || cfg.RedisURL == "") {
+		return config{}, fmt.Errorf("guarded message transport requires Linux TCP and Redis")
 	}
 	return cfg, nil
 }

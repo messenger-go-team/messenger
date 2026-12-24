@@ -45,3 +45,24 @@ func TestHistoryGRPCHealthChecksRuntimeReadiness(t *testing.T) {
 		t.Fatalf("unknown service: %v", err)
 	}
 }
+
+func TestHistoryGRPCHealthScopesTransportMode(t *testing.T) {
+	var ready atomic.Bool
+	ready.Store(true)
+	for _, guarded := range []bool{false, true} {
+		h := &historyHealth{ready: &ready, check: func(context.Context) error { return nil }, guarded: guarded}
+		for _, tc := range []struct {
+			service string
+			serving bool
+		}{
+			{"", true},
+			{historyv1.HistoryService_ServiceDesc.ServiceName, !guarded},
+			{historyv1.MessageEventService_ServiceDesc.ServiceName, guarded},
+		} {
+			r, e := h.Check(t.Context(), &healthpb.HealthCheckRequest{Service: tc.service})
+			if e != nil || (r.GetStatus() == healthpb.HealthCheckResponse_SERVING) != tc.serving {
+				t.Fatalf("guarded=%t service=%s got %v, %v, want serving=%t", guarded, tc.service, r, e, tc.serving)
+			}
+		}
+	}
+}

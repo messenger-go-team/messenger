@@ -26,6 +26,7 @@ type wsInboundCommand struct {
 
 type socketSession struct {
 	conn       *websocket.Conn
+	wire       *wireConn
 	userID     string
 	leaseID    string
 	expiresAt  time.Time
@@ -143,7 +144,7 @@ func (ws *wsEndpoint) serveSocket(socket *socketSession) {
 			_ = conn.Close()
 		}()
 		defer cancel()
-		ws.writeSocket(socket, &pending, ctx.Done())
+		ws.writeSocket(ctx, socket, &pending, ctx.Done())
 	}()
 	defer func() {
 		cancel()
@@ -176,7 +177,7 @@ func (ws *wsEndpoint) serveSocket(socket *socketSession) {
 			return
 		}
 
-		command, problem := parseWSCommand(data)
+		command, problem := parseWSCommandMode(data, ws.frames != nil)
 		if problem == "" {
 			ws.hub.confirmActivity(socket, receivedAt)
 		}
@@ -237,7 +238,7 @@ func (ws *wsEndpoint) runWSCommands(ctx context.Context, socket *socketSession, 
 }
 
 // writeSocket serializes data frames and sends heartbeat pings.
-func (ws *wsEndpoint) writeSocket(socket *socketSession, pending *atomic.Pointer[pingProbe], readDone <-chan struct{}) {
+func (ws *wsEndpoint) writeSocket(ctx context.Context, socket *socketSession, pending *atomic.Pointer[pingProbe], readDone <-chan struct{}) {
 	conn := socket.conn
 	pings := time.NewTicker(ws.timing.pingInterval)
 	defer pings.Stop()
@@ -285,7 +286,7 @@ func (ws *wsEndpoint) writeSocket(socket *socketSession, pending *atomic.Pointer
 				expiry.Reset(remaining)
 			}
 		case event := <-socket.outgoing:
-			if err := ws.writeSocketEvent(socket, event); err != nil {
+			if err := ws.writeSocketEvent(ctx, socket, event); err != nil {
 				return
 			}
 		case <-socket.presenceReady:
@@ -314,7 +315,22 @@ func (ws *wsEndpoint) writeSocket(socket *socketSession, pending *atomic.Pointer
 	}
 }
 
-func (ws *wsEndpoint) writeSocketEvent(socket *socketSession, event []byte) error {
+func (ws *wsEndpoint) writeSocketEvent(ctx context.Context, socket *socketSession, event []byte) error {
+	// No fallback from a reference to a body, in either direction of a mixed
+	// rollout. In guarded mode old body-bearing publications are ignored.
+	fields, _ := decodeWSObject(event)
+	switch wsString(fields["type"]) {
+	case frameNoticeType:
+		if ref, ok := parseFrameNotice(event); ok && ws.frames != nil {
+			return ws.frames.deliver(ctx, socket, ref)
+		}
+		return nil
+	case "message.new":
+		if ws.frames != nil {
+			return nil
+		}
+	}
+
 	now := time.Now()
 	if !now.Before(socket.expiresAt) {
 		return nil
@@ -323,6 +339,9 @@ func (ws *wsEndpoint) writeSocketEvent(socket *socketSession, event []byte) erro
 }
 
 func writeSocketText(socket *socketSession, event []byte, deadline time.Time) error {
+	if socket.wire != nil {
+		return socket.wire.writeText(event, deadline)
+	}
 	if err := socket.conn.SetWriteDeadline(deadline); err != nil {
 		return err
 	}

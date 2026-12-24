@@ -19,26 +19,45 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	MessageEventService_MutateMessage_FullMethodName   = "/messenger.history.v1.MessageEventService/MutateMessage"
-	MessageEventService_GetMessageEvent_FullMethodName = "/messenger.history.v1.MessageEventService/GetMessageEvent"
+	MessageEventService_MutateMessage_FullMethodName       = "/messenger.history.v1.MessageEventService/MutateMessage"
+	MessageEventService_GetMessageEvent_FullMethodName     = "/messenger.history.v1.MessageEventService/GetMessageEvent"
+	MessageEventService_RegisterFrameOwner_FullMethodName  = "/messenger.history.v1.MessageEventService/RegisterFrameOwner"
+	MessageEventService_CheckFrameOwner_FullMethodName     = "/messenger.history.v1.MessageEventService/CheckFrameOwner"
+	MessageEventService_AcquireMessageFrame_FullMethodName = "/messenger.history.v1.MessageEventService/AcquireMessageFrame"
+	MessageEventService_CloseMessageFrame_FullMethodName   = "/messenger.history.v1.MessageEventService/CloseMessageFrame"
 )
 
 // MessageEventServiceClient is the client API for MessageEventService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// Internal Chat -> History contract, not registered until the mutation rollout.
-// See docs/message-events.md for authorization, deduplication and recovery.
+// Internal Chat -> History contract. Registration and guarded reads are
+// opt-in; #308 deliberately does not enable mutation writes.
 type MessageEventServiceClient interface {
 	// Commit before OK. Check current membership before the dedup key; revoked
 	// membership returns PERMISSION_DENIED with no result. A current member's
 	// exact retry returns the original permitted operation reference, no content.
 	MutateMessage(ctx context.Context, in *MutateMessageRequest, opts ...grpc.CallOption) (*MutateMessageResponse, error)
 	// Project a committed notification at read time for one current recipient;
-	// never replay content from a log. NOT_FOUND for an invisible or superseded
-	// notification. This is not a delivery grant: the final nonblocking transport
-	// handoff must be ordered with visibility-changing commits for that recipient.
+	// never replay content from a log. This is not a delivery grant.
 	GetMessageEvent(ctx context.Context, in *GetMessageEventRequest, opts ...grpc.CallOption) (*GetMessageEventResponse, error)
+	// Register one live Chat process generation, after it locks its local owner
+	// file. Capability is carried only as authenticated internal metadata.
+	// UNIMPLEMENTED guarantees registration was never attempted by this peer.
+	// A supported server can mark pre-write errors with the trailer
+	// x-message-frame-registration: not-attempted. Status codes alone are
+	// not proof for other failures. Never retry a possibly processed call.
+	// Every ambiguous result must preserve the owner's original file/inode.
+	RegisterFrameOwner(ctx context.Context, in *RegisterFrameOwnerRequest, opts ...grpc.CallOption) (*RegisterFrameOwnerResponse, error)
+	// Check that this exact live owner still has guarded transport authority.
+	// Read only: must never create/recreate an owner after a restart.
+	CheckFrameOwner(ctx context.Context, in *CheckFrameOwnerRequest, opts ...grpc.CallOption) (*CheckFrameOwnerResponse, error)
+	// A short primary transaction rechecks the exact recipient projection and
+	// persists an open lane before responding. No transaction waits on a socket.
+	AcquireMessageFrame(ctx context.Context, in *AcquireMessageFrameRequest, opts ...grpc.CallOption) (*AcquireMessageFrameResponse, error)
+	// Retire one exact lane generation after physical handoff/drop/close.
+	// Can precede Acquire if its response was lost; does not release other generations.
+	CloseMessageFrame(ctx context.Context, in *CloseMessageFrameRequest, opts ...grpc.CallOption) (*CloseMessageFrameResponse, error)
 }
 
 type messageEventServiceClient struct {
@@ -69,22 +88,77 @@ func (c *messageEventServiceClient) GetMessageEvent(ctx context.Context, in *Get
 	return out, nil
 }
 
+func (c *messageEventServiceClient) RegisterFrameOwner(ctx context.Context, in *RegisterFrameOwnerRequest, opts ...grpc.CallOption) (*RegisterFrameOwnerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RegisterFrameOwnerResponse)
+	err := c.cc.Invoke(ctx, MessageEventService_RegisterFrameOwner_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *messageEventServiceClient) CheckFrameOwner(ctx context.Context, in *CheckFrameOwnerRequest, opts ...grpc.CallOption) (*CheckFrameOwnerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CheckFrameOwnerResponse)
+	err := c.cc.Invoke(ctx, MessageEventService_CheckFrameOwner_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *messageEventServiceClient) AcquireMessageFrame(ctx context.Context, in *AcquireMessageFrameRequest, opts ...grpc.CallOption) (*AcquireMessageFrameResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AcquireMessageFrameResponse)
+	err := c.cc.Invoke(ctx, MessageEventService_AcquireMessageFrame_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *messageEventServiceClient) CloseMessageFrame(ctx context.Context, in *CloseMessageFrameRequest, opts ...grpc.CallOption) (*CloseMessageFrameResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CloseMessageFrameResponse)
+	err := c.cc.Invoke(ctx, MessageEventService_CloseMessageFrame_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MessageEventServiceServer is the server API for MessageEventService service.
 // All implementations must embed UnimplementedMessageEventServiceServer
 // for forward compatibility.
 //
-// Internal Chat -> History contract, not registered until the mutation rollout.
-// See docs/message-events.md for authorization, deduplication and recovery.
+// Internal Chat -> History contract. Registration and guarded reads are
+// opt-in; #308 deliberately does not enable mutation writes.
 type MessageEventServiceServer interface {
 	// Commit before OK. Check current membership before the dedup key; revoked
 	// membership returns PERMISSION_DENIED with no result. A current member's
 	// exact retry returns the original permitted operation reference, no content.
 	MutateMessage(context.Context, *MutateMessageRequest) (*MutateMessageResponse, error)
 	// Project a committed notification at read time for one current recipient;
-	// never replay content from a log. NOT_FOUND for an invisible or superseded
-	// notification. This is not a delivery grant: the final nonblocking transport
-	// handoff must be ordered with visibility-changing commits for that recipient.
+	// never replay content from a log. This is not a delivery grant.
 	GetMessageEvent(context.Context, *GetMessageEventRequest) (*GetMessageEventResponse, error)
+	// Register one live Chat process generation, after it locks its local owner
+	// file. Capability is carried only as authenticated internal metadata.
+	// UNIMPLEMENTED guarantees registration was never attempted by this peer.
+	// A supported server can mark pre-write errors with the trailer
+	// x-message-frame-registration: not-attempted. Status codes alone are
+	// not proof for other failures. Never retry a possibly processed call.
+	// Every ambiguous result must preserve the owner's original file/inode.
+	RegisterFrameOwner(context.Context, *RegisterFrameOwnerRequest) (*RegisterFrameOwnerResponse, error)
+	// Check that this exact live owner still has guarded transport authority.
+	// Read only: must never create/recreate an owner after a restart.
+	CheckFrameOwner(context.Context, *CheckFrameOwnerRequest) (*CheckFrameOwnerResponse, error)
+	// A short primary transaction rechecks the exact recipient projection and
+	// persists an open lane before responding. No transaction waits on a socket.
+	AcquireMessageFrame(context.Context, *AcquireMessageFrameRequest) (*AcquireMessageFrameResponse, error)
+	// Retire one exact lane generation after physical handoff/drop/close.
+	// Can precede Acquire if its response was lost; does not release other generations.
+	CloseMessageFrame(context.Context, *CloseMessageFrameRequest) (*CloseMessageFrameResponse, error)
 	mustEmbedUnimplementedMessageEventServiceServer()
 }
 
@@ -100,6 +174,18 @@ func (UnimplementedMessageEventServiceServer) MutateMessage(context.Context, *Mu
 }
 func (UnimplementedMessageEventServiceServer) GetMessageEvent(context.Context, *GetMessageEventRequest) (*GetMessageEventResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetMessageEvent not implemented")
+}
+func (UnimplementedMessageEventServiceServer) RegisterFrameOwner(context.Context, *RegisterFrameOwnerRequest) (*RegisterFrameOwnerResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RegisterFrameOwner not implemented")
+}
+func (UnimplementedMessageEventServiceServer) CheckFrameOwner(context.Context, *CheckFrameOwnerRequest) (*CheckFrameOwnerResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CheckFrameOwner not implemented")
+}
+func (UnimplementedMessageEventServiceServer) AcquireMessageFrame(context.Context, *AcquireMessageFrameRequest) (*AcquireMessageFrameResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method AcquireMessageFrame not implemented")
+}
+func (UnimplementedMessageEventServiceServer) CloseMessageFrame(context.Context, *CloseMessageFrameRequest) (*CloseMessageFrameResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CloseMessageFrame not implemented")
 }
 func (UnimplementedMessageEventServiceServer) mustEmbedUnimplementedMessageEventServiceServer() {}
 func (UnimplementedMessageEventServiceServer) testEmbeddedByValue()                             {}
@@ -158,6 +244,78 @@ func _MessageEventService_GetMessageEvent_Handler(srv interface{}, ctx context.C
 	return interceptor(ctx, in, info, handler)
 }
 
+func _MessageEventService_RegisterFrameOwner_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RegisterFrameOwnerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MessageEventServiceServer).RegisterFrameOwner(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MessageEventService_RegisterFrameOwner_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MessageEventServiceServer).RegisterFrameOwner(ctx, req.(*RegisterFrameOwnerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MessageEventService_CheckFrameOwner_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CheckFrameOwnerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MessageEventServiceServer).CheckFrameOwner(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MessageEventService_CheckFrameOwner_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MessageEventServiceServer).CheckFrameOwner(ctx, req.(*CheckFrameOwnerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MessageEventService_AcquireMessageFrame_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AcquireMessageFrameRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MessageEventServiceServer).AcquireMessageFrame(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MessageEventService_AcquireMessageFrame_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MessageEventServiceServer).AcquireMessageFrame(ctx, req.(*AcquireMessageFrameRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MessageEventService_CloseMessageFrame_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CloseMessageFrameRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MessageEventServiceServer).CloseMessageFrame(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MessageEventService_CloseMessageFrame_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MessageEventServiceServer).CloseMessageFrame(ctx, req.(*CloseMessageFrameRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // MessageEventService_ServiceDesc is the grpc.ServiceDesc for MessageEventService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -172,6 +330,22 @@ var MessageEventService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetMessageEvent",
 			Handler:    _MessageEventService_GetMessageEvent_Handler,
+		},
+		{
+			MethodName: "RegisterFrameOwner",
+			Handler:    _MessageEventService_RegisterFrameOwner_Handler,
+		},
+		{
+			MethodName: "CheckFrameOwner",
+			Handler:    _MessageEventService_CheckFrameOwner_Handler,
+		},
+		{
+			MethodName: "AcquireMessageFrame",
+			Handler:    _MessageEventService_AcquireMessageFrame_Handler,
+		},
+		{
+			MethodName: "CloseMessageFrame",
+			Handler:    _MessageEventService_CloseMessageFrame_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

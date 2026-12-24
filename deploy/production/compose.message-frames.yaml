@@ -1,0 +1,25 @@
+# Opt-in only for an explicitly authorized cold cutover. Never use as an
+# automatic or rolling release overlay. See ../message-frame-cutover.md.
+x-frame-environment: &frame-environment
+  MESSAGE_FRAME_ROOT: /var/lib/messenger/frame-witness
+  MESSAGE_FRAME_INSTALLATION_ID: ${MESSAGE_FRAME_INSTALLATION_ID:?set the frame witness installation ID}
+  MESSAGE_FRAME_TOKEN: ${MESSAGE_FRAME_TOKEN:?set the dedicated frame service token}
+
+x-frame-witness: &frame-witness
+  type: bind
+  source: ${MESSAGE_FRAME_HOST_ROOT:?set the prepared local frame witness directory}
+  target: /var/lib/messenger/frame-witness
+  bind:
+    create_host_path: false
+
+services:
+  history:
+    environment: *frame-environment
+    volumes:
+      - *frame-witness
+    restart: "no"
+  chat:
+    environment: *frame-environment
+    volumes:
+      - *frame-witness
+    restart: "no"

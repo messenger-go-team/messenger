@@ -12,6 +12,7 @@ import (
 	"github.com/gorilla/websocket"
 	historyv1 "github.com/messenger-go-team/messenger/api/gen/history/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
+	"net/http/httptest"
 )
 
 func TestWSMessageSendRateLimitBeforeHistory(t *testing.T) {
@@ -118,5 +119,31 @@ func TestWSMessageSendRateLimitBeforeHistory(t *testing.T) {
 	const want = "chat_ws_message_send_rejected_total{reason=\"rate_limited\"} 2"
 	if resp.StatusCode != http.StatusOK || len(samples) != 1 || samples[0] != want {
 		t.Fatalf("metrics status %d, rejection samples %q, want %q", resp.StatusCode, samples, want)
+	}
+}
+
+func TestWSMutationLimitDoesNotCountAsRejectedSend(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.SendInterval, cfg.SendBurst = time.Hour, 1
+	var ready atomic.Bool
+	ws := newWSEndpoint(cfg, &ready, defaultWSTiming(), nil, nil, newLogger(io.Discard, "chat", cfg.LogLevel))
+	t.Cleanup(ws.cancelFanout)
+	// Exhaust the shared budget, then submit parsed valid commands.
+	// An unrelated malformed frame must increment neither counter.
+	if wait := ws.sendLimiter.take(fanoutAlice); wait != 0 {
+		t.Fatal("fresh rate limit should have consumed its first slot")
+	}
+	socket := &socketSession{userID: fanoutAlice}
+	socket.outgoing = make(chan []byte, 3)
+	ws.handleWSCommand(t.Context(), socket, wsInboundCommand{command: wsCommand{kind: "message.edit", id: newWSEventID()}})
+	ws.handleWSCommand(t.Context(), socket, wsInboundCommand{command: wsCommand{kind: wsSendType, id: newWSEventID()}})
+	ws.handleWSCommand(t.Context(), socket, wsInboundCommand{command: wsCommand{kind: "message.hide", id: newWSEventID()}, problem: "invalid_payload"})
+	response := httptest.NewRecorder()
+	newServiceHandler(ws.logger, ws).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	for _, name := range []string{"chat_ws_message_send_rejected_total", "chat_ws_message_mutation_rejected_total"} {
+		want := name + "{reason=\"rate_limited\"} 1\n"
+		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), want) {
+			t.Fatalf("missing counter sample %q in /metrics (HTTP %d)", want, response.Code)
+		}
 	}
 }
