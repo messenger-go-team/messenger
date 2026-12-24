@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/api/auth'
 import { login } from '@/api/auth'
+import * as attachmentsApi from '@/api/attachments'
 import * as historyApi from '@/api/history'
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context'
 import { resetChatAccessBlocks } from '@/features/chats/chatAccessBlock'
@@ -15,6 +16,7 @@ import { useWs } from '@/features/ws/useWs'
 import { BREAKPOINTS } from '@/lib/breakpoints'
 import { MockWebSocketServer } from '@/ws/mock/server'
 import { server } from '../../../mocks/server'
+import { registerMockAttachment, resetMockAttachments } from '../../../mocks/data/attachments'
 import { INITIAL_CHAT_ID } from '../../../mocks/data/history'
 
 const ALICE: User = {
@@ -48,6 +50,23 @@ function HistoryCursorProbe() {
       {`${snapshot.history}:${client?.getSyncedCursor(INITIAL_CHAT_ID) ?? 0}`}
     </span>
   )
+}
+
+async function checkFullFieldEdits(field: HTMLInputElement, original: string) {
+  const user = userEvent.setup()
+  await user.click(field)
+  field.setSelectionRange(2048, 2048)
+  await user.keyboard('X')
+  expect(field).toHaveValue(original)
+  expect([field.selectionStart, field.selectionEnd]).toEqual([2048, 2048])
+
+  field.setSelectionRange(2048, 2049)
+  await user.paste('XY')
+  expect(field).toHaveValue(original)
+  expect([field.selectionStart, field.selectionEnd]).toEqual([2048, 2049])
+
+  await user.paste('🚀')
+  expect(field).toHaveValue(original.slice(0, 2048) + '🚀' + original.slice(2049))
 }
 
 function renderThread(
@@ -130,6 +149,7 @@ describe('ChatThread', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     resetChatAccessBlocks()
+    resetMockAttachments()
     vi.restoreAllMocks()
   })
 
@@ -2302,5 +2322,91 @@ describe('ChatThread', () => {
       scroller.dispatchEvent(new Event('scroll', { bubbles: true }))
     })
     expect(screen.queryByRole('button', { name: 'Новые сообщения' })).not.toBeInTheDocument()
+  })
+
+  it('keeps and sends a 4096 code-point message that contains an emoji (#417)', async () => {
+    const body = `🙂${'Ж'.repeat(4094)}Ω`
+    expect([...body]).toHaveLength(4096)
+    expect(body.length).toBe(4097)
+
+    const auth = await authValue()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, 6)
+    renderThread(auth, mockWs)
+
+    await screen.findByText('Да, договорились.')
+    await waitFor(() => expect(mockWs.connections.size).toBeGreaterThan(0))
+
+    const composer = screen.getByLabelText('Сообщение')
+    fireEvent.change(composer, { target: { value: body } })
+    expect(composer).toHaveValue(body)
+    expect([...(composer as HTMLInputElement).value].at(-1)).toBe('Ω')
+    await checkFullFieldEdits(composer as HTMLInputElement, body)
+    fireEvent.change(composer, { target: { value: body } })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Отправить' }))
+    await waitFor(() => expect(mockWs.received).toHaveLength(1))
+    expect(mockWs.received[0]?.payload.body).toBe(body)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('clips composer input to 4096 code points without using UTF-16 maxLength (#417)', async () => {
+    const over = `🙂${'Ж'.repeat(4095)}Ω`
+    const clipped = `🙂${'Ж'.repeat(4095)}`
+    expect([...over]).toHaveLength(4097)
+
+    renderThread(await authValue(), new MockWebSocketServer({ senderId: ALICE.id }))
+    await screen.findByText('Да, договорились.')
+
+    const composer = screen.getByLabelText('Сообщение') as HTMLInputElement
+    fireEvent.change(composer, { target: { value: over } })
+    expect(composer.maxLength).toBe(-1)
+    expect(composer).toHaveValue(clipped)
+    expect([...composer.value]).toHaveLength(4096)
+  })
+
+  it('keeps and sends a 4096 code-point photo caption that contains an emoji (#417)', async () => {
+    const caption = `🙂${'Ж'.repeat(4094)}Ω`
+    const photo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'shot.png', {
+      type: 'image/png',
+    })
+    const uploaded = registerMockAttachment(
+      INITIAL_CHAT_ID,
+      ALICE.id,
+      photo.name,
+      'image/png',
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer,
+    )
+    vi.spyOn(attachmentsApi, 'uploadAttachment').mockResolvedValue(uploaded)
+    const user = userEvent.setup()
+    const mockWs = new MockWebSocketServer({ senderId: ALICE.id })
+    mockWs.ensureSequenceAtLeast(INITIAL_CHAT_ID, 6)
+    renderThread(await authValue(), mockWs)
+
+    await screen.findByText('Да, договорились.')
+    await waitFor(() => expect(mockWs.connections.size).toBeGreaterThan(0))
+
+    const attach = await screen.findByRole('button', { name: 'Прикрепить' })
+    await waitFor(() => expect(attach).toBeEnabled())
+    await user.click(attach)
+    await user.click(await screen.findByRole('button', { name: 'Фото' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Отправить медиа' }))
+    const input = dialog.getByTestId('attachment-input')
+    await waitFor(() => expect(input).toBeEnabled())
+    await user.upload(input, photo)
+    await waitFor(() =>
+      expect(dialog.getByRole('button', { name: 'Отправить вложения' })).toBeEnabled(),
+    )
+
+    const captionField = dialog.getByRole('textbox', { name: 'Добавить подпись' })
+    fireEvent.change(captionField, { target: { value: caption } })
+    expect(captionField).toHaveValue(caption)
+    expect([...(captionField as HTMLInputElement).value].at(-1)).toBe('Ω')
+    await checkFullFieldEdits(captionField as HTMLInputElement, caption)
+    fireEvent.change(captionField, { target: { value: caption } })
+
+    await user.click(dialog.getByRole('button', { name: 'Отправить вложения' }))
+    await waitFor(() => expect(mockWs.received).toHaveLength(1))
+    expect(mockWs.received[0]?.payload.body).toBe(caption)
   })
 })
