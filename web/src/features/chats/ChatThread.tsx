@@ -45,6 +45,8 @@ import { ThreadPlaceholder } from '@/components/ScreenPlaceholders'
 import { RetryPanel } from '@/components/RetryPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { codePointLength } from '@/lib/codePoints'
+import { useCodePointLimit } from '@/lib/useCodePointLimit'
 import { AttachmentPicker } from '@/features/attachments/AttachmentPicker'
 import { MessageAttachments } from '@/features/attachments/MessageAttachments'
 import {
@@ -1120,7 +1122,9 @@ export function ChatThread({
     ) {
       return 'Нет доступа к отправке сообщения'
     }
-    if (body.length > MAX_BODY_LENGTH) return `Сообщение не длиннее ${MAX_BODY_LENGTH} символов`
+    if (codePointLength(body) > MAX_BODY_LENGTH) {
+      return `Сообщение не длиннее ${MAX_BODY_LENGTH} символов`
+    }
     const transport = client.getSnapshot().transport
     if (transport === 'auth_failed' || transport === 'stopped') return 'Нет соединения для отправки'
     try {
@@ -1226,6 +1230,11 @@ export function ChatThread({
   }
 
   const title = peerUsername?.trim() || 'Чат'
+  const composerInput = useCodePointLimit(draft, MAX_BODY_LENGTH, (value) => {
+    setDraft(value)
+    setSendError(null)
+    if (!accessBlocked) client?.setTyping(chatId, Boolean(value.trim()))
+  })
   const canSend = Boolean(draft.trim() && client && !accessBlocked)
   const canAttach = Boolean(
     accessToken &&
@@ -1943,16 +1952,10 @@ export function ChatThread({
           />
           <Input
             id={composerId}
-            value={draft}
-            onChange={(event) => {
-              const value = event.target.value
-              setDraft(value)
-              setSendError(null)
-              if (!accessBlocked) client?.setTyping(chatId, Boolean(value.trim()))
-            }}
+            key={draftIdentity}
+            {...composerInput}
             onBlur={() => client?.setTyping(chatId, false)}
             placeholder="Сообщение"
-            maxLength={MAX_BODY_LENGTH}
             autoComplete="off"
             className={cn(
               'h-full min-h-0 min-w-0 flex-1 border-0 bg-transparent py-0 pr-3 pl-1 shadow-none focus:ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 dark:bg-transparent',
