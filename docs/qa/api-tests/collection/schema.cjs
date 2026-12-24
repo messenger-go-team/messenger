@@ -84,6 +84,17 @@ function validateResponse(api, route, method, status, body, headers = {}, option
     valid,
     "OpenAPI response mismatch: " + JSON.stringify(validate.errors),
   );
+  if (api === "auth" && route === "/contacts" && method === "get" && Number(status) === 200) {
+    // Headers and body are separate in OpenAPI. Enforce the marker-dependent
+    // rule on the full wire response, even when the contact list is empty.
+    const cacheControl = headers["cache-control"];
+    if (body.origins_included === true) {
+      assert.equal(cacheControl, "private, no-store", "expanded contacts must be private and not stored");
+    } else {
+      assert.ok(cacheControl === "no-store" || cacheControl === "private, no-store",
+        "legacy contacts must not be stored");
+    }
+  }
   if (api === "history" && route === "/chats/{chat_id}/messages/{message_id}/context"
       && method === "get" && Number(status) === 200) {
     // JSON Schema cannot relate target_message_id to another field's value.

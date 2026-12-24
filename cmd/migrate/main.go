@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"flag"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/golang-migrate/migrate/v4"
 	migratedb "github.com/golang-migrate/migrate/v4/database"
@@ -304,12 +306,8 @@ func (d *checkedDownDriver) check() error {
 			}
 		}
 		if d.service == "auth" && version == 4 {
-			var exists bool
-			if err := d.database.QueryRow(`SELECT EXISTS (SELECT FROM auth.contacts WHERE origin <> 'manual')`).Scan(&exists); err != nil {
-				return fmt.Errorf("check automatic contacts before rollback: %w", err)
-			}
-			if exists {
-				return errors.New("automatic contacts prevent Auth v4 downgrade")
+			if err := d.checkAuthContactDowngrade(); err != nil {
+				return err
 			}
 		}
 		if d.service == "history" && version == 5 {
@@ -398,6 +396,30 @@ func (d *checkedDownDriver) check() error {
 		} else {
 			version = int(previous)
 		}
+	}
+	return nil
+}
+
+// A plain SELECT in preflight can wait indefinitely behind a conflicting DDL
+// lock, before the migration reaches its own bounded lock. Pin a read-only
+// connection and refuse the conflict; the actual down locks and checks again.
+func (d *checkedDownDriver) checkAuthContactDowngrade() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	tx, err := d.database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return fmt.Errorf("start Auth v4 rollback preflight: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `LOCK TABLE auth.contacts IN ACCESS SHARE MODE NOWAIT`); err != nil {
+		return fmt.Errorf("lock contacts for Auth v4 rollback preflight: %w", err)
+	}
+	var exists bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM auth.contacts WHERE origin <> 'manual')`).Scan(&exists); err != nil {
+		return fmt.Errorf("check automatic contacts before rollback: %w", err)
+	}
+	if exists {
+		return errors.New("automatic contacts prevent Auth v4 downgrade")
 	}
 	return nil
 }

@@ -147,15 +147,39 @@ for (const route of ["/contacts/{contact_id}", "/auth/privacy/blocks/{user_id}"]
   examples(spec.paths[route].parameters[0].schema, [a, a.toUpperCase()], malformedIDs);
 }
 const legacy = { contacts: [user] };
-validateResponse("auth", "/contacts", "get", 200, legacy, { "content-type": "application/json" });
-validateResponse("auth", "/contacts", "get", 200,
-  { contacts: [{ ...user, origin: "manual" }], origins_included: true }, { "content-type": "application/json" });
-validateResponse("auth", "/contacts", "get", 200,
-  { contacts: [], origins_included: true }, { "content-type": "application/json" });
+const liveHeader = specs.auth.paths["/contacts"].get.responses["200"].headers["Cache-Control"];
+assert.equal(liveHeader.required, true);
+assert.deepEqual(liveHeader.schema, { type: "string", enum: ["no-store", "private, no-store"] });
+const liveContacts = (body, cacheControl) => validateResponse("auth", "/contacts", "get", 200, body, {
+  "content-type": "application/json",
+  ...(cacheControl === undefined ? {} : { "cache-control": cacheControl }),
+});
+liveContacts(legacy, "no-store");
+liveContacts(legacy, "private, no-store");
+const expanded = { contacts: [{ ...user, origin: "manual" }], origins_included: true };
+const expandedEmpty = { contacts: [], origins_included: true };
+liveContacts(expanded, "private, no-store");
+liveContacts(expandedEmpty, "private, no-store");
+liveContacts({
+  contacts: [{ ...user, id: a.toUpperCase(), avatar_version: b, origin: "auto" }],
+  origins_included: true,
+}, "private, no-store");
+for (const body of [expanded, expandedEmpty]) {
+  for (const cache of [undefined, "no-store", "public"]) {
+    assert.throws(() => liveContacts(body, cache), /expanded contacts must be private and not stored/);
+  }
+}
+for (const id of malformedIDs) {
+  for (const field of ["id", "avatar_version"]) {
+    assert.throws(() => liveContacts({
+      contacts: [{ ...user, origin: "manual", [field]: id }], origins_included: true,
+    }, "private, no-store"), /OpenAPI response mismatch/);
+  }
+}
+assert.throws(() => liveContacts({ contacts: [{ ...user, origin: "manual" }] }, "private, no-store"),
+  /OpenAPI response mismatch/);
 validateResponse("auth", "/contacts/{contact_id}", "put", 204, "", {});
 validateResponse("auth", "/contacts/{contact_id}", "delete", 204, "", {});
-assert.throws(() => validateResponse("auth", "/contacts", "get", 200,
-  { contacts: [{ ...user, origin: "manual" }] }, { "content-type": "application/json" }));
 examples(json(response(get, "200")), [
   legacy, { contacts: [] }, { contacts: [], origins_included: true },
   { contacts: [{ ...user, origin: "manual" }], origins_included: true },

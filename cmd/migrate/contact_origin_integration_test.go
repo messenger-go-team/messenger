@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lib/pq"
 )
@@ -63,6 +64,35 @@ func testContactOriginMigration(t *testing.T) {
 			t.Fatalf("invalid origin %v accepted: %v", invalid.value, err)
 		}
 	}
+	t.Run("preflight refuses conflicting DDL lock without waiting", func(t *testing.T) {
+		lock, err := db.BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = lock.Rollback() }()
+		if _, err := lock.ExecContext(t.Context(), "LOCK auth.contacts IN ACCESS EXCLUSIVE MODE"); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- migrateService("auth", directionDown, 1, config) }()
+		select {
+		case err := <-done:
+			var pg *pq.Error
+			if !errors.As(err, &pg) || pg.Code != "55P03" || !strings.Contains(err.Error(), "rollback preflight") {
+				t.Fatalf("want NOWAIT preflight refusal, got %v", err)
+			}
+		case <-time.After(3 * time.Second):
+			if err := lock.Rollback(); err != nil {
+				t.Error(err)
+			}
+			// Let the negative control finish; do not leak a live migrator.
+			if err := <-done; err != nil {
+				t.Log(err)
+			}
+			t.Fatal("preflight waited on a conflicting DDL lock")
+		}
+		assertMigrationTestInt(t, db, "SELECT version FROM public.auth_schema_migrations WHERE NOT dirty", 4)
+	})
 	locked(directionDown, "LOCK auth.contacts IN ROW EXCLUSIVE MODE", "P0273")
 	assertMigrationTestInt(t, db, "SELECT version FROM public.auth_schema_migrations WHERE NOT dirty", 4)
 	execMigrationTestSQL(t, db, `INSERT INTO auth.contacts(user_id,contact_id,origin) VALUES($1,$2,'auto')`, a, c)

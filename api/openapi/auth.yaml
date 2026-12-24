@@ -413,6 +413,7 @@ paths:
             legacy-форма на прежнем сервере может иметь no-store.
           headers:
             Cache-Control:
+              required: true
               schema:
                 type: string
                 enum: [no-store, 'private, no-store']
@@ -701,19 +702,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/UserSummary'
+    BareUUID:
+      type: string
+      format: uuid
+      minLength: 36
+      maxLength: 36
+      pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
     ContactWithOrigin:
       type: object
       additionalProperties: false
       required: [id, username, origin]
       properties:
         id:
-          type: string
-          format: uuid
+          $ref: '#/components/schemas/BareUUID'
         username:
           type: string
         avatar_version:
-          type: [string, 'null']
-          format: uuid
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/BareUUID'
           description: Текущая версия фото. Null означает отсутствие фото.
         origin:
           type: string
