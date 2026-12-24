@@ -282,13 +282,43 @@ digest и OCI-ревизией принятого комплекта. При н�
 Если проблема во внутреннем ingress, вернитесь к предыдущему checkout
 конфигурации и принудительно пересоздайте только ingress с теми же
 `images.env`. После последнего изменения Compose повторите postflight
-**из checkout с этим verifier**. До снятия maintenance проверьте HTTPS и
-авторизованный WSS через
+**из checkout с этим verifier**.
+
+Не снимая maintenance, запустите
 [локальный TLS-пробник](../message-frame-cutover.md#wss-до-открытия-edge)
-с Origin `https://tidingm.ru`: статус 101, ACK и живую доставку между
-двумя тестовыми сессиями. По логу ingress подтвердите, что обе сессии
-обслужила единственная принятая реплика. После открытия повторите короткий
-публичный HTTPS/WSS smoke. Не снимайте maintenance при сбое любой проверки.
+в проверенной сети ingress, только на IPv4 loopback. Старый ingress может
+не писать статус и адрес upstream в лог, поэтому конечную реплику проверяйте
+по её внутренней метрике, не по формату лога. Подставьте имя сети и
+контейнера пробника (`PROJECT_NETWORK` и `PROBE_NAME`) из его настройки:
+
+```bash
+chat_verification() (
+  set -euo pipefail
+  CHAT_ID=$(prod_compose ps --status running -q chat)
+  CHAT_ADDR=$(docker inspect --format "{{(index .NetworkSettings.Networks \"$PROJECT_NETWORK\").IPAddress}}" "$CHAT_ID")
+  test -n "$CHAT_ADDR"
+  docker exec "$PROBE_NAME" wget -qO /dev/null -T 3 "http://$CHAT_ADDR:8080/readyz"
+  printf "Chat: %s %s\n" "$CHAT_ID" "$CHAT_ADDR"
+  docker exec "$PROBE_NAME" wget -qO- -T 3 "http://$CHAT_ADDR:8080/metrics" |
+    grep -Ex "chat_active_websocket_connections [0-9]+"
+)
+chat_verification
+```
+
+Дождитесь `readyz=200` и ровно одной строки метрики со значением 0.
+Дождитесь завершения прежних соединений, не допускайте параллельных
+внутренних проверок. Через TLS-пробник последовательно откройте две
+авторизованные WSS с Origin `https://tidingm.ru`, обе со статусом 101.
+После каждого подключения повторите `chat_verification`. Первая сессия
+должна поднять метрику до 1, вторая до 2 при открытой первой.
+Проверьте ACK и живую доставку сообщения во вторую сессию. После закрытия
+обеих метрика должна вернуться к 0. Повторно подтвердите тот же ID и IP
+единственной реплики. Отсутствующая или неоднозначная метрика, неожиданный
+счётчик или смена реплики означают, что проверка не пройдена.
+
+Уберите пробник по инструкции до открытия edge. После открытия повторите
+короткий публичный HTTPS/WSS smoke. Не снимайте maintenance при сбое любой
+проверки.
 
 До исправления используйте предыдущий checkout или явно передавайте
 `--scale chat=1` при каждом повторном запуске Chat: новая конфигурация
