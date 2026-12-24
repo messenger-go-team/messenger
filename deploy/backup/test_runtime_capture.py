@@ -9,17 +9,25 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
-from capture_coordinator import CaptureError, CapturePlan, read_journal_entry
+from capture_coordinator import (
+    CaptureError, CapturePlan, mark_phase, private_directory, read_journal_entry,
+    reject_unresolved_journals, shared_lock,
+)
 from docker_stop_authority import StopProof
+from manual_reconcile import settle_readers
 from postgres_generation import HostGeneration, INSIDE_PROBE, PostgresGeneration
 from production_adapter import parse_container_inspect
+from recovery_evidence import Evidence, RECOVERY_SLOTS
 from runtime_capture import (
-    CaptureRuntimeError, Docker, DUMP_SCRIPT, INVENTORY, LAB_HANG_SCRIPT, NS, PG_CREATE_GATE, PG_REVOKE_GATE,
+    CaptureOutcome, CaptureRuntimeError, Docker, DUMP_SCRIPT, INVENTORY, LAB_HANG_SCRIPT, NS,
+    PG_CLEAR_GATE_WITNESSES, PG_CREATE_GATE, PG_REVOKE_GATE, PG_VERIFY_REVOKED, PG_VERIFY_SETTLED,
     PG_TIMEOUT_PROBE, PG_TIMEOUT_RECEIPT,
-    SETTLED, clear_recovered_stage, prune_recovered_stages, take_snapshot,
+    CAPTURE_MIN_INODES, JOURNAL_MIN_INODES, SETTLED, clear_recovered_stage, prune_recovered_stages,
+    take_snapshot, verify_capture_space,
 )
 
 
@@ -78,6 +86,9 @@ class Lifecycle:
         assert not self.exited and len(writers) == 4
         self.events.append("all-four-ready")
         return time.monotonic_ns()
+
+    def readiness_generations(self, rows, deadline):
+        return {row.id: 1 for row in rows}
 
     @property
     def exited(self):
@@ -138,11 +149,11 @@ class Lifecycle:
         return tuple(Container(row.id, row.service, status="exited" if row.id in self.stopped else "running")
                      for entries in self.rows.values() for row in entries if row.id in ids)
 
-    def capture(self, postgres, stage, plan, cutoff, settle_deadline, peer, fault, *, remote=False, stop_authority=None, postgres_gate, postgres_generation):
+    def capture(self, postgres, stage, plan, cutoff, settle_deadline, peer, fault, *, remote=False, stop_authority=None, postgres_gate, postgres_generation, evidence=None):
         self.events.append("capture")
-        return self.settle_capture, self.valid_capture
+        return CaptureOutcome(self.settle_capture, self.valid_capture)
 
-    def start(self, rows, *, deadline):
+    def start(self, rows, *, deadline, evidence=None):
         self.events.append("start")
         targets = {row.id for row in rows}
         self.start_calls.append(targets)
@@ -239,6 +250,421 @@ class TestStandaloneCapture(unittest.TestCase):
         bounded = run(LAB_HANG_SCRIPT, direct, "tiding_lab_review", "2", gate, inside)
         self.assertEqual((bounded.returncode, bounded.stderr), (79, SETTLED))
 
+    def test_journal_inode_floor_before_stop_even_with_room_for_capture(self):
+        def stats(path):
+            return SimpleNamespace(f_bavail=100_000, f_frsize=4096,
+                                   f_favail=JOURNAL_MIN_INODES - 1 if path == self.state else 10_000)
+
+        with (patch("runtime_capture.os.statvfs", side_effect=stats),
+              self.assertRaisesRegex(CaptureRuntimeError, "recovery journal free-space")):
+            self.capture()
+        self.assertNotIn("stop", self.wh.events)
+        self.assertNotIn("open-pg-gate", self.wh.events)
+        self.assertEqual(list(self.state.iterdir()), [])
+
+    def test_capacity_boundary_accounts_for_distinct_and_shared_filesystems(self):
+        available = {self.snap: CAPTURE_MIN_INODES, self.state: JOURNAL_MIN_INODES}
+
+        def stats(path):
+            return SimpleNamespace(f_bavail=100_000, f_frsize=4096, f_favail=available[path])
+
+        with patch("runtime_capture.os.statvfs", side_effect=stats):
+            with patch("runtime_capture.os.stat", side_effect=lambda path: SimpleNamespace(st_dev=int(path == self.snap))):
+                verify_capture_space(self.snap, self.state, 1, 16_384)
+                available[self.state] -= 1
+                with self.assertRaisesRegex(CaptureRuntimeError, "recovery journal free-space"):
+                    verify_capture_space(self.snap, self.state, 1, 16_384)
+                available[self.state] += 1
+            with patch("runtime_capture.os.stat", return_value=SimpleNamespace(st_dev=1)):
+                with self.assertRaisesRegex(CaptureRuntimeError, "capture free-space"):
+                    verify_capture_space(self.snap, self.state, 1, 16_384)
+                available[self.snap] += JOURNAL_MIN_INODES
+                verify_capture_space(self.snap, self.state, 1, 16_384)
+
+    def test_failed_preallocation_never_sends_stop_and_releases_new_slots(self):
+        actual = os.posix_fallocate
+        calls = 0
+
+        def exhaust(fd, offset, length):
+            nonlocal calls
+            calls += 1
+            if calls == 3:
+                raise OSError(errno.ENOSPC, "simulated journal exhausted")
+            return actual(fd, offset, length)
+
+        with (patch("recovery_evidence.os.posix_fallocate", side_effect=exhaust),
+              self.assertRaisesRegex(OSError, "simulated journal exhausted")):
+            self.capture()
+        self.assertNotIn("stop", self.wh.events)
+        self.assertFalse(self.plan.staging_dir.exists())
+        self.assertEqual(list(self.state.iterdir()), [])
+
+    def test_first_armed_write_failure_releases_only_live_owned_slots(self):
+        before = os.open
+        abandoned = IDENTIFIER[:-1] + "a"
+        writers = tuple(row.id for key in ("auth", "history", "chat") for row in self.wh.rows[key])
+        Evidence(self.state, abandoned).reserve(writers)
+        existing = set(self.state.glob(f"{abandoned}.*.evidence"))
+
+        def refuse_first_phase(path, flags, *args, **kwargs):
+            if isinstance(path, str) and path.startswith(f".{IDENTIFIER}.json.") and flags & os.O_CREAT:
+                self.assertEqual(len(tuple(self.state.glob(f"{IDENTIFIER}.*.evidence"))), RECOVERY_SLOTS)
+                raise OSError(errno.ENOSPC, "first armed journal failed")
+            return before(path, flags, *args, **kwargs)
+
+        with (patch("runtime_capture.os.open", side_effect=refuse_first_phase),
+              self.assertRaisesRegex(OSError, "first armed journal failed")):
+            self.capture()
+        self.assertNotIn("stop", self.wh.events)
+        self.assertFalse(self.plan.staging_dir.exists())
+        self.assertEqual(set(self.state.iterdir()), existing)
+
+    def test_scope_frame_write_failure_releases_own_unjournalled_slots(self):
+        with (patch("recovery_evidence.os.pwrite", side_effect=OSError(errno.ENOSPC, "scope write failed")),
+              self.assertRaisesRegex(OSError, "scope write failed")):
+            self.capture()
+        self.assertNotIn("stop", self.wh.events)
+        self.assertFalse(self.plan.staging_dir.exists())
+        self.assertFalse(tuple(self.state.iterdir()))
+
+    def test_existing_unjournalled_bank_for_same_id_cannot_be_adopted_or_erased(self):
+        writers = tuple(row.id for key in ("auth", "history", "chat") for row in self.wh.rows[key])
+        Evidence(self.state, IDENTIFIER).reserve(writers)
+        existing = {path: path.stat().st_ino for path in self.state.iterdir()}
+        with self.assertRaises(FileExistsError):
+            self.capture()
+        self.assertNotIn("stop", self.wh.events)
+        self.assertEqual({path: path.stat().st_ino for path in self.state.iterdir()}, existing)
+
+    def test_visible_armed_journal_uses_normal_terminal_cleanup_after_late_error(self):
+        def visible_then_error(*args, **kwargs):
+            mark_phase(*args, **kwargs)
+            if args[2] == "armed":
+                raise OSError(errno.EIO, "armed writer lost final acknowledgement")
+
+        with (patch("runtime_capture.mark_phase", side_effect=visible_then_error),
+              self.assertRaisesRegex(OSError, "armed writer lost final acknowledgement")):
+            self.capture()
+        self.assertNotIn("stop", self.wh.events)
+        self.assertEqual(self.phase(), "watchdog_untouched")
+        self.assertEqual(len(tuple(self.state.glob(f"{IDENTIFIER}.*.evidence"))), RECOVERY_SLOTS)
+
+    def test_capture_past_stop_budget_after_fsync_sends_no_wire_stop_and_remains_untouched(self):
+        self.assert_no_wire_stop_and_readiness()
+
+    def test_no_wire_stop_does_not_unfence_an_independently_down_writer(self):
+        self.assert_no_wire_stop_and_readiness(fault="down")
+
+    def test_no_wire_stop_does_not_unfence_a_writer_that_exits_after_readiness(self):
+        self.assert_no_wire_stop_and_readiness(fault="exit-after-ready")
+
+    def test_no_wire_stop_does_not_unfence_a_writer_that_restarts_after_readiness(self):
+        self.assert_no_wire_stop_and_readiness(fault="restart-after-ready")
+
+    def assert_no_wire_stop_and_readiness(self, *, fault=None):
+        import queue
+
+        from test_docker_stop_authority import Client, Engine, INGRESS, TARGETS
+
+        self.plan = replace(self.plan, budget_ns=120 * NS, restart_reserve_ns=30 * NS)
+        writers = iter(TARGETS)
+        for service in ("auth", "history", "chat"):
+            self.wh.rows[service] = tuple(replace(row, id=next(writers)) for row in self.wh.rows[service])
+        self.wh.rows["ingress"] = (replace(self.wh.rows["ingress"][0], id=INGRESS),)
+        fixture = self.wh
+        path = self.root / "engine.sock"
+
+        class ObservedEngine(Engine):
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    return super().do_POST()
+                target = self.path.split("/")[3]
+                assert target in TARGETS and self.path.endswith("/stop?t=1")
+                self.server.calls.append(target)
+                fixture.stopped.add(target)
+                return self.reply(204)
+
+        with Client(str(path), ObservedEngine) as engine:
+            engine.channel = queue.Queue()
+            engine.calls = []
+            engine.stop_modes = {}
+            engine.send_probe = True
+            thread = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            thread.start()
+            try:
+                cli = Docker("/bin/false", path, self.plan.project, self.plan.database, "unused", "unused",
+                             "172.20.0.0/24", 32)
+                self.wh.arm_stops = cli.arm_stops
+                spent = threading.Event()
+
+                def spend_dispatch_window():
+                    if fault == "down":
+                        # Independent failure occurs before anyone probes
+                        # readiness, even on a version that skips the probe.
+                        fixture.stopped.add(TARGETS[0])
+                    spent.set()
+
+                ready = threading.Barrier(len(TARGETS), action=spend_dispatch_window, timeout=4)
+                real_clock = time.monotonic_ns
+                intent = Evidence.stop_intent
+                prove_ready, generations = fixture.prove_ready, fixture.readiness_generations
+                fresh_probes = []
+                rollover = False
+
+                def writes_before_stall(bank, target):
+                    intent(bank, target)
+                    ready.wait()  # every write really finished before the virtual +200 s stall
+
+                def readiness(writers, ingress, deadline):
+                    nonlocal rollover
+                    if spent.is_set():
+                        fresh_probes.append(tuple(row.id for row in writers))
+                        if fault == "down":
+                            self.assertEqual(fixture.stopped, {TARGETS[0]})
+                            raise CaptureRuntimeError("an unrelated writer lost readiness")
+                    ready_ns = prove_ready(writers, ingress, deadline)
+                    if spent.is_set():
+                        if fault == "exit-after-ready":
+                            fixture.stopped.add(TARGETS[0])
+                        elif fault == "restart-after-ready":
+                            rollover = True
+                    return ready_ns
+
+                def generation(rows, deadline):
+                    return {id_: (v + 1 if rollover and id_ == TARGETS[0] else v)
+                            for id_, v in generations(rows, deadline).items()}
+
+                with (patch("runtime_capture.time.monotonic_ns",
+                            side_effect=lambda: real_clock() + (200 * NS if spent.is_set() else 0)),
+                      patch.object(Evidence, "stop_intent", autospec=True, side_effect=writes_before_stall),
+                      patch.object(fixture, "prove_ready", side_effect=readiness),
+                      patch.object(fixture, "readiness_generations", side_effect=generation),
+                      self.assertRaises(CaptureRuntimeError) as abandoned):
+                    self.capture()
+                self.assertTrue(spent.is_set())
+                self.assertEqual(engine.calls, [])
+                self.assertEqual(self.phase(), "stopping" if fault else "watchdog_untouched")
+                self.assertEqual(fresh_probes, [TARGETS])
+                message = {
+                    "down": "an unrelated writer lost readiness",
+                    "exit-after-ready": "is not running after untouched readiness",
+                    "restart-after-ready": "generation changed during untouched readiness",
+                    None: "STOP failed or lost its response",
+                }[fault]
+                self.assertIn(message, str(abandoned.exception))
+            finally:
+                engine.channel.put(None)
+                engine.shutdown()
+                thread.join(1)
+        self.assertEqual(self.wh.stopped, {TARGETS[0]} if fault in {"down", "exit-after-ready"} else set())
+        self.assertFalse(self.wh.start_calls)
+        self.assertNotIn("capture", self.wh.events)
+        self.assertEqual(self.plan.staging_dir.exists(), bool(fault))
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertTrue(all(fresh.stop_state(target) == "unsent" for target in TARGETS))
+        with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+            if fault:
+                with self.assertRaises(CaptureError):
+                    reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+            else:
+                reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+
+    def test_stalled_http_stop_receipt_does_not_hold_safe_peers_past_deadline(self):
+        self.assert_stalled_stop_receipt_recovery()
+
+    def test_late_event_stop_receipt_only_returns_that_peer_after_other_safe_starts(self):
+        self.assert_stalled_stop_receipt_recovery(event_only=True, release_on_first_start=True)
+
+    def test_stalled_stop_audit_does_not_hold_all_writers_past_deadline(self):
+        self.assert_stalled_stop_receipt_recovery(audit=True)
+
+    def assert_stalled_stop_receipt_recovery(self, *, event_only=False, release_on_first_start=False, audit=False):
+        import queue
+
+        from docker_stop_authority import ROOT
+        from runtime_capture import record_stop_proofs
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        self.plan = replace(self.plan, budget_ns=120 * NS, restart_reserve_ns=30 * NS)
+        fixture = self.wh
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        target, *other = targets
+        ingress, = fixture.rows["ingress"]
+        endpoint = self.root / "engine.sock"
+        stalled, release, disk_done, first_start, expired = (threading.Event() for _ in range(5))
+        confirmations, observed_started = [], []
+        real_clock, fsync = time.monotonic_ns, os.fsync
+        original_start = fixture.start
+
+        def now():
+            return real_clock() + (151 * NS if expired.is_set() else 0)
+
+        def bounded_start(rows, *, deadline, evidence=None):
+            if now() >= deadline:
+                return False
+            observed_started.append((now(), release.is_set()))
+            admissions = {row.id: evidence.start_intent(row.id) for row in rows}
+            result = original_start(rows, deadline=deadline)
+            for row in rows:
+                evidence.start_done(row.id, admissions[row.id])
+            first_start.set()
+            if release_on_first_start:
+                release.set()
+            return result
+
+        fixture.start = bounded_start
+
+        def pause(run):
+            stalled.set()
+            if not release.wait(5):
+                raise OSError("test never released the disk")
+            try:
+                return run()
+            finally:
+                disk_done.set()
+
+        def blocked_fsync(fd):
+            name = os.readlink(f"/proc/self/fd/{fd}")
+            if (not audit and name.endswith(f".stopped-{target}.evidence")
+                    and os.pread(fd, 1, 0) != b"\0" and not disk_done.is_set()):
+                return pause(lambda: fsync(fd))
+            return fsync(fd)
+
+        def blocked_audit(*args, **kwargs):
+            if audit and not kwargs.get("late", False):
+                return pause(lambda: record_stop_proofs(*args, **kwargs))
+            return record_stop_proofs(*args, **kwargs)
+
+        class RealStops(Engine):
+            def do_POST(self):
+                if self.path == ROOT + f"/containers/{ingress.id}/exec":
+                    body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress.id, "exec_create: " + " ".join(body["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                exact = self.path.split("/")[3]
+                assert exact in targets and self.path.endswith("/stop?t=1")
+                confirmations.append(exact)
+                fixture.stopped.add(exact)
+                if event_only:
+                    self.event(exact, "stop")
+                    self.close_connection = True
+                    return
+                return self.reply(204)
+
+        with Client(str(endpoint), RealStops) as engine:
+            engine.channel = queue.Queue()
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+            fixture.arm_stops = docker.arm_stops
+            failures = queue.Queue()
+            begin = now()
+
+            def owner():
+                try:
+                    self.capture()
+                except Exception as exc:
+                    failures.put(exc)
+
+            capture = threading.Thread(target=owner, daemon=True)
+            try:
+                with (patch("runtime_capture.time.monotonic_ns", side_effect=now),
+                      patch("recovery_evidence.os.fsync", side_effect=blocked_fsync),
+                      patch("runtime_capture.record_stop_proofs", side_effect=blocked_audit)):
+                    capture.start()
+                    try:
+                        self.assertTrue(stalled.wait(3))
+                        self.assertTrue(first_start.wait(2.5), "disk wait held every peer past its START window")
+                        self.assertCountEqual(confirmations, targets)
+                        self.assertLess(observed_started[0][0] - begin, 120 * NS)
+                        self.assertFalse(observed_started[0][1], "the first return must not wait for disk")
+                        if not release_on_first_start:
+                            capture.join(3)
+                            self.assertFalse(capture.is_alive())
+                            self.assertFalse(disk_done.is_set(), "receipt still pending when owner returns")
+                    finally:
+                        if not first_start.is_set():
+                            expired.set()  # model the old owner only resuming after its START window
+                        release.set()
+                        capture.join(3)
+                        if stalled.is_set():
+                            self.assertTrue(disk_done.wait(3))
+            finally:
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+        self.assertFalse(capture.is_alive())
+        error = failures.get_nowait()
+        self.assertIsInstance(error, CaptureError)
+        self.assertNotIn("capture", fixture.events)
+        if audit:
+            self.assertEqual(fixture.start_calls, [set(targets)])
+            self.assertEqual(self.phase(), "recovering")
+        elif release_on_first_start:
+            self.assertEqual(fixture.start_calls, [set(other), {target}])
+            self.assertEqual(self.phase(), "watchdog_restored")
+        else:
+            self.assertEqual(fixture.start_calls, [set(other)])
+            self.assertEqual(fixture.stopped, {target})
+            self.assertEqual(self.phase(), "stopping")
+            with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+                with self.assertRaises(CaptureError):
+                    reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+            # A separately durable late receipt can later authorize manual
+            # recovery, but cannot cause any new Docker action by itself.
+            bank = Evidence(self.state, IDENTIFIER)
+            self.assertEqual(bank.stop_state(target), "settled")
+            self.assertEqual(bank.start_state(target), "unsent")
+            self.assertTrue(all(bank.start_state(peer) == "settled" for peer in other))
+
+    def test_post_stop_inode_exhaustion_does_not_prevent_original_writer_start(self):
+        real_transition = Docker("/bin/false", self.root / "socket", self.plan.project,
+                                 self.plan.database, "unused", "unused", "172.20.0.0/24", 32)
+        open_actual = os.open
+        original_stop = self.wh.stop
+        full = False
+        rejected = []
+
+        def no_new_inodes(path, flags, *args, **kwargs):
+            if full and flags & os.O_CREAT:
+                rejected.append(path)
+                raise OSError(errno.ENOSPC, "simulated no inodes after STOP")
+            return open_actual(path, flags, *args, **kwargs)
+
+        def stop(*args):
+            nonlocal full
+            proofs = original_stop(*args)
+            self.assertEqual(len(tuple(self.state.glob(f"{IDENTIFIER}.*.evidence"))), RECOVERY_SLOTS)
+            # Positive exact STOP results are known to the live owner; their
+            # original reserved slots already exist before the disk fills.
+            full = True
+            for proof in proofs:
+                self.wh.evidence.stop_intent(proof.target)
+                self.wh.evidence.stop_done(proof)
+            return proofs
+
+        def popen(argv, **kwargs):
+            self.assertEqual(argv[-2], "start")
+            self.wh.stopped.remove(argv[-1])
+            process = MagicMock()
+            process.wait.return_value = 0
+            return process
+
+        with (patch.object(self.wh, "stop", side_effect=stop),
+              patch.object(self.wh, "start", side_effect=real_transition.start),
+              patch("runtime_capture.os.open", side_effect=no_new_inodes),
+              patch("runtime_capture.subprocess.Popen", side_effect=popen) as launch,
+              self.assertRaisesRegex(CaptureRuntimeError, "durable Docker STOP proof is missing")):
+            self.capture()
+        self.assertTrue(rejected)  # real post-STOP file creation hit ENOSPC
+        self.assertEqual(launch.call_count, 4)
+        self.assertFalse(self.wh.stopped)
+        self.assertEqual(self.wh.events.count("all-four-ready"), 2)
+        self.assertNotEqual(self.phase(), "confirmed")
+        evidence = Evidence(self.state, IDENTIFIER)
+        self.assertTrue(all(evidence.start_state(target) == "settled" for target in self.wh.original))
+
     def test_failed_gate_preflight_has_no_writer_stop_or_pg_start(self):
         with patch.object(self.wh, "open_postgres_gate", side_effect=CaptureRuntimeError("gate unavailable")):
             with self.assertRaisesRegex(CaptureRuntimeError, "gate unavailable"):
@@ -263,6 +689,9 @@ class TestStandaloneCapture(unittest.TestCase):
             return subprocess.run(("/bin/sh", "-ec", script, "gate", *map(str, args)), env=env,
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
 
+        absent = run(PG_VERIFY_SETTLED, gate)
+        self.assertNotEqual(absent.returncode, 0)
+        self.assertEqual(absent.stdout, b"")
         opened = run(PG_CREATE_GATE, gate)
         self.assertEqual(opened.returncode, 0)
         self.assertEqual(opened.stdout, f"opened:{gate}\n".encode())
@@ -274,11 +703,31 @@ class TestStandaloneCapture(unittest.TestCase):
         late = run(DUMP_SCRIPT, "tiding_lab_review", "2", gate, inside)
         self.assertEqual(late.returncode, 78)
         self.assertEqual(late.stderr, SETTLED)
+        marker = run(PG_VERIFY_SETTLED, gate)
+        self.assertEqual((marker.returncode, marker.stdout), (0, f"settled:{gate}\n".encode()))
+        duplicate = run(PG_CREATE_GATE, gate)
+        self.assertNotEqual(duplicate.returncode, 0)
+        self.assertFalse(gate.exists())
+        marker_path = gate.with_suffix(".settled")
+        marker_path.rmdir()
+        marker_path.symlink_to(self.root, target_is_directory=True)
+        invalid_marker = run(PG_VERIFY_SETTLED, gate)
+        self.assertNotEqual(invalid_marker.returncode, 0)
+        self.assertEqual(invalid_marker.stdout, b"")
         self.assertFalse(queried.exists())
+        self.assertEqual(run(PG_REVOKE_GATE, gate).stdout, f"revoked:{gate}\n".encode())
+        self.assertTrue(gate.with_suffix(".revoked").is_dir())
+        self.assertNotEqual(run(PG_CREATE_GATE, gate).returncode, 0)
+        self.assertEqual(run(PG_CLEAR_GATE_WITNESSES, gate).returncode, 0)
         self.assertEqual(run(PG_REVOKE_GATE, gate).stdout, f"not-revoked:{gate}\n".encode())
 
         second_gate = self.root / "private-gate-second"
         self.assertEqual(run(PG_CREATE_GATE, second_gate).returncode, 0)
+        foreign = second_gate.with_suffix(".revoked")
+        foreign.symlink_to(self.root, target_is_directory=True)
+        self.assertEqual(run(PG_REVOKE_GATE, second_gate).stdout, f"not-revoked:{second_gate}\n".encode())
+        self.assertTrue(second_gate.is_dir())
+        foreign.unlink()
         stale = run(DUMP_SCRIPT, "tiding_lab_review", "2", second_gate, GENERATION.inside)
         self.assertEqual(stale.returncode, 78)
         self.assertTrue(second_gate.is_dir())
@@ -287,6 +736,66 @@ class TestStandaloneCapture(unittest.TestCase):
         self.assertEqual(admitted.returncode, 0)
         self.assertTrue(queried.exists())
         self.assertEqual(run(PG_REVOKE_GATE, second_gate).stdout, f"not-revoked:{second_gate}\n".encode())
+
+    def test_readonly_revocation_witness_rejects_live_gate_and_invalid_witness(self):
+        gate = self.root / "private-gate"
+        witness = gate.with_suffix(".revoked")
+
+        def verify():
+            return subprocess.run(("/bin/sh", "-ec", PG_VERIFY_REVOKED, "gate", str(gate)),
+                                  capture_output=True, check=False)
+
+        def absent():
+            result = verify()
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, b"")
+
+        absent()  # neither gate nor witness
+        gate.mkdir()
+        absent()  # live admission: verification must never rename it
+        self.assertTrue(gate.is_dir())
+        witness.mkdir()
+        absent()  # even an owned witness cannot overrule an existing gate
+        self.assertTrue(gate.is_dir())
+        gate.rmdir()
+        result = verify()
+        self.assertEqual((result.returncode, result.stdout), (0, f"revoked:{gate}\n".encode()))
+        self.assertTrue(witness.is_dir())
+        gate.symlink_to(self.root / "does-not-exist")
+        absent()  # broken symlinks are not positive absence
+        self.assertTrue(gate.is_symlink())
+        gate.unlink()
+        witness.rmdir()
+        witness.write_text("not a directory")
+        absent()
+        witness.unlink()
+        witness.symlink_to(self.root, target_is_directory=True)
+        absent()
+        self.assertTrue(witness.is_symlink())
+        witness.unlink()
+        if os.geteuid() == 0:
+            witness.mkdir()
+            os.chown(witness, 65534, 65534)
+            absent()  # foreign-owned directory is not an authoritative witness
+            witness.rmdir()
+
+    def test_readonly_revocation_probe_pins_exact_gate_and_response(self):
+        d = Docker("/bin/false", self.root / "socket", self.plan.project, self.plan.database,
+                   "unused", "unused", "172.20.0.0/24", 32)
+        pg = self.wh.rows["postgres"][0]
+        deadline = time.monotonic_ns() + 2 * NS
+        with patch.object(d, "read", return_value="revoked:" + PG_GATE) as read:
+            self.assertTrue(d.postgres_gate_revoked(pg, PG_GATE, deadline))
+            read.assert_called_once_with("exec", pg.id, "/bin/sh", "-ec", PG_VERIFY_REVOKED,
+                                         "gate", PG_GATE, deadline=deadline)
+        with patch.object(d, "read", return_value="revoked:" + PG_GATE + "x"):
+            self.assertFalse(d.postgres_gate_revoked(pg, PG_GATE, deadline))
+        with patch.object(d, "read", side_effect=OSError(errno.EIO, "unverified witness")):
+            self.assertFalse(d.postgres_gate_revoked(pg, PG_GATE, deadline))
+        with patch.object(d, "read") as read:
+            with self.assertRaisesRegex(CaptureRuntimeError, "invalid PostgreSQL backup admission path"):
+                d.postgres_gate_revoked(pg, "/tmp/foreign", deadline)
+            read.assert_not_called()
 
     def test_opener_requires_real_revoke_probe_before_distinct_reader_admission(self):
         d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
@@ -298,12 +807,12 @@ class TestStandaloneCapture(unittest.TestCase):
 
         with (patch("runtime_capture.secrets.token_hex", side_effect=("1" * 32, "2" * 32)),
               patch.object(d, "read", side_effect=[
-                  "opened:" + paths[0], "revoked:" + paths[0], "opened:" + paths[1],
+                  "opened:" + paths[0], "revoked:" + paths[0], "", "opened:" + paths[1],
               ]) as read):
             self.assertEqual(d.open_postgres_gate(pg, now + 5 * NS), paths[1])
             self.assertEqual([(call.args[1], call.args[4], call.args[6]) for call in read.call_args_list],
                              [(pg.id, PG_CREATE_GATE, paths[0]), (pg.id, PG_REVOKE_GATE, paths[0]),
-                              (pg.id, PG_CREATE_GATE, paths[1])])
+                              (pg.id, PG_CLEAR_GATE_WITNESSES, paths[0]), (pg.id, PG_CREATE_GATE, paths[1])])
 
         with (patch("runtime_capture.secrets.token_hex", return_value="1" * 32),
               patch.object(d, "read", side_effect=["opened:" + paths[0], "not-revoked:" + paths[0]]) as read,
@@ -330,7 +839,7 @@ class TestStandaloneCapture(unittest.TestCase):
         pg = self.wh.rows["postgres"][0]
         self.plan.staging_dir.mkdir(mode=0o700)
 
-        def lost_upgrade(target, _deadline, _event_deadline, _consume, reconcile):
+        def lost_upgrade(target, _deadline, _event_deadline, _consume, reconcile, **_):
             return reconcile(target, time.monotonic_ns() + 50_000_000), False
 
         for revoked in (True, False, None):
@@ -340,12 +849,241 @@ class TestStandaloneCapture(unittest.TestCase):
                       patch("runtime_capture.PostgresReader.prepare", return_value="b" * 64),
                       patch("runtime_capture.PostgresReader.stream", side_effect=lost_upgrade),
                       patch("runtime_capture.ArchiveReader.prepare", return_value=None)):
-                    self.assertEqual((revoked is True, False), d.capture(
+                    self.assertEqual(CaptureOutcome(revoked is True, False, revoked is True), d.capture(
                         pg, self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS,
                         None, postgres_gate=PG_GATE, postgres_generation=GENERATION,
                     ))
                 self.assertEqual(revoke.call_args.args[:2], (pg, PG_GATE))
                 (self.plan.staging_dir / "postgres.dump").unlink()
+
+    def test_live_pg_done_witness_recovers_after_reply_and_event_loss(self):
+        self.assert_live_pg_done_witness()
+
+    def test_live_pg_without_done_witness_stays_fenced_after_reply_and_event_loss(self):
+        self.assert_live_pg_done_witness(missing_witness=True)
+
+    def test_live_pg_done_witness_does_not_settle_unknown_archive(self):
+        self.assert_live_pg_done_witness(unknown_archive=True)
+
+    def test_stalled_pg_reader_receipt_does_not_hold_writers(self):
+        self.assert_live_pg_done_witness(stalled_receipt="postgres")
+
+    def test_stalled_archive_reader_receipt_keeps_helper_but_does_not_hold_writers(self):
+        self.assert_live_pg_done_witness(stalled_receipt="archive")
+
+    def assert_live_pg_done_witness(self, *, missing_witness=False, unknown_archive=False, stalled_receipt=None):
+        import queue
+
+        from test_postgres_reader import Engine, ROOT, Server, packet
+
+        self.plan = replace(self.plan, budget_ns=8 * NS, restart_reserve_ns=2 * NS)
+        fixture = self.wh
+        postgres = fixture.rows["postgres"][0]
+        self.wh.postgres_generation = lambda _row, _deadline: replace(
+            GENERATION, inside=subprocess.check_output(
+                ("/bin/sh", "-ec", INSIDE_PROBE), text=True, timeout=2).strip())
+        endpoint = self.root / "engine.sock"
+        gate = self.root / Path(PG_GATE).name
+        witness = gate.with_suffix(".settled")
+        dump_ran = self.root / "dump-ran"
+        ready_log = self.root / "pg-gate-probes"
+        stalled, release, disk_done, first_start, expired = (threading.Event() for _ in range(5))
+        real_clock, fsync = time.monotonic_ns, os.fsync
+        original_start = fixture.start
+
+        def now():
+            return real_clock() + (10 * NS if expired.is_set() else 0)
+
+        def observed_start(rows, *, deadline, evidence=None):
+            if stalled_receipt:
+                self.assertTrue(stalled.is_set())
+                self.assertFalse(release.is_set())
+                self.assertLess(now() - begun, self.plan.budget_ns)
+                other = "archive" if stalled_receipt == "postgres" else "postgres"
+                self.assertEqual(evidence.reader_state(other)[0], "settled")
+            returned = original_start(rows, deadline=deadline)
+            first_start.set()
+            return returned
+
+        def block_reader_fsync(fd):
+            name = os.readlink(f"/proc/self/fd/{fd}")
+            if (name.endswith(f".{stalled_receipt}-reader-done.evidence")
+                    and os.pread(fd, 1, 0) != bytes(1) and not disk_done.is_set()):
+                stalled.set()
+                if not release.wait(5):
+                    raise OSError("test never released reader receipt")
+                try:
+                    return fsync(fd)
+                finally:
+                    disk_done.set()
+            return fsync(fd)
+
+        helper = "d" * 64
+        exec_id = "e" * 64
+        direct = self.local_timeout_driver()
+        dump = self.root / "pg_dump"
+        dump.write_text('#!/bin/sh\n: > "$TEST_MARKER"\nprintf "dummy dump"\n')
+        dump.chmod(0o700)
+        env = os.environ | {"PATH": str(self.root) + ":/usr/bin:/bin", "POSTGRES_DB": self.plan.database,
+                            "POSTGRES_USER": "postgres", "TEST_MARKER": str(dump_ran)}
+        subprocess.run(("/bin/sh", "-ec", PG_CREATE_GATE, "gate", str(gate)),
+                       env=env, capture_output=True, check=True, timeout=2)
+
+        class LostReply(Engine):
+            def do_POST(self):
+                raw = self.rfile.read(int(self.headers["Content-Length"]))
+                self.server.requests.append(self.path)
+                if self.path.startswith(ROOT + "/containers/create?"):
+                    if unknown_archive or stalled_receipt:
+                        return self.reply(201, json.dumps({"Id": helper}).encode())
+                    return self.reply(409, b'{"message":"archive unavailable"}')
+                if self.path == ROOT + f"/containers/{postgres.id}/exec":
+                    command = json.loads(raw)["Cmd"]
+                    assert command[:4] == ["/bin/sh", "-ec", DUMP_SCRIPT, "dump"]
+                    assert command[6] == PG_GATE
+                    command[2] = command[2].replace("/bin/busybox", str(direct))
+                    command[6] = str(gate)
+                    self.server.command = command
+                    return self.reply(201, json.dumps({"Id": exec_id}).encode())
+                assert self.path == ROOT + f"/exec/{exec_id}/start"
+                assert fixture.stopped == set(fixture.original)
+                assert self.headers["Upgrade"] == "tcp"
+                report = subprocess.run(self.server.command, env=env, capture_output=True,
+                                        check=True, timeout=2)
+                assert report.stdout == b"dummy dump" and report.stderr == SETTLED
+                if missing_witness:
+                    witness.rmdir()
+                if stalled_receipt:
+                    self.send_response(101)
+                    self.send_header("Connection", "Upgrade")
+                    self.send_header("Upgrade", "tcp")
+                    self.send_header("Content-Type", "application/vnd.docker.multiplexed-stream")
+                    self.end_headers()
+                    self.wfile.write(packet(1, report.stdout) + packet(2, report.stderr))
+                # The normal variants lose 101, data and the terminal event.
+                self.close_connection = True
+
+            def do_DELETE(self):
+                self.server.requests.append(self.path)
+                assert self.path == ROOT + f"/containers/{helper}?force=true&v=true"
+                if stalled_receipt:
+                    assert stalled_receipt != "archive" or release.is_set(), (
+                        "do not remove a helper with pending archive proof")
+                    return self.reply(204)
+                return self.reply(404, b'{"message":"no removal receipt"}')
+
+            def do_GET(self):
+                self.server.requests.append(self.path)
+                if stalled_receipt and self.path == ROOT + f"/exec/{exec_id}/json":
+                    return self.reply(200, json.dumps({"ID": exec_id, "ContainerID": postgres.id,
+                                                       "Running": False, "ExitCode": 0}).encode())
+                self.reply(500)
+
+        docker_cli = self.root / "fixture-docker"
+        docker_cli.write_text(f'''#!/usr/bin/env python3
+from pathlib import Path
+import subprocess
+import sys
+assert sys.argv[1:3] == ["--host", "unix://" + {str(endpoint)!r}]
+args = sys.argv[3:]
+if args == ["start", "--attach", {helper!r}]:
+    if {bool(stalled_receipt)!r}:
+        sys.stdout.buffer.write(b"dummy archive")
+        sys.stderr.buffer.write({SETTLED!r})
+        sys.exit(0)
+    sys.exit(2)
+assert args[:4] == ["exec", {postgres.id!r}, "/bin/sh", "-ec"] and args[6] == {PG_GATE!r}
+shell = args[4]
+assert shell in ({PG_REVOKE_GATE!r}, {PG_VERIFY_SETTLED!r})
+with Path({str(ready_log)!r}).open("a") as log:
+    print("settled" if shell == {PG_VERIFY_SETTLED!r} else "revoke", file=log)
+report = subprocess.run([*args[2:6], {str(gate)!r}], capture_output=True, check=False)
+sys.stdout.buffer.write(report.stdout.replace({str(gate).encode()!r}, {PG_GATE.encode()!r}))
+sys.exit(report.returncode)
+''')
+        docker_cli.chmod(0o700)
+        restore = self.root / "fixture-pg-restore"
+        restore.write_text('#!/bin/sh\n[ "$1" = --version ] && printf "pg_restore (PostgreSQL) 18.7\\n"\n')
+        restore.chmod(0o700)
+        d = Docker(docker_cli, endpoint, self.plan.project, self.plan.database,
+                   "unused", self.plan.attachment_volume, "172.20.0.0/24", 32)
+        fixture.capture = d.capture
+        fixture.start = observed_start
+
+        def run_owner():
+            return take_snapshot(fixture, self.plan, lambda *_: ({"app_sha": APP}, self.expected_schemas),
+                                 {name: IMAGE for name in INVENTORY}, min_free=1, grace=1, peer=None,
+                                 preflight_release=lambda: True, deadline_notice=lambda: None,
+                                 restore_tool=restore)
+
+        with Server(str(endpoint), LostReply) as server:
+            server.requests = []
+            thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            thread.start()
+            try:
+                # The test constrains elapsed time for the negative branch;
+                # the production proof boundary and ordering still run.
+                if stalled_receipt:
+                    errors = queue.Queue()
+
+                    def owner():
+                        try:
+                            run_owner()
+                        except Exception as exc:
+                            errors.put(exc)
+
+                    capture = threading.Thread(target=owner, daemon=True)
+                    begun = now()
+                    with (patch("runtime_capture.time.monotonic_ns", side_effect=now),
+                          patch("recovery_evidence.os.fsync", side_effect=block_reader_fsync)):
+                        capture.start()
+                        try:
+                            self.assertTrue(stalled.wait(3))
+                            self.assertTrue(first_start.wait(2.5), "reader receipt blocked safe writer START")
+                            capture.join(3)
+                            self.assertFalse(capture.is_alive(), "receipt still pending when owner returns")
+                            self.assertFalse(disk_done.is_set())
+                            self.assertIn("durable reader proof is missing", str(errors.get_nowait()))
+                            self.assertEqual(self.phase(), "recovering")
+                            self.assertTrue(self.plan.staging_dir.is_dir())
+                            with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+                                with self.assertRaises(CaptureError):
+                                    reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+                        finally:
+                            if not first_start.is_set():
+                                expired.set()
+                            release.set()
+                            capture.join(3)
+                            if stalled.is_set():
+                                self.assertTrue(disk_done.wait(3))
+                else:
+                    with (patch("runtime_capture.EMERGENCY_RECOVERY_NS", 2 * NS),
+                          self.assertRaisesRegex(CaptureRuntimeError, "authorized point")):
+                        run_owner()
+                self.assertEqual(server.requests.count(ROOT + f"/exec/{exec_id}/start"), 1)
+                if unknown_archive:
+                    self.assertIn(ROOT + f"/containers/{helper}?force=true&v=true", server.requests)
+            finally:
+                server.shutdown()
+                thread.join(2)
+        self.assertTrue(dump_ran.exists())
+        self.assertFalse(gate.exists())
+        self.assertEqual(witness.exists(), not missing_witness)
+        bank = Evidence(self.state, IDENTIFIER)
+        if stalled_receipt:
+            self.assertEqual(bank.reader_state("postgres"), ("settled", exec_id))
+            self.assertEqual(bank.reader_state("archive"), ("settled", helper))
+            self.assertEqual(fixture.start_calls, [set(fixture.original)])
+            self.assertFalse(fixture.stopped)
+            return
+        self.assertIn("settled", ready_log.read_text().splitlines())
+        self.assertEqual(bank.reader_state("postgres"), ("unknown" if missing_witness else "settled", exec_id))
+        self.assertEqual(bank.reader_state("archive"), ("unknown", helper) if unknown_archive else ("unsent", None))
+        blocked = missing_witness or unknown_archive
+        self.assertEqual(fixture.start_calls, [] if blocked else [set(fixture.original)])
+        self.assertEqual(fixture.stopped, set(fixture.original) if blocked else set())
+        self.assertEqual(self.phase(), "capturing" if blocked else "watchdog_restored")
+        self.assertEqual(self.plan.staging_dir.exists(), blocked)
 
     def test_generation_change_after_otherwise_valid_pair_is_recovery_only(self):
         with patch.object(self.wh, "postgres_generation", side_effect=[GENERATION, NEW_GENERATION]):
@@ -383,7 +1121,7 @@ class TestStandaloneCapture(unittest.TestCase):
                    "unused", "unused", "172.20.0.0/24", 32)
         self.wh.capture = d.capture
 
-        def lost_upgrade(target, _deadline, _event_deadline, _consume, reconcile):
+        def lost_upgrade(target, _deadline, _event_deadline, _consume, reconcile, **_):
             return reconcile(target, time.monotonic_ns() + 100_000_000), False
 
         with (patch.object(d, "revoke_postgres_gate", return_value=False),
@@ -404,7 +1142,7 @@ class TestStandaloneCapture(unittest.TestCase):
                    "unused", "unused", "172.20.0.0/24", 32)
         self.wh.capture = d.capture
 
-        def completed_child(_target, _deadline, _event_deadline, consume, _reconcile):
+        def completed_child(_target, _deadline, _event_deadline, consume, _reconcile, **_):
             consume(b"partial dump")
             return True, False
 
@@ -459,7 +1197,7 @@ class TestStandaloneCapture(unittest.TestCase):
         restarted = (200, 400) if pg_ready_after is not None else None
         recovery_query_times = []
 
-        def lost_upgrade(target, drain_until, proof_until, consume, reconcile):
+        def lost_upgrade(target, drain_until, proof_until, consume, reconcile, **_):
             self.assertEqual(drain_until, base + 88 * NS)
             self.assertEqual(proof_until, base + 140 * NS)
             clock.sleep((drain_until - clock.now) / NS)
@@ -710,6 +1448,23 @@ class TestStandaloneCapture(unittest.TestCase):
         self.assertEqual(self.phase(), "watchdog_untouched")
         self.assertFalse(self.plan.staging_dir.exists())
 
+    def test_watchdog_thread_failure_with_a_down_writer_leaves_armed_fence(self):
+        def fail_timer():
+            self.wh.stopped.add(self.wh.original[0])
+            raise RuntimeError("no local watchdog thread")
+
+        def failed_generation(_rows, _deadline):
+            raise CaptureRuntimeError("original writer is not running")
+
+        with (patch("runtime_capture.threading.Timer.start", side_effect=fail_timer),
+              patch.object(self.wh, "readiness_generations", side_effect=failed_generation),
+              self.assertRaisesRegex(CaptureRuntimeError, "original writer is not running")):
+            self.capture()
+        self.assertNotIn("stop", self.wh.events)
+        self.assertFalse(self.wh.start_calls)
+        self.assertEqual(self.phase(), "armed")
+        self.assertTrue(self.plan.staging_dir.exists())
+
     def test_reader_popen_failure_restores_all_four_without_authorizing(self):
         d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
                    "unused", "unused", "172.20.0.0/24", 32)
@@ -758,7 +1513,7 @@ class TestStandaloneCapture(unittest.TestCase):
             # No settlement without actual Engine receipt for this ID.
             return (204, b"") if removable else (404, b"")
 
-        def successful_pg(_target, _deadline, _event_deadline, consume, _event_proof):
+        def successful_pg(_target, _deadline, _event_deadline, consume, _event_proof, **_):
             consume(b"complete dump")
             marker.touch()
             return True, True
@@ -792,6 +1547,196 @@ class TestStandaloneCapture(unittest.TestCase):
     def test_missing_engine_fence_after_archive_start_fails_closed(self):
         self._archive_refused_after_dump(removable=False)
 
+    def _settled_archive_fixture(self):
+        target = "a" * 64
+        cli = Docker("/bin/false", self.root / "socket", self.plan.project, self.plan.database,
+                     "unused", "unused", "172.20.0.0/24", 32)
+        cli.tool = (sys.executable, "-c",
+                    f"import sys; sys.stdout.buffer.write(b'archive'); sys.stderr.buffer.write({SETTLED!r})")
+        self.plan.staging_dir.mkdir(mode=0o700)
+        evidence = Evidence(self.state, IDENTIFIER)
+        evidence.reserve(tuple(row.id for key in ("auth", "history", "chat") for row in self.wh.rows[key]))
+        return cli, evidence, target
+
+    def test_positive_archive_receipt_survives_owner_exit_after_delete_204(self):
+        cli, evidence, target = self._settled_archive_fixture()
+        postgres = self.wh.rows["postgres"][0]
+        requests = []
+
+        def engine(_authority, method, uri, _deadline, payload=None):
+            requests.append(method)
+            if method == "POST":
+                return 201, json.dumps({"Id": target}).encode()
+            self.assertEqual(evidence.reader_state("archive"), ("settled", target))
+            return 204, b""
+
+        now = time.monotonic_ns()
+        with (patch("runtime_capture.PostgresReader.prepare", return_value=None),
+              patch("runtime_capture.ArchiveReader.request", autospec=True, side_effect=engine),
+              patch("runtime_capture.ArchiveReader._retire", side_effect=SystemExit(23)),
+              patch("runtime_capture.dispatch_when_ready",
+                    side_effect=lambda items, action, **_: tuple(action(item) for item in items))):
+            with self.assertRaises(SystemExit) as stopped:
+                cli.capture(postgres, self.plan.staging_dir, self.plan, now + 8 * NS, now + 10 * NS, None,
+                            postgres_gate=PG_GATE, postgres_generation=GENERATION, evidence=evidence)
+        self.assertEqual(stopped.exception.code, 23)
+        self.assertEqual(requests, ["POST", "DELETE"])
+        # A fresh owner doesn't need to ask for a DELETE that would now 404.
+        after = Evidence(self.state, IDENTIFIER)
+        with patch("manual_reconcile.ArchiveReader.remove", return_value=False) as retry_delete:
+            settle_readers(cli, self.plan, postgres, PG_GATE, after, deadline=time.monotonic_ns() + 2 * NS)
+        retry_delete.assert_not_called()
+
+    def test_known_archive_helper_is_not_removed_if_proof_cannot_be_saved(self):
+        cli, evidence, target = self._settled_archive_fixture()
+        now = time.monotonic_ns()
+        with (patch("runtime_capture.PostgresReader.prepare", return_value=None),
+              patch("runtime_capture.ArchiveReader.prepare", return_value=target),
+              patch("runtime_capture.ArchiveReader.remove") as remove,
+              patch.object(evidence, "reader_done", side_effect=OSError(errno.ENOSPC, "simulated proof fsync"))):
+            result = cli.capture(self.wh.rows["postgres"][0], self.plan.staging_dir, self.plan,
+                                 now + 8 * NS, now + 10 * NS, None,
+                                 postgres_gate=PG_GATE, postgres_generation=GENERATION, evidence=evidence)
+        remove.assert_not_called()
+        self.assertEqual(result, CaptureOutcome(True, False, False))
+        self.assertEqual(evidence.reader_state("archive"), ("unknown", target))
+
+    def test_reader_receipt_thread_shortage_never_creates_or_admits_readers(self):
+        cli, evidence, _ = self._settled_archive_fixture()
+        now = time.monotonic_ns()
+        start = threading.Thread.start
+        receipt_starts = 0
+        lock = threading.Lock()
+
+        def no_receipt(thread):
+            nonlocal receipt_starts
+            name = getattr(thread._target, "__qualname__", "")
+            if name in {"ReceiptWriter._write", "bounded_local.<locals>.write"}:
+                with lock:
+                    receipt_starts += 1
+                start(thread)  # partial creation failure: no local writes
+                raise RuntimeError("receipt thread unavailable")
+            start(thread)
+
+        with (patch.object(threading.Thread, "start", no_receipt),
+              patch("runtime_capture.PostgresReader.prepare", return_value=None) as postgres_create,
+              patch("runtime_capture.ArchiveReader.prepare", return_value=None) as archive_create,
+              patch("runtime_capture.subprocess.Popen") as popen):
+            report = cli.capture(self.wh.rows["postgres"][0], self.plan.staging_dir, self.plan,
+                                 now + 8 * NS, now + 10 * NS, None,
+                                 postgres_gate=PG_GATE, postgres_generation=GENERATION, evidence=evidence)
+        self.assertEqual(report, CaptureOutcome(True, False))
+        postgres_create.assert_not_called()
+        archive_create.assert_not_called()
+        popen.assert_not_called()
+        self.assertEqual(receipt_starts, 4)
+        self.assertEqual(evidence.reader_state("postgres"), ("unsent", None))
+        self.assertEqual(evidence.reader_state("archive"), ("unsent", None))
+
+    def test_stalled_reader_intent_cannot_dispatch_after_owner_closes_admission(self):
+        import queue
+
+        cli, evidence, _ = self._settled_archive_fixture()
+        target = "b" * 64
+        waited, advance, release, recorded = (threading.Event() for _ in range(4))
+        real_clock = time.monotonic_ns
+        begin = real_clock()
+        original_intent, original_done = evidence.reader_intent, evidence.reader_done
+        results = queue.Queue()
+
+        def clock():
+            return real_clock() + (7 * NS if advance.is_set() else 0)
+
+        def intent(kind, exact):
+            self.assertEqual((kind, exact), ("postgres", target))
+            original_intent(kind, exact)
+            waited.set()
+            self.assertTrue(release.wait(5))
+
+        def done(kind, exact):
+            original_done(kind, exact)
+            recorded.set()
+
+        def capture():
+            try:
+                results.put(cli.capture(self.wh.rows["postgres"][0], self.plan.staging_dir, self.plan,
+                                        begin + 6 * NS, begin + 15 * NS, None, postgres_gate=PG_GATE,
+                                        postgres_generation=GENERATION, evidence=evidence))
+            except Exception as exc:
+                results.put(exc)
+
+        worker = threading.Thread(target=capture, daemon=True)
+        with (patch("runtime_capture.time.monotonic_ns", side_effect=clock),
+              patch.object(evidence, "reader_intent", side_effect=intent),
+              patch.object(evidence, "reader_done", side_effect=done),
+              patch("runtime_capture.PostgresReader.prepare", return_value=target),
+              patch("runtime_capture.PostgresReader.stream") as stream,
+              patch("runtime_capture.ArchiveReader.prepare", return_value=None)):
+            worker.start()
+            try:
+                self.assertTrue(waited.wait(2))
+                advance.set()
+                self.assertEqual(results.get(timeout=2.5), CaptureOutcome(True, False, False))
+                stream.assert_not_called()
+            finally:
+                release.set()
+                worker.join(2)
+                self.assertTrue(recorded.wait(2))
+            stream.assert_not_called()
+
+    def test_stalled_capture_phase_sync_refuses_readers_but_returns_writers(self):
+        import queue
+
+        stalled, release, disk_done, first_start = (threading.Event() for _ in range(4))
+        fsync, original_start = os.fsync, self.wh.start
+
+        def block_if_capturing(fd):
+            name = os.readlink(f"/proc/self/fd/{fd}")
+            if f".{IDENTIFIER}.json." in name and b'"phase":"capturing"' in Path(f"/proc/self/fd/{fd}").read_bytes():
+                stalled.set()
+                if not release.wait(5):
+                    raise OSError("test never released capturing phase fsync")
+                try:
+                    return fsync(fd)
+                finally:
+                    disk_done.set()
+            return fsync(fd)
+
+        def start(rows, *, deadline, evidence=None):
+            result = original_start(rows, deadline=deadline)
+            first_start.set()
+            return result
+
+        errors = queue.Queue()
+
+        def run_owner():
+            try:
+                self.capture()
+            except Exception as exc:
+                errors.put(exc)
+
+        worker = threading.Thread(target=run_owner, daemon=True)
+        with (patch("capture_coordinator.os.fsync", side_effect=block_if_capturing),
+              patch.object(self.wh, "start", side_effect=start)):
+            worker.start()
+            try:
+                self.assertTrue(stalled.wait(3))
+                self.assertTrue(first_start.wait(2.5), "uncommitted capture phase blocked safe return")
+                worker.join(3)
+                self.assertFalse(worker.is_alive())
+                self.assertFalse(disk_done.is_set())
+                self.assertNotIn("capture", self.wh.events)
+                self.assertIn("no reader START", str(errors.get_nowait()))
+                self.assertEqual(self.phase(), "watchdog_restored")
+            finally:
+                release.set()
+                worker.join(3)
+                if stalled.is_set():
+                    self.assertTrue(disk_done.wait(2))
+        # The detached work held only the prepared inode. It cannot
+        # overwrite the later terminal phase.
+        self.assertEqual(self.phase(), "watchdog_restored")
+
     def test_create_refusal_can_never_dispatch_archive(self):
         d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
                    "unused", "unused", "172.20.0.0/24", 32)
@@ -820,7 +1765,7 @@ class TestStandaloneCapture(unittest.TestCase):
         now = time.monotonic_ns()
         with (patch.object(threading.Thread, "start", fail_second),
               patch("runtime_capture.subprocess.Popen") as popen):
-            self.assertEqual((True, False), d.capture(
+            self.assertEqual(CaptureOutcome(True, False), d.capture(
                 self.wh.rows["postgres"][0], self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS, None, postgres_gate=PG_GATE, postgres_generation=GENERATION,
             ))
         self.assertEqual(calls, 2)
@@ -870,18 +1815,39 @@ class TestStandaloneCapture(unittest.TestCase):
     def test_ambiguous_start_reply_still_checks_exact_writers_readiness(self):
         original_start = self.wh.start
 
-        def lost_reply(rows, *, deadline):
-            self.assertTrue(original_start(rows, deadline=deadline))
+        def lost_reply(rows, *, deadline, evidence=None):
+            self.assertTrue(original_start(rows, deadline=deadline, evidence=evidence))
             return False
 
         self.wh.start = lost_reply
-        with self.assertRaisesRegex(CaptureRuntimeError, "authorized point"):
+        with self.assertRaisesRegex(CaptureRuntimeError, "daemon START is unresolved"):
             self.capture()
         self.assertEqual(len(self.wh.start_calls), 1)
         self.assertFalse(self.wh.stopped)
         self.assertEqual(self.wh.events.count("all-four-ready"), 2)
-        self.assertEqual(self.phase(), "watchdog_restored")
-        self.assertFalse(self.plan.staging_dir.exists())
+        self.assertEqual(self.phase(), "recovering")
+        self.assertTrue(self.plan.staging_dir.exists())
+
+    def test_real_writer_start_cannot_spawn_after_its_intent_spends_dispatch_budget(self):
+        cli, evidence, _ = self._settled_archive_fixture()
+        target, = self.wh.rows["auth"]
+        now = time.monotonic_ns()
+        clock = SimpleNamespace(monotonic_ns=lambda: now)
+        intent = evidence.start_intent
+
+        def delayed_intent(cid):
+            token = intent(cid)
+            clock.monotonic_ns = lambda: now + 9 * NS
+            return token
+
+        with (shared_lock(self.plan.shared_lock) as owner_fd,
+              patch("runtime_capture.time", clock),
+              patch.object(evidence, "start_intent", side_effect=delayed_intent),
+              patch("runtime_capture.subprocess.Popen") as popen):
+            evidence.owner_lock_fd = owner_fd
+            self.assertFalse(cli.start((target,), deadline=now + 5 * NS, evidence=evidence))
+        popen.assert_not_called()
+        self.assertEqual(evidence.get("started-" + target.id)["outcome"], "not-sent")
 
     def test_capture_cutoff_spent_before_dispatch_is_positively_settled(self):
         d = Docker("/bin/false", self.root / "socket", "tiding-backup-lab-review", "tiding_lab_review",
@@ -890,9 +1856,60 @@ class TestStandaloneCapture(unittest.TestCase):
         self.plan.staging_dir.mkdir(mode=0o700)
         now = time.monotonic_ns()
         with patch("runtime_capture.subprocess.Popen") as popen:
-            self.assertEqual((True, False),
+            self.assertEqual(CaptureOutcome(True, False),
                              d.capture(pg, self.plan.staging_dir, self.plan, now, now + 5 * NS, None, postgres_gate=PG_GATE, postgres_generation=GENERATION))
             popen.assert_not_called()
+
+    def test_postgres_intent_that_finishes_after_cutoff_cannot_admit_stream(self):
+        d, evidence, _ = self._settled_archive_fixture()
+        target, now = "b" * 64, time.monotonic_ns()
+        clock = SimpleNamespace(monotonic_ns=lambda: now)
+        intent = evidence.reader_intent
+
+        def delayed_intent(kind, ident):
+            intent(kind, ident)
+            self.assertEqual(kind, "postgres")
+            clock.monotonic_ns = lambda: now + 9 * NS
+
+        with (patch("runtime_capture.time", clock),
+              patch.object(evidence, "reader_intent", side_effect=delayed_intent),
+              patch("runtime_capture.PostgresReader.prepare", return_value=target),
+              patch("runtime_capture.PostgresReader.stream") as stream,
+              patch("runtime_capture.ArchiveReader.prepare") as archive,
+              patch("runtime_capture.dispatch_when_ready",
+                    side_effect=lambda items, action, **_: tuple(action(item) for item in items))):
+            self.assertEqual(d.capture(self.wh.rows["postgres"][0], self.plan.staging_dir, self.plan,
+                                       now + 8 * NS, now + 12 * NS, None, postgres_gate=PG_GATE,
+                                       postgres_generation=GENERATION, evidence=evidence), CaptureOutcome(True, False))
+        stream.assert_not_called()
+        archive.assert_not_called()
+        self.assertEqual(evidence.reader_state("postgres"), ("settled", target))
+
+    def test_archive_output_open_after_cutoff_cannot_spawn_attach(self):
+        d, evidence, target = self._settled_archive_fixture()
+        now = time.monotonic_ns()
+        clock = SimpleNamespace(monotonic_ns=lambda: now)
+
+        def open_output(path):
+            handle = path.open("wb", buffering=0)
+            if path.name == "attachments.tar.gz":
+                clock.monotonic_ns = lambda: now + 9 * NS
+            return handle
+
+        with (patch("runtime_capture.time", clock),
+              patch("runtime_capture.new_output", side_effect=open_output),
+              patch("runtime_capture.PostgresReader.prepare", return_value=None),
+              patch("runtime_capture.ArchiveReader.prepare", return_value=target),
+              patch("runtime_capture.ArchiveReader.remove", return_value=True) as remove,
+              patch("runtime_capture.subprocess.Popen") as popen,
+              patch("runtime_capture.dispatch_when_ready",
+                    side_effect=lambda items, action, **_: tuple(action(item) for item in items))):
+            self.assertEqual(d.capture(self.wh.rows["postgres"][0], self.plan.staging_dir, self.plan,
+                                       now + 8 * NS, now + 12 * NS, None, postgres_gate=PG_GATE,
+                                       postgres_generation=GENERATION, evidence=evidence), CaptureOutcome(True, False))
+        popen.assert_not_called()
+        remove.assert_called_once()
+        self.assertEqual(evidence.reader_state("archive"), ("settled", target))
 
     def test_readers_prove_completion_even_after_output_size_or_enospc(self):
         script = self.root / "capture_cli.py"
@@ -905,7 +1922,7 @@ class TestStandaloneCapture(unittest.TestCase):
         self.plan.staging_dir.mkdir(mode=0o700)
         now = time.monotonic_ns()
 
-        def successful_pg(_target, _deadline, _event_deadline, consume, _event_proof):
+        def successful_pg(_target, _deadline, _event_deadline, consume, _event_proof, **_):
             for _ in range(4):
                 consume(b"x" * 65536)
             return True, True
@@ -914,19 +1931,19 @@ class TestStandaloneCapture(unittest.TestCase):
               patch("runtime_capture.ArchiveReader.remove", return_value=True),
               patch("runtime_capture.PostgresReader.prepare", return_value="b" * 64),
               patch("runtime_capture.PostgresReader.stream", side_effect=successful_pg)):
-            self.assertEqual((True, False),
+            self.assertEqual(CaptureOutcome(True, False),
                              d.capture(pg, self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS,
                                        None, postgres_gate=PG_GATE, postgres_generation=GENERATION))
             os.unlink(self.plan.staging_dir / "postgres.dump")
             os.unlink(self.plan.staging_dir / "attachments.tar.gz")
             d.max_capture_bytes = 1024 * 1024
             with patch("runtime_capture.new_output", side_effect=lambda _p: open("/dev/full", "wb", buffering=0)):
-                self.assertEqual((True, False),
+                self.assertEqual(CaptureOutcome(True, False),
                                  d.capture(pg, self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS,
                                        None, postgres_gate=PG_GATE, postgres_generation=GENERATION))
             with patch("runtime_capture.new_output", side_effect=OSError("ENOSPC before launch")):
                 with patch("runtime_capture.subprocess.Popen") as popen:
-                    self.assertEqual((True, False), d.capture(
+                    self.assertEqual(CaptureOutcome(True, False), d.capture(
                         pg, self.plan.staging_dir, self.plan, now + 10 * NS, now + 15 * NS, None, postgres_gate=PG_GATE, postgres_generation=GENERATION,
                     ))
                     popen.assert_not_called()

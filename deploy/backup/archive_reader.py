@@ -186,7 +186,7 @@ class ArchiveReader:
         except (ValueError, StopAuthorityError, *TRANSPORT_ERRORS):
             return None
 
-    def remove(self, target, deadline, *, name):
+    def remove(self, target, deadline, *, name, retire=True):
         if not FULL_ID.fullmatch(target) or not HELPER_NAME.fullmatch(name):
             return False
         # The scoped daemon sets RemovalInProgress and cleans the process
@@ -201,7 +201,8 @@ class ArchiveReader:
             # Docker preserves named volumes, including mounted /files.
             status, body = self.request("DELETE", f"/containers/{target}?force=true&v=true", deadline)
             if status == 204 and not body:
-                self._retire(name)
+                if retire:
+                    self._retire(name)
                 return True
             return False
         except (StopAuthorityError, *TRANSPORT_ERRORS):

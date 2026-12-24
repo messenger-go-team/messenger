@@ -55,7 +55,7 @@ class PostgresReader:
         # CREATE never starts an exec, even when its reply is lost.
         return None
 
-    def stream(self, target, deadline, event_deadline, consume, event_proof):
+    def stream(self, target, deadline, event_deadline, consume, event_proof, *, admission_deadline=None):
         """Return (reader settled, clean exit with complete output).
 
         An uncertain START is settled by the exact wrapper marker or caller's
@@ -67,11 +67,12 @@ class PostgresReader:
         tail = b""
         complete = False
         admitted = False
+        admission = deadline if admission_deadline is None else min(admission_deadline, deadline)
         try:
-            with UnixConnection(self.path, remaining(deadline)) as conn:
+            with UnixConnection(self.path, remaining(admission)) as conn:
                 conn.connect()
                 sock = conn.sock
-                sock.settimeout(remaining(deadline))
+                sock.settimeout(remaining(admission))
                 admitted = True  # a failed write may have sent the request
                 conn.request("POST", ROOT + f"/exec/{target}/start", body=b'{"Detach":false,"Tty":false}',
                              headers={"Content-Type": "application/json", "Connection": "Upgrade", "Upgrade": "tcp"})
