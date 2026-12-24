@@ -31,20 +31,22 @@ type wsEndpoint struct {
 	fanoutCtx    context.Context
 	cancelFanout context.CancelFunc
 
-	hub              *connectionHub
-	presenceRPC      *presenceBatcher
-	broker           Broker
-	redis            *redisBroker
-	state            *redisState
-	typing           typingTracker
-	history          historyv1.HistoryServiceClient
-	historyReadiness *historyReadiness
-	historyTimeout   time.Duration
-	sendLimiter      *sendLimiter
-	sendRejections   prometheus.Counter
-	receiptLimiter   *sendLimiter
-	receiptSlots     chan struct{}
-	logger           *slog.Logger
+	hub                *connectionHub
+	presenceRPC        *presenceBatcher
+	broker             Broker
+	redis              *redisBroker
+	state              *redisState
+	typing             typingTracker
+	history            historyv1.HistoryServiceClient
+	frames             *frameClient
+	historyReadiness   *historyReadiness
+	historyTimeout     time.Duration
+	sendLimiter        *sendLimiter
+	sendRejections     prometheus.Counter
+	mutationRejections prometheus.Counter
+	receiptLimiter     *sendLimiter
+	receiptSlots       chan struct{}
+	logger             *slog.Logger
 
 	mu     sync.Mutex
 	active sync.WaitGroup
@@ -71,7 +73,7 @@ func newWSEndpoint(cfg config, ready *atomic.Bool, timing wsTiming,
 		broker:           memoryBroker{hub: hub},
 		typing:           typingTracker{byUser: make(map[string]map[string]*typingGroup)},
 		history:          history,
-		historyReadiness: newHistoryReadiness(fanoutCtx, historyHealth),
+		historyReadiness: newHistoryReadiness(fanoutCtx, historyHealth, cfg.MessageFrames.Enabled()),
 		historyTimeout:   cfg.HistoryRPCTimeout,
 		sendLimiter:      newSendLimiter(cfg.SendInterval, cfg.SendBurst, time.Now),
 		receiptLimiter:   newSendLimiter(wsReceiptInterval, wsReceiptBurst, time.Now),
@@ -79,6 +81,11 @@ func newWSEndpoint(cfg config, ready *atomic.Bool, timing wsTiming,
 		sendRejections: prometheus.NewCounter(prometheus.CounterOpts{
 			Name:        "chat_ws_message_send_rejected_total",
 			Help:        "Number of valid message.send commands rejected by Chat before calling History.",
+			ConstLabels: prometheus.Labels{"reason": wsRateLimited},
+		}),
+		mutationRejections: prometheus.NewCounter(prometheus.CounterOpts{
+			Name:        "chat_ws_message_mutation_rejected_total",
+			Help:        "Number of valid message mutation commands rejected by Chat before calling History.",
 			ConstLabels: prometheus.Labels{"reason": wsRateLimited},
 		}),
 		upgrader: websocket.Upgrader{
@@ -131,7 +138,7 @@ func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Check History only after validating Origin and JWT, before reserving presence.
 	// Nginx can still retry a 503 here, but cannot move an upgraded socket.
-	if !ws.redisReadyForUpgrade() || !ws.historyReadiness.ready(r.Context()) || !ws.admit() {
+	if !ws.readyForUpgrade(r.Context()) || !ws.admit() {
 		writeHandshakeError(w, http.StatusServiceUnavailable)
 		return
 	}
@@ -159,7 +166,7 @@ func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// The reservation may outlast cached History readiness. Recheck History
 	// and then Redis Pub/Sub while Nginx can still retry a 503.
-	if !ws.historyReadiness.ready(r.Context()) || !ws.redisReadyForUpgrade() {
+	if !ws.readyForUpgrade(r.Context()) {
 		writeHandshakeError(w, http.StatusServiceUnavailable)
 		return
 	}
@@ -174,6 +181,15 @@ func (ws *wsEndpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = conn.Close() }()
 	socket.conn = conn
+	if ws.frames != nil {
+		wire, ok := conn.NetConn().(*wireConn)
+		if !ok {
+			return
+		}
+		wire.upgraded.Store(true)
+		socket.wire = wire
+	}
+
 	user, registered := ws.hub.register(ws.fanoutCtx, socket)
 	if !registered {
 		if !time.Now().Before(socket.expiresAt) {
@@ -231,6 +247,11 @@ func writeHandshakeError(w http.ResponseWriter, status int) {
 }
 
 // Only gate new upgrades. Existing connections retain their reconnect semantics.
+func (ws *wsEndpoint) readyForUpgrade(ctx context.Context) bool {
+	return ws.ready.Load() && ws.redisReadyForUpgrade() && ws.historyReadiness.ready(ctx) &&
+		(ws.frames == nil || ws.frames.ready(ctx)) && ws.ready.Load() && ws.redisReadyForUpgrade()
+}
+
 func (ws *wsEndpoint) redisReadyForUpgrade() bool {
 	return ws.redis == nil || ws.redis.Ready()
 }

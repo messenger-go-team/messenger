@@ -35,6 +35,8 @@ type wsCommand struct {
 	id               string
 	chatID           string
 	clientMsgID      string
+	messageID        string
+	commandID        string
 	body             string
 	attachmentIDs    []string
 	replyToMessageID string
@@ -99,7 +101,9 @@ func wsString(raw json.RawMessage) string {
 	return value
 }
 
-func parseWSCommand(raw []byte) (wsCommand, string) {
+func parseWSCommand(raw []byte) (wsCommand, string) { return parseWSCommandMode(raw, false) }
+
+func parseWSCommandMode(raw []byte, guarded bool) (wsCommand, string) {
 	fields, duplicate := decodeWSObject(raw)
 	if fields == nil {
 		return wsCommand{}, "invalid_json"
@@ -143,6 +147,9 @@ func parseWSCommand(raw []byte) (wsCommand, string) {
 		return cmd, ""
 	}
 
+	if guarded && isWSMutationType(cmd.kind) {
+		return parseWSMutation(cmd, payload)
+	}
 	if cmd.kind != wsSendType {
 		return cmd, "unsupported_type"
 	}

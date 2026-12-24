@@ -102,7 +102,7 @@ func assertMigrationTestInt(t *testing.T, db *sql.DB, query string, want int) {
 
 func migrationTestVersion(service string) int {
 	if service == "history" {
-		return 13
+		return 14
 	}
 	return 3
 }
@@ -122,9 +122,35 @@ func TestMigrationsIntegration(t *testing.T) {
 	t.Run("group owner schema rollback", testGroupOwnerSchemaRollback)
 	t.Run("group owner schema lock contention", testGroupOwnerSchemaLockContention)
 	t.Run("group closure after down preflight", testGroupOwnerDowngradeRace)
-	t.Run("event journal upgrade and rollback", testMessageEventSchemaRoundTrip)
-	t.Run("event journal locks", testMessageEventSchemaLockContention)
-	t.Run("event journal write after down preflight", testMessageEventSchemaDowngradeRace)
+	t.Run("v13 event journal", func(t *testing.T) {
+		// Freeze the earlier migration boundary instead of testing different
+		// versions when a subsequent, independently tested migration lands.
+		fixture := t.TempDir()
+		path := filepath.Join(fixture, "services", "history", "migrations")
+		if err := os.MkdirAll(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"up", "down"} {
+			for version := 1; version <= 13; version++ {
+				matches, err := filepath.Glob(fmt.Sprintf("services/history/migrations/%06d_*.%s.sql", version, name))
+				if err != nil || len(matches) != 1 {
+					t.Fatal(matches, err)
+				}
+				content, err := os.ReadFile(matches[0])
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(path, filepath.Base(matches[0])), content, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		t.Chdir(fixture)
+		t.Run("upgrade and rollback", testMessageEventSchemaRoundTrip)
+		t.Run("locks", testMessageEventSchemaLockContention)
+		t.Run("write after down preflight", testMessageEventSchemaDowngradeRace)
+	})
+	t.Run("guarded frame migration and downgrade", testFrameGuardSchema)
 
 	t.Run("round trip and constraints", func(t *testing.T) {
 		config, db := newMigrationTestDatabase(t)
@@ -142,7 +168,7 @@ func TestMigrationsIntegration(t *testing.T) {
 		apply("auth", directionUp)
 		assertMigrationTestInt(t, db, "SELECT count(*) FROM pg_class WHERE relname = 'history_schema_migrations'", 0)
 		apply("history", directionUp)
-		assertMigrationTestInt(t, db, "SELECT count(*) FROM information_schema.tables WHERE table_schema IN ('auth', 'history')", 20)
+		assertMigrationTestInt(t, db, "SELECT count(*) FROM information_schema.tables WHERE table_schema IN ('auth', 'history')", 23)
 		for _, service := range services {
 			assertMigrationTestInt(t, db, fmt.Sprintf("SELECT count(*) FROM %s_schema_migrations WHERE version = %d AND NOT dirty", service, migrationTestVersion(service)), 1)
 		}

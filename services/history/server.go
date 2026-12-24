@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 	historyv1 "github.com/messenger-go-team/messenger/api/gen/history/v1"
+	"github.com/messenger-go-team/messenger/internal/frameguard"
 	"github.com/messenger-go-team/messenger/internal/metrics"
 	"github.com/messenger-go-team/messenger/services/history/internal/attachments"
 	"github.com/messenger-go-team/messenger/services/history/internal/authclient"
@@ -47,6 +48,13 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	presenceDB.SetConnMaxLifetime(30 * time.Minute)
 	startup, cancel := context.WithTimeout(ctx, 5*time.Second)
 	err = db.PingContext(startup)
+	if err == nil && !c.MessageFrames.Enabled() {
+		err = postgres.RequireLegacyFrameMode(startup, db)
+		if err != nil {
+			cancel()
+			return errors.New("cannot confirm legacy message transport mode")
+		}
+	}
 	cancel()
 	if err != nil {
 		return errors.New("connect to history database failed")
@@ -96,6 +104,50 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		metrics.NewDBPoolCollector("history", db),
 		metrics.NewDBPoolCollector("history_presence", presenceDB),
 	)
+	var frameService *messageEventsGRPC
+	if c.MessageFrames.Enabled() {
+		root, err := frameguard.Open(c.MessageFrames.Directory, c.MessageFrames.Installation)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = root.Close() }()
+		admissionDB, terminalDB := stdlib.OpenDB(*dbcfg), stdlib.OpenDB(*dbcfg)
+		defer func() { _ = admissionDB.Close(); _ = terminalDB.Close() }()
+		admissionDB.SetMaxOpenConns(4)
+		terminalDB.SetMaxOpenConns(2)
+		// Priority waiters pin a physical connection. Do not take slots
+		// away from normal reads or from admission Close/Retire.
+		priorityDB := stdlib.OpenDB(*dbcfg)
+		defer func() { _ = priorityDB.Close() }()
+		priorityDB.SetMaxOpenConns(2)
+		repo.FramePriority = postgres.NewFramePriority(priorityDB)
+		store := postgres.FrameStore{Admission: admissionDB, Terminal: terminalDB}
+		frameService = &messageEventsGRPC{root: root, store: store, token: c.MessageFrames.Token}
+		probe := frameService.ready
+		startup, cancel := context.WithTimeout(ctx, 3*time.Second)
+		err = probe(startup)
+		cancel()
+		if err != nil {
+			return errors.New("guarded message frame store unavailable")
+		}
+		oldRPC, oldHTTP := checkRPCReady, checkHTTPReady
+		checkRPCReady = func(ctx context.Context) error {
+			if err := oldRPC(ctx); err != nil {
+				return err
+			}
+			return probe(ctx)
+		}
+		checkHTTPReady = func(ctx context.Context) error {
+			if err := oldHTTP(ctx); err != nil {
+				return err
+			}
+			return probe(ctx)
+		}
+		ctx, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); frameService.reap(ctx, logger) }()
+		defer func() { stop(); <-done }()
+	}
 	if attachmentStorage != nil {
 		collectors = append(collectors,
 			metrics.NewDBPoolCollector("history_attachment_metadata", attachmentStorage.DB),
@@ -140,7 +192,10 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		stopReaper()
 		<-reaperDone
 	}()
-	healthpb.RegisterHealthServer(rpc, &historyHealth{ready: &ready, check: checkRPCReady})
+	if frameService != nil {
+		historyv1.RegisterMessageEventServiceServer(rpc, frameService)
+	}
+	healthpb.RegisterHealthServer(rpc, &historyHealth{ready: &ready, check: checkRPCReady, guarded: frameService != nil})
 	return serveHistory(ctx, web, rpc, httpListener, grpcListener, &ready, c.ShutdownTimeout, logger)
 }
 

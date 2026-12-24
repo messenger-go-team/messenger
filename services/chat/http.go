@@ -58,7 +58,7 @@ func newServiceHandler(logger *slog.Logger, ws *wsEndpoint) http.Handler {
 		Name: "chat_active_websocket_connections",
 		Help: "Number of WebSocket connections registered in the Chat hub.",
 	}, func() float64 { return float64(ws.hub.size()) })
-	collectors := []prometheus.Collector{connections, ws.sendRejections}
+	collectors := []prometheus.Collector{connections, ws.sendRejections, ws.mutationRejections}
 	collectors = append(collectors, ws.hub.metrics.collectors...)
 	if ws.redis != nil {
 		collectors = append(collectors, ws.redis.Collectors()...)
@@ -68,8 +68,7 @@ func newServiceHandler(logger *slog.Logger, ws *wsEndpoint) http.Handler {
 		writeHealth(w, r, http.StatusOK, "{\"status\":\"ok\"}\n")
 	})
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
-		if !ws.ready.Load() || !ws.historyReadiness.ready(r.Context()) || !ws.ready.Load() ||
-			(ws.redis != nil && (!ws.redis.Ready() || !ws.state.presenceReady())) {
+		if !ws.readyForUpgrade(r.Context()) || (ws.redis != nil && !ws.state.presenceReady()) {
 			writeHealth(w, r, http.StatusServiceUnavailable, "{\"status\":\"not_ready\"}\n")
 			return
 		}
