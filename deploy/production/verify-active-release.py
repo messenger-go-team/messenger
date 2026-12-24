@@ -10,6 +10,12 @@ from diagnostics import OperationError, ValidationError, run_checked
 
 WEB_ROOT = Path("/var/lib/messenger/acme/production-web")
 REVISION_LABEL = "org.opencontainers.image.revision"
+CHAT_COUNTS = {"two": (2,), "rollback-preflight": (1, 2), "rollback-postflight": (1,)}
+CHAT_DESCRIPTIONS = {
+    "two": ", two Chat replicas",
+    "rollback-preflight": ", remaining Chat replicas before rollback",
+    "rollback-postflight": ", one Chat replica after rollback",
+}
 
 
 def docker(*args):
@@ -21,7 +27,7 @@ def require(condition, message):
         raise ValidationError(message)
 
 
-def verify(sha, digest, release, web_root, include_chat):
+def verify(sha, digest, release, web_root, chat_check=None):
     digest = digest.removeprefix("sha256:")
     require(re.fullmatch(r"[a-f0-9]{40}", sha) and re.fullmatch(r"[a-f0-9]{64}", digest),
             "expected the full QA SHA and verified web artifact SHA-256")
@@ -60,10 +66,10 @@ def verify(sha, digest, release, web_root, include_chat):
                       "OR to_regprocedure('history.message_frame_enabled()') IS NOT NULL")
     require(installed == "f" or (installed == "t" and query("SELECT history.message_frame_enabled()") == "f"),
             "guarded or unknown message transport mode; use the cold cutover runbook")
-    service_counts = {"auth": 1, "history": 1}
-    if include_chat:
-        service_counts["chat"] = 2
-    for service, count in service_counts.items():
+    service_counts = {"auth": (1,), "history": (1,)}
+    if chat_check is not None:
+        service_counts["chat"] = CHAT_COUNTS[chat_check]
+    for service, counts in service_counts.items():
         ref = images[service.upper() + "_IMAGE"]
         require(re.fullmatch(rf"ghcr\.io/messenger-go-team/messenger-{service}@sha256:[a-f0-9]{{64}}", ref),
                 f"{service}: expected a pinned image digest")
@@ -71,7 +77,12 @@ def verify(sha, digest, release, web_root, include_chat):
                                     '{{.Id}} {{index .Config.Labels "' + REVISION_LABEL + '"}}', ref).split(maxsplit=1)
         require(revision == sha, f"{service}: OCI image revision differs from the accepted SHA")
         running = docker(*compose, "ps", "--status", "running", "-q", service).splitlines()
-        require(len(running) == count, f"{service}: expected {count} running container(s)")
+        allowed = " or ".join(map(str, counts))
+        require(len(running) in counts, f"{service}: expected {allowed} running container(s)")
+        if service == "chat" and chat_check == "rollback-postflight":
+            # A stopped or restarting extra replica must not survive the scale-down.
+            selected = docker(*compose, "ps", "-a", "-q", service).splitlines()
+            require(selected == running, "chat: expected only the one running container after rollback")
         for container in running:
             actual = docker("inspect", "--format", "{{.Image}}", container)
             require(actual == expected, f"{service}: running container differs from the pinned image")
@@ -82,15 +93,21 @@ def main():
     parser.add_argument("sha")
     parser.add_argument("web_artifact_digest")
     parser.add_argument("release_dir", type=Path)
-    parser.add_argument("--include-chat", action="store_true")
+    chat = parser.add_mutually_exclusive_group()
+    chat.add_argument("--include-chat", dest="chat_check", action="store_const", const="two",
+                      help="verify the normal two-replica release")
+    chat.add_argument("--rollback-chat-preflight", dest="chat_check", action="store_const",
+                      const="rollback-preflight", help="verify one or two running legacy replicas before scale-down")
+    chat.add_argument("--rollback-chat-postflight", dest="chat_check", action="store_const",
+                      const="rollback-postflight", help="verify exactly one legacy replica after scale-down")
     args = parser.parse_args()
     try:
-        verify(args.sha, args.web_artifact_digest, args.release_dir, WEB_ROOT, args.include_chat)
+        verify(args.sha, args.web_artifact_digest, args.release_dir, WEB_ROOT, args.chat_check)
     except (OperationError, ValidationError) as error:
         sys.exit(f"production release verification: {error}")
     except (OSError, ValueError, KeyError, TypeError):
         sys.exit("production release verification: missing or invalid release metadata")
-    print(f"Production: active web, Auth and History{', two Chat replicas' if args.include_chat else ''} match {args.sha}")
+    print(f"Production: active web, Auth and History{CHAT_DESCRIPTIONS.get(args.chat_check, '')} match {args.sha}")
 
 
 if __name__ == "__main__":
