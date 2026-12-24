@@ -24,10 +24,11 @@ import subprocess
 import sys
 import time
 
-from capture_staging import ACK, BEGIN, END, MAX_FRAME, TYPES, StageWriter
+from capture_staging import BEGIN, END, MAX_FRAME, TYPES, StageWriter
 from backup_job import JobHooks, JobPaths, run_job, utc_now
 from capture_coordinator import CaptureError, CapturePlan, private_directory, reject_unresolved_journals, shared_lock, valid_backup_id
 import freshness
+from manual_reconcile import reconcile
 from production_adapter import PROJECT, DATABASE, USER, DOCKER_EXECUTABLE
 from receiver_state import decode_release_manifest
 from runtime_capture import (
@@ -46,7 +47,7 @@ LAB_FAULTS = (None, "hang", "capture-corrupt", "write-failure", "hold-writer")
 PROTOCOL = 1
 VPS_COMPLIANCE = "dual-writer-pins-v1"
 DEFAULT_CONFIG = "/etc/tiding-backup/source.json"
-MODES = ("run", "serve", "serve-recovery", "socket-connection", "recovery-connection", "lock")
+MODES = ("run", "serve", "serve-recovery", "socket-connection", "recovery-connection", "lock", "reconcile")
 
 
 def unique(rows):
@@ -601,13 +602,20 @@ def main():
     parser.add_argument("--config", default=DEFAULT_CONFIG)
     parser.add_argument("--lab", action="store_true")
     parser.add_argument("--recovery-socket")
+    parser.add_argument("--reconcile-stage")
     parser.add_argument("--pre-migration", action="store_true")
     parser.add_argument("--lab-fault", choices=LAB_FAULTS[1:])
     flags, extra = parser.parse_known_args()
     require((flags.mode == "lock" or not extra) and (flags.lab or flags.lab_fault is None)
-            and (flags.mode == "run" or not (flags.pre_migration or flags.lab_fault)),
+            and (flags.mode == "run" or not (flags.pre_migration or flags.lab_fault))
+            and ((flags.mode == "reconcile") == (flags.reconcile_stage is not None))
+            and (flags.mode != "reconcile" or (valid_backup_id(flags.reconcile_stage)
+                                               and flags.recovery_socket is None)),
             "unexpected backup runtime options")
     source = load_source(flags.config, lab=flags.lab)
+    if flags.mode == "reconcile":
+        print(json.dumps(reconcile(source, flags.reconcile_stage), sort_keys=True))
+        return 0
     if flags.mode == "run":
         return run_source(source, flags.pre_migration, flags.lab_fault)
     if flags.mode in {"serve", "socket-connection", "serve-recovery", "recovery-connection"}:

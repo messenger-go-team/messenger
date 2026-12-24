@@ -19,6 +19,7 @@ const (
 )
 
 type repositoryFuncs struct {
+	Repository
 	list    func(context.Context, string) ([]ChatItem, error)
 	history func(context.Context, string, string, Query) (Page, error)
 	window  func(ctx context.Context, chat, user, target string, limit int, quote bool) (MessageContext, error)

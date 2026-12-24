@@ -8,7 +8,10 @@ import (
 	"github.com/messenger-go-team/messenger/services/history/internal/chats"
 )
 
-type fakeRepo struct{ calls int }
+type fakeRepo struct {
+	Repository
+	calls int
+}
 
 func (r *fakeRepo) List(context.Context, string) ([]ChatItem, error) {
 	r.calls++

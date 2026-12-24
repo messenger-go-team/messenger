@@ -3,7 +3,7 @@ info:
   title: Messenger History — синхронизация изменений в личном чате
   version: 1.0.0
   description: >-
-    Контракт #305 для реализации в #307. Эти операции ещё не опубликованы.
+    REST-синхронизация личных чатов по контракту #305. Группы не поддерживаются.
     Правила согласованности, прав и повтора: docs/message-events.md.
 security:
   - accessToken: []
@@ -89,7 +89,7 @@ paths:
         '404':
           $ref: './history.yaml#/components/responses/NotFound'
         '409':
-          description: Курсор устарел, окно больше недоступно. Нужен свежий снимок.
+          description: Курсор или запрошенная верхняя граница выше текущей границы чата. Нужен свежий снимок.
           content:
             application/json:
               schema:

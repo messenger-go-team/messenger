@@ -16,6 +16,7 @@ import threading
 import time
 from urllib.parse import urlencode
 
+from capture_coordinator import CaptureError
 from production_adapter import FULL_ID
 
 
@@ -23,20 +24,24 @@ ROOT = "/v1.44"
 NS = 1_000_000_000
 MAX_EVENT = 65536
 MAX_REPLY = 16384
+STOP_RECEIPT_WAIT_NS = NS
 # The tested daemon emits the terminal event after its last stop/kill action:
 # https://github.com/moby/moby/blob/docker-v29.1.3/daemon/stop.go#L45-L77
 EVENT_COMPATIBLE_DAEMONS = {"29.1.3"}
 TRANSPORT_ERRORS = (OSError, EOFError, http.client.HTTPException)
 
 
-def dispatch_when_ready(items, action, *, on_worker_error):
+def dispatch_when_ready(items, action, *, on_worker_error, deadline=None, await_results=None):
     """Run a bounded group only after every worker has actually started.
 
     ThreadPoolExecutor.submit first enqueues, then may fail to start a thread.
     Partial submission can therefore issue real requests without returning
     their futures. With this gate, startup failure proves nothing in the
     group was dispatched, even if a thread was created just before failure.
-    Return None for this positive non-dispatch case.
+    Return None for this positive non-dispatch case. A scoped caller may
+    impose an absolute wait deadline; None entries then mean UNKNOWN, not
+    non-dispatch. Its action must independently enforce its admission cutoff.
+    A scoped collector may close its own admission gates and return earlier.
     """
     gate = threading.Event()
     dispatched = False
@@ -53,7 +58,8 @@ def dispatch_when_ready(items, action, *, on_worker_error):
 
     try:
         for index, item in enumerate(items):
-            thread = threading.Thread(target=worker, args=(index, item))
+            options = {"daemon": True} if deadline is not None else {}
+            thread = threading.Thread(target=worker, args=(index, item), **options)
             thread.start()
             threads.append(thread)
         dispatched = True
@@ -61,9 +67,90 @@ def dispatch_when_ready(items, action, *, on_worker_error):
         pass
     finally:
         gate.set()
-        for thread in threads:
-            thread.join()
+        if dispatched and await_results is not None:
+            await_results(results)
+        else:
+            for thread in threads:
+                thread.join(None if deadline is None else max(0, deadline - time.monotonic_ns()) / NS)
     return tuple(results) if dispatched else None
+
+
+class ReceiptWriter:
+    """Prestarted, one-use worker for exact-attempt local evidence only.
+
+    Do not admit a daemon mutation and then try to allocate its receipt
+    worker. A transient start failure after a real thread was created
+    leaves that thread's gate closed to all writes. A successful worker
+    receives at most one action, even when its bounded wait expires.
+    """
+
+    def __init__(self):
+        self._gate = threading.Event()
+        self._action = None
+        self._saved = False
+        self._thread = threading.Thread(target=self._write, daemon=True)
+
+    @classmethod
+    def arm(cls, deadline):
+        # One immediate retry of positive local non-dispatch. A persistent
+        # resource shortage is not permission to issue an unrecordable
+        # request or consume all remaining peers' recovery budget.
+        for _ in range(2):
+            if time.monotonic_ns() >= deadline:
+                return None
+            writer = None
+            try:
+                writer = cls()
+                writer._thread.start()
+            except (OSError, RuntimeError):
+                if writer is not None:
+                    writer.close()
+                continue
+            if time.monotonic_ns() >= deadline:
+                writer.close()
+                return None
+            return writer
+        return None
+
+    def _write(self):
+        self._gate.wait()
+        if self._action is not None:
+            try:
+                self._action()
+                self._saved = True
+            except Exception:
+                # The authoritative outcome is missing, never fabricated.
+                pass
+
+    def submit(self, action):
+        # The caller owns this one-use worker (STOP serializes callbacks
+        # under its condition lock). close never overwrites submitted work.
+        if self._gate.is_set():
+            return False
+        self._action = action
+        self._gate.set()
+        return True
+
+    def persist(self, action, deadline):
+        if not self.submit(action):
+            return False
+        return self.wait(deadline)
+
+    def wait(self, deadline):
+        # A submitted action may finish even after the deadline: retain a
+        # definite result if possible, but never extend the caller's wait.
+        until = min(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
+        self._thread.join(max(0, until - time.monotonic_ns()) / NS)
+        return not self._thread.is_alive() and self._saved
+
+    def close(self):
+        self._gate.set()  # cancel an unsubmitted worker only
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_error):
+        self.close()
 
 
 class StopAuthorityError(RuntimeError):
@@ -147,12 +234,20 @@ class StopAuthority:
         self._markers = set()
         self._sent_at = {}
         self._events = set()
+        self._observed_stops = {}
+        self._pending_stops = set()
+        self._durable_stops = set()
+        self._failed_stops = set()
+        self._receipt_writers = {}
         self._open = False
         self._fault = False
         self._event_client = None
         self._event_socket = None
         self._thread = None
         self._armed = False
+        self._stop_batch_started = False
+        self.evidence = None
+        self.evidence_fault = False
 
     def _engine_call(self, method, uri, deadline, body=None):
         with UnixConnection(self.path, remaining(deadline)) as conn:
@@ -213,7 +308,9 @@ class StopAuthority:
                 if isinstance(exec_id, str) and FULL_ID.fullmatch(exec_id) and len(self._markers) < 16:
                     self._markers.add((exec_id, action))
             elif target in self._sent_at and action == "stop" and timestamp >= self._sent_at[target]:
-                self._events.add(target)
+                if target not in self._events:
+                    self._observe_stop_locked(StopProof(target, "event"))
+                    self._events.add(target)
             elif (target == self.postgres and self._pg_generation_since is not None
                   and timestamp >= self._pg_generation_since and action in ("die", "start")):
                 if action == "die" and (self._pg_die_at is None or timestamp > self._pg_die_at):
@@ -294,6 +391,59 @@ class StopAuthority:
                 break
         raise StopAuthorityError("no matching live Docker event subscription marker; STOP refused")
 
+    def _write_stop_receipt(self, proof):
+        # Only immutable, exact-attempt local evidence may outlive this
+        # owner's bounded wait. This worker cannot call Docker or publish,
+        # and a pending slot prevents readers and terminalization.
+        durable = False
+        try:
+            self.evidence.stop_done(proof)
+            durable = True
+        except (OSError, CaptureError):
+            pass
+        finally:
+            with self._changed:
+                if durable:
+                    self._durable_stops.add(proof.target)
+                else:
+                    self._failed_stops.add(proof.target)
+                    self.evidence_fault = True
+                self._pending_stops.remove(proof.target)
+                self._changed.notify_all()
+
+    def _observe_stop_locked(self, proof):
+        # Every terminal transport confirmation is immediately visible to
+        # the owner. Never block HTTP or the ordered event stream on fsync.
+        target = proof.target
+        previous = self._observed_stops.get(target)
+        if previous is None or proof.via == "http":
+            self._observed_stops[target] = proof
+        if (self.evidence is None or target in self._pending_stops
+                or target in self._durable_stops or target in self._failed_stops):
+            return
+
+        # The receipt writer was armed before the batch could reach the
+        # wire. HTTP and live events must use the same immutable first
+        # receipt, never allocate another worker after a terminal result.
+        writer = self._receipt_writers.get(target)
+        self._pending_stops.add(target)
+        if writer is None or not writer.submit(lambda: self._write_stop_receipt(proof)):
+            self._pending_stops.remove(target)
+            self._failed_stops.add(target)
+            self.evidence_fault = True
+
+    def _observe_stop(self, proof):
+        with self._changed:
+            self._observe_stop_locked(proof)
+            self._changed.notify_all()
+
+    def _not_sent(self, target):
+        with self._changed:
+            require(target not in self._sent_at, "cannot declare non-dispatch for admitted Docker STOP")
+        proof = StopProof(target, "not-sent")
+        self._observe_stop(proof)
+        return proof
+
     def _stop(self, target, grace, request_deadline):
         # Only the owning process can call this method. Do not retry even when
         # HTTP fails; a second admitted STOP could outlive our one event.
@@ -301,54 +451,129 @@ class StopAuthority:
         try:
             conn = UnixConnection(self.path, remaining(request_deadline))
             conn.connect()
-            conn.sock.settimeout(remaining(request_deadline))
         except TRANSPORT_ERRORS:
             if conn is not None:
                 conn.close()
-            return StopProof(target, "not-sent")
+            return self._not_sent(target)
         with conn:
+            admitted = False
             with self._changed:
                 require(self._armed and target not in self._sent_at,
                         "duplicate or unarmed Docker STOP")
-                self._sent_at[target] = time.time_ns()
+                try:
+                    # Preparation, socket connect or lock contention may
+                    # have used this writer's complete dispatch window.
+                    # Refresh the timeout at admission, not at connect.
+                    conn.sock.settimeout(remaining(request_deadline))
+                except OSError:
+                    pass  # no HTTP bytes have been given to the socket
+                else:
+                    self._sent_at[target] = time.time_ns()
+                    admitted = True
+            if not admitted:
+                return self._not_sent(target)
             try:
                 conn.request("POST", ROOT + f"/containers/{target}/stop?t={grace}",
                              headers={"Content-Length": "0"})
+                conn.sock.settimeout(remaining(request_deadline))
                 with conn.getresponse() as response:
                     status = response.status
+                    sock = conn.sock
+                    if sock is not None:
+                        sock.settimeout(remaining(request_deadline))
                     bounded_body(response)
                 if status in {204, 304, 400, 401, 403, 404, 409, 500}:
                     # Even a complete 500 proves this synchronous handler
                     # returned, not that the intended container actually stopped.
-                    return StopProof(target, "http", status)
+                    proof = StopProof(target, "http", status)
+                    self._observe_stop(proof)
+                    return proof
             except (StopAuthorityError, *TRANSPORT_ERRORS):
                 pass
         return StopProof(target, "unresolved")
 
     def stop(self, grace, request_deadline, proof_deadline):
-        require(self._armed and 1 <= grace <= 15 and request_deadline <= proof_deadline,
-                "invalid Docker STOP request authority")
+        with self._changed:
+            require(self._armed and not self._stop_batch_started
+                    and 1 <= grace <= 15 and request_deadline <= proof_deadline,
+                    "invalid or repeated Docker STOP request authority")
+            self._stop_batch_started = True
+
+        if self.evidence is not None:
+            # No STOP batch is sealed until EVERY potential terminal proof
+            # has a ready local recipient. If any worker cannot start,
+            # no daemon mutation occurred, even if a thread was created.
+            for target in self.targets:
+                writer = ReceiptWriter.arm(request_deadline)
+                if writer is None:
+                    return self._batch_not_sent(proof_deadline)
+                self._receipt_writers[target] = writer
+
+            def prepare(target):
+                if time.monotonic_ns() >= request_deadline:
+                    return False
+                self.evidence.stop_intent(target)
+                return True
+
+            # An intent fsync can stall indefinitely. Commit all four intents
+            # while every writer still runs; no worker can issue STOP until
+            # the entire preparation is complete within the dispatch window.
+            prepared = dispatch_when_ready(self.targets, prepare, on_worker_error=lambda _target: False)
+            if prepared is None or not all(prepared) or time.monotonic_ns() >= request_deadline:
+                return self._batch_not_sent(proof_deadline)
+            try:
+                # The durable batch seal, not a combination of inspect states,
+                # is the permission for workers to cross the dispatch boundary.
+                self.evidence.seal_stops(self.targets)
+            except (CaptureError, OSError):
+                # If the write may have happened, preserve the per-ID local
+                # non-dispatch proofs. No HTTP worker has been launched.
+                return self._batch_not_sent(proof_deadline)
+            if time.monotonic_ns() >= request_deadline:
+                return self._batch_not_sent(proof_deadline)
+
         def failed_worker(target):
             with self._changed:
                 attempted = target in self._sent_at
-            return StopProof(target, "unresolved" if attempted else "not-sent")
+            return StopProof(target, "unresolved") if attempted else self._not_sent(target)
 
         results = dispatch_when_ready(
             self.targets, lambda target: self._stop(target, grace, request_deadline),
-            on_worker_error=failed_worker,
+            on_worker_error=failed_worker, deadline=request_deadline,
         )
         if results is None:
-            return tuple(StopProof(target, "not-sent") for target in self.targets)
-        return self.reconcile(results, proof_deadline)
+            return self._batch_not_sent(proof_deadline)
+        # A paused transport worker cannot participate in capture unless
+        # its exact response or matching terminal event proves settlement.
+        proofs = tuple(row if row is not None else StopProof(target, "unresolved")
+                       for target, row in zip(self.targets, results))
+        return self.reconcile(proofs, proof_deadline)
+
+    def _batch_not_sent(self, deadline):
+        # No worker reached the daemon. A stale mutation deadline should
+        # not curtail this independent, bounded local confirmation.
+        proofs = tuple(self._not_sent(target) for target in self.targets)
+        return self.reconcile(proofs, max(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS))
 
     def reconcile(self, results, proof_deadline):
         missing = {row.target for row in results if not row.settled}
         if missing:
-            self._wait(lambda: missing.issubset(self._events), proof_deadline)
-            with self._changed:
-                return tuple(StopProof(row.target, "event") if row.target in missing and row.target in self._events
-                             else row for row in results)
-        return results
+            self._wait(lambda: missing.issubset(self._observed_stops), proof_deadline)
+        with self._changed:
+            until = min(proof_deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
+            while self._pending_stops:
+                try:
+                    self._changed.wait(remaining(until))
+                except TimeoutError:
+                    break
+            # A still-pending receipt is unresolved for THIS pass. A
+            # completed I/O error retains the pre-existing live-only proof,
+            # while evidence_fault forbids any resulting capture.
+            return tuple(
+                StopProof(row.target, "unresolved") if row.target in self._pending_stops
+                else row if row.settled else self._observed_stops.get(row.target, row)
+                for row in results
+            )
 
     def close(self):
         sock = self._event_socket
@@ -361,3 +586,6 @@ class StopAuthority:
             self._event_client.close()
         if self._thread is not None:
             self._thread.join(timeout=1)
+        with self._changed:
+            for writer in self._receipt_writers.values():
+                writer.close()

@@ -249,7 +249,7 @@ def record_fields(record):
     return info
 
 
-def mark_phase(directory, record, phase, *, initial=False, **extra):
+def mark_phase(directory, record, phase, *, initial=False, prepare=None, sync_directory=None, **extra):
     name = record.state_file.name
     temporary = "." + name + "." + secrets.token_hex(8)
     payload = (json.dumps({"version": 1, "phase": phase, **record_fields(record), **extra},
@@ -257,14 +257,20 @@ def mark_phase(directory, record, phase, *, initial=False, **extra):
     fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
     try:
         with os.fdopen(fd, "wb") as target:
-            target.write(payload)
-            target.flush()
-            os.fsync(target.fileno())
+            if prepare is None:
+                target.write(payload)
+                target.flush()
+                os.fsync(target.fileno())
+            else:
+                prepare(target.fileno(), payload)
         if initial:
             os.link(temporary, name, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
         else:
             os.replace(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
-        os.fsync(directory)
+        if sync_directory is None:
+            os.fsync(directory)
+        else:
+            sync_directory(directory)
     finally:
         try:
             os.unlink(temporary, dir_fd=directory)
@@ -280,19 +286,30 @@ def unique_journal_fields(items):
     return result
 
 
-def read_journal_entry(directory, path):
-    try:
-        fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
-        with os.fdopen(fd, "rb") as f:
-            st = os.fstat(f.fileno())
+@contextmanager
+def open_journal_entry(directory, path):
+    """Read an exact private journal and keep its validated fd pinned."""
+    with ExitStack() as cleanup:
+        try:
+            fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+            file = cleanup.enter_context(os.fdopen(fd, "rb"))
+            st = os.fstat(fd)
             require(stat.S_ISREG(st.st_mode) and st.st_uid == os.geteuid()
                     and not (st.st_mode & 0o077), "invalid recovery journal permissions")
-            raw = f.read(JOURNAL_LIMIT + 1)
-        require(len(raw) <= JOURNAL_LIMIT and raw.endswith(b"\n"), "invalid recovery journal size")
-        info = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_journal_fields)
-    except (OSError, ValueError, RecursionError):
-        raise CaptureError("invalid recovery journal; explicit reconciliation required") from None
+            raw = file.read(JOURNAL_LIMIT + 1)
+            require(len(raw) <= JOURNAL_LIMIT and raw.endswith(b"\n"), "invalid recovery journal size")
+            info = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_journal_fields)
+        except (OSError, ValueError, RecursionError):
+            raise CaptureError("invalid recovery journal; explicit reconciliation required") from None
+        yield _validate_journal_entry(info, path), fd
 
+
+def read_journal_entry(directory, path):
+    with open_journal_entry(directory, path) as (info, _):
+        return info
+
+
+def _validate_journal_entry(info, path):
     require(type(info) is dict and type(info.get("version")) is int and info["version"] == 1
             and isinstance(info.get("phase"), str) and info["phase"] in PHASE_EXTRAS,
             "invalid recovery journal version or phase")

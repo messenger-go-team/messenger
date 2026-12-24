@@ -48,6 +48,30 @@ func readingRoutes(register func(string, http.Handler), service *reading.Service
 		writeChatJSON(w, http.StatusOK, page)
 		return nil
 	})
+	handle("GET /chats/{chat_id}/message-snapshot", func(w http.ResponseWriter, r *http.Request, user string) error {
+		q, err := readSnapshotQuery(r.URL.RawQuery)
+		if err != nil {
+			return err
+		}
+		snapshot, err := service.MessageSnapshot(r.Context(), r.PathValue("chat_id"), user, q)
+		if err != nil {
+			return err
+		}
+		writeChatJSON(w, http.StatusOK, snapshot)
+		return nil
+	})
+	handle("GET /chats/{chat_id}/message-events", func(w http.ResponseWriter, r *http.Request, user string) error {
+		q, err := readEventQuery(r.URL.RawQuery)
+		if err != nil {
+			return err
+		}
+		page, err := service.MessageEvents(r.Context(), r.PathValue("chat_id"), user, q)
+		if err != nil {
+			return err
+		}
+		writeChatJSON(w, http.StatusOK, page)
+		return nil
+	})
 	handle("GET /chats/{chat_id}/messages/search", func(w http.ResponseWriter, r *http.Request, user string) error {
 		q, err := readSearchQuery(r.URL.RawQuery)
 		if err != nil {
@@ -97,6 +121,60 @@ func readingRoutes(register func(string, http.Handler), service *reading.Service
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	})
+}
+
+func readSnapshotQuery(raw string) (reading.Query, error) {
+	q := reading.Query{Limit: 50}
+	values, err := url.ParseQuery(raw)
+	if err != nil {
+		return q, chats.ErrInvalid
+	}
+	for name, entries := range values {
+		n, err := readQueryInteger(entries)
+		if err != nil {
+			return q, err
+		}
+		switch name {
+		case "before_seq":
+			q.Before = &n
+		case "limit":
+			if n < 1 || n > 100 {
+				return q, chats.ErrInvalid
+			}
+			q.Limit = int(n)
+		default:
+			return q, chats.ErrInvalid
+		}
+	}
+	return q, q.Validate()
+}
+
+func readEventQuery(raw string) (reading.EventQuery, error) {
+	q := reading.EventQuery{Limit: 50}
+	values, err := url.ParseQuery(raw)
+	if err != nil {
+		return q, chats.ErrInvalid
+	}
+	for name, entries := range values {
+		n, err := readQueryInteger(entries)
+		if err != nil {
+			return q, err
+		}
+		switch name {
+		case "after_seq":
+			q.After = &n
+		case "through_seq":
+			q.Through = &n
+		case "limit":
+			if n < 1 || n > 100 {
+				return q, chats.ErrInvalid
+			}
+			q.Limit = int(n)
+		default:
+			return q, chats.ErrInvalid
+		}
+	}
+	return q, q.Validate()
 }
 
 func readPageQuery(raw string) (reading.Query, error) {
@@ -214,6 +292,8 @@ func writeReadingError(w http.ResponseWriter, r *http.Request, err error) {
 		w.Header().Set("WWW-Authenticate", "Bearer")
 	case errors.Is(err, chats.ErrForbidden):
 		status, key, message = 403, "chat_membership_required", "Доступ разрешён только участникам чата."
+	case errors.Is(err, reading.ErrEventResync):
+		status, key, message = 409, "resync_required", "Нужен новый снимок переписки."
 	case errors.Is(err, reading.ErrMessageNotFound):
 		status, key, message = 404, "not_found", "Сообщение недоступно."
 	case errors.Is(err, chats.ErrNotFound):
