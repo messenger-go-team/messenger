@@ -1,4 +1,4 @@
-// #305: offline contract vectors. No mutation handlers or HTTP routes are live yet.
+// #305: offline contract vectors. Live REST integration is tested in History.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
