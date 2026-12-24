@@ -10,6 +10,32 @@ function selection(input: HTMLInputElement, composing: boolean) {
   }
 }
 
+function undoComposition(
+  input: HTMLInputElement,
+  value: string,
+  range: ReturnType<typeof selection>,
+) {
+  const doc = input.ownerDocument
+  // Unlike assigning .value or setRangeText(), native editing commands keep Undo.
+  if (doc.activeElement !== input || !doc.execCommand?.('undo')) return
+
+  if (input.value !== value) {
+    // Some editors group the composition with the preceding keystrokes.
+    input.select()
+    doc.execCommand('insertText', false, value)
+    return
+  }
+
+  // Keep the cancelled edit out of Redo. Replace the selection (or one adjacent
+  // character) with itself so the browser retains the preceding Undo entries.
+  input.setSelectionRange(range.start, range.end)
+  if (range.start === range.end) {
+    doc.getSelection()?.modify('extend', range.start ? 'backward' : 'forward', 'character')
+  }
+  const { start, end } = selection(input, false)
+  doc.execCommand('insertText', false, value.slice(start, end))
+}
+
 // Let the browser clip this edit itself so it records one native undo step.
 // The limit is in UTF-16 units of the accepted prefix, never a fixed code-point count.
 function clipNextInsertion(input: HTMLInputElement, units: number) {
@@ -69,8 +95,12 @@ export function useCodePointLimit(
 
   function commit(input: HTMLInputElement, cancelled = false) {
     const original = before.current
-    before.current = null
     const next = cancelled ? null : limitTextEdit(value, input.value, max)
+    // The native commands can dispatch input again. Keep those edits provisional.
+    if (original?.composing && next === null && input.value !== value) {
+      undoComposition(input, value, original)
+    }
+    before.current = null
     if (next !== null) {
       onValueChange(next)
       return
@@ -84,15 +114,24 @@ export function useCodePointLimit(
     ref,
     value: preedit ?? value,
     onCompositionStart(event: CompositionEvent<HTMLInputElement>) {
-      before.current = selection(event.currentTarget, true)
+      const input = event.currentTarget
+      const range = selection(input, true)
+      before.current = range
+      // Changing selection direction ends Chromium's typing group without moving
+      // the caret. Otherwise undoing the IME also removes the preceding typing.
+      if (range.start === range.end && input.value) {
+        const direction = range.direction === 'backward' ? 'forward' : 'backward'
+        input.setSelectionRange(range.start, range.end, direction)
+        input.setSelectionRange(range.start, range.end, range.direction)
+      }
     },
     onChange(event: ChangeEvent<HTMLInputElement>) {
       if (before.current?.composing) setPreedit(event.currentTarget.value)
       else commit(event.currentTarget)
     },
     onCompositionEnd(event: CompositionEvent<HTMLInputElement>) {
-      setPreedit(null)
       commit(event.currentTarget, event.data === '')
+      setPreedit(null)
     },
   }
 }

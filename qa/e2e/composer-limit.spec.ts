@@ -9,11 +9,11 @@ const full = prefix + 'AB' + suffix
 const almostFull = prefix + 'A' + suffix
 const caret = prefix.length + 1
 
-async function placeCaret(field: Locator, text = full) {
+async function placeCaret(field: Locator, text = full, position = caret) {
   await field.fill(text)
   await field.evaluate((input: HTMLInputElement, offset) => {
     input.setSelectionRange(offset, offset)
-  }, caret)
+  }, position)
 }
 
 async function selection(field: Locator) {
@@ -132,6 +132,39 @@ for (const target of ['message', 'photo caption']) {
       text, selectionStart: text.length, selectionEnd: text.length,
     })
 
+    for (const { original, offset, replace, cancel } of [
+      { original: almostFull, offset: caret, replace: false, cancel: false },
+      { original: almostFull, offset: caret, replace: true, cancel: false },
+      { original: almostFull, offset: caret, replace: false, cancel: true },
+      { original: almostFull, offset: caret, replace: true, cancel: true },
+      { original: '01234567890123456789', offset: 10, replace: true, cancel: true },
+    ]) {
+      const action = cancel ? 'cancelled' : 'oversized'
+      const edit = replace ? 'replacement' : 'insertion'
+      await test.step(`Undo/Redo after ${action} IME ${edit} at offset ${offset}`, async () => {
+        const typed = original.slice(0, offset) + 'b' + original.slice(offset)
+        await placeCaret(field, original, offset)
+        await field.press('b')
+        await expect(field).toHaveValue(typed)
+        if (replace) await field.press('Shift+ArrowRight')
+        await compose('かな')
+        if (cancel) await compose('')
+        else await page.keyboard.insertText('漢字')
+
+        await expect(field).toHaveValue(typed)
+        expect(await selection(field)).toEqual([offset + 1, offset + (replace ? 2 : 1)])
+        // Chromium records the composition separately from the preceding keystroke.
+        await field.press('ControlOrMeta+z')
+        await expect(field).toHaveValue(typed)
+        await field.press('ControlOrMeta+z')
+        await expect(field).toHaveValue(original)
+        await field.press('ControlOrMeta+Shift+z')
+        await expect(field).toHaveValue(typed)
+        await field.press('ControlOrMeta+Shift+z')
+        await expect(field).toHaveValue(typed)
+      })
+    }
+
     await test.step('cancel IME input at the limit and press Backspace', async () => {
       await placeCaret(field)
       await compose('あ')
@@ -160,6 +193,10 @@ for (const target of ['message', 'photo caption']) {
       await page.keyboard.insertText('漢')
       await expect(field).toHaveValue(committed)
       expect(await selection(field)).toEqual([caret + 1, caret + 1])
+      await field.press('ControlOrMeta+z')
+      await expect(field).toHaveValue(full)
+      await field.press('ControlOrMeta+Shift+z')
+      await expect(field).toHaveValue(committed)
     })
     await cdp.detach()
 
