@@ -84,6 +84,8 @@ type ChatItem struct {
 type Repository interface {
 	List(context.Context, string) ([]ChatItem, error)
 	History(context.Context, string, string, Query) (Page, error)
+	MessageSnapshot(context.Context, string, string, Query) (Snapshot, error)
+	MessageEvents(context.Context, string, string, EventQuery) (EventPage, error)
 	MessageContext(ctx context.Context, chat, user, target string, limit int, includeReplyQuote bool) (MessageContext, error)
 	Search(ctx context.Context, chat, user string, q SearchQuery) (SearchPage, error)
 	Receipts(ctx context.Context, chat, user string) ([]MemberReceipt, error)

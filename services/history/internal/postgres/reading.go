@@ -79,7 +79,7 @@ func (r *Repository) History(ctx context.Context, chat, user string, q reading.Q
 	if q.After != nil {
 		cursor = *q.After
 	}
-	items, err := readMessagePage(ctx, tx, chat, cursor, q.Limit, q.After != nil)
+	items, err := readMessagePageForViewer(ctx, tx, chat, user, cursor, q.Limit, q.After != nil)
 	if err != nil {
 		return reading.Page{}, err
 	}
@@ -90,7 +90,10 @@ func (r *Repository) History(ctx context.Context, chat, user string, q reading.Q
 	if len(page.Messages) > 0 {
 		first, last := page.Messages[0].Seq, page.Messages[len(page.Messages)-1].Seq
 		page.Before, page.After = &first, &last
-		err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM history.messages WHERE chat_id=$1 AND seq<$2),EXISTS(SELECT 1 FROM history.messages WHERE chat_id=$1 AND seq>$3)`, chat, first, last).Scan(&page.MoreBefore, &page.MoreAfter)
+		err = tx.QueryRowContext(ctx, `SELECT
+  EXISTS(SELECT FROM history.messages m WHERE m.chat_id=$1 AND m.seq<$3 AND `+visibleMessageSQL+`),
+  EXISTS(SELECT FROM history.messages m WHERE m.chat_id=$1 AND m.seq>$4 AND `+visibleMessageSQL+`)`,
+			chat, user, first, last).Scan(&page.MoreBefore, &page.MoreAfter)
 		if err != nil {
 			return reading.Page{}, err
 		}
@@ -107,7 +110,23 @@ func readMessagePage(ctx context.Context, tx *sql.Tx, chat string, cursor int64,
 	if after {
 		query = `SELECT ` + historyMessageColumns + ` FROM history.messages m WHERE m.chat_id=$1 AND m.seq>$2 ORDER BY m.seq ASC LIMIT $3`
 	}
-	rows, err := tx.QueryContext(ctx, query, chat, cursor, limit)
+	return readHistoryMessages(ctx, tx, query, chat, cursor, limit)
+}
+
+// /messages keeps its creation positions and response shape but cannot
+// resurrect a hidden/deleted message. Changes are only in the new event API.
+func readMessagePageForViewer(ctx context.Context, tx *sql.Tx, chat, viewer string, cursor int64, limit int, after bool) ([]reading.Message, error) {
+	comp, order := "<", "DESC"
+	if after {
+		comp, order = ">", "ASC"
+	}
+	query := `SELECT ` + historyMessageColumns + ` FROM history.messages m WHERE m.chat_id=$1
+ AND m.seq` + comp + `$3 AND ` + visibleMessageSQL + ` ORDER BY m.seq ` + order + ` LIMIT $4`
+	return readHistoryMessages(ctx, tx, query, chat, viewer, cursor, limit)
+}
+
+func readHistoryMessages(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]reading.Message, error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
