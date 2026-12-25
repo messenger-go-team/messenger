@@ -12,6 +12,7 @@ type Repository struct {
 	WebPush                   bool
 	DB                        *sql.DB
 	FramePriority             *FramePriority
+	CheckEditedSendReplay     bool
 	MaxFilesPerMessage        int
 	MaxMessageAttachmentBytes int64
 }

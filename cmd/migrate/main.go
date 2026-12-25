@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"flag"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/golang-migrate/migrate/v4"
 	migratedb "github.com/golang-migrate/migrate/v4/database"
@@ -374,6 +376,11 @@ func (d *checkedDownDriver) check() error {
 				return errors.New("active frame owners or recorded mutations prevent History v14 downgrade")
 			}
 		}
+		if d.service == "history" && version == 15 {
+			if err := d.checkHistoryEditDowngrade(); err != nil {
+				return err
+			}
+		}
 		body, _, err := d.source.ReadDown(uint(version))
 		if err != nil {
 			return fmt.Errorf("read rollback migration %d: %w", version, err)
@@ -391,6 +398,32 @@ func (d *checkedDownDriver) check() error {
 		}
 	}
 	return nil
+}
+
+func (d *checkedDownDriver) checkHistoryEditDowngrade() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	tx, err := d.database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return fmt.Errorf("check History v15 downgrade: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `LOCK TABLE history.messages, history.message_edit_gate,
+		history.message_original_send_fingerprints, history.message_mutation_events, history.message_mutation_commands
+		IN ACCESS SHARE MODE NOWAIT`); err != nil {
+		return fmt.Errorf("check History v15 downgrade locks: %w", err)
+	}
+	var exists bool
+	if err := tx.QueryRowContext(ctx, `SELECT history.message_edit_enabled() IS DISTINCT FROM false
+		OR EXISTS (SELECT FROM history.message_original_send_fingerprints)
+		OR EXISTS (SELECT FROM history.message_mutation_events)
+		OR EXISTS (SELECT FROM history.message_mutation_commands)`).Scan(&exists); err != nil {
+		return fmt.Errorf("check saved message edits before rollback: %w", err)
+	}
+	if exists {
+		return errors.New("enabled edit gate or recorded mutations prevent History v15 downgrade")
+	}
+	return tx.Commit()
 }
 
 // Known lock refusals occur before any DDL. golang-migrate already
@@ -412,6 +445,8 @@ func (d *historyUpDriver) Run(body io.Reader) error {
 		return restoreVetoedVersion(d.Driver, err, 13, 12)
 	case "P0268":
 		return restoreVetoedVersion(d.Driver, err, 14, 13)
+	case "P0271":
+		return restoreVetoedVersion(d.Driver, err, 15, 14)
 	}
 	return err
 }
@@ -442,6 +477,8 @@ func (d *checkedDownDriver) Run(body io.Reader) error {
 		vetoedVersion = 13
 	case "P0269", "P0270":
 		vetoedVersion = 14
+	case "P0272", "P0273":
+		vetoedVersion = 15
 	default:
 		return err
 	}

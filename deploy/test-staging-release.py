@@ -29,7 +29,7 @@ REPO = Path.cwd()
 SERVICES = ("auth", "chat", "history")
 # Pre-v3 staging release (deployment 8012113499), including the old Nginx routes.
 HISTORY_V2_SHA = "bf1c63770832eff9f8a6fa561957ecc4596af78b"
-HISTORY_CURRENT_VERSION = 14
+HISTORY_CURRENT_VERSION = 15
 HISTORY_UPGRADE_FIXTURE_VERSION = 5
 A, B, C, D = (char * 40 for char in "abcd")
 RELEASES = (HISTORY_V2_SHA, A, B, C, D)
@@ -437,8 +437,9 @@ http {{
                 for route in ("/me", "/chats", "/later"):
                     assert f"authenticated {route} returned HTTP 200" in log, log
 
-            def recover_redis():
-                run("docker", "start", redis_id)
+            def recover_redis(*, start=True):
+                if start:
+                    run("docker", "start", redis_id)
                 for _ in range(25):
                     if out("docker", "inspect", "--format", "{{.State.Health.Status}}", redis_id) == "healthy":
                         break
@@ -465,6 +466,21 @@ http {{
             assert sql("SELECT version,dirty FROM public.history_schema_migrations") == "2|f"
             run("docker", "exec", edge, "wget", "-qO", "/dev/null", "http://history:8080/readyz")
             assert association()[0] == 404
+
+            # Exact release allowlist: exercise refusal on the running
+            # isolated baseline, before migrations or a release switch.
+            future = a / "services/history/migrations/000016_unknown.up.sql"
+            future.write_text("SELECT 1;\n")
+            try:
+                assert "unsupported history migrations in release" in deploy(A, a, 1)
+                assert sql("SELECT version,dirty FROM public.history_schema_migrations") == "2|f"
+                assert running_revisions() == [HISTORY_V2_SHA] * len(SERVICES)
+                assert association()[0] == 404
+                assert not (state / "pending").exists()
+            finally:
+                future.unlink()
+            print("PASS: unknown future History migration refused before database or release changes", flush=True)
+
             a_log = deploy(A, a, 0)
             assert "HTTPS /.well-known/assetlinks.json -> 200 application/json" in a_log
             status, content_type, body = association()
@@ -493,6 +509,13 @@ http {{
             assert "saved DB dump" in a_log
             assert "HTTPS /chats/00000000-0000-4000-8000-000000000001/receipts -> 401" in a_log
             assert sql("SELECT version,dirty FROM public.history_schema_migrations;") == f"{HISTORY_CURRENT_VERSION}|f"
+            assert sql("SELECT enabled FROM history.message_edit_gate") == "f"
+            assert sql("""
+                SELECT has_function_privilege('messenger36_history',
+                    'history.edit_personal_message(uuid,uuid,uuid,uuid,text,boolean)', 'EXECUTE'),
+                    has_column_privilege('messenger36_history', 'history.messages', 'body', 'UPDATE'),
+                    has_table_privilege('messenger36_history', 'history.message_original_send_fingerprints', 'SELECT')
+            """) == "t|f|f"
             # Exercise the actual early guard with a synthetic enabled gate.
             # Do not send traffic between enabling and restoring this fixture.
             runtime_ids = out(*compose, "ps", "-q")
@@ -782,6 +805,7 @@ fi
 exec "$REAL_DOCKER" "$@"
 """)
             pre_switch_docker.chmod(0o700)
+            redis_id = out(*compose, "ps", "-q", "redis")
             pre_switch = subprocess.run(
                 [go, "test", "-v", "-count=1", "-run", "^TestChatReplicasThroughStagingIngress$",
                  "./deploy/staging-rootless"],
@@ -810,6 +834,12 @@ exec "$REAL_DOCKER" "$@"
                                container).splitlines()
                 assert "WS_SEND_INTERVAL=200ms" in settings and "WS_SEND_BURST=10" in settings
             print("PASS: failure after pending but before service switch preserves both live WSS", flush=True)
+            # Its nested outage test waits for both Chat applications to
+            # recover, but the next CD preflight requires Docker's separate
+            # Redis healthcheck. Wait for that on the same Redis; do not
+            # restart or replace a failing container here.
+            assert out(*compose, "ps", "-q", "redis") == redis_id
+            recover_redis(start=False)
             try:
                 failed = deploy(B, b, 1, probe=chmod_probe)
                 smoke = failed.index(f"web SHA {B} passed HTTPS smoke")
@@ -827,7 +857,7 @@ exec "$REAL_DOCKER" "$@"
             print("PASS: automatic rollback survives unreadable verified after candidate smoke")
 
             # Drift in the declared Redis config must leave the live container alone.
-            redis_id = out(*compose, "ps", "-q", "redis")
+            assert out(*compose, "ps", "-q", "redis") == redis_id
             fixture["services"]["redis"]["labels"] = {"test.staging.config": "changed"}
             (work / "compose.yaml").write_text(json.dumps(fixture))
             # Inject the failure after real candidate containers have started.
@@ -899,6 +929,7 @@ fi
             assert not (state / "pending").exists()
             assert out(*compose, "ps", "-q", "redis") == redis_id
             print("PASS: Redis outage rollback retry preserved ready Chat containers and live WSS", flush=True)
+            recover_redis(start=False)
 
             b_log = deploy(B, b, 0)
             assert_dual_sha(B, b_log)

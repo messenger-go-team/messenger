@@ -36,6 +36,9 @@ GRANT EXECUTE ON FUNCTION history.message_frame_enabled(),
     history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint),
     history.message_frame_pending(uuid,uuid), history.lock_message_frame_schema(),
     history.message_frame_owner_ready(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea) TO qa_history;
+GRANT EXECUTE ON FUNCTION history.message_edit_enabled(), history.message_edit_frame_pending(uuid,uuid),
+    history.check_original_personal_send(uuid,uuid,uuid,text,uuid,uuid[]),
+    history.edit_personal_message(uuid,uuid,uuid,uuid,text,boolean) TO qa_history;
 GRANT EXECUTE ON FUNCTION history.start_group_membership(uuid, uuid, text),
     history.end_group_membership(uuid, uuid, uuid) TO qa_history;
 

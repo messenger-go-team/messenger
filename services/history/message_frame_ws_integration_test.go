@@ -12,6 +12,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"os"
 	"os/exec"
@@ -35,9 +37,8 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// Only the future public MutateMessage method (#309–#311) is modeled. It
-// commits fixtures to the actual journal. Membership RPC, projection,
-// physical admissions and Chat WebSocket/Redis behavior are production code.
+// Only the future delete writer (#311) is modeled. Edits go through the
+// production History handler and restricted role, as do projections and grants.
 type frameMutationFixture struct {
 	*messageEventsGRPC
 	priority *postgres.FramePriority
@@ -47,16 +48,10 @@ func (f frameMutationFixture) MutateMessage(ctx context.Context, r *historyv1.Mu
 	if err := f.authenticate(ctx); err != nil {
 		return nil, err
 	}
-	var kind string
-	var result historyv1.MessageEventKind
-	switch r.GetAction().(type) {
-	case *historyv1.MutateMessageRequest_EditBody:
-		kind, result = "message.edited", historyv1.MessageEventKind_MESSAGE_EVENT_KIND_EDITED
-	case *historyv1.MutateMessageRequest_DeleteForAll:
-		kind, result = "message.deleted", historyv1.MessageEventKind_MESSAGE_EVENT_KIND_DELETED
-	default:
-		return nil, status.Error(codes.Unimplemented, "other test mutation")
+	if _, isDelete := r.GetAction().(*historyv1.MutateMessageRequest_DeleteForAll); !isDelete {
+		return f.messageEventsGRPC.MutateMessage(ctx, r)
 	}
+	const kind, result = "message.deleted", historyv1.MessageEventKind_MESSAGE_EVENT_KIND_DELETED
 	var seq, position int64
 	var duplicate bool
 	fp := sha256.Sum256([]byte(kind + "\x00" + r.GetMessageId() + "\x00" + r.GetEditBody()))
@@ -68,11 +63,6 @@ func (f frameMutationFixture) MutateMessage(ctx context.Context, r *historyv1.Mu
 		defer func() { _ = tx.Rollback() }()
 		if e = tx.QueryRowContext(c, recordMessageMutationSQL, r.GetChatId(), r.GetMessageId(), r.GetActorId(), r.GetCommandId(), kind, fp[:]).Scan(&seq, &duplicate); e != nil {
 			return e
-		}
-		if !duplicate && result == historyv1.MessageEventKind_MESSAGE_EVENT_KIND_EDITED {
-			if _, e = tx.ExecContext(c, "UPDATE history.messages SET body=$1 WHERE chat_id=$2 AND id=$3", r.GetEditBody(), r.GetChatId(), r.GetMessageId()); e != nil {
-				return e
-			}
 		}
 		if e = tx.QueryRowContext(c, "SELECT seq FROM history.messages WHERE chat_id=$1 AND id=$2", r.GetChatId(), r.GetMessageId()).Scan(&position); e != nil {
 			return e
@@ -121,8 +111,11 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 	kv := redis.NewClient(options)
 	t.Cleanup(func() { _ = kv.Close() })
 	db := historyDatabase(t)
+	applyHistoryMigration(t, db, "000002_later_entries")
 	applyHistoryMigration(t, db, "000014_message_frame_guards")
-	store := newFrameRoleFixture(t, db)
+	applyHistoryMigration(t, db, "000015_personal_message_edit")
+	store, editRepo := editRuntimeFixture(t, db)
+	groupExec(t, db, "UPDATE history.message_edit_gate SET enabled=true")
 	// Match the guarded History listener's production pool size. Prewarm the
 	// four slots because this test triggers all four sockets in one instant.
 	store.Admission.SetMaxOpenConns(4)
@@ -170,7 +163,7 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 		return m
 	}
 	target, barrier := save("original"), save("other")
-	svc := &messageEventsGRPC{root: root, store: store, token: token}
+	svc := &messageEventsGRPC{root: root, store: store, token: token, edits: editRepo}
 	l := frameTCP(t)
 	grpcAddr := l.Addr().String()
 	var ready atomic.Bool
@@ -271,16 +264,32 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 		return startGuardedChatFixture(t, bin, chatConfig(witnessPath))
 	}
 	addrA, addrB := start(filepath.Join(alias, filepath.Base(dir))), start(dir)
+	proxy := func(addr string) *httptest.Server {
+		t.Helper()
+		target, err := url.Parse("http://" + addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		server := httptest.NewTLSServer(httputil.NewSingleHostReverseProxy(target))
+		t.Cleanup(server.Close)
+		return server
+	}
+	tlsIngress := map[string]*httptest.Server{addrA: proxy(addrA), addrB: proxy(addrB)}
 	dial := func(addr, user string) *websocket.Conn {
 		t.Helper()
+		edge := tlsIngress[addr]
 		h := http.Header{"Origin": []string{origin}}
-		d := websocket.Dialer{HandshakeTimeout: 3 * time.Second, Subprotocols: []string{"messenger.v1", "bearer." + historyJWT(t, user)}}
-		c, r, e := d.DialContext(t.Context(), "ws://"+addr+"/ws", h)
+		d := websocket.Dialer{HandshakeTimeout: 3 * time.Second, Subprotocols: []string{"messenger.v1", "bearer." + historyJWT(t, user)},
+			TLSClientConfig: edge.Client().Transport.(*http.Transport).TLSClientConfig.Clone()}
+		c, r, e := d.DialContext(t.Context(), "wss"+strings.TrimPrefix(edge.URL, "https")+"/ws", h)
 		if e != nil {
 			if r != nil {
 				_ = r.Body.Close()
 			}
 			t.Fatal(e)
+		}
+		if r.StatusCode != http.StatusSwitchingProtocols || c.Subprotocol() != "messenger.v1" {
+			t.Fatal(r.StatusCode, c.Subprotocol())
 		}
 		t.Cleanup(func() { _ = c.Close() })
 		return c
@@ -403,8 +412,18 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 	}
 	editKey, deleteKey := messageKey(t), messageKey(t)
 	deliver("edit", "message.edited", editKey, 3, target, "replacement")
+	groupExec(t, db, "UPDATE history.message_edit_gate SET enabled=false")
 	retry := write(originTab, "edit", editKey, target.ID, "replacement")
 	check(read(originTab), "message.edited", 3, target, retry, editKey)
+	retry = write(originTab, "edit", editKey, target.ID, "different")
+	if f := read(originTab); f.Type != "error" || f.ID != retry || f.Payload["code"] != "idempotency_conflict" {
+		t.Fatal(f)
+	}
+	retry = write(originTab, "edit", messageKey(t), target.ID, "write closed")
+	if f := read(originTab); f.Type != "error" || f.ID != retry || f.Payload["code"] != "unsupported_type" {
+		t.Fatal(f)
+	}
+	groupExec(t, db, "UPDATE history.message_edit_gate SET enabled=true")
 	// The next command runs after the edit retry on the same socket. It
 	// fences both recipient Redis channels, so a replay cannot hide as noise.
 	deliver("delete", "message.deleted", deleteKey, 4, target, "")

@@ -76,6 +76,7 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	}
 	repo := &postgres.Repository{
 		WebPush:                   c.WebPush.PublicKey != "",
+		CheckEditedSendReplay:     true,
 		DB:                        db,
 		MaxFilesPerMessage:        c.AttachmentLimits.MaxFilesPerMessage,
 		MaxMessageAttachmentBytes: c.AttachmentLimits.MaxMessageBytes,
@@ -122,7 +123,7 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 		priorityDB.SetMaxOpenConns(2)
 		repo.FramePriority = postgres.NewFramePriority(priorityDB)
 		store := postgres.FrameStore{Admission: admissionDB, Terminal: terminalDB}
-		frameService = &messageEventsGRPC{root: root, store: store, token: c.MessageFrames.Token}
+		frameService = &messageEventsGRPC{root: root, store: store, token: c.MessageFrames.Token, edits: repo}
 		probe := frameService.ready
 		startup, cancel := context.WithTimeout(ctx, 3*time.Second)
 		err = probe(startup)
@@ -295,6 +296,9 @@ func serveHistory(ctx context.Context, web *http.Server, rpc *grpc.Server, httpL
 func historyReadiness(repo *postgres.Repository, saved *postgres.LaterRepository, storage *attachments.Store) func(context.Context) error {
 	return func(ctx context.Context) error {
 		if err := repo.Ready(ctx); err != nil {
+			return err
+		}
+		if err := repo.MessageEditsReady(ctx); err != nil {
 			return err
 		}
 		if err := repo.ReceiptsReady(ctx); err != nil {

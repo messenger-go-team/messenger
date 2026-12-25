@@ -161,6 +161,7 @@ func TestFrameModeColdCutover(t *testing.T) {
 		applyHistoryMigration(t, db, migration)
 	}
 	applyHistoryMigration(t, db, "000014_message_frame_guards")
+	applyHistoryMigration(t, db, "000015_personal_message_edit")
 	chat := messageChat(t, db, 0, userA, userB)
 	dir, installation := t.TempDir(), messageKey(t)
 	if err := os.WriteFile(filepath.Join(dir, frameguard.AnchorName), []byte(installation+"\n"), 0400); err != nil {

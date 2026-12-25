@@ -47,5 +47,15 @@ class RuntimeRolePasswordsTest(unittest.TestCase):
         self.assertNotIn("ALL TABLES IN SCHEMA auth", sql)
 
 
+    def test_message_edit_acl_is_execute_only(self):
+        sql = GRANTS.grants({"AUTH_DB_PASSWORD": "a" * 64, "HISTORY_DB_PASSWORD": "b" * 64})
+        self.assertIn("history_schema_migrations WHERE version = 15 AND NOT dirty", sql)
+        self.assertIn("history.edit_personal_message(uuid,uuid,uuid,uuid,text,boolean) TO production_history", sql)
+        self.assertNotIn("history.message_original_send_fingerprints", sql)
+        self.assertNotIn("history.message_edit_gate", sql)
+        self.assertNotIn("GRANT UPDATE (body)", sql)
+        self.assertNotIn("history.record_message_mutation", sql)
+
+
 if __name__ == "__main__":
     unittest.main()

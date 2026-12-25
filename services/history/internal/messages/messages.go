@@ -69,14 +69,31 @@ func Validate(in Input) error {
 	if in.Body == "" && len(in.AttachmentIDs) > 0 {
 		return nil
 	}
-	if !utf8.ValidString(in.Body) || strings.IndexByte(in.Body, 0) >= 0 {
+	return validateBody(in.Body)
+}
+
+// ValidateEdit permits an empty candidate before target lookup. The edit
+// transaction decides whether the target actually has attachments.
+func ValidateEdit(chat, message, actor, command, body string) error {
+	if !chats.ValidRPCID(chat) || !chats.ValidRPCID(message) || !chats.ValidRPCID(actor) || !chats.ValidRPCID(command) ||
+		command[14] != '4' || !strings.ContainsRune("89ab", rune(command[19])) {
 		return ErrInvalid
 	}
-	n := utf8.RuneCountInString(in.Body)
+	if body == "" {
+		return nil
+	}
+	return validateBody(body)
+}
+
+func validateBody(body string) error {
+	if !utf8.ValidString(body) || strings.IndexByte(body, 0) >= 0 {
+		return ErrInvalid
+	}
+	n := utf8.RuneCountInString(body)
 	if n < 1 || n > 4096 {
 		return ErrInvalid
 	}
-	for _, r := range in.Body {
+	for _, r := range body {
 		if !unicode.IsSpace(r) {
 			return nil
 		}

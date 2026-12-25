@@ -501,7 +501,7 @@ migrate() {
         --mount "type=bind,source=$release,target=/release,readonly" --workdir /release \
         --entrypoint /release/migrate "$(docker inspect --format '{{.Image}}' "$postgres")" \
         -service=all -direction=up
-    [[ $(schema) == '3:false,14:false' ]] || die 'expected Auth schema 3 and History schema 14, both clean'
+    [[ $(schema) == '3:false,15:false' ]] || die 'expected Auth schema 3 and History schema 15, both clean'
     local auth_runtime
     auth_runtime=$("${compose[@]}" config --format json | python3 -c '
 import json
@@ -540,6 +540,9 @@ GRANT EXECUTE ON FUNCTION history.message_frame_enabled(),
     history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint),
     history.message_frame_pending(uuid,uuid), history.lock_message_frame_schema(),
     history.message_frame_owner_ready(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea) TO messenger36_history;
+GRANT EXECUTE ON FUNCTION history.message_edit_enabled(), history.message_edit_frame_pending(uuid,uuid),
+    history.check_original_personal_send(uuid,uuid,uuid,text,uuid,uuid[]),
+    history.edit_personal_message(uuid,uuid,uuid,uuid,text,boolean) TO messenger36_history;
 GRANT EXECUTE ON FUNCTION history.start_group_membership(uuid, uuid, text),
     history.end_group_membership(uuid, uuid, uuid) TO messenger36_history;
 COMMIT;
@@ -708,13 +711,13 @@ fi
 for service in auth history; do
     files=("$release/services/$service/migrations/"*.up.sql)
     case "$service:${#files[@]}:${files[-1]##*/}" in
-        auth:3:000003_push_session.up.sql|history:14:000014_message_frame_guards.up.sql) ;;
+        auth:3:000003_push_session.up.sql|history:15:000015_personal_message_edit.up.sql) ;;
         *) die "unsupported $service migrations in release" ;;
     esac
 done
 before=$(schema)
 case "$before" in
-    [123]:false,[1-9]:false|[123]:false,10:false|[123]:false,11:false|[123]:false,12:false|[123]:false,13:false|[123]:false,14:false) ;;
+    [123]:false,[1-9]:false|[123]:false,10:false|[123]:false,11:false|[123]:false,12:false|[123]:false,13:false|[123]:false,14:false|[123]:false,15:false) ;;
     *) die "unexpected DB schema: $before" ;;
 esac
 verify_replica_ingress
@@ -801,7 +804,7 @@ write_overlay "$id-previous" "$previous_replicas" "$previous_send_interval" "$pr
 write_overlay "$id-next" 2 "$next_send_interval" "$next_send_burst" > "$run/next/compose.yaml"
 "${compose[@]}" --file "$run/next/compose.yaml" config --quiet
 
-if [[ $before != '3:false,14:false' ]]; then
+if [[ $before != '3:false,15:false' ]]; then
     "${compose[@]}" exec -T --interactive=false postgres sh -ec \
         'exec pg_dump -Fc -U "$POSTGRES_USER" -d messenger_stage' > "$run/before-migration.dump"
     test -s "$run/before-migration.dump"
