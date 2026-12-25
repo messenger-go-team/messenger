@@ -589,7 +589,26 @@ def run(args, work, project):
             d("kill", "--signal", "CONT", auth_one)
         peers = wait_ready()
         require(check("split", fingerprint) == fingerprint, "not-ready negative changed resources")
-        print("PASS: paused Chat and running-but-not-ready Auth refused before STOP; IDs, data resources and HTTPS edge unchanged", flush=True)
+        # PID1 alone is not sufficient: nginx master can be alive while
+        # its accepting workers are unresponsive. Stop only workers of
+        # this disposable fixture, leaving Docker state unchanged.
+        inner = project + "-ingress-1"
+        initial_inner_state = d("inspect", "--format", state_fmt, inner)
+        workers = [m.group(1) for line in d("exec", inner, "ps", "-o", "pid,args").splitlines()
+                   if (m := re.match(r"^\s*([0-9]+)\s+nginx: worker process(?:\s|$)", line))]
+        require(workers and all(int(pid) > 1 for pid in workers), "missing disposable ingress workers")
+        d("exec", inner, "sh", "-ec", 'kill -STOP "$@"', "sh", *workers)
+        try:
+            require(d("inspect", "--format", state_fmt, inner) == initial_inner_state,
+                    "worker stop negative must leave ingress container running")
+            refuse_network("ingress: direct readiness not confirmed")
+            require(d("inspect", "--format", state_fmt, inner) == initial_inner_state,
+                    "ingress readiness refusal changed original state")
+        finally:
+            d("exec", inner, "sh", "-ec", 'kill -CONT "$@"', "sh", *workers)
+        peers = wait_ready()
+        require(check("split", fingerprint) == fingerprint, "ingress readiness negative changed resources")
+        print("PASS: paused Chat, running-but-not-ready Auth and unresponsive ingress workers refused before STOP; IDs, data resources and HTTPS edge unchanged", flush=True)
 
         # A separate, unmounted synthetic volume tests the same fail-closed
         # check used by the guard; never delete or remount either fixture

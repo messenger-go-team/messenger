@@ -135,9 +135,9 @@ def require_running(service, status, running, paused, restarting, health):
 def verify_readiness(command, ingress, peers):
     # Probe every original service endpoint by its own inspected IPv4
     # address from the exact running ingress. A public route or a service
-    # DNS name can reach only one healthy replica. Raw, bounded HTTP GET
-    # avoids DNS, proxy settings and following any redirect. The body and
-    # any headers other than the status line are discarded, not printed.
+    # DNS name can reach only one healthy replica. Direct, bounded HTTP GET
+    # avoids DNS, proxy settings and following any redirect. Only the HTTP
+    # status is collected; the body and headers are not printed.
     require(set(peers) == set(READY_ENDPOINTS), "missing individual service readiness endpoints")
     try:
         addresses = {key: ipaddress.IPv4Address(peers[key]) for key in READY_ENDPOINTS}
@@ -146,16 +146,27 @@ def verify_readiness(command, ingress, peers):
     require(len(set(addresses.values())) == len(READY_ENDPOINTS)
             and all(not (addr.is_unspecified or addr.is_loopback or addr.is_multicast)
                     for addr in addresses.values()), "invalid individual service readiness endpoint")
-    script = r"""
-status=$(printf 'GET /readyz HTTP/1.1\r\nHost: %s:8080\r\nConnection: close\r\n\r\n' "$1" |
-    timeout 5 nc -n -w 3 "$1" 8080 | head -n1)
-printf '%s\n' "$status" | grep -Eq '^HTTP/1\.[01] 200( |$)'
-"""
     for service, number in READY_ENDPOINTS:
-        try:
-            command("exec", ingress, "sh", "-ec", script, "sh", str(addresses[service, number]))
-        except (Refused, subprocess.SubprocessError):
-            raise Refused(f"{service}-{number}: direct readiness not confirmed") from None
+        direct_status(command, ingress, f"http://{addresses[service, number]}:8080/readyz",
+                      "200", f"{service}-{number}")
+    # Same 0bb01db inner health semantics as active_config: the root is
+    # intentionally denied by the inner ingress. A 404 proves that the
+    # Nginx worker actually answers, not merely that docker exec works.
+    direct_status(command, ingress, "http://127.0.0.1:8080/", "404", "ingress")
+
+
+def direct_status(command, ingress, url, expected, service):
+    # curl is present in the pinned ingress image. Suppress body, curlrc,
+    # proxies, credential forwarding and redirect following. URLs have only
+    # locally validated numeric addresses and fixed HTTP paths.
+    try:
+        actual = command("exec", ingress, "/usr/bin/curl", "--disable", "--noproxy", "*",
+                         "--proto", "=http", "--max-redirs", "0", "--connect-timeout", "2",
+                         "--max-time", "5", "--silent", "--output", "/dev/null",
+                         "--write-out", "%{http_code}", url)
+    except (Refused, subprocess.SubprocessError):
+        raise Refused(f"{service}: direct readiness not confirmed") from None
+    require(actual == expected, f"{service}: direct readiness not confirmed")
 
 
 def endpoint_alias_model(services):
