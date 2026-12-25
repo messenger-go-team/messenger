@@ -28,6 +28,11 @@ class ResourcesTest(unittest.TestCase):
         return lambda *_args: text
 
     def test_hashes_match_exact_compose_algorithm_on_release_models(self):
+        # --no-interpolate --no-env-resolution omits empty ipam; ordinary
+        # Compose JSON emits it. Both hash the same Go NetworkConfig.
+        self.assertEqual(VERIFY.network_hash(PROJECT, NETWORK, MODEL),
+                         VERIFY.network_hash(PROJECT, NETWORK,
+                                             {k: v for k, v in MODEL.items() if k != "ipam"}))
         self.assertEqual(VERIFY.network_hash(PROJECT, NETWORK, MODEL),
                          "6ae583333be66ab36bcec0d1b1d29850fdc1a80559afd1e2c34a663478691cf5")
         self.assertEqual(VERIFY.network_hash(PROJECT, "default", {

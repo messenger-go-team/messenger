@@ -150,7 +150,11 @@ def network_hash(project, name, model):
     expected = {"name": project + "_" + name, "ipam": {}}
     if name == "chat-redis":
         expected["internal"] = True
-    require(name in {"default", "chat-redis"} and model == expected,
+    # The intentionally noninterpolated config JSON omits empty IPAM.
+    # Do not resolve the full secret-bearing Compose environment merely
+    # to recover an empty struct for this known semantic hash.
+    without_empty_ipam = {key: value for key, value in expected.items() if key != "ipam"}
+    require(name in {"default", "chat-redis"} and model in (expected, without_empty_ipam),
             "unexpected canonical network declaration")
     return hashlib.sha256(json.dumps(expected, separators=(",", ":")).encode("ascii")).hexdigest()
 
