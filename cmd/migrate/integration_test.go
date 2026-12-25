@@ -104,7 +104,7 @@ func migrationTestVersion(service string) int {
 	if service == "history" {
 		return 14
 	}
-	return 3
+	return 4
 }
 
 func TestMigrationsIntegration(t *testing.T) {
@@ -112,6 +112,7 @@ func TestMigrationsIntegration(t *testing.T) {
 		t.Skip("set MIGRATE_TEST_DATABASE_URL to run PostgreSQL migration tests")
 	}
 	t.Chdir("../..")
+	t.Run("Auth v4 contact origin", testContactOriginMigration)
 	t.Run("attachment rollback", testHistoryAttachmentRollback)
 	t.Run("rollback preserves messages without text", testAttachmentMessageRollback)
 	t.Run("group schema rollback", testHistoryGroupMembershipRollback)
@@ -348,7 +349,7 @@ WHERE c.user_id = '00000000-0000-4000-8000-000000000001'`).Scan(&usernames); err
 			t.Fatal("all must reject dirty history in preflight")
 		}
 		assertMigrationTestInt(t, db, "SELECT count(*) FROM auth.users", 1)
-		assertMigrationTestInt(t, db, "SELECT count(*) FROM public.auth_schema_migrations WHERE version=3 AND NOT dirty", 1)
+		assertMigrationTestInt(t, db, "SELECT count(*) FROM public.auth_schema_migrations WHERE version=4 AND NOT dirty", 1)
 	})
 
 	t.Run("concurrent rollback serializes validation and execution", func(t *testing.T) {

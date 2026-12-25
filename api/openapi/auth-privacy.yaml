@@ -3,9 +3,8 @@ info:
   title: Messenger Auth API - план приватности личных сообщений
   version: 0.1.0
   description: >-
-    План #321, не опубликованный runtime. Действующие операции по-прежнему
-    описаны в auth.yaml. Из этого файла нельзя выводить наличие нового
-    маршрута или новой возможности на текущем сервере.
+    План #321. Реализованные операции контактов описаны в auth.yaml.
+    Остальные маршруты этого файла не опубликованы в runtime задачей #322.
 externalDocs:
   description: Приоритет правил, свежая сверка после сбоя, выкат и откат
   url: ../../docs/contact-privacy.md
@@ -60,7 +59,7 @@ paths:
               schema:
                 oneOf:
                   - allOf:
-                      - $ref: './auth.yaml#/paths/~1contacts/get/responses/200/content/application~1json/schema'
+                      - $ref: './auth.yaml#/components/schemas/ContactsLegacy'
                       - type: object
                         additionalProperties: false
                         properties:
