@@ -11,6 +11,7 @@ EXCEPTION WHEN lock_not_available THEN
     RAISE EXCEPTION 'could not lock Auth v5 tables for down' USING ERRCODE = 'P0276';
 END $$;
 DROP TRIGGER contacts_dm_writer ON auth.contacts;
+DROP TRIGGER contacts_dm_cascade_guard ON auth.contacts;
 DROP FUNCTION auth.guard_dm_contact_write(), auth.lock_dm_contact_writer(uuid);
 DROP TABLE auth.contact_revisions, auth.dm_policy_activation;
 DROP FUNCTION auth.prevent_dm_policy_reset();

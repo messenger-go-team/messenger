@@ -33,6 +33,9 @@ func (r *Repository) CheckReady(ctx context.Context) error {
   EXISTS (SELECT FROM pg_trigger
     WHERE tgrelid='auth.contacts'::regclass AND tgname='contacts_dm_writer'
     AND tgenabled IN ('O','A')) AND
+  EXISTS (SELECT FROM pg_trigger
+    WHERE tgrelid='auth.contacts'::regclass AND tgname='contacts_dm_cascade_guard'
+    AND tgenabled IN ('O','A')) AND
   has_table_privilege(current_user, 'auth.refresh_tokens', 'INSERT') AND
   has_table_privilege(current_user, 'auth.refresh_tokens', 'UPDATE') AND
   has_table_privilege(current_user, 'auth.contacts', 'INSERT') AND

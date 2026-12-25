@@ -58,6 +58,22 @@ func TestAuthReadinessIntegration(t *testing.T) {
 		})
 		assertStatus(t, "/readyz", http.StatusOK)
 	}
+	for _, trigger := range []string{"contacts_dm_writer", "contacts_dm_cascade_guard"} {
+		t.Run("disabled "+trigger, func(t *testing.T) {
+			name := pq.QuoteIdentifier(trigger)
+			if _, err := db.Exec("ALTER TABLE auth.contacts DISABLE TRIGGER " + name); err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				if _, err := db.Exec("ALTER TABLE auth.contacts ENABLE TRIGGER " + name); err != nil {
+					t.Error(err)
+				}
+			}()
+			assertStatus(t, "/readyz", http.StatusServiceUnavailable)
+			assertStatus(t, "/healthz", http.StatusOK)
+		})
+		assertStatus(t, "/readyz", http.StatusOK)
+	}
 	t.Run("service role permissions", func(t *testing.T) {
 		var canCreateRole bool
 		if err := db.QueryRow(`SELECT rolsuper OR rolcreaterole FROM pg_roles WHERE rolname=current_user`).Scan(&canCreateRole); err != nil {

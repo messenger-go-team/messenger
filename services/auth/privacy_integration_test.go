@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -21,6 +23,10 @@ import (
 	"github.com/messenger-go-team/messenger/services/auth/internal/auth"
 	"github.com/messenger-go-team/messenger/services/auth/internal/postgres"
 )
+
+type privacyRoundTripper func(*http.Request) (*http.Response, error)
+
+func (fn privacyRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }
 
 func testPrivacyRuntimeRole(t *testing.T, db *sql.DB) (*sql.DB, string) {
 	t.Helper()
@@ -47,9 +53,12 @@ func testPrivacyRuntimeRole(t *testing.T, db *sql.DB) (*sql.DB, string) {
 	})
 	for _, grant := range []string{
 		"GRANT USAGE ON SCHEMA auth TO ",
-		"GRANT SELECT ON auth.users,auth.contacts,auth.user_avatars,auth.dm_policy_activation,auth.contact_revisions TO ",
-		"GRANT INSERT ON auth.users,auth.contacts,auth.contact_revisions TO ",
+		"GRANT SELECT ON auth.users,auth.contacts,auth.user_avatars,auth.refresh_tokens,auth.dm_policy_activation,auth.contact_revisions TO ",
+		"GRANT INSERT ON auth.users,auth.contacts,auth.refresh_tokens,auth.user_avatars,auth.contact_revisions TO ",
 		"GRANT UPDATE (origin) ON auth.contacts TO ",
+		"GRANT UPDATE ON auth.refresh_tokens TO ",
+		"GRANT UPDATE (version,content_type,content) ON auth.user_avatars TO ",
+		"GRANT DELETE ON auth.user_avatars TO ",
 		"GRANT DELETE ON auth.contacts TO ",
 		"GRANT UPDATE (incoming_message_mode) ON auth.users TO ",
 		"GRANT UPDATE (revision) ON auth.contact_revisions TO ",
@@ -78,18 +87,23 @@ func TestIncomingMessagePolicyIntegration(t *testing.T) {
 	db := authTestDatabase(t)
 	runtime, role := testPrivacyRuntimeRole(t, db)
 	repo := postgres.New(runtime)
-	ownerRepo := postgres.New(db)
+	const secret = "privacy-integration-jwt-secret-long-enough"
+	const internalToken = "integration-internal-token-long-enough"
+	const password = "privacy324-synthetic-password"
+	service, err := auth.NewService(repo, secret)
+	if err != nil {
+		t.Fatal(err)
+	}
 	seed := func(name string) auth.User {
 		t.Helper()
-		u, err := ownerRepo.CreateUser(t.Context(), name, "test-fixture-hash")
+		u, err := service.Register(t.Context(), name, password)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return u
 	}
 	alice, bob, carol, dan := seed("Alice324"), seed("Bob324"), seed("Carol324"), seed("Dan324")
-	const secret = "privacy-integration-jwt-secret-long-enough"
-	const internalToken = "integration-internal-token-long-enough"
+	empty := seed("NoContact324")
 	missing := "10000000-0000-4000-8000-000000000099"
 	exec := func(q string, args ...any) {
 		t.Helper()
@@ -102,10 +116,6 @@ func TestIncomingMessagePolicyIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := auth.NewService(repo, secret)
-	if err != nil {
-		t.Fatal(err)
-	}
 	mux := http.NewServeMux()
 	registerPrivacyRoutes(mux, auth.NewPrivacy(repo), verifier, internalToken)
 	mux.Handle("/", newDirectoryHandler(auth.NewDirectory(repo), verifier))
@@ -113,13 +123,20 @@ func TestIncomingMessagePolicyIntegration(t *testing.T) {
 	ready.Store(true)
 	server := httptest.NewTLSServer(newAuthHandler(&ready, newLogger(io.Discard, "auth", slog.LevelInfo), service, repo.CheckReady, mux))
 	t.Cleanup(server.Close)
-	client := server.Client()
-	client.Timeout = 12 * time.Second
-	token := func(id string) string { return directoryTestJWT(t, secret, id, time.Now().Add(10*time.Minute)) }
-	aliceJWT, bobJWT, bob2JWT := token(alice.ID), token(bob.ID), token(bob.ID)
+	newClient := func() *http.Client {
+		t.Helper()
+		jar, err := cookiejar.New(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		transport := server.Client().Transport.(*http.Transport).Clone()
+		t.Cleanup(transport.CloseIdleConnections)
+		return &http.Client{Transport: transport, Timeout: 12 * time.Second, Jar: jar}
+	}
+	client, client2, aliceClient := newClient(), newClient(), newClient()
 	const settings = "/auth/privacy/incoming-messages"
 	const check = "/internal/dm-policy/check"
-	call := func(method, path, credential, body, media string) (int, string, string, error) {
+	request := func(client *http.Client, method, path, credential, body, media string) (int, string, string, error) {
 		req, err := http.NewRequest(method, server.URL+path, strings.NewReader(body))
 		if err != nil {
 			return 0, "", "", err
@@ -137,6 +154,39 @@ func TestIncomingMessagePolicyIntegration(t *testing.T) {
 		defer func() { _ = response.Body.Close() }()
 		raw, err := io.ReadAll(response.Body)
 		return response.StatusCode, response.Header.Get("Cache-Control"), strings.TrimSpace(string(raw)), err
+	}
+	login := func(device *http.Client, user auth.User) (string, jwtauth.Identity) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]string{"username": user.Username, "password": password})
+		status, _, data, err := request(device, "POST", "/auth/login", "", string(body), "application/json")
+		if err != nil || status != 200 {
+			t.Fatalf("real login returned %d: %s (%v)", status, data, err)
+		}
+		var token auth.AccessToken
+		if err := json.Unmarshal([]byte(data), &token); err != nil {
+			t.Fatal(err)
+		}
+		identity, err := verifier.Verify(token.AccessToken)
+		if err != nil || identity.UserID != user.ID || identity.SessionID == "" {
+			t.Fatalf("missing actual session: %+v %v", identity, err)
+		}
+		return token.AccessToken, identity
+	}
+	aliceJWT, _ := login(aliceClient, alice)
+	bobJWT, bob1Identity := login(client, bob)
+	bob2JWT, bob2Identity := login(client2, bob)
+	if bobJWT == bob2JWT || bob1Identity.SessionID == bob2Identity.SessionID {
+		t.Fatal("devices must be distinct authenticated sessions")
+	}
+	call := func(method, path, credential, body, media string) (int, string, string, error) {
+		device := client
+		if credential == bob2JWT {
+			device = client2
+		}
+		if credential == aliceJWT {
+			device = aliceClient
+		}
+		return request(device, method, path, credential, body, media)
 	}
 	status := func(method, path, credential, body string, want int) string {
 		t.Helper()
@@ -182,6 +232,7 @@ func TestIncomingMessagePolicyIntegration(t *testing.T) {
 		return count("SELECT coalesce((SELECT revision FROM auth.contact_revisions WHERE user_id=$1 AND contact_id=$2),0)", owner, contact)
 	}
 	t.Run("disabled and authorized exact routes", func(t *testing.T) {
+		status("GET", "/readyz", "", "", 200)
 		status("GET", settings, bobJWT, "", 503)
 		status("PUT", settings, bobJWT, `{"mode":"manual_contacts"}`, 503)
 		status("POST", check, internalToken, pair(alice.ID, bob.ID), 503)
@@ -257,6 +308,16 @@ func TestIncomingMessagePolicyIntegration(t *testing.T) {
 		for _, body := range []string{`{}`, `null`, `[]`, `{"mode":"all","mode":"manual_contacts"}`, `{"mode":"all","m\u006fde":"manual_contacts"}`, `{"mode":null}`, `{"mode":"all","owner_id":"x"}`, `{"mode":"ALL"}`, `{"mode":"all"} {}`, `{"mode":"\uD800"}`, strings.Repeat(" ", maxPrivacyBody+1), string([]byte{0xff})} {
 			status("PUT", settings, bobJWT, body, 422)
 		}
+		for _, media := range []string{"application/json; charset=utf-8", "application/json; charset=UTF-8", "application/json; charset=UtF-8"} {
+			code, cache, data, err := call("PUT", settings, bobJWT, `{"mode":"manual_contacts"}`, media)
+			if err != nil || code != 200 || cache != "private, no-store" || data != `{"mode":"manual_contacts"}` {
+				t.Fatalf("valid UTF-8 media %s PUT: %d %v %s", media, code, err, data)
+			}
+			code, cache, data, err = call("POST", check, internalToken, pair(alice.ID, bob.ID), media)
+			if err != nil || code != 200 || cache != "private, no-store" || data != `{"decision":"deny"}` {
+				t.Fatalf("valid UTF-8 media %s internal POST: %d %v %s", media, code, err, data)
+			}
+		}
 		for _, media := range []string{"", "text/plain", "application/json; charset=iso-8859-1"} {
 			code, _, data, err := call("PUT", settings, bobJWT, `{"mode":"all"}`, media)
 			if err != nil || code != 422 {
@@ -272,6 +333,82 @@ func TestIncomingMessagePolicyIntegration(t *testing.T) {
 		for _, route := range []string{"/me", "/contacts", "/contacts?include_origin=true"} {
 			if got := status("GET", route, bobJWT, "", 200); strings.Contains(got, "incoming_message_mode") || strings.Contains(got, "contact_revision") {
 				t.Fatal("legacy DTO changed", route, got)
+			}
+		}
+	})
+	t.Run("two real sessions overlapping mode writes and lost response", func(t *testing.T) {
+		if count("SELECT count(*) FROM auth.refresh_tokens WHERE user_id=$1 AND revoked_at IS NULL AND session_id IN ($2,$3)", bob.ID, bob1Identity.SessionID, bob2Identity.SessionID) != 2 {
+			t.Fatal("missing separate persisted sessions")
+		}
+		setMode(bobJWT, "manual_contacts")
+		held, err := db.BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = held.Rollback() }()
+		if _, err := held.Exec("SELECT id FROM auth.users WHERE id=$1 FOR NO KEY UPDATE", bob.ID); err != nil {
+			t.Fatal(err)
+		}
+		// First response is genuinely generated by the server, then discarded
+		// at the HTTP transport. Neither a lost response nor an old PUT
+		// result can be treated as the current UI value.
+		lostErr := errors.New("synthetic response lost")
+		lostTransport := privacyRoundTripper(func(req *http.Request) (*http.Response, error) {
+			response, err := client.Transport.RoundTrip(req)
+			if err != nil {
+				return nil, err
+			}
+			defer func() { _ = response.Body.Close() }()
+			if response.StatusCode != 200 {
+				return nil, fmt.Errorf("server failed before response loss: %d", response.StatusCode)
+			}
+			body, err := io.ReadAll(response.Body)
+			if err != nil || strings.TrimSpace(string(body)) != `{"mode":"all"}` {
+				return nil, fmt.Errorf("first PUT did not commit: %s (%v)", body, err)
+			}
+			return nil, lostErr
+		})
+		lostClient := &http.Client{Transport: lostTransport, Timeout: 12 * time.Second}
+		first, second := make(chan error, 1), make(chan error, 1)
+		waiters := func(n int) {
+			t.Helper()
+			deadline := time.Now().Add(4 * time.Second)
+			for count("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND query='SELECT auth.lock_dm_contact_writer($1)' AND wait_event_type='Lock'") < n {
+				if time.Now().After(deadline) {
+					t.Fatalf("expected %d actual queued requests", n)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
+		go func() {
+			_, _, _, err := request(lostClient, "PUT", settings, bobJWT, `{"mode":"all"}`, "application/json")
+			if !errors.Is(err, lostErr) {
+				first <- fmt.Errorf("lost response control: %v", err)
+				return
+			}
+			first <- nil
+		}()
+		waiters(1)
+		go func() {
+			code, cache, data, err := call("PUT", settings, bob2JWT, `{"mode":"manual_contacts"}`, "application/json")
+			if err == nil && (code != 200 || cache != "private, no-store" || data != `{"mode":"manual_contacts"}`) {
+				err = fmt.Errorf("second PUT %d: %s", code, data)
+			}
+			second <- err
+		}()
+		waiters(2)
+		if err := held.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-first; err != nil {
+			t.Fatal(err)
+		}
+		if err := <-second; err != nil {
+			t.Fatal(err)
+		}
+		for _, jwt := range []string{bobJWT, bob2JWT} {
+			if got := status("GET", settings, jwt, "", 200); got != `{"mode":"manual_contacts"}` {
+				t.Fatal("fresh GET did not reflect the last committed opposite PUT", got)
 			}
 		}
 	})
@@ -325,8 +462,12 @@ func TestIncomingMessagePolicyIntegration(t *testing.T) {
 		// Repeated DELETE concurrently must count each accepted request, even absent.
 		done := make(chan error, 12)
 		for i := 0; i < 12; i++ {
+			jwt := bobJWT
+			if i%2 == 1 {
+				jwt = bob2JWT
+			}
 			go func() {
-				code, _, data, err := call("DELETE", path, bobJWT, "", "application/json")
+				code, _, data, err := call("DELETE", path, jwt, "", "application/json")
 				if err == nil && code != 204 {
 					err = fmt.Errorf("delete %d: %s", code, data)
 				}
@@ -384,5 +525,87 @@ func TestIncomingMessagePolicyIntegration(t *testing.T) {
 		status("POST", check, internalToken, pair(alice.ID, bob.ID), 503)
 		exec("GRANT SELECT ON auth.contact_revisions TO " + role)
 		decision(alice.ID, bob.ID, `{"decision":"allow"}`)
+	})
+	t.Run("account lifecycle cascades and nested guard", func(t *testing.T) {
+		// Direct legacy writes cannot masquerade as cascades; the app role
+		// cannot delete parent accounts or install new triggers.
+		if _, err := runtime.Exec("DELETE FROM auth.users WHERE id=$1", alice.ID); err == nil {
+			t.Fatal("runtime can delete account")
+		}
+		if _, err := runtime.Exec("CREATE TRIGGER fake_delete BEFORE DELETE ON auth.contacts FOR EACH ROW EXECUTE FUNCTION auth.guard_dm_contact_write()"); err == nil {
+			t.Fatal("runtime can install trigger")
+		}
+		if _, err := runtime.Exec("DELETE FROM auth.contacts WHERE user_id=$1 AND contact_id=$2", alice.ID, bob.ID); err == nil || !strings.Contains(err.Error(), "P0277") {
+			t.Fatal("legacy direct row deletion bypassed guard", err)
+		}
+
+		// Negative control for the nested exception: a synthetic trigger
+		// invokes DELETE on a contact with both live parents. Nesting does
+		// not turn this into an FK cleanup.
+		exec(`CREATE FUNCTION auth.test_nested_delete() RETURNS trigger LANGUAGE plpgsql
+		AS $$ BEGIN DELETE FROM auth.contacts WHERE user_id=NEW.id; RETURN NEW; END $$`)
+		exec("CREATE TRIGGER test_nested_delete AFTER UPDATE OF incoming_message_mode ON auth.users FOR EACH ROW EXECUTE FUNCTION auth.test_nested_delete()")
+		setMode(bobJWT, "all") // already all, does not fire trigger
+		status("PUT", settings, bobJWT, `{"mode":"manual_contacts"}`, 503)
+		if count("SELECT count(*) FROM auth.contacts WHERE user_id=$1 AND contact_id=$2", bob.ID, alice.ID) != 1 {
+			t.Fatal("forged nested DELETE removed live contact")
+		}
+		if got := status("GET", settings, bobJWT, "", 200); got != `{"mode":"all"}` {
+			t.Fatal("mode write did not roll back")
+		}
+		exec("DROP TRIGGER test_nested_delete ON auth.users")
+		exec("DROP FUNCTION auth.test_nested_delete()")
+
+		// Persist revisions in both directions. Keep another pair to prove
+		// cascading cleanup is scoped to the deleted account.
+		status("DELETE", "/contacts/"+bob.ID, aliceJWT, "", 204)
+		status("PUT", "/contacts/"+bob.ID, aliceJWT, "", 204)
+		beforeContacts := count("SELECT count(*) FROM auth.contacts WHERE user_id=$1 OR contact_id=$1", alice.ID)
+		beforeRevs := count("SELECT count(*) FROM auth.contact_revisions WHERE user_id=$1 OR contact_id=$1", alice.ID)
+		beforeSessions := count("SELECT count(*) FROM auth.refresh_tokens WHERE user_id=$1", alice.ID)
+		if beforeContacts != 2 || beforeRevs != 2 || beforeSessions == 0 {
+			t.Fatal("missing positive cascade fixture", beforeContacts, beforeRevs, beforeSessions)
+		}
+		tx, err := db.BeginTx(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.Exec("DELETE FROM auth.users WHERE id=$1", alice.ID); err != nil {
+			t.Fatal("account cascade", err)
+		}
+		for _, table := range []string{"contacts", "contact_revisions"} {
+			var n int
+			if err := tx.QueryRow("SELECT count(*) FROM auth."+table+" WHERE user_id=$1 OR contact_id=$1", alice.ID).Scan(&n); err != nil || n != 0 {
+				t.Fatal("cascade not atomic", table, n, err)
+			}
+		}
+		if err := tx.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+		if count("SELECT count(*) FROM auth.contacts WHERE user_id=$1 OR contact_id=$1", alice.ID) != beforeContacts || count("SELECT count(*) FROM auth.contact_revisions WHERE user_id=$1 OR contact_id=$1", alice.ID) != beforeRevs {
+			t.Fatal("rollback lost account pair data")
+		}
+		exec("DELETE FROM auth.users WHERE id=$1", alice.ID)
+		exec("DELETE FROM auth.users WHERE id=$1", empty.ID)
+		exec("DELETE FROM auth.users WHERE id=$1", missing)
+		for _, id := range []string{alice.ID, empty.ID, missing} {
+			if count("SELECT count(*) FROM auth.users WHERE id=$1", id) != 0 {
+				t.Fatal("account remains", id)
+			}
+			if count("SELECT count(*) FROM auth.contacts WHERE user_id=$1 OR contact_id=$1", id) != 0 || count("SELECT count(*) FROM auth.contact_revisions WHERE user_id=$1 OR contact_id=$1", id) != 0 {
+				t.Fatal("orphaned directed records", id)
+			}
+			decision(id, bob.ID, `{"decision":"deny"}`)
+			decision(bob.ID, id, `{"decision":"deny"}`)
+		}
+		if count("SELECT count(*) FROM auth.refresh_tokens WHERE user_id=$1", alice.ID) != 0 {
+			t.Fatal("account session not removed")
+		}
+		status("GET", settings, aliceJWT, "", 401)
+		status("PUT", settings, aliceJWT, `{"mode":"all"}`, 401)
+		if revision(bob.ID, dan.ID) != 1 {
+			t.Fatal("cascade damaged unrelated revision")
+		}
 	})
 }

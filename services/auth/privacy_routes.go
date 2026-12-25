@@ -6,6 +6,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/messenger-go-team/messenger/pkg/jwtauth"
@@ -60,7 +61,7 @@ func readPrivacyFields(r *http.Request, names ...string) (map[string]string, err
 		return nil, invalid
 	}
 	mediaType, params, err := mime.ParseMediaType(values[0])
-	if err != nil || mediaType != "application/json" || (len(params) != 0 && (len(params) != 1 || params["charset"] != "utf-8")) {
+	if err != nil || mediaType != "application/json" || (len(params) != 0 && (len(params) != 1 || !strings.EqualFold(params["charset"], "utf-8"))) {
 		return nil, invalid
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxPrivacyBody+1))

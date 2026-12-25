@@ -30,7 +30,8 @@ UUID первичных ключей и серверные `timestamptz` соз�
 | `id` | `uuid` | PK | Идентификатор пользователя |
 | `username` | `varchar(32)` | NOT NULL, pattern `^[A-Za-z0-9_]{3,32}$` | Отображаемое написание username |
 | `username_normalized` | `varchar(32)` | NOT NULL, UNIQUE | ASCII lower-case версия `username` |
-| `password_hash` | `text` | NOT NULL | bcrypt или argon2-хеш пароля |\n| `incoming_message_mode` | `text` | NOT NULL, DEFAULT all, CHECK all/manual_contacts | Режим входящих личных сообщений |
+| `password_hash` | `text` | NOT NULL | bcrypt или argon2-хеш пароля |
+| `incoming_message_mode` | `text` | NOT NULL, DEFAULT all, CHECK all/manual_contacts | Режим входящих личных сообщений |
 | `created_at` | `timestamptz` | NOT NULL | Время регистрации |
 
 `username_normalized` вычисляется из `username` и не принимается от клиента.
