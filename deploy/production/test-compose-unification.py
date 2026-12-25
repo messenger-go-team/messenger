@@ -344,6 +344,25 @@ def run(args, work, project):
                 "negative checks changed test containers")
         print("PASS: rejected changed source/override, wrong image/volume, unsafe path and foreign network", flush=True)
 
+        # docker update mutates HostConfig without touching the service label.
+        redis = project + "-redis-1"
+        label_fmt = '{{index .Config.Labels "com.docker.compose.config-hash"}}'
+        original_label = d("inspect", "--format", label_fmt, redis)
+        d("update", "--restart", "on-failure:5", redis)
+        require(d("inspect", "--format", label_fmt, redis) == original_label, "unexpected test label change")
+        check("split", fail="redis: live restart policy differs")
+        d("update", "--restart", "unless-stopped", redis)
+        d("update", "--memory", "128m", "--memory-swap", "256m", redis)
+        require(d("inspect", "--format", label_fmt, redis) == original_label, "unexpected test label change")
+        check("split", fail="redis: live resource limits differ")
+        require(d("ps", "-aq", "--no-trunc", "--filter", "label=com.docker.compose.project=" + project) == unchanged,
+                "live-drift guard replaced fixture containers")
+        # Restore just the disposable, in-memory Redis before seeding user data.
+        dc("split-data", *params, "--force-recreate", "redis")
+        require(check("split", fingerprint) == fingerprint, "negative controls changed fixture resources")
+        peers = wait_ready()
+        print("PASS: actual docker update drift refused before replacement, despite unchanged Compose labels", flush=True)
+
         # The exact outer image is independent of the test Compose project.
         # Only the test route targets Docker DNS instead of host loopback.
         asset_root = work / "web"

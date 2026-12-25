@@ -44,11 +44,23 @@ PROD = "messenger-production"
 LABEL = "com.docker.compose."
 LABEL_FIELDS = ("project", "service", "project.working_dir", "project.config_files",
                 "project.environment_file", "config-hash", "version", "container-number", "oneoff")
+# docker update does not change the Compose config-hash label. The observed
+# containers have no per-container resource overrides and no restart retry cap.
+HOST_RESOURCES = {
+    **dict.fromkeys(("Memory", "MemoryReservation", "MemorySwap", "NanoCpus", "CpuShares", "CpuPeriod",
+                     "CpuQuota", "CpuRealtimePeriod", "CpuRealtimeRuntime", "BlkioWeight"), 0),
+    "CpusetCpus": "", "CpusetMems": "",
+    **dict.fromkeys(("PidsLimit", "BlkioWeightDevice", "BlkioDeviceReadBps", "BlkioDeviceWriteBps",
+                     "BlkioDeviceReadIOps", "BlkioDeviceWriteIOps", "OomKillDisable")),
+}
+RESTART = {"Name": "unless-stopped", "MaximumRetryCount": 0}
+MUTABLE = ("RestartPolicy", *HOST_RESOURCES)
 INSPECT = "\t".join(
     ["{{.Id}}", "{{.Name}}", "{{.Image}}", "{{.State.Running}}", "{{json .Mounts}}",
      "{{json .NetworkSettings.Networks}}", "{{json .HostConfig.PortBindings}}",
      "{{json .HostConfig.LogConfig}}"] +
-    [f'{{{{index .Config.Labels "{LABEL + name}"}}}}' for name in LABEL_FIELDS]
+    [f'{{{{index .Config.Labels "{LABEL + name}"}}}}' for name in LABEL_FIELDS] +
+    [f'{{{{json (index .HostConfig "{name}")}}}}' for name in MUTABLE]
 )
 SHA = re.compile("[0-9a-f]{64}")
 VERS = re.compile(r"v?2\.40\.3(?:\+[A-Za-z0-9._~+:-]{1,64})?")
@@ -232,14 +244,18 @@ def verify(args, run=fields):
     pg_id = None
     for line in snapshot.splitlines():
         cols = line.split("\t")
-        require(len(cols) == 17, "unexpected container provenance response")
-        cid, name, image, live, mounts, networks, ports, logging, *labels = cols
-        proj, service, work, files, env_files, digest, version, number, once = labels
+        require(len(cols) == 17 + len(MUTABLE), "unexpected container provenance response")
+        cid, name, image, live, mounts, networks, ports, logging = cols[:8]
+        proj, service, work, files, env_files, digest, version, number, once = cols[8:17]
+        settings = dict(zip(MUTABLE, map(json.loads, cols[17:]), strict=True))
         key = (service, number)
         require(key in expected and cid in ids and name == f"/{project}-{service}-{number}"
                 and image == "sha256:" + DIGESTS[service] and live == "true" and proj == project
                 and once == "False" and VERS.fullmatch(version), "unexpected running container identity")
         expected.remove(key)
+        require(settings.pop("RestartPolicy") == RESTART,
+                f"{service}: live restart policy differs from inventory")
+        require(settings == HOST_RESOURCES, f"{service}: live resource limits differ from inventory")
         layout = "unified" if args.phase == "unified" else "base"
         if service in DATA and args.phase != "unified":
             layout = "old" if args.phase == "split" else "old-pinned"
