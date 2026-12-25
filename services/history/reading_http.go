@@ -121,7 +121,7 @@ func readingRoutes(register func(string, http.Handler), service *reading.Service
 			return chats.ErrInvalid
 		}
 		// ParseInt saturates overflow outside the safe sequence range. Pass
-		// those integers to storage as well, so membership has priority.
+		// those integers to storage for the mode-specific error priority.
 		seq, err := strconv.ParseInt(string(raw), 10, 64)
 		if err != nil && !errors.Is(err, strconv.ErrRange) {
 			return chats.ErrInvalid

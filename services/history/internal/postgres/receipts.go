@@ -93,7 +93,7 @@ func (r *Repository) AdvanceReceipt(ctx context.Context, chat, actor string, seq
 	if kind != "personal" {
 		return cursors, false, reading.ErrReceiptChatType
 	}
-	valid, err := validReceiptPosition(ctx, tx, chat, seq, last)
+	valid, err := validReceiptPosition(ctx, tx, chat, kind, seq, last)
 	if err != nil {
 		return cursors, false, err
 	}
@@ -121,13 +121,19 @@ func (r *Repository) AdvanceReceipt(ctx context.Context, chat, actor string, seq
 	return cursors, cursors.Delivered > oldDelivered, nil
 }
 
+func receiptSeqInRange(seq int64) bool {
+	return seq >= 0 && seq <= messages.MaxSeq
+}
+
 // Call under the chat and membership write locks. Save and mutation writers
 // serialize on this same chat, so classification cannot race the cursor write.
-func validReceiptPosition(ctx context.Context, tx *sql.Tx, chat string, seq, last int64) (bool, error) {
-	if seq < 0 || seq > last || seq > messages.MaxSeq {
+func validReceiptPosition(ctx context.Context, tx *sql.Tx, chat, kind string, seq, last int64) (bool, error) {
+	if !receiptSeqInRange(seq) || seq > last {
 		return false, nil
 	}
-	if seq == 0 {
+	// Group mutation streams are not part of this cutover. Legacy group
+	// REST reads keep the range rule even when the frame gate is enabled.
+	if seq == 0 || kind != "personal" {
 		return true, nil
 	}
 	// The message row is also the durable NEW entry, including tombstones.

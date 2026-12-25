@@ -613,7 +613,7 @@ func TestReadCursorRollbackAndCancellation(t *testing.T) {
 		}
 		done := make(chan error, 1)
 		go func() { done <- f.repo.MarkRead(t.Context(), chat, userA, 10) }()
-		waitMessageQuery(t, f.db, "SELECT last_seq FROM history.chats", true)
+		waitMessageQuery(t, f.db, "SELECT type,last_seq FROM history.chats WHERE id=$1 FOR UPDATE", true)
 		if _, err = gate.Exec(`DELETE FROM history.chat_members WHERE chat_id=$1 AND user_id=$2`, chat, userA); err != nil {
 			t.Fatal(err)
 		}

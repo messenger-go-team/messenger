@@ -152,6 +152,18 @@ func scanHistoryMessage(scan func(...any) error, prefix ...any) (reading.Message
 }
 
 func (r *Repository) MarkRead(ctx context.Context, chat, user string, seq int64) error {
+	// Legacy REST rejected integers outside the protocol range before looking
+	// at the chat. The guarded fleet instead classifies them after membership.
+	// Mode cannot switch while serving requests in a supported rollout.
+	if !receiptSeqInRange(seq) {
+		guarded, err := messageFrameMode(ctx, r.DB)
+		if err != nil {
+			return err
+		}
+		if !guarded {
+			return chats.ErrInvalid
+		}
+	}
 	// Reject non-members without waiting behind a writer to someone else's chat.
 	// This snapshot is only a fast rejection; access is rechecked under lock below.
 	member, err := r.Membership(ctx, chat, user)
@@ -167,8 +179,9 @@ func (r *Repository) MarkRead(ctx context.Context, chat, user string, seq int64)
 	}
 	defer func() { _ = tx.Rollback() }()
 	// Match SaveMessage's lock order: chat first, then the current membership.
+	var kind string
 	var last int64
-	err = tx.QueryRowContext(ctx, `SELECT last_seq FROM history.chats WHERE id=$1 FOR UPDATE`, chat).Scan(&last)
+	err = tx.QueryRowContext(ctx, `SELECT type,last_seq FROM history.chats WHERE id=$1 FOR UPDATE`, chat).Scan(&kind, &last)
 	if errors.Is(err, sql.ErrNoRows) {
 		return chats.ErrNotFound
 	}
@@ -183,7 +196,7 @@ func (r *Repository) MarkRead(ctx context.Context, chat, user string, seq int64)
 	if err != nil {
 		return err
 	}
-	valid, err := validReceiptPosition(ctx, tx, chat, seq, last)
+	valid, err := validReceiptPosition(ctx, tx, chat, kind, seq, last)
 	if err != nil {
 		return err
 	}

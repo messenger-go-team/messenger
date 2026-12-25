@@ -184,6 +184,6 @@ func (s *Service) MarkRead(ctx context.Context, chat, user string, seq int64) er
 	if err != nil {
 		return err
 	}
-	// Classify a numeric position only after storage authorizes membership.
+	// Storage applies the receipt rules for the current transport mode.
 	return s.Repo.MarkRead(ctx, chat, user, seq)
 }
