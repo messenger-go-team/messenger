@@ -39,8 +39,10 @@ func TestAuthReadinessIntegration(t *testing.T) {
 	applyAuthTestMigrations(t, db, migrations+"000003_push_session.up.sql")
 	assertStatus(t, "/readyz", http.StatusServiceUnavailable)
 	applyAuthTestMigrations(t, db, migrations+"000004_contact_origin.up.sql")
+	assertStatus(t, "/readyz", http.StatusServiceUnavailable)
+	applyAuthTestMigrations(t, db, migrations+"000005_incoming_message_policy.up.sql")
 	assertStatus(t, "/readyz", http.StatusOK)
-	for _, table := range []string{"users", "refresh_tokens", "contacts", "user_avatars"} {
+	for _, table := range []string{"users", "refresh_tokens", "contacts", "user_avatars", "dm_policy_activation", "contact_revisions"} {
 		t.Run("missing "+table, func(t *testing.T) {
 			name := pq.QuoteIdentifier(table)
 			if _, err := db.Exec(`ALTER TABLE auth.` + name + ` RENAME TO readiness_missing`); err != nil {
@@ -112,7 +114,14 @@ func TestAuthReadinessIntegration(t *testing.T) {
 			{`GRANT UPDATE (content_type, content) ON auth.user_avatars TO ` + role, http.StatusServiceUnavailable},
 			{`GRANT UPDATE (version) ON auth.user_avatars TO ` + role, http.StatusServiceUnavailable},
 			{`GRANT DELETE ON auth.user_avatars TO ` + role, http.StatusServiceUnavailable},
-			{`GRANT UPDATE (origin) ON auth.contacts TO ` + role, http.StatusOK},
+			{`GRANT UPDATE (origin) ON auth.contacts TO ` + role, http.StatusServiceUnavailable},
+			{`GRANT SELECT ON auth.dm_policy_activation,auth.contact_revisions TO ` + role, http.StatusServiceUnavailable},
+			{`GRANT INSERT ON auth.contact_revisions TO ` + role, http.StatusServiceUnavailable},
+			{`GRANT UPDATE (revision) ON auth.contact_revisions TO ` + role, http.StatusServiceUnavailable},
+			{`GRANT UPDATE (incoming_message_mode) ON auth.users TO ` + role, http.StatusServiceUnavailable},
+			{`GRANT EXECUTE ON FUNCTION auth.lock_dm_contact_writer(uuid) TO ` + role, http.StatusOK},
+			{`REVOKE EXECUTE ON FUNCTION auth.lock_dm_contact_writer(uuid) FROM ` + role, http.StatusServiceUnavailable},
+			{`GRANT EXECUTE ON FUNCTION auth.lock_dm_contact_writer(uuid) TO ` + role, http.StatusOK},
 			{`REVOKE UPDATE (origin) ON auth.contacts FROM ` + role, http.StatusServiceUnavailable},
 			{`GRANT UPDATE (origin) ON auth.contacts TO ` + role, http.StatusOK},
 			{`REVOKE SELECT ON auth.refresh_tokens FROM ` + role, http.StatusServiceUnavailable},

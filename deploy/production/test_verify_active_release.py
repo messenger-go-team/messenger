@@ -46,6 +46,8 @@ class ActiveReleaseTest(unittest.TestCase):
         self.revisions = dict.fromkeys(self.image, self.sha)
         self.all_chat = None
         self.frame_gate = "f"
+        self.privacy_gate = "f"
+        self.privacy_mode = "f"
         self.frame_mode = "f"
         self.docker = self.enterContext(patch.object(active_release, "docker", side_effect=self.inspect))
 
@@ -55,6 +57,8 @@ class ActiveReleaseTest(unittest.TestCase):
             return f"{self.image[name]} {self.revisions[name]}"
         if args[0] == "compose":
             if "exec" in args:
+                if "auth." in args[-1]:
+                    return self.privacy_gate if "to_regclass" in args[-1] else self.privacy_mode
                 return self.frame_gate if "to_regclass" in args[-1] else self.frame_mode
             if args[-4:] == ("ps", "-a", "-q", "chat") and self.all_chat is not None:
                 return self.all_chat
@@ -190,4 +194,14 @@ class ActiveReleaseTest(unittest.TestCase):
                     self.verify()
         self.frame_gate = "t"
         self.frame_mode = "f"
+        self.verify()
+
+    def test_ordinary_verification_refuses_active_or_unknown_dm_policy(self):
+        for installed, enabled in (("t", "t"), ("t", ""), ("", "f")):
+            with self.subTest(installed=installed, enabled=enabled):
+                self.privacy_gate, self.privacy_mode = installed, enabled
+                with self.assertRaisesRegex(ValidationError, "active or unknown DM policy"):
+                    self.verify()
+        self.privacy_gate = "t"
+        self.privacy_mode = "f"
         self.verify()

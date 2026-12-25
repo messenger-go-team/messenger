@@ -45,9 +45,15 @@ class RuntimeRolePasswordsTest(unittest.TestCase):
         sql = GRANTS.grants({"AUTH_DB_PASSWORD": "a" * 64, "HISTORY_DB_PASSWORD": "b" * 64})
         self.assertIn("GRANT SELECT, INSERT ON auth.users, auth.refresh_tokens, auth.contacts, auth.user_avatars", sql)
         self.assertNotIn("ALL TABLES IN SCHEMA auth", sql)
-        self.assertIn("auth_schema_migrations WHERE version = 4 AND NOT dirty", sql)
+        self.assertIn("auth_schema_migrations WHERE version = 5 AND NOT dirty", sql)
         self.assertIn("GRANT UPDATE (origin) ON auth.contacts TO production_auth;", sql)
         self.assertNotIn("GRANT UPDATE ON auth.contacts", sql)
+        self.assertIn("GRANT UPDATE (incoming_message_mode) ON auth.users TO production_auth;", sql)
+        self.assertIn("GRANT SELECT ON auth.dm_policy_activation TO production_auth;", sql)
+        self.assertIn("GRANT UPDATE (revision) ON auth.contact_revisions TO production_auth;", sql)
+        self.assertNotIn("GRANT UPDATE ON auth.users", sql)
+        self.assertNotIn("GRANT INSERT ON auth.dm_policy_activation", sql)
+        self.assertNotIn("GRANT UPDATE ON auth.dm_policy_activation", sql)
 
 
 if __name__ == "__main__":
