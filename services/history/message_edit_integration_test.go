@@ -38,7 +38,7 @@ func editRuntimeFixture(t *testing.T, db *sql.DB) (postgres.FrameStore, *postgre
 	for _, query := range []string{
 		"GRANT INSERT ON history.messages TO " + role,
 		"GRANT UPDATE(last_seq) ON history.chats TO " + role,
-		"GRANT UPDATE(last_read_seq,last_delivered_seq) ON history.chat_members TO " + role,
+		"GRANT UPDATE(last_read_seq,last_delivered_seq,public_last_read_seq,public_last_delivered_seq) ON history.chat_members TO " + role,
 		"GRANT UPDATE(id) ON history.messages TO " + role,
 		"GRANT UPDATE(message_id,position) ON history.attachments TO " + role,
 		"GRANT SELECT, INSERT, UPDATE ON history.later_entries TO " + role,

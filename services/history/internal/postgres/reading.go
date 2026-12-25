@@ -183,7 +183,11 @@ func (r *Repository) MarkRead(ctx context.Context, chat, user string, seq int64)
 	if err != nil {
 		return err
 	}
-	if seq > last {
+	valid, err := validReceiptPosition(ctx, tx, chat, seq, last)
+	if err != nil {
+		return err
+	}
+	if !valid {
 		return chats.ErrInvalid
 	}
 	// Reading confirms delivery too, preserving the schema's read<=delivered

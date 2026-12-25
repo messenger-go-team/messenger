@@ -135,22 +135,30 @@ func requireFrameStructures(ctx context.Context, db frameQuerier) error {
 // An enabled gate must not silently fall back when a restart loses the env.
 // The administrator may change the gate only with the fleet stopped.
 func RequireLegacyFrameMode(ctx context.Context, db *sql.DB) error {
-	var installed bool
-	if err := db.QueryRowContext(ctx, `SELECT to_regclass('history.message_frame_gate') IS NOT NULL
-		OR to_regprocedure('history.message_frame_enabled()') IS NOT NULL`).Scan(&installed); err != nil {
-		return err
-	}
-	if !installed {
-		return nil
-	}
-	var enabled bool
-	if err := db.QueryRowContext(ctx, `SELECT history.message_frame_enabled()`).Scan(&enabled); err != nil {
+	enabled, err := messageFrameMode(ctx, db)
+	if err != nil {
 		return err
 	}
 	if enabled {
 		return ErrFrameUnavailable
 	}
 	return nil
+}
+
+func messageFrameMode(ctx context.Context, db frameQuerier) (bool, error) {
+	var installed bool
+	if err := db.QueryRowContext(ctx, `SELECT to_regclass('history.message_frame_gate') IS NOT NULL
+		OR to_regprocedure('history.message_frame_enabled()') IS NOT NULL`).Scan(&installed); err != nil {
+		return false, err
+	}
+	if !installed {
+		return false, nil
+	}
+	var enabled bool
+	if err := db.QueryRowContext(ctx, `SELECT history.message_frame_enabled()`).Scan(&enabled); err != nil {
+		return false, err
+	}
+	return enabled, nil
 }
 
 func (f FrameStore) Ready(ctx context.Context) error {

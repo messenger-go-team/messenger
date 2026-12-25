@@ -93,6 +93,10 @@ func (f frameMembershipRPCFixture) GetChatMembers(ctx context.Context, r *histor
 	return f.history.GetChatMembers(ctx, r)
 }
 
+func (f frameMembershipRPCFixture) AdvanceReceipt(ctx context.Context, r *historyv1.AdvanceReceiptRequest) (*historyv1.AdvanceReceiptResponse, error) {
+	return f.history.AdvanceReceipt(ctx, r)
+}
+
 type publicFrame308 struct {
 	Type    string
 	ID      string
@@ -112,6 +116,7 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 	t.Cleanup(func() { _ = kv.Close() })
 	db := historyDatabase(t)
 	applyHistoryMigration(t, db, "000002_later_entries")
+	applyHistoryMigration(t, db, "000003_public_receipts")
 	applyHistoryMigration(t, db, "000014_message_frame_guards")
 	applyHistoryMigration(t, db, "000015_personal_message_edit")
 	store, editRepo := editRuntimeFixture(t, db)
@@ -168,7 +173,7 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 	grpcAddr := l.Addr().String()
 	var ready atomic.Bool
 	ready.Store(true)
-	membership := frameMembershipRPCFixture{history: &historyGRPC{repo: &postgres.Repository{DB: store.Admission}}}
+	membership := frameMembershipRPCFixture{history: &historyGRPC{repo: editRepo, receipts: editRepo}}
 	var loseRegistration, replaceRegistrationResponse atomic.Bool
 	committedRegistration := make(chan *historyv1.RegisterFrameOwnerRequest, 1)
 	startHistory := func(listener net.Listener, guarded bool, onReady func(context.Context) error) *grpc.Server {
@@ -413,6 +418,63 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 	editKey, deleteKey := messageKey(t), messageKey(t)
 	deliver("edit", "message.edited", editKey, 3, target, "replacement")
 	groupExec(t, db, "UPDATE history.message_edit_gate SET enabled=false")
+	writeReceipt := func(c *websocket.Conn, kind string, seq any) string {
+		t.Helper()
+		id := messageKey(t)
+		if err := c.WriteJSON(map[string]any{"type": kind, "id": id, "ts": time.Now().UTC(),
+			"payload": map[string]any{"chat_id": chat, "seq": seq}}); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	for _, kind := range []string{"message.delivered", "message.read"} {
+		id := writeReceipt(recipientCross, kind, 3)
+		if f := read(recipientCross); f.Type != "error" || f.ID != id ||
+			f.Payload["code"] != "invalid_seq" || f.Payload["retryable"] != false {
+			t.Fatalf("mutation number accepted as receipt position: %+v", f)
+		}
+	}
+	for _, pos := range []any{3, -1, json.Number("9223372036854775808")} {
+		id := writeReceipt(outsider, "message.read", pos)
+		if f := read(outsider); f.Type != "error" || f.ID != id ||
+			f.Payload["code"] != "forbidden" || f.Payload["retryable"] != false {
+			t.Fatalf("receipt position classified before membership: %+v", f)
+		}
+	}
+	checkPrivateReceipt(t, db, chat, userB, 0, 0)
+	var publicRead, publicDelivered int64
+	if err := db.QueryRowContext(t.Context(), `SELECT public_last_read_seq,public_last_delivered_seq
+ FROM history.chat_members WHERE chat_id=$1 AND user_id=$2`, chat, userB).Scan(&publicRead, &publicDelivered); err != nil ||
+		publicRead != 0 || publicDelivered != 0 {
+		t.Fatal(publicRead, publicDelivered, err)
+	}
+	writeReceipt(recipientCross, "message.delivered", target.Seq)
+	// This successful fan-out fences any earlier publication: both Redis
+	// channels and all four sockets must see this receipt first.
+	validReceipt := func(f publicFrame308) bool {
+		return f.Type == "message.delivered" && f.Payload["chat_id"] == chat &&
+			f.Payload["seq"] == float64(target.Seq) && f.Payload["user_id"] == userB
+	}
+	receiptCtx, stopReceipts := context.WithTimeout(t.Context(), 3*time.Second)
+	defer stopReceipts()
+	receiptChannels := map[string]bool{}
+	for range 2 {
+		m, err := watch.ReceiveMessage(receiptCtx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var f publicFrame308
+		if err := json.Unmarshal([]byte(m.Payload), &f); err != nil || !validReceipt(f) ||
+			(m.Channel != channel(userA) && m.Channel != channel(userB)) || receiptChannels[m.Channel] {
+			t.Fatalf("unexpected receipt publication: %s %s: %v", m.Channel, m.Payload, err)
+		}
+		receiptChannels[m.Channel] = true
+	}
+	for _, c := range []*websocket.Conn{originTab, authorCross, recipientLocal, recipientCross} {
+		if f := read(c); !validReceipt(f) {
+			t.Fatalf("incorrect receipt after rejecting mutation position: %+v", f)
+		}
+	}
 	retry := write(originTab, "edit", editKey, target.ID, "replacement")
 	check(read(originTab), "message.edited", 3, target, retry, editKey)
 	retry = write(originTab, "edit", editKey, target.ID, "different")

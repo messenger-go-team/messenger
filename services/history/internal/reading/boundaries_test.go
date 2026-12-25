@@ -80,7 +80,7 @@ func TestQueryBoundaries(t *testing.T) {
 	}
 }
 
-func TestReadingIdentityAndSequenceValidationBeforeStorage(t *testing.T) {
+func TestReadingIdentityValidationBeforeStorage(t *testing.T) {
 	for _, tc := range []struct {
 		name, chat, user string
 		seq              int64
@@ -88,9 +88,6 @@ func TestReadingIdentityAndSequenceValidationBeforeStorage(t *testing.T) {
 	}{
 		{"identity precedes chat", "bad", "bad", 0, chats.ErrIdentity},
 		{"chat invalid", "bad", readerID, 0, chats.ErrInvalid},
-		{"negative read", chatID, readerID, -1, chats.ErrInvalid},
-		{"read above safe integer", chatID, readerID, messages.MaxSeq + 1, chats.ErrInvalid},
-		{"int64 read overflow", chatID, readerID, math.MaxInt64, chats.ErrInvalid},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &Service{} // Nil dependencies expose accidental calls on rejected input.

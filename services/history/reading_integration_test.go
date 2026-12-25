@@ -35,8 +35,13 @@ type readingFixture struct {
 
 func newReadingFixture(t *testing.T) *readingFixture {
 	t.Helper()
-	f := &readingFixture{db: historyDatabase(t)}
-	f.repo = &postgres.Repository{DB: f.db}
+	db := historyDatabase(t)
+	return newReadingFixtureWithRepository(t, db, &postgres.Repository{DB: db})
+}
+
+func newReadingFixtureWithRepository(t *testing.T, db *sql.DB, repo *postgres.Repository) *readingFixture {
+	t.Helper()
+	f := &readingFixture{db: db, repo: repo}
 	auth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+serviceSecret {
 			t.Error("incorrect service credential")

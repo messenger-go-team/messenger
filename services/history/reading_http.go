@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -111,8 +113,17 @@ func readingRoutes(register func(string, http.Handler), service *reading.Service
 		return nil
 	})
 	handle("POST /chats/{chat_id}/read", func(w http.ResponseWriter, r *http.Request, user string) error {
-		var seq int64
-		if err := readChatField(w, r, "seq", &seq); err != nil {
+		var raw json.RawMessage
+		if err := readChatField(w, r, "seq", &raw); err != nil {
+			return chats.ErrInvalid
+		}
+		if bytes.ContainsAny(raw, ".eE") {
+			return chats.ErrInvalid
+		}
+		// ParseInt saturates overflow outside the safe sequence range. Pass
+		// those integers to storage as well, so membership has priority.
+		seq, err := strconv.ParseInt(string(raw), 10, 64)
+		if err != nil && !errors.Is(err, strconv.ErrRange) {
 			return chats.ErrInvalid
 		}
 		if err := service.MarkRead(r.Context(), r.PathValue("chat_id"), user, seq); err != nil {

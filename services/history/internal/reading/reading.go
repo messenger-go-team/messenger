@@ -184,8 +184,6 @@ func (s *Service) MarkRead(ctx context.Context, chat, user string, seq int64) er
 	if err != nil {
 		return err
 	}
-	if seq < 0 || seq > messages.MaxSeq {
-		return chats.ErrInvalid
-	}
+	// Classify a numeric position only after storage authorizes membership.
 	return s.Repo.MarkRead(ctx, chat, user, seq)
 }
