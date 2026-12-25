@@ -1,0 +1,543 @@
+from http.server import BaseHTTPRequestHandler
+import json
+from pathlib import Path
+import queue
+import socket
+import socketserver
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+from docker_stop_authority import NS, StopAuthority, StopAuthorityError, StopProof, UnixConnection
+from recovery_evidence import Evidence
+
+TARGETS = tuple(f"{value:064x}" for value in (1, 2, 3, 4))
+INGRESS = f"{5:064x}"
+EXEC_ID = "e" * 64
+
+
+class Client(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    daemon_threads = True
+
+
+class Engine(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_):
+        pass
+
+    def reply(self, status, body=None):
+        data = b"" if body is None else json.dumps(body).encode("ascii")
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if data:
+            self.wfile.write(data)
+
+    def event(self, target, action, attrs=None, at=None):
+        self.server.channel.put({
+            "Type": "container", "Action": action, "Actor": {"ID": target, "Attributes": attrs or {}},
+            "timeNano": time.time_ns() if at is None else at,
+        })
+
+    def do_GET(self):
+        if self.path.endswith("/version"):
+            return self.reply(200, {
+                "Os": getattr(self.server, "engine_os", "linux"),
+                "Version": getattr(self.server, "engine_version", "29.1.3"),
+            })
+        if "/events?" not in self.path:
+            return self.reply(404)
+        self.server.event_path = self.path
+        self.send_response(200)
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.flush()
+        self.close_connection = True
+        while True:
+            payload = self.server.channel.get(timeout=5)
+            if payload is None:
+                break
+            self.wfile.write(json.dumps(payload).encode("ascii") + b"\n")
+            self.wfile.flush()
+
+    def do_POST(self):
+        if self.path.endswith("/exec"):
+            data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if self.server.send_probe:
+                self.event(INGRESS, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+            return self.reply(201, {"Id": EXEC_ID})
+        target = self.path.split("/")[3]
+        assert target in TARGETS and self.path.endswith("/stop?t=3")
+        self.server.calls.append(target)
+        mode = self.server.stop_modes.get(target, "clean")
+        if mode == "fail":
+            return self.reply(500, {"message": "definitive test response"})
+        if mode == "event-before-http":
+            self.event(target, "stop")
+            assert self.server.stop_first[target].wait(timeout=3)
+            return self.reply(204)
+        if mode == "event-after-http":
+            self.reply(204)
+            assert self.server.stop_first[target].wait(timeout=3)
+            return self.event(target, "stop")
+        if mode == "drop-valid":
+            self.event(target, "stop")
+        elif mode == "drop-wrong":
+            self.event(INGRESS, "stop")
+            self.event(target, "die")
+            self.event(target, "stop", at=1)  # pre-issuing wall epoch
+        if mode.startswith("drop-"):
+            self.close_connection = True
+            self.connection.shutdown(socket.SHUT_RDWR)
+            return
+        return self.reply(204)
+
+
+class TestStopAuthority(unittest.TestCase):
+    def setUp(self):
+        storage = tempfile.TemporaryDirectory()
+        self.addCleanup(storage.cleanup)
+        self.socket = Path(storage.name) / "engine.sock"
+        server = Client(str(self.socket), Engine)
+        server.channel = queue.Queue()
+        server.stop_modes = {}
+        server.stop_first = {target: threading.Event() for target in TARGETS}
+        server.send_probe = True
+        server.calls = []
+        server.event_path = None
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+        thread.start()
+        self.fixture = server
+        def cleanup():
+            server.channel.put(None)
+            server.shutdown()
+            server.server_close()
+            thread.join(1)
+        self.addCleanup(cleanup)
+        self.owner = StopAuthority(self.socket, TARGETS, INGRESS)
+        self.addCleanup(self.owner.close)
+
+    def stop(self):
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        now = time.monotonic_ns()
+        results = self.owner.stop(3, now + 2 * NS, now + 3 * NS)
+        self.assertCountEqual(self.fixture.calls, TARGETS)
+        self.assertNotIn("since=", self.fixture.event_path)
+        return results
+
+    def test_shared_fixture_arms_without_version_overrides(self):
+        # Other backup suites create their own Client/Engine, without this test class.
+        self.assertNotIn("engine_os", vars(self.fixture))
+        self.assertNotIn("engine_version", vars(self.fixture))
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        self.assertTrue(self.owner._armed)
+        self.assertEqual(self.fixture.calls, [])
+
+    def test_verified_29_10_0_arms_and_stops_with_live_evidence(self):
+        self.fixture.engine_version = "29.10.0"
+        self.fixture.stop_modes[TARGETS[0]] = "drop-valid"
+        result = self.stop()
+        self.assertEqual(result[0], StopProof(TARGETS[0], "event"))
+        self.assertTrue(all(row.clean_stop for row in result[1:]))
+
+    def test_unverified_version_or_os_fails_before_event_subscription_and_stop(self):
+        cases = (("linux", "29.1.4"), ("linux", "29.9.3"), ("linux", "29.10.0-rc.1"),
+                 ("linux", "29.10.1"), ("linux", "29.10.2"), ("linux", "30.0.0"),
+                 ("linux", None), ("windows", "29.10.0"))
+        for engine_os, version in cases:
+            with self.subTest(engine_os=engine_os, version=version):
+                self.fixture.engine_os = engine_os
+                self.fixture.engine_version = version
+                with self.assertRaisesRegex(StopAuthorityError, "version lacks verified STOP-event"):
+                    self.owner.arm(time.monotonic_ns() + 3 * NS)
+                self.assertIsNone(self.fixture.event_path)
+                self.assertEqual(self.fixture.calls, [])
+                self.assertEqual(self.owner._sent_at, {})
+
+    def test_complete_engine_error_is_terminal_not_success(self):
+        self.fixture.stop_modes[TARGETS[0]] = "fail"
+        result = self.stop()
+        self.assertEqual(result[0], StopProof(TARGETS[0], "http", 500))
+        self.assertTrue(all(result_row.settled for result_row in result))
+        self.assertFalse(result[0].clean_stop)
+        self.assertTrue(all(row.clean_stop for row in result[1:]))
+
+    def test_dropped_stop_uses_correlated_live_terminal_event(self):
+        self.fixture.stop_modes[TARGETS[0]] = "drop-valid"
+        result = self.stop()
+        self.assertEqual(result[0], StopProof(TARGETS[0], "event"))
+        self.assertTrue(all(row.settled for row in result))
+        self.assertFalse(result[0].clean_stop)
+
+    def test_wrong_event_stale_event_or_die_cannot_clear_dropped_stop(self):
+        self.fixture.stop_modes[TARGETS[0]] = "drop-wrong"
+        result = self.stop()
+        self.assertEqual(result[0], StopProof(TARGETS[0], "unresolved"))
+        self.assertTrue(all(row.clean_stop for row in result[1:]))
+
+    def test_real_transport_writes_per_target_durable_proofs(self):
+        attempt = "20261222T123456Z-1111222233334444"
+        self.owner.evidence = Evidence(self.socket.parent, attempt)
+        self.owner.evidence.reserve(TARGETS)
+        self.fixture.stop_modes[TARGETS[0]] = "drop-valid"
+        self.fixture.stop_modes[TARGETS[1]] = "drop-wrong"
+        self.fixture.stop_modes[TARGETS[2]] = "fail"
+        self.stop()
+        # Read through a new instance, the original driver's memory is not
+        # part of a manual caller's authority.
+        evidence = Evidence(self.socket.parent, attempt)
+        self.assertEqual(tuple(evidence.stop_state(t) for t in TARGETS),
+                         ("settled", "unknown", "settled", "settled"))
+
+    def test_lost_http_stop_is_already_durable_while_other_target_is_unresolved(self):
+        attempt = "20261222T123456Z-1111222233334444"
+        self.owner.evidence = Evidence(self.socket.parent, attempt)
+        self.owner.evidence.reserve(TARGETS)
+        self.fixture.stop_modes.update({TARGETS[0]: "drop-valid", TARGETS[1]: "drop-wrong"})
+        seen = {target: threading.Event() for target in TARGETS[:2]}
+        durable = threading.Event()
+        feed_event, stop_done = self.owner.feed_event, self.owner.evidence.stop_done
+        result = queue.Queue()
+
+        def persisted(proof):
+            stop_done(proof)
+            if proof.target == TARGETS[0]:
+                durable.set()
+
+        def watched(event):
+            feed_event(event)
+            target = event["Actor"]["ID"]
+            if event["Action"] == "stop" and target in seen:
+                seen[target].set()
+
+        with (patch.object(self.owner, "feed_event", side_effect=watched),
+              patch.object(self.owner.evidence, "stop_done", side_effect=persisted)):
+            self.owner.arm(time.monotonic_ns() + 3 * NS)
+            now = time.monotonic_ns()
+            thread = threading.Thread(target=lambda: result.put(self.owner.stop(3, now + 3 * NS, now + 7 * NS)),
+                                      daemon=True)
+            thread.start()
+            try:
+                self.assertTrue(all(event.wait(2) for event in seen.values()))
+                self.assertTrue(durable.wait(2), "the exact receipt must reach disk")
+                self.assertTrue(thread.is_alive(), "one sibling still lacks any positive STOP evidence")
+                fresh = Evidence(self.socket.parent, attempt)
+                self.assertEqual(fresh.stop_state(TARGETS[0]), "settled")
+                self.assertEqual(fresh.stop_state(TARGETS[1]), "unknown")
+                self.assertEqual(fresh.get("stopped-" + TARGETS[0])["via"], "event")
+            finally:
+                self.fixture.channel.put(None)
+                thread.join(4)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(result.get_nowait()[:2],
+                         (StopProof(TARGETS[0], "event"), StopProof(TARGETS[1], "unresolved")))
+
+    def test_event_and_http_race_use_one_immutable_proof_without_losing_clean_reply(self):
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        before, after = TARGETS[:2]
+        self.fixture.stop_modes.update({before: "event-before-http", after: "event-after-http"})
+        event_after_http = threading.Event()
+        feed_event, stop_done = self.owner.feed_event, evidence.stop_done
+
+        def watched(event):
+            feed_event(event)
+            if event["Action"] == "stop" and event["Actor"]["ID"] == after:
+                event_after_http.set()
+
+        def persisted(proof):
+            stop_done(proof)
+            if (proof.target, proof.via) in ((before, "event"), (after, "http")):
+                self.fixture.stop_first[proof.target].set()
+
+        with (patch.object(self.owner, "feed_event", side_effect=watched),
+              patch.object(evidence, "stop_done", side_effect=persisted) as writes):
+            self.assertTrue(all(row.clean_stop for row in self.stop()))
+            self.assertTrue(event_after_http.wait(2))
+        self.assertFalse(self.owner.evidence_fault)
+        self.assertEqual(writes.call_count, len(TARGETS))
+        self.assertEqual(evidence.get("stopped-" + before)["via"], "event")
+        self.assertEqual(evidence.get("stopped-" + after)["via"], "http")
+
+    def test_disk_failure_keeps_live_positive_stop_proof_without_inventing_receipt(self):
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        with patch.object(evidence, "stop_done", side_effect=OSError("test fsync failure")):
+            result = self.stop()
+        self.assertTrue(all(row.clean_stop for row in result))
+        self.assertTrue(self.owner.evidence_fault)
+        self.assertTrue(all(evidence.stop_state(t) == "unknown" for t in TARGETS))
+
+    def test_transient_receipt_thread_failure_does_not_lose_stop(self):
+        self.assert_receipt_thread_capacity(persistent=False)
+
+    def test_partial_receipt_thread_capacity_refuses_entire_stop_batch(self):
+        self.assert_receipt_thread_capacity(persistent=True)
+
+    def assert_receipt_thread_capacity(self, *, persistent):
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        start = threading.Thread.start
+        receipt_starts = 0
+
+        def fail_receipt(thread):
+            nonlocal receipt_starts
+            name = getattr(thread._target, "__qualname__", "")
+            if name in {"ReceiptWriter._write", "StopAuthority._observe_stop_locked.<locals>.write"}:
+                receipt_starts += 1
+                # Fail while some peers have capacity. In the persistent
+                # case, launch the rejected thread too: it must stay gated.
+                if (persistent and receipt_starts >= 3) or (not persistent and receipt_starts == 1):
+                    if persistent:
+                        start(thread)
+                    raise RuntimeError("local receipt thread unavailable")
+            start(thread)
+
+        now = time.monotonic_ns()
+        with patch.object(threading.Thread, "start", fail_receipt):
+            proofs = self.owner.stop(3, now + 2 * NS, now + 3 * NS)
+        self.assertGreaterEqual(receipt_starts, 4)
+        if persistent:
+            self.assertEqual(self.fixture.calls, [])
+            self.assertEqual(proofs, tuple(StopProof(t, "not-sent") for t in TARGETS))
+            self.assertFalse(evidence.stops_admitted(TARGETS))
+            self.assertTrue(all(evidence.stop_state(t) == "unsent" for t in TARGETS))
+        else:
+            self.assertCountEqual(self.fixture.calls, TARGETS)
+            self.assertTrue(all(proof.clean_stop for proof in proofs))
+            self.assertFalse(self.owner.evidence_fault)
+            self.assertTrue(all(evidence.stop_state(t) == "settled" for t in TARGETS))
+
+    def test_only_one_stalled_intent_prevents_every_wire_stop(self):
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        delayed = TARGETS[0]
+        all_intents_on_disk, release, spent = (threading.Event() for _ in range(3))
+        prepared = set()
+        lock, now = threading.Lock(), time.monotonic_ns
+        stop_intent = evidence.stop_intent
+        returns = queue.Queue()
+
+        def delayed_intent(target):
+            stop_intent(target)
+            with lock:
+                prepared.add(target)
+                if len(prepared) == len(TARGETS):
+                    all_intents_on_disk.set()
+            if target == delayed:
+                assert release.wait(4)
+
+        self.owner.arm(now() + 3 * NS)
+        t = now()
+        with (patch.object(evidence, "stop_intent", side_effect=delayed_intent),
+              patch("docker_stop_authority.time.monotonic_ns",
+                    side_effect=lambda: now() + (10 * NS if spent.is_set() else 0))):
+            worker = threading.Thread(target=lambda: returns.put(self.owner.stop(3, t + 3 * NS, t + 4 * NS)),
+                                      daemon=True)
+            worker.start()
+            try:
+                self.assertTrue(all_intents_on_disk.wait(2))
+                self.assertTrue(worker.is_alive())
+                self.assertEqual(self.fixture.calls, [])
+                fresh = Evidence(self.socket.parent, attempt)
+                self.assertTrue(all(fresh.stop_state(target) == "unknown" for target in TARGETS))
+            finally:
+                spent.set()
+                release.set()
+                worker.join(4)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(returns.get_nowait(), tuple(StopProof(target, "not-sent") for target in TARGETS))
+        self.assertEqual(self.fixture.calls, [])
+        self.assertEqual(self.owner._sent_at, {})
+        self.assertTrue(all(fresh.stop_state(target) == "unsent" for target in TARGETS))
+        with self.assertRaisesRegex(StopAuthorityError, "repeated"):
+            self.owner.stop(3, now() + NS, now() + 2 * NS)
+
+    def test_one_worker_expires_at_send_after_common_prepare_but_peers_retain_receipts(self):
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        delayed, *peers = TARGETS
+        clock, now = threading.local(), time.monotonic_ns
+        connect, worker = UnixConnection.connect, self.owner._stop
+
+        def selected(target, grace, request_deadline):
+            clock.delayed = target == delayed
+            return worker(target, grace, request_deadline)
+
+        def connect_then_spend(connection):
+            connect(connection)
+            if getattr(clock, "delayed", False):
+                clock.additional = 10 * NS
+
+        self.owner.arm(now() + 3 * NS)
+        t = now()
+        with (patch.object(self.owner, "_stop", side_effect=selected),
+              patch.object(UnixConnection, "connect", autospec=True, side_effect=connect_then_spend),
+              patch("docker_stop_authority.time.monotonic_ns", side_effect=lambda: now() + getattr(clock, "additional", 0))):
+            result = self.owner.stop(3, t + 3 * NS, t + 4 * NS)
+        self.assertCountEqual(self.fixture.calls, peers)
+        self.assertEqual(result[0], StopProof(delayed, "not-sent"))
+        self.assertTrue(all(row.clean_stop for row in result[1:]))
+        self.assertNotIn(delayed, self.owner._sent_at)
+        self.assertFalse(self.owner.evidence_fault)
+        fresh = Evidence(self.socket.parent, attempt)
+        self.assertTrue(fresh.stops_admitted(TARGETS))
+        self.assertEqual(fresh.get("stop-" + delayed), {"id": delayed})
+        self.assertEqual(fresh.get("stopped-" + delayed)["via"], "not-sent")
+        self.assertEqual(fresh.stop_state(delayed), "unsent")
+        self.assertTrue(all(fresh.stop_state(target) == "settled" for target in peers))
+
+    def test_seal_spends_dispatch_budget_cannot_send_any_stop(self):
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        seal = evidence.seal_stops
+        now = time.monotonic_ns
+        spent = threading.Event()
+
+        def slow_seal(targets):
+            seal(targets)
+            spent.set()
+
+        self.owner.arm(now() + 3 * NS)
+        t = now()
+        with (patch.object(evidence, "seal_stops", side_effect=slow_seal),
+              patch("docker_stop_authority.time.monotonic_ns",
+                    side_effect=lambda: now() + (10 * NS if spent.is_set() else 0))):
+            self.assertEqual(self.owner.stop(3, t + 3 * NS, t + 4 * NS),
+                             tuple(StopProof(target, "not-sent") for target in TARGETS))
+        self.assertTrue(evidence.stops_admitted(TARGETS))
+        self.assertTrue(all(evidence.stop_state(target) == "unsent" for target in TARGETS))
+        self.assertFalse(self.fixture.calls)
+        self.assertFalse(self.owner._sent_at)
+
+    def test_owner_crash_after_prepare_leaves_unsealed_batch_without_wire_stop(self):
+        attempt = "20261222T123456Z-1111222233334444"
+        fresh = Evidence(self.socket.parent, attempt)
+        fresh.reserve(TARGETS)
+        child = """
+import os
+from pathlib import Path
+import sys
+import threading
+import time
+from unittest.mock import patch
+from docker_stop_authority import NS, StopAuthority
+from recovery_evidence import Evidence
+from test_docker_stop_authority import TARGETS, INGRESS
+path = Path(sys.argv[1])
+owner = StopAuthority(path, TARGETS, INGRESS)
+owner.evidence = Evidence(path.parent, sys.argv[2])
+intent = owner.evidence.stop_intent
+ready = threading.Barrier(len(TARGETS), action=lambda: os._exit(39), timeout=4)
+def prepare(target):
+    intent(target)
+    ready.wait()
+owner.arm(time.monotonic_ns() + 3 * NS)
+with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
+    now = time.monotonic_ns()
+    owner.stop(3, now + 5 * NS, now + 6 * NS)
+"""
+        result = subprocess.run((sys.executable, "-B", "-c", child, str(self.socket), attempt),
+                                cwd=Path(__file__).parent, check=False, timeout=9)
+        self.assertEqual(result.returncode, 39)
+        self.assertEqual(self.fixture.calls, [])
+        self.assertTrue(all(fresh.stop_state(target) == "unknown" for target in TARGETS))
+        self.assertFalse(fresh.stops_admitted(TARGETS))
+
+    def test_paused_transport_worker_is_unknown_then_refuses_late_wire_stop(self):
+        target, *other = TARGETS
+        action = self.owner._stop
+        paused, release, completed = (threading.Event() for _ in range(3))
+
+        def stall(target_id, grace, request_deadline):
+            if target_id != target:
+                return action(target_id, grace, request_deadline)
+            paused.set()
+            assert release.wait(3)
+            try:
+                return action(target_id, grace, request_deadline)
+            finally:
+                completed.set()
+
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        began = time.monotonic_ns()
+        with patch.object(self.owner, "_stop", side_effect=stall):
+            try:
+                proofs = self.owner.stop(3, began + 400_000_000, began + 750_000_000)
+                self.assertTrue(paused.is_set())
+                self.assertFalse(completed.is_set())
+                self.assertEqual(proofs[0], StopProof(target, "unresolved"))
+                self.assertTrue(all(row.clean_stop for row in proofs[1:]))
+                self.assertCountEqual(self.fixture.calls, other)
+            finally:
+                release.set()
+                self.assertTrue(completed.wait(2))
+        self.assertCountEqual(self.fixture.calls, other)
+        late = self.owner.reconcile(proofs, time.monotonic_ns() + NS)
+        self.assertEqual(late[0], StopProof(target, "not-sent"))
+        self.assertNotIn(target, self.owner._sent_at)
+
+    def test_partial_thread_start_failure_dispatches_no_engine_stop(self):
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        original_start = threading.Thread.start
+        launches = 0
+
+        def start_then_fail_second(thread):
+            nonlocal launches
+            launches += 1
+            original_start(thread)
+            if launches == 2:
+                # Model a startup API failure after enqueuing/launching.
+                raise RuntimeError("thread capacity exhausted")
+
+        now = time.monotonic_ns()
+        with patch.object(threading.Thread, "start", start_then_fail_second):
+            result = self.owner.stop(3, now + 2 * NS, now + 3 * NS)
+        self.assertEqual(launches, 2)
+        self.assertEqual(result, tuple(StopProof(t, "not-sent") for t in TARGETS))
+        self.assertEqual(self.fixture.calls, [])
+        self.assertEqual(self.owner._sent_at, {})
+
+    def test_one_worker_failure_does_not_discard_peer_stop_proofs(self):
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        original = self.owner._stop
+
+        def one_local_error(target, grace, request_deadline):
+            if target == TARGETS[0]:
+                raise RuntimeError("no local request dispatched")
+            return original(target, grace, request_deadline)
+
+        now = time.monotonic_ns()
+        with patch.object(self.owner, "_stop", side_effect=one_local_error):
+            result = self.owner.stop(3, now + 2 * NS, now + 3 * NS)
+        self.assertEqual(result[0], StopProof(TARGETS[0], "not-sent"))
+        self.assertEqual(result[1:], tuple(StopProof(t, "http", 204) for t in TARGETS[1:]))
+        self.assertCountEqual(self.fixture.calls, TARGETS[1:])
+
+    def test_http_headers_alone_cannot_authorize_stop(self):
+        self.fixture.send_probe = False
+        with self.assertRaisesRegex(StopAuthorityError, "no matching live"):
+            self.owner.arm(time.monotonic_ns() + 3 * NS)
+        self.assertEqual(self.fixture.calls, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

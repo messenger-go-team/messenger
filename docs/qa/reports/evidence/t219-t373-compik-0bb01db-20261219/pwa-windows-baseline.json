@@ -1,0 +1,67 @@
+{
+  "utc": "2026-12-19T01:03:02.242355+00:00",
+  "msk": "2026-12-19T04:03:02.242355+03:00",
+  "deployed_sw_sha256": "68ac4f7123378fb0a4cfed4b5de4a14a5a6b238ab6125a87480b07f16b8a5c49",
+  "surfaces": [
+    {
+      "browser": "Chrome",
+      "profile": "Default",
+      "profile_service_worker_storage_exists": true,
+      "origin_scoped_disk_cache": [
+        {
+          "names": [
+            "tiding-shell-d4bd901da570"
+          ],
+          "resource_paths_in_index_files": [
+            "/app/assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2",
+            "/app/assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2",
+            "/app/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2",
+            "/app/assets/geist-latin-wght-normal-BgDaEnEv.woff2",
+            "/app/assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2",
+            "/app/assets/index-DDNiSj2X.js",
+            "/app/assets/index-HahPu4Kn.css",
+            "/app/assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2",
+            "/app/assets/inter-cyrillic-wght-normal-DqGufNeO.woff2",
+            "/app/assets/inter-greek-ext-wght-normal-DlzME5K_.woff2",
+            "/app/assets/inter-greek-wght-normal-CkhJZR-_.woff2",
+            "/app/assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2",
+            "/app/assets/inter-latin-wght-normal-Dx4kXJAl.woff2",
+            "/app/assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2",
+            "/app/icons/apple-touch-icon-v3.png",
+            "/app/icons/icon-192-v2.png",
+            "/app/icons/icon-512-maskable-v2.png",
+            "/app/icons/icon-512-v2.png",
+            "/app/manifest.webmanifest"
+          ],
+          "public_shell_origin_present": true,
+          "index_modified_utc": "2026-12-18T14:49:37.690635+00:00"
+        }
+      ],
+      "deployed_script_exact_bytes_found": true,
+      "scope": "Disk snapshot only, active/controller to be checked in the installed PWA."
+    },
+    {
+      "browser": "Edge",
+      "profile": "Default",
+      "profile_service_worker_storage_exists": true,
+      "origin_scoped_disk_cache": [],
+      "deployed_script_exact_bytes_found": false,
+      "scope": "Disk snapshot only, active/controller to be checked in the installed PWA."
+    }
+  ],
+  "registration_current": {
+    "browser": "Chrome",
+    "profile": "Default",
+    "pwa_shortcut_present": true,
+    "shortcut_target": "chrome_proxy.exe",
+    "scope": "https://staging.tidingm.ru/app/",
+    "script": "https://staging.tidingm.ru/app/sw.js",
+    "service_worker_registration_id": 13,
+    "active_worker_version_id": 41,
+    "installation_status": "ACTIVATED",
+    "running_status": "RUNNING",
+    "physical_shortcut_launch": "BLOCKED",
+    "same_installation_transition": "BLOCKED",
+    "source": "Compik Chrome serviceworker-internals; only staging public paths preserved"
+  }
+}

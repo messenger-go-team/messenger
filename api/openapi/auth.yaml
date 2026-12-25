@@ -390,40 +390,52 @@ paths:
       operationId: listContacts
       summary: Получить контакты текущего пользователя
       description: >-
-        Возвращает весь односторонний список пользователя из access JWT,
-        без пагинации. Сортировка по возрастанию ASCII lower-case username;
-        в ответе сохраняется исходное написание. Принадлежность к контактам
-        определяется по id, отдельное поле is_contact не требуется.
+        Возвращает весь односторонний список владельца из access JWT,
+        без пагинации, по ASCII lower-case username. Без параметра нельзя
+        получить поля origin и origins_included. При include_origin=true
+        новый сервер возвращает origin для каждого контакта и
+        origins_included=true, в том числе для пустого списка. Старый сервер
+        игнорирует параметр и возвращает прежнюю форму без маркера.
       security:
         - accessToken: []
+      parameters:
+        - name: include_origin
+          in: query
+          required: false
+          description: При наличии требуется единственное точное строковое значение true.
+          schema:
+            type: string
+            const: 'true'
       responses:
         '200':
-          description: Список контактов.
+          description: >-
+            Ответ не кэшируется. Расширенная форма требует private, no-store;
+            legacy-форма на прежнем сервере может иметь no-store.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ContactsNoStore'
           content:
             application/json:
               schema:
-                type: object
-                required: [contacts]
-                properties:
-                  contacts:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/UserSummary'
-              examples:
-                contacts:
-                  summary: Контакты отсортированы без учёта регистра
-                  value:
-                    contacts:
-                      - id: 23968cc7-c30c-47b0-a741-6b81249aa5e7
-                        username: Alice_1
-                      - id: 8f4f2c3a-9ad8-4c6a-8f90-3d24b54a21a0
-                        username: bob_2
-                empty:
-                  summary: Список контактов пуст
-                  value:
-                    contacts: []
+                oneOf:
+                  - $ref: '#/components/schemas/ContactsLegacy'
+                  - $ref: '#/components/schemas/ContactsWithOrigin'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          $ref: '#/components/responses/ContactsUnauthorized'
+        '422':
+          description: Повторный, пустой, некорректный или недопустимый include_origin.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: 'private, no-store'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContactValidationError'
+        '500':
+          $ref: '#/components/responses/ContactsInternalError'
 
   /contacts/{contact_id}:
     parameters:
@@ -432,28 +444,33 @@ paths:
         required: true
         description: UUID пользователя, которого добавляют в контакты или удаляют.
         schema:
-          type: string
-          format: uuid
+          $ref: '#/components/schemas/BareUUID'
     put:
       tags: [Contacts]
       operationId: addContact
       summary: Добавить пользователя в контакты
       description: >-
         Добавляет контакт только в список пользователя из access JWT;
-        обратная запись не создаётся. Повторное добавление не создаёт дубликат.
+        обратная запись не создаётся. Явное добавление создаёт manual или
+        повышает auto до manual. Повторное добавление manual не меняет запись.
         Несуществующий пользователь даёт 404, собственный contact_id или
         некорректный UUID дают 422. Контакты не определяют права на чат.
       security:
         - accessToken: []
       responses:
         '204':
-          description: Контакт добавлен или уже существовал.
+          description: Ручной контакт создан, повышен или уже существовал.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ContactsNoStore'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          $ref: '#/components/responses/ContactsUnauthorized'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/ContactNotFound'
         '422':
-          $ref: '#/components/responses/ValidationError'
+          $ref: '#/components/responses/ContactValidation'
+        '500':
+          $ref: '#/components/responses/ContactsInternalError'
     delete:
       tags: [Contacts]
       operationId: removeContact
@@ -467,10 +484,15 @@ paths:
       responses:
         '204':
           description: Контакт удалён или уже отсутствовал.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/ContactsNoStore'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          $ref: '#/components/responses/ContactsUnauthorized'
         '422':
-          $ref: '#/components/responses/ValidationError'
+          $ref: '#/components/responses/ContactValidation'
+        '500':
+          $ref: '#/components/responses/ContactsInternalError'
 
   /internal/users/{user_id}:
     get:
@@ -689,6 +711,55 @@ components:
           type: [string, 'null']
           format: uuid
           description: Текущая версия фото. Null означает отсутствие фото.
+    ContactsLegacy:
+      type: object
+      additionalProperties: false
+      required: [contacts]
+      properties:
+        contacts:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/UserSummary'
+              - type: object
+                properties:
+                  id:
+                    $ref: '#/components/schemas/BareUUID'
+    BareUUID:
+      type: string
+      format: uuid
+      minLength: 36
+      maxLength: 36
+      pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ContactWithOrigin:
+      type: object
+      additionalProperties: false
+      required: [id, username, origin]
+      properties:
+        id:
+          $ref: '#/components/schemas/BareUUID'
+        username:
+          type: string
+        avatar_version:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/BareUUID'
+          description: Текущая версия фото. Null означает отсутствие фото.
+        origin:
+          type: string
+          enum: [manual, auto]
+    ContactsWithOrigin:
+      type: object
+      additionalProperties: false
+      required: [contacts, origins_included]
+      properties:
+        contacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContactWithOrigin'
+        origins_included:
+          type: boolean
+          const: true
     ApiError:
       type: object
       additionalProperties: false
@@ -716,7 +787,20 @@ components:
           type: string
           description: Идентификатор запроса для поиска в логах, если доступен.
 
+    ContactValidationError:
+      allOf:
+        - $ref: '#/components/schemas/ApiError'
+        - type: object
+          properties:
+            code:
+              const: validation_error
+
   headers:
+    ContactsNoStore:
+      required: true
+      schema:
+        type: string
+        enum: [no-store, 'private, no-store']
     RefreshTokenCookie:
       description: >-
         Непрозрачный refresh-токен с временем жизни около 30 дней. Браузер
@@ -731,6 +815,71 @@ components:
         example: refresh_token=; Max-Age=0; Path=/auth; HttpOnly; Secure; SameSite=Lax
 
   responses:
+    ContactsUnauthorized:
+      description: >-
+        Нет действительного access JWT или связанный аккаунт отсутствует.
+        Токен проверяется до разбора параметров.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/ContactsNoStore'
+        WWW-Authenticate:
+          required: true
+          schema:
+            type: string
+            const: Bearer
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: unauthorized
+    ContactNotFound:
+      description: Пользователь для добавления в контакты не найден.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/ContactsNoStore'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  code:
+                    const: user_not_found
+    ContactValidation:
+      description: Некорректный contact_id или недопустимое добавление.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/ContactsNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ContactValidationError'
+    ContactsInternalError:
+      description: >-
+        Ошибка Auth без раскрытия причины. Для записи 500 не доказывает
+        отсутствие commit; клиент сверяет список, не повторяя запись автоматически.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/ContactsNoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, message]
+            properties:
+              code:
+                type: string
+                const: internal_error
+              message:
+                type: string
+              request_id:
+                type: string
     Unauthorized:
       description: Отсутствующий, недействительный или истёкший токен либо неверные учётные данные.
       content:

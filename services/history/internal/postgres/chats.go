@@ -11,6 +11,7 @@ import (
 type Repository struct {
 	WebPush                   bool
 	DB                        *sql.DB
+	FramePriority             *FramePriority
 	MaxFilesPerMessage        int
 	MaxMessageAttachmentBytes int64
 }

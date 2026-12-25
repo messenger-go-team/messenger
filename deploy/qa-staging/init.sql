@@ -13,6 +13,7 @@ GRANT UPDATE ON auth.refresh_tokens TO qa_auth;
 GRANT UPDATE (version, content_type, content) ON auth.user_avatars TO qa_auth;
 GRANT DELETE ON auth.user_avatars TO qa_auth;
 GRANT DELETE ON auth.contacts TO qa_auth;
+GRANT UPDATE (origin) ON auth.contacts TO qa_auth;
 
 GRANT USAGE ON SCHEMA history TO qa_history;
 GRANT SELECT, INSERT ON history.chats, history.chat_members, history.personal_chat_pairs,
@@ -28,6 +29,14 @@ GRANT UPDATE (due_at, state, updated_at) ON history.later_entries TO qa_history;
 GRANT SELECT ON history.group_member_state, history.group_membership_periods TO qa_history;
 GRANT SELECT, INSERT ON history.group_invite_commands TO qa_history;
 GRANT SELECT ON history.message_events TO qa_history;
+GRANT EXECUTE ON FUNCTION history.message_frame_enabled(),
+    history.register_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea),
+    history.open_message_frame(uuid,bytea,smallint,bigint,uuid,uuid,uuid),
+    history.close_message_frame(uuid,bytea,smallint,bigint),
+    history.active_message_frame_owners(uuid),
+    history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint),
+    history.message_frame_pending(uuid,uuid), history.lock_message_frame_schema(),
+    history.message_frame_owner_ready(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea) TO qa_history;
 GRANT EXECUTE ON FUNCTION history.start_group_membership(uuid, uuid, text),
     history.end_group_membership(uuid, uuid, uuid) TO qa_history;
 

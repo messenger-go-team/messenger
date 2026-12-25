@@ -1,0 +1,15 @@
+[Unit]
+Description=Private socket for independent Tiding capture supervisor
+
+[Socket]
+ListenSequentialPacket=/run/tiding-backup/capture.sock
+SocketUser=messenger-production
+SocketGroup=messenger-production
+SocketMode=0600
+DirectoryMode=0755
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

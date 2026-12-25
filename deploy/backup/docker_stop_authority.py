@@ -1,0 +1,592 @@
+"""Independent completion evidence for scoped local Docker STOP operations.
+
+A disconnected HTTP peer does not cancel Moby's daemon-side STOP. Before
+dispatch, establish a live, non-replaying event stream and observe a newly
+created exec marker on the independently verified ingress. Only a terminal
+Engine response, positive nondispatch, or the matching live terminal event
+can clear a STOP. Inspect alone is never clearance.
+"""
+from dataclasses import dataclass
+import http.client
+import json
+import os
+import secrets
+import socket
+import threading
+import time
+from urllib.parse import urlencode
+
+from capture_coordinator import CaptureError
+from production_adapter import FULL_ID
+
+
+ROOT = "/v1.44"
+NS = 1_000_000_000
+MAX_EVENT = 65536
+MAX_REPLY = 16384
+STOP_RECEIPT_WAIT_NS = NS
+# The tested Linux daemons emit the terminal event after the last stop/kill action:
+# https://github.com/moby/moby/blob/docker-v29.1.3/daemon/stop.go#L45-L77
+# https://github.com/moby/moby/blob/06db1734267bf7770914b417bff6556d835bf8cc/daemon/stop.go#L45-L82
+EVENT_COMPATIBLE_DAEMONS = {"29.1.3", "29.10.0"}
+TRANSPORT_ERRORS = (OSError, EOFError, http.client.HTTPException)
+
+
+def dispatch_when_ready(items, action, *, on_worker_error, deadline=None, await_results=None):
+    """Run a bounded group only after every worker has actually started.
+
+    ThreadPoolExecutor.submit first enqueues, then may fail to start a thread.
+    Partial submission can therefore issue real requests without returning
+    their futures. With this gate, startup failure proves nothing in the
+    group was dispatched, even if a thread was created just before failure.
+    Return None for this positive non-dispatch case. A scoped caller may
+    impose an absolute wait deadline; None entries then mean UNKNOWN, not
+    non-dispatch. Its action must independently enforce its admission cutoff.
+    A scoped collector may close its own admission gates and return earlier.
+    """
+    gate = threading.Event()
+    dispatched = False
+    results = [None] * len(items)
+    threads = []
+
+    def worker(index, item):
+        gate.wait()
+        if dispatched:
+            try:
+                results[index] = action(item)
+            except Exception:
+                results[index] = on_worker_error(item)
+
+    try:
+        for index, item in enumerate(items):
+            options = {"daemon": True} if deadline is not None else {}
+            thread = threading.Thread(target=worker, args=(index, item), **options)
+            thread.start()
+            threads.append(thread)
+        dispatched = True
+    except (RuntimeError, OSError):
+        pass
+    finally:
+        gate.set()
+        if dispatched and await_results is not None:
+            await_results(results)
+        else:
+            for thread in threads:
+                thread.join(None if deadline is None else max(0, deadline - time.monotonic_ns()) / NS)
+    return tuple(results) if dispatched else None
+
+
+class ReceiptWriter:
+    """Prestarted, one-use worker for exact-attempt local evidence only.
+
+    Do not admit a daemon mutation and then try to allocate its receipt
+    worker. A transient start failure after a real thread was created
+    leaves that thread's gate closed to all writes. A successful worker
+    receives at most one action, even when its bounded wait expires.
+    """
+
+    def __init__(self):
+        self._gate = threading.Event()
+        self._action = None
+        self._saved = False
+        self._thread = threading.Thread(target=self._write, daemon=True)
+
+    @classmethod
+    def arm(cls, deadline):
+        # One immediate retry of positive local non-dispatch. A persistent
+        # resource shortage is not permission to issue an unrecordable
+        # request or consume all remaining peers' recovery budget.
+        for _ in range(2):
+            if time.monotonic_ns() >= deadline:
+                return None
+            writer = None
+            try:
+                writer = cls()
+                writer._thread.start()
+            except (OSError, RuntimeError):
+                if writer is not None:
+                    writer.close()
+                continue
+            if time.monotonic_ns() >= deadline:
+                writer.close()
+                return None
+            return writer
+        return None
+
+    def _write(self):
+        self._gate.wait()
+        if self._action is not None:
+            try:
+                self._action()
+                self._saved = True
+            except Exception:
+                # The authoritative outcome is missing, never fabricated.
+                pass
+
+    def submit(self, action):
+        # The caller owns this one-use worker (STOP serializes callbacks
+        # under its condition lock). close never overwrites submitted work.
+        if self._gate.is_set():
+            return False
+        self._action = action
+        self._gate.set()
+        return True
+
+    def persist(self, action, deadline):
+        if not self.submit(action):
+            return False
+        return self.wait(deadline)
+
+    def wait(self, deadline):
+        # A submitted action may finish even after the deadline: retain a
+        # definite result if possible, but never extend the caller's wait.
+        until = min(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
+        self._thread.join(max(0, until - time.monotonic_ns()) / NS)
+        return not self._thread.is_alive() and self._saved
+
+    def close(self):
+        self._gate.set()  # cancel an unsubmitted worker only
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_error):
+        self.close()
+
+
+class StopAuthorityError(RuntimeError):
+    pass
+
+
+def require(condition, reason):
+    if not condition:
+        raise StopAuthorityError(reason)
+
+
+def remaining(deadline):
+    seconds = (deadline - time.monotonic_ns()) / NS
+    if seconds <= 0:
+        raise TimeoutError("Docker operation deadline expired")
+    return seconds
+
+
+class UnixConnection(http.client.HTTPConnection):
+    """No proxies, retries, or remote endpoints; only the pinned local socket."""
+    def __init__(self, path, timeout):
+        super().__init__("localhost", timeout=timeout)
+        self.path = os.fspath(path)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_error):
+        self.close()
+
+    def connect(self):
+        client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            client.settimeout(self.timeout)
+            client.connect(self.path)
+        except BaseException:
+            client.close()
+            raise
+        self.sock = client
+
+
+@dataclass(frozen=True)
+class StopProof:
+    target: str
+    via: str  # "http", "event", "not-sent", "unresolved"
+    status: int | None = None
+
+    @property
+    def settled(self):
+        return self.via != "unresolved"
+
+    @property
+    def clean_stop(self):
+        # Recovery-only if the original command reply was lost.
+        return self.via == "http" and self.status in {204, 304}
+
+
+def bounded_body(response):
+    body = response.read(MAX_REPLY + 1)
+    require(len(body) <= MAX_REPLY and response.isclosed(), "invalid Docker response length")
+    return body
+
+
+class StopAuthority:
+    def __init__(self, socket_path, targets, ingress, postgres=None):
+        require(bool(targets) and len(targets) == len(set(targets))
+                and all(FULL_ID.fullmatch(target) for target in (*targets, ingress))
+                and ingress not in targets and (postgres is None or (
+                    FULL_ID.fullmatch(postgres) and postgres not in (*targets, ingress))),
+                "invalid Docker STOP scope")
+        self.path = socket_path
+        self.targets = tuple(targets)
+        self.ingress = ingress
+        self.postgres = postgres
+        self._watched_exec = None
+        self._exec_die = False
+        self._pg_generation_since = None
+        self._pg_die_at = None
+        self._pg_restart = None
+        self._changed = threading.Condition()
+        self._markers = set()
+        self._sent_at = {}
+        self._events = set()
+        self._observed_stops = {}
+        self._pending_stops = set()
+        self._durable_stops = set()
+        self._failed_stops = set()
+        self._receipt_writers = {}
+        self._open = False
+        self._fault = False
+        self._event_client = None
+        self._event_socket = None
+        self._thread = None
+        self._armed = False
+        self._stop_batch_started = False
+        self.evidence = None
+        self.evidence_fault = False
+
+    def _engine_call(self, method, uri, deadline, body=None):
+        with UnixConnection(self.path, remaining(deadline)) as conn:
+            conn.request(method, uri, body=body,
+                         headers={"Content-Type": "application/json"} if body is not None else {})
+            with conn.getresponse() as response:
+                return response.status, bounded_body(response)
+
+    def _receive_events(self, deadline):
+        containers = [*self.targets, self.ingress]
+        if self.postgres is not None:
+            containers.append(self.postgres)
+        filters = {"type": ["container"], "container": containers}
+        uri = ROOT + "/events?" + urlencode({"filters": json.dumps(filters, separators=(",", ":"))})
+        try:
+            with UnixConnection(self.path, remaining(deadline)) as conn:
+                # The event transport must outlive the preflight deadline.
+                conn.timeout = 150.0
+                self._event_client = conn
+                conn.connect()
+                self._event_socket = conn.sock
+                # No 'since': current live channel, never replay historical events.
+                conn.request("GET", uri)
+                with conn.getresponse() as response:
+                    require(response.status == 200, "Docker event stream refused")
+                    with self._changed:
+                        self._open = True
+                        self._changed.notify_all()
+                    while True:
+                        raw = response.readline(MAX_EVENT + 1)
+                        if not raw:
+                            break
+                        require(len(raw) <= MAX_EVENT and raw.endswith(b"\n"), "invalid Docker event frame")
+                        event = json.loads(raw)
+                        if type(event) is dict:
+                            self.feed_event(event)
+        except (StopAuthorityError, ValueError, UnicodeError, *TRANSPORT_ERRORS):
+            pass
+        finally:
+            with self._changed:
+                self._fault = True
+                self._changed.notify_all()
+
+    def feed_event(self, event):
+        """Consume ordered events from the one authenticated live channel."""
+        actor = event.get("Actor")
+        timestamp = event.get("timeNano")
+        if (event.get("Type") != "container" or type(actor) is not dict
+                or type(timestamp) is not int or timestamp <= 0):
+            return
+        target, action = actor.get("ID"), event.get("Action")
+        if type(target) is not str:
+            return
+        with self._changed:
+            if target == self.ingress and isinstance(action, str) and action.startswith("exec_create: /bin/true tiding-backup-event-"):
+                attributes = actor.get("Attributes")
+                exec_id = attributes.get("execID") if type(attributes) is dict else None
+                if isinstance(exec_id, str) and FULL_ID.fullmatch(exec_id) and len(self._markers) < 16:
+                    self._markers.add((exec_id, action))
+            elif target in self._sent_at and action == "stop" and timestamp >= self._sent_at[target]:
+                if target not in self._events:
+                    self._observe_stop_locked(StopProof(target, "event"))
+                    self._events.add(target)
+            elif (target == self.postgres and self._pg_generation_since is not None
+                  and timestamp >= self._pg_generation_since and action in ("die", "start")):
+                if action == "die" and (self._pg_die_at is None or timestamp > self._pg_die_at):
+                    if self._pg_restart is None or timestamp > self._pg_restart[1]:
+                        self._pg_die_at = timestamp
+                        self._pg_restart = None
+                elif action == "start" and self._pg_restart is None and (
+                        self._pg_die_at is not None and timestamp > self._pg_die_at):
+                    self._pg_restart = self._pg_die_at, timestamp
+            elif (target == self.postgres and action == "exec_die" and self._watched_exec is not None):
+                attributes = actor.get("Attributes")
+                watched, since = self._watched_exec
+                # An externally signaled wrapper may orphan pg_dump. Only
+                # normal statuses reserved by the fixed wrapper prove it
+                # waited for the reader, or refused before launching one.
+                # https://github.com/moby/moby/blob/docker-v29.1.3/daemon/monitor.go
+                if (type(attributes) is dict and attributes.get("execID") == watched and timestamp >= since
+                        and attributes.get("exitCode") in ("0", "78", "79")):
+                    self._exec_die = True
+            self._changed.notify_all()
+
+    def watch_exec(self, target, exec_id):
+        with self._changed:
+            require(self._armed and target == self.postgres and FULL_ID.fullmatch(exec_id)
+                    and self._watched_exec is None, "invalid PostgreSQL exec evidence scope")
+            self._watched_exec = (exec_id, time.time_ns())
+
+    def watch_postgres_generation(self):
+        with self._changed:
+            require(self._armed and self.postgres is not None and self._pg_generation_since is None,
+                    "invalid PostgreSQL generation proof scope")
+            self._pg_generation_since = time.time_ns()
+
+    def postgres_restart(self):
+        with self._changed:
+            return self._pg_restart
+
+    def completed_exec(self, exec_id, deadline):
+        return self._wait(lambda: self._watched_exec is not None and
+                          self._watched_exec[0] == exec_id and self._exec_die, deadline)
+
+    def _wait(self, predicate, deadline):
+        with self._changed:
+            while not predicate() and not self._fault:
+                try:
+                    self._changed.wait(remaining(deadline))
+                except TimeoutError:
+                    break
+            return predicate()
+
+    def arm(self, deadline):
+        status, body = self._engine_call("GET", ROOT + "/version", deadline)
+        version = json.loads(body)
+        require(status == 200 and type(version) is dict and version.get("Os") == "linux"
+                and version.get("Version") in EVENT_COMPATIBLE_DAEMONS,
+                "Docker version lacks verified STOP-event completion semantics")
+        self._thread = threading.Thread(target=self._receive_events, args=(deadline,), daemon=True)
+        self._thread.start()
+        require(self._wait(lambda: self._open, deadline), "Docker event stream did not open")
+        for _ in range(3):
+            token = "tiding-backup-event-" + secrets.token_hex(16)
+            body = json.dumps({"Cmd": ["/bin/true", token]}, separators=(",", ":"))
+            status, raw = self._engine_call("POST", ROOT + f"/containers/{self.ingress}/exec", deadline, body)
+            response = json.loads(raw)
+            exec_id = response.get("Id") if type(response) is dict else None
+            require(status == 201 and isinstance(exec_id, str) and FULL_ID.fullmatch(exec_id),
+                    "Docker event subscription probe was refused")
+            marker = (exec_id, "exec_create: /bin/true " + token)
+            # Moby flushes HTTP headers before SubscribeToEvents. The matching
+            # unique new exec-create acknowledgement, not headers, is the fence.
+            if self._wait(lambda: marker in self._markers,
+                          min(deadline, time.monotonic_ns() + 400_000_000)):
+                with self._changed:
+                    self._armed = not self._fault
+                if self._armed:
+                    return
+            if self._fault:
+                break
+        raise StopAuthorityError("no matching live Docker event subscription marker; STOP refused")
+
+    def _write_stop_receipt(self, proof):
+        # Only immutable, exact-attempt local evidence may outlive this
+        # owner's bounded wait. This worker cannot call Docker or publish,
+        # and a pending slot prevents readers and terminalization.
+        durable = False
+        try:
+            self.evidence.stop_done(proof)
+            durable = True
+        except (OSError, CaptureError):
+            pass
+        finally:
+            with self._changed:
+                if durable:
+                    self._durable_stops.add(proof.target)
+                else:
+                    self._failed_stops.add(proof.target)
+                    self.evidence_fault = True
+                self._pending_stops.remove(proof.target)
+                self._changed.notify_all()
+
+    def _observe_stop_locked(self, proof):
+        # Every terminal transport confirmation is immediately visible to
+        # the owner. Never block HTTP or the ordered event stream on fsync.
+        target = proof.target
+        previous = self._observed_stops.get(target)
+        if previous is None or proof.via == "http":
+            self._observed_stops[target] = proof
+        if (self.evidence is None or target in self._pending_stops
+                or target in self._durable_stops or target in self._failed_stops):
+            return
+
+        # The receipt writer was armed before the batch could reach the
+        # wire. HTTP and live events must use the same immutable first
+        # receipt, never allocate another worker after a terminal result.
+        writer = self._receipt_writers.get(target)
+        self._pending_stops.add(target)
+        if writer is None or not writer.submit(lambda: self._write_stop_receipt(proof)):
+            self._pending_stops.remove(target)
+            self._failed_stops.add(target)
+            self.evidence_fault = True
+
+    def _observe_stop(self, proof):
+        with self._changed:
+            self._observe_stop_locked(proof)
+            self._changed.notify_all()
+
+    def _not_sent(self, target):
+        with self._changed:
+            require(target not in self._sent_at, "cannot declare non-dispatch for admitted Docker STOP")
+        proof = StopProof(target, "not-sent")
+        self._observe_stop(proof)
+        return proof
+
+    def _stop(self, target, grace, request_deadline):
+        # Only the owning process can call this method. Do not retry even when
+        # HTTP fails; a second admitted STOP could outlive our one event.
+        conn = None
+        try:
+            conn = UnixConnection(self.path, remaining(request_deadline))
+            conn.connect()
+        except TRANSPORT_ERRORS:
+            if conn is not None:
+                conn.close()
+            return self._not_sent(target)
+        with conn:
+            admitted = False
+            with self._changed:
+                require(self._armed and target not in self._sent_at,
+                        "duplicate or unarmed Docker STOP")
+                try:
+                    # Preparation, socket connect or lock contention may
+                    # have used this writer's complete dispatch window.
+                    # Refresh the timeout at admission, not at connect.
+                    conn.sock.settimeout(remaining(request_deadline))
+                except OSError:
+                    pass  # no HTTP bytes have been given to the socket
+                else:
+                    self._sent_at[target] = time.time_ns()
+                    admitted = True
+            if not admitted:
+                return self._not_sent(target)
+            try:
+                conn.request("POST", ROOT + f"/containers/{target}/stop?t={grace}",
+                             headers={"Content-Length": "0"})
+                conn.sock.settimeout(remaining(request_deadline))
+                with conn.getresponse() as response:
+                    status = response.status
+                    sock = conn.sock
+                    if sock is not None:
+                        sock.settimeout(remaining(request_deadline))
+                    bounded_body(response)
+                if status in {204, 304, 400, 401, 403, 404, 409, 500}:
+                    # Even a complete 500 proves this synchronous handler
+                    # returned, not that the intended container actually stopped.
+                    proof = StopProof(target, "http", status)
+                    self._observe_stop(proof)
+                    return proof
+            except (StopAuthorityError, *TRANSPORT_ERRORS):
+                pass
+        return StopProof(target, "unresolved")
+
+    def stop(self, grace, request_deadline, proof_deadline):
+        with self._changed:
+            require(self._armed and not self._stop_batch_started
+                    and 1 <= grace <= 15 and request_deadline <= proof_deadline,
+                    "invalid or repeated Docker STOP request authority")
+            self._stop_batch_started = True
+
+        if self.evidence is not None:
+            # No STOP batch is sealed until EVERY potential terminal proof
+            # has a ready local recipient. If any worker cannot start,
+            # no daemon mutation occurred, even if a thread was created.
+            for target in self.targets:
+                writer = ReceiptWriter.arm(request_deadline)
+                if writer is None:
+                    return self._batch_not_sent(proof_deadline)
+                self._receipt_writers[target] = writer
+
+            def prepare(target):
+                if time.monotonic_ns() >= request_deadline:
+                    return False
+                self.evidence.stop_intent(target)
+                return True
+
+            # An intent fsync can stall indefinitely. Commit all four intents
+            # while every writer still runs; no worker can issue STOP until
+            # the entire preparation is complete within the dispatch window.
+            prepared = dispatch_when_ready(self.targets, prepare, on_worker_error=lambda _target: False)
+            if prepared is None or not all(prepared) or time.monotonic_ns() >= request_deadline:
+                return self._batch_not_sent(proof_deadline)
+            try:
+                # The durable batch seal, not a combination of inspect states,
+                # is the permission for workers to cross the dispatch boundary.
+                self.evidence.seal_stops(self.targets)
+            except (CaptureError, OSError):
+                # If the write may have happened, preserve the per-ID local
+                # non-dispatch proofs. No HTTP worker has been launched.
+                return self._batch_not_sent(proof_deadline)
+            if time.monotonic_ns() >= request_deadline:
+                return self._batch_not_sent(proof_deadline)
+
+        def failed_worker(target):
+            with self._changed:
+                attempted = target in self._sent_at
+            return StopProof(target, "unresolved") if attempted else self._not_sent(target)
+
+        results = dispatch_when_ready(
+            self.targets, lambda target: self._stop(target, grace, request_deadline),
+            on_worker_error=failed_worker, deadline=request_deadline,
+        )
+        if results is None:
+            return self._batch_not_sent(proof_deadline)
+        # A paused transport worker cannot participate in capture unless
+        # its exact response or matching terminal event proves settlement.
+        proofs = tuple(row if row is not None else StopProof(target, "unresolved")
+                       for target, row in zip(self.targets, results))
+        return self.reconcile(proofs, proof_deadline)
+
+    def _batch_not_sent(self, deadline):
+        # No worker reached the daemon. A stale mutation deadline should
+        # not curtail this independent, bounded local confirmation.
+        proofs = tuple(self._not_sent(target) for target in self.targets)
+        return self.reconcile(proofs, max(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS))
+
+    def reconcile(self, results, proof_deadline):
+        missing = {row.target for row in results if not row.settled}
+        if missing:
+            self._wait(lambda: missing.issubset(self._observed_stops), proof_deadline)
+        with self._changed:
+            until = min(proof_deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
+            while self._pending_stops:
+                try:
+                    self._changed.wait(remaining(until))
+                except TimeoutError:
+                    break
+            # A still-pending receipt is unresolved for THIS pass. A
+            # completed I/O error retains the pre-existing live-only proof,
+            # while evidence_fault forbids any resulting capture.
+            return tuple(
+                StopProof(row.target, "unresolved") if row.target in self._pending_stops
+                else row if row.settled else self._observed_stops.get(row.target, row)
+                for row in results
+            )
+
+    def close(self):
+        sock = self._event_socket
+        if sock is not None:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+        if self._event_client is not None:
+            self._event_client.close()
+        if self._thread is not None:
+            self._thread.join(timeout=1)
+        with self._changed:
+            for writer in self._receipt_writers.values():
+                writer.close()

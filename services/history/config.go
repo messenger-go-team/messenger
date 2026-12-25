@@ -9,11 +9,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/messenger-go-team/messenger/internal/frameguard"
 	"github.com/messenger-go-team/messenger/pkg/jwtauth"
 	"github.com/messenger-go-team/messenger/services/history/internal/push"
 )
 
 type config struct {
+	MessageFrames                                                        frameguard.Config
 	WebPush                                                              push.Config
 	ServiceName, HTTPAddr, GRPCAddr, DatabaseURL, AuthURL, InternalToken string
 	LogLevel                                                             slog.Level
@@ -92,6 +94,10 @@ func loadConfig(lookup func(string) (string, bool)) (config, error) {
 		if b < 0x21 || b > 0x7e {
 			return config{}, fmt.Errorf("AUTH_INTERNAL_TOKEN must be printable ASCII without spaces")
 		}
+	}
+	c.MessageFrames, err = frameguard.Load(value, secret, c.InternalToken)
+	if err != nil {
+		return config{}, err
 	}
 	return c, nil
 }

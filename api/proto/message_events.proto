@@ -8,18 +8,33 @@ import "history.proto";
 
 option go_package = "github.com/messenger-go-team/messenger/api/gen/history/v1;historyv1";
 
-// Internal Chat -> History contract, not registered until the mutation rollout.
-// See docs/message-events.md for authorization, deduplication and recovery.
+// Internal Chat -> History contract. Registration and guarded reads are
+// opt-in; #308 deliberately does not enable mutation writes.
 service MessageEventService {
   // Commit before OK. Check current membership before the dedup key; revoked
   // membership returns PERMISSION_DENIED with no result. A current member's
   // exact retry returns the original permitted operation reference, no content.
   rpc MutateMessage(MutateMessageRequest) returns (MutateMessageResponse);
   // Project a committed notification at read time for one current recipient;
-  // never replay content from a log. NOT_FOUND for an invisible or superseded
-  // notification. This is not a delivery grant: the final nonblocking transport
-  // handoff must be ordered with visibility-changing commits for that recipient.
+  // never replay content from a log. This is not a delivery grant.
   rpc GetMessageEvent(GetMessageEventRequest) returns (GetMessageEventResponse);
+  // Register one live Chat process generation, after it locks its local owner
+  // file. Capability is carried only as authenticated internal metadata.
+  // UNIMPLEMENTED guarantees registration was never attempted by this peer.
+  // A supported server can mark pre-write errors with the trailer
+  // x-message-frame-registration: not-attempted. Status codes alone are
+  // not proof for other failures. Never retry a possibly processed call.
+  // Every ambiguous result must preserve the owner's original file/inode.
+  rpc RegisterFrameOwner(RegisterFrameOwnerRequest) returns (RegisterFrameOwnerResponse);
+  // Check that this exact live owner still has guarded transport authority.
+  // Read only: must never create/recreate an owner after a restart.
+  rpc CheckFrameOwner(CheckFrameOwnerRequest) returns (CheckFrameOwnerResponse);
+  // A short primary transaction rechecks the exact recipient projection and
+  // persists an open lane before responding. No transaction waits on a socket.
+  rpc AcquireMessageFrame(AcquireMessageFrameRequest) returns (AcquireMessageFrameResponse);
+  // Retire one exact lane generation after physical handoff/drop/close.
+  // Can precede Acquire if its response was lost; does not release other generations.
+  rpc CloseMessageFrame(CloseMessageFrameRequest) returns (CloseMessageFrameResponse);
 }
 
 enum MessageEventKind {
@@ -71,8 +86,7 @@ message GetMessageEventRequest {
 message GetMessageEventResponse {
   MessageEvent event = 1;
   // Present only for a NEW that is visible and unmodified at read time.
-  // Not part of the journal, Redis notification or mutation ack. Drop pending
-  // data if the writer cannot prove it is still authorized at handoff.
+  // Not part of the journal, Redis notification or mutation ack.
   NewMessageProjection created = 2;
 }
 
@@ -85,3 +99,44 @@ message NewMessageProjection {
   // Absent/false until the reply capability is enabled.
   bool has_reply = 6;
 }
+
+message RegisterFrameOwnerRequest {
+  string owner_id = 1;
+  string installation_id = 2;
+  string boot_id = 3;
+  int64 root_device = 4;
+  int64 root_inode = 5;
+  int64 owner_device = 6;
+  int64 owner_inode = 7;
+}
+
+message FrameLane {
+  string owner_id = 1;
+  int32 slot = 2;
+  int64 generation = 3;
+}
+
+message AcquireMessageFrameRequest {
+  FrameLane lane = 1;
+  GetMessageEventRequest reference = 2;
+}
+
+message CloseMessageFrameRequest {
+  FrameLane lane = 1;
+}
+
+message RegisterFrameOwnerResponse {}
+
+message AcquireMessageFrameResponse {
+  GetMessageEventResponse projection = 1;
+}
+
+message CloseMessageFrameResponse {}
+
+message CheckFrameOwnerRequest {
+  string owner_id = 1;
+  int64 owner_device = 2;
+  int64 owner_inode = 3;
+}
+
+message CheckFrameOwnerResponse {}

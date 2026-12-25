@@ -1,0 +1,11 @@
+[Unit]
+Description=Apply 14-day Tiding receiver retention daily
+
+[Timer]
+OnCalendar=*-*-* 02:15:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=tiding-backup-retention.service
+
+[Install]
+WantedBy=timers.target

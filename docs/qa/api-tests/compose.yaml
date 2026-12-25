@@ -18,6 +18,8 @@ services:
     build:
       context: ../../..
       dockerfile: docs/qa/api-tests/Dockerfile
+      args:
+        QA_AUDIT_RUN_ID: ${API_TEST_IMAGE:-}
     user: "0:0"
     command: ["node", "run.cjs", "--init"]
     environment: &fixture-env
@@ -73,3 +75,8 @@ services:
       - ./reports:/reports
 volumes:
   certs:
+# Build/audit may use the registry; running the collection cannot reach it
+# or other external services.
+networks:
+  default:
+    internal: true

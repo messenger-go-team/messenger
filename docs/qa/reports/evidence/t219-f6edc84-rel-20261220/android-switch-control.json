@@ -1,0 +1,20 @@
+{
+  "phase": "rel14-switch-reference",
+  "utc": "2026-12-20T17:55:35.253Z",
+  "stage": {
+    "run": 50638240309,
+    "job": 156252313010,
+    "at": "2026-12-20T14:36:13Z",
+    "deploymentId": 8706126536,
+    "atChecked": "2026-12-20T17:55:33.761Z",
+    "sha": "f6edc84306ed4f7dd7fd29b08bfda9e5b31b9b1c"
+  },
+  "chatId": "5d4167c5-19d9-4dbb-a6b8-e48326636f7d",
+  "claim": "Only A stores a reminder, one shared synthetic chat",
+  "markerSHA256": "8445a802f981292866d57fea4d9d0c653731d6cc85c12710c8b924cc599673d7",
+  "saveA": 201,
+  "readA": 200,
+  "countA": 1,
+  "readB": 200,
+  "countB": 0
+}

@@ -501,7 +501,7 @@ migrate() {
         --mount "type=bind,source=$release,target=/release,readonly" --workdir /release \
         --entrypoint /release/migrate "$(docker inspect --format '{{.Image}}' "$postgres")" \
         -service=all -direction=up
-    [[ $(schema) == '3:false,13:false' ]] || die 'expected Auth schema 3 and History schema 13, both clean'
+    [[ $(schema) == '4:false,14:false' ]] || die 'expected Auth schema 4 and History schema 14, both clean'
     local auth_runtime
     auth_runtime=$("${compose[@]}" config --format json | python3 -c '
 import json
@@ -522,6 +522,7 @@ BEGIN;
 GRANT SELECT, INSERT ON auth.user_avatars TO :"auth_runtime";
 GRANT UPDATE (version, content_type, content) ON auth.user_avatars TO :"auth_runtime";
 GRANT DELETE ON auth.user_avatars TO :"auth_runtime";
+GRANT UPDATE (origin) ON auth.contacts TO :"auth_runtime";
 GRANT SELECT, INSERT ON history.later_entries TO messenger36_history;
 GRANT SELECT, INSERT, UPDATE, DELETE ON history.push_subscriptions, history.push_outbox TO messenger36_history;
 GRANT SELECT, INSERT, UPDATE, DELETE ON history.attachments TO messenger36_history;
@@ -532,6 +533,14 @@ GRANT UPDATE (public_last_delivered_seq, public_last_read_seq) ON history.chat_m
 GRANT SELECT ON history.group_member_state, history.group_membership_periods TO messenger36_history;
 GRANT SELECT, INSERT ON history.group_invite_commands TO messenger36_history;
 GRANT SELECT ON history.message_events TO messenger36_history;
+GRANT EXECUTE ON FUNCTION history.message_frame_enabled(),
+    history.register_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea),
+    history.open_message_frame(uuid,bytea,smallint,bigint,uuid,uuid,uuid),
+    history.close_message_frame(uuid,bytea,smallint,bigint),
+    history.active_message_frame_owners(uuid),
+    history.retire_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint),
+    history.message_frame_pending(uuid,uuid), history.lock_message_frame_schema(),
+    history.message_frame_owner_ready(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea) TO messenger36_history;
 GRANT EXECUTE ON FUNCTION history.start_group_membership(uuid, uuid, text),
     history.end_group_membership(uuid, uuid, uuid) TO messenger36_history;
 COMMIT;
@@ -621,6 +630,18 @@ docker inspect "$ingress" --format '{{range $name, $_ := .NetworkSettings.Networ
 docker inspect "$ingress" --format '{{range .Mounts}}{{if eq .Destination "/etc/nginx/messenger/snippets"}}{{println .Source}}{{end}}{{end}}' | grep -Fx "$snippets" >/dev/null \
     || die 'ingress is not using the configured snippet directory'
 
+# This script only maintains the default (legacy) transport. It recreates
+# replicas without the strict settings, so it must not run a forward switch,
+# pending recovery or rollback against an enabled guarded deployment.
+frame_gate=$(db -Atc "SELECT to_regclass('history.message_frame_gate') IS NOT NULL
+    OR to_regprocedure('history.message_frame_enabled()') IS NOT NULL") || die 'cannot confirm message transport mode'
+case "$frame_gate" in
+    f) ;; # pre-v14
+    t) [[ $(db -Atc 'SELECT history.message_frame_enabled()') == f ]] ||
+        die 'guarded or unknown message transport mode; use the cold cutover runbook' ;;
+    *) die 'cannot confirm message transport mode' ;;
+esac
+
 if [[ $1 == rollback ]]; then
     rollback
     exit
@@ -688,13 +709,13 @@ fi
 for service in auth history; do
     files=("$release/services/$service/migrations/"*.up.sql)
     case "$service:${#files[@]}:${files[-1]##*/}" in
-        auth:3:000003_push_session.up.sql|history:13:000013_message_events.up.sql) ;;
+        auth:4:000004_contact_origin.up.sql|history:14:000014_message_frame_guards.up.sql) ;;
         *) die "unsupported $service migrations in release" ;;
     esac
 done
 before=$(schema)
 case "$before" in
-    [123]:false,[1-9]:false|[123]:false,10:false|[123]:false,11:false|[123]:false,12:false|[123]:false,13:false) ;;
+    [1-4]:false,[1-9]:false|[1-4]:false,10:false|[1-4]:false,11:false|[1-4]:false,12:false|[1-4]:false,13:false|[1-4]:false,14:false) ;;
     *) die "unexpected DB schema: $before" ;;
 esac
 verify_replica_ingress
@@ -781,7 +802,7 @@ write_overlay "$id-previous" "$previous_replicas" "$previous_send_interval" "$pr
 write_overlay "$id-next" 2 "$next_send_interval" "$next_send_burst" > "$run/next/compose.yaml"
 "${compose[@]}" --file "$run/next/compose.yaml" config --quiet
 
-if [[ $before != '3:false,13:false' ]]; then
+if [[ $before != '4:false,14:false' ]]; then
     "${compose[@]}" exec -T --interactive=false postgres sh -ec \
         'exec pg_dump -Fc -U "$POSTGRES_USER" -d messenger_stage' > "$run/before-migration.dump"
     test -s "$run/before-migration.dump"

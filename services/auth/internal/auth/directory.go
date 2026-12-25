@@ -15,13 +15,27 @@ type UserSummary struct {
 	AvatarVersion *string `json:"avatar_version"`
 }
 
+type ContactOrigin string
+
+const (
+	ContactManual ContactOrigin = "manual"
+	ContactAuto   ContactOrigin = "auto"
+)
+
+// Contact adds list-local information to the public profile summary.
+// The shared UserSummary never carries origin.
+type Contact struct {
+	UserSummary
+	Origin ContactOrigin `json:"origin"`
+}
+
 // DirectoryRepository accesses public profiles and directed contacts only.
 // Session/password operations stay in Repository.
 type DirectoryRepository interface {
 	GetUser(context.Context, string) (User, error)
 	GetUserByUsername(context.Context, string) (UserSummary, error)
 	SearchUsers(context.Context, string) ([]UserSummary, error)
-	ListContacts(context.Context, string) ([]UserSummary, error)
+	ListContacts(context.Context, string) ([]Contact, error)
 	AddContact(context.Context, string, string) error
 	RemoveContact(context.Context, string, string) error
 }
@@ -67,7 +81,7 @@ func invalidPrefix() error {
 	return &ValidationError{Details: []FieldError{{Field: "prefix", Reason: "Длина 1-32 символа; допустимы латинские буквы, цифры и подчёркивание."}}}
 }
 
-func (d *Directory) Contacts(ctx context.Context, owner string) ([]UserSummary, error) {
+func (d *Directory) Contacts(ctx context.Context, owner string) ([]Contact, error) {
 	if _, err := d.Me(ctx, owner); err != nil {
 		return nil, err
 	}

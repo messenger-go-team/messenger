@@ -15,17 +15,29 @@ import (
 // The HTTP-only attachment backend is not part of this health scope.
 type historyHealth struct {
 	healthpb.UnimplementedHealthServer
-	ready *atomic.Bool
-	check func(context.Context) error
+	ready   *atomic.Bool
+	check   func(context.Context) error
+	guarded bool
 }
 
 func (h *historyHealth) Check(ctx context.Context, req *healthpb.HealthCheckRequest) (*healthpb.HealthCheckResponse, error) {
+	result := &healthpb.HealthCheckResponse{Status: healthpb.HealthCheckResponse_NOT_SERVING}
+	// Chat selects the health scope for its configured transport. A legacy
+	// Chat must not accept new sockets against guarded History. The process
+	// shutdown runbook is still required for already-upgraded sockets.
 	switch req.GetService() {
-	case "", historyv1.HistoryService_ServiceDesc.ServiceName:
+	case "":
+	case historyv1.HistoryService_ServiceDesc.ServiceName:
+		if h.guarded {
+			return result, nil
+		}
+	case historyv1.MessageEventService_ServiceDesc.ServiceName:
+		if !h.guarded {
+			return result, nil
+		}
 	default:
 		return nil, status.Error(codes.NotFound, "unknown service")
 	}
-	result := &healthpb.HealthCheckResponse{Status: healthpb.HealthCheckResponse_NOT_SERVING}
 	if h.ready.Load() {
 		checkCtx, cancel := context.WithTimeout(ctx, time.Second)
 		defer cancel()

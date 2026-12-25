@@ -1,0 +1,104 @@
+{
+  "started_utc": "2026-12-19T01:20:04.749Z",
+  "stage": "live staging",
+  "web_revision": "0bb01db2306223b0479f33ef9502f599d989fdff",
+  "checks": {
+    "Chrome_push_retest": {
+      "status": "BLOCKED",
+      "ms": 12665.11,
+      "settings": {
+        "http": 200,
+        "enabled": true,
+        "bound_count": 0
+      },
+      "settingsAfter": {
+        "http": 200,
+        "enabled": true,
+        "bound_count": 0
+      },
+      "permission": "granted",
+      "bind_http": [],
+      "ui": "Не удалось изменить настройку. Проверьте соединение и повторите."
+    },
+    "Edge_push_retest": {
+      "status": "BLOCKED",
+      "ms": 12749.65,
+      "settings": {
+        "http": 200,
+        "enabled": true,
+        "bound_count": 0
+      },
+      "settingsAfter": {
+        "http": 200,
+        "enabled": true,
+        "bound_count": 0
+      },
+      "permission": "granted",
+      "bind_http": [],
+      "ui": "Не удалось изменить настройку. Проверьте соединение и повторите."
+    },
+    "REL03_contacts_add_remove": {
+      "status": "BLOCKED",
+      "ms": 10095.91,
+      "error_type": "TimeoutError"
+    },
+    "later_progress": {
+      "saved": 201,
+      "other_account_get": 200,
+      "other_account_marker_visible": false,
+      "opened_original": true,
+      "logout_before_switch": 204,
+      "switched_to_B": true,
+      "foreign_marker_absent_after_switch": true,
+      "cache_public_assets_only": {
+        "before": 23,
+        "after": 23
+      },
+      "done": 204,
+      "absent_after_reload": true
+    },
+    "Later_and_same_profile": {
+      "status": "PASS",
+      "ms": 2810.37,
+      "saved": 201,
+      "other_account_get": 200,
+      "other_account_marker_visible": false,
+      "opened_original": true,
+      "logout_before_switch": 204,
+      "switched_to_B": true,
+      "foreign_marker_absent_after_switch": true,
+      "cache_public_assets_only": {
+        "before": 23,
+        "after": 23
+      },
+      "done": 204,
+      "absent_after_reload": true,
+      "time_due": "NOT RUN"
+    }
+  },
+  "frontend_before": {
+    "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+    "ms": 11519.67
+  },
+  "Chrome_push_retest_temporary_subscription_cleanup": {
+    "ui_off": true,
+    "after": {
+      "http": 200,
+      "enabled": true,
+      "bound_count": 0
+    }
+  },
+  "Edge_push_retest_temporary_subscription_cleanup": {
+    "ui_off": true,
+    "after": {
+      "http": 200,
+      "enabled": true,
+      "bound_count": 0
+    }
+  },
+  "frontend_after": {
+    "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+    "ms": 173.08
+  },
+  "finished_utc": "2026-12-19T01:21:02.629Z"
+}

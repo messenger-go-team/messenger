@@ -1,0 +1,185 @@
+{
+  "id": "REL-16",
+  "sha": "f6edc84306ed4f7dd7fd29b08bfda9e5b31b9b1c",
+  "started": "2026-12-20T18:27:08.787Z",
+  "steps": [
+    {
+      "label": "both sessions of A see the same scheduled entry",
+      "utc": "2026-12-20T18:27:15.518Z",
+      "id": "3bb0f00a-fe8d-4389-ba3c-5884656290db",
+      "messageId": "620e78bb-f95f-49fa-985b-765999bb80e5",
+      "saveStatus": 201,
+      "oldDue": "2026-12-20T18:44:00Z",
+      "display": "20.12.26 в 21:44",
+      "uuidVerified": true
+    },
+    {
+      "label": "primary stayed offline; new document served by worker",
+      "utc": "2026-12-20T18:27:19.094Z",
+      "offlineSince": "2026-12-20T18:27:15.572Z",
+      "nowOffline": true,
+      "probe": "offline",
+      "nav": {
+        "workerStart": 1.100000023841858,
+        "transfer": 0,
+        "status": 200
+      },
+      "privateMarkerVisible": false,
+      "browserOnlineIndicator": true
+    },
+    {
+      "label": "second online browser changed due date while primary offline",
+      "utc": "2026-12-20T18:27:19.407Z",
+      "patch": {
+        "status": 200,
+        "path": "/later/3bb0f00a-fe8d-4389-ba3c-5884656290db",
+        "requestId": "AHD3HL6EWOBPXDWODMQQBVIZXF",
+        "utc": "2026-12-20T18:27:19.388Z",
+        "fromWorker": false
+      },
+      "entryId": "3bb0f00a-fe8d-4389-ba3c-5884656290db",
+      "messageId": "620e78bb-f95f-49fa-985b-765999bb80e5",
+      "oldDue": "2026-12-20T18:44:00Z",
+      "newDue": "2026-12-20T19:08:00Z",
+      "firstBrowserOffline": true
+    },
+    {
+      "label": "primary restored, fresh API and UI show new schedule",
+      "utc": "2026-12-20T18:27:19.703Z",
+      "onlineSince": "2026-12-20T18:27:19.407Z",
+      "profile": {
+        "status": 200,
+        "path": "/me",
+        "requestId": "X7O6WUGE2Q3H5ZMUR3RZU4R7ZD",
+        "utc": "2026-12-20T18:27:19.703Z",
+        "fromWorker": false
+      },
+      "fresh": {
+        "status": 200,
+        "path": "/later",
+        "requestId": "J7HXSX4DHKRN3B2UPENPLFITSK",
+        "utc": "2026-12-20T18:27:19.703Z",
+        "fromWorker": false
+      },
+      "entryId": "3bb0f00a-fe8d-4389-ba3c-5884656290db",
+      "newDue": "2026-12-20T19:08:00Z",
+      "uiDue": "2026-12-20T19:08:00Z",
+      "uiText": "20.12.26 в 22:08"
+    }
+  ],
+  "status": "PASS",
+  "stageBefore": {
+    "run": 50638240309,
+    "job": 156252313010,
+    "at": "2026-12-20T14:36:13Z",
+    "deploymentId": 8706126536,
+    "atChecked": "2026-12-20T18:27:11.434Z",
+    "sha": "f6edc84306ed4f7dd7fd29b08bfda9e5b31b9b1c"
+  },
+  "browser": "159.0.8154.108",
+  "actors": {
+    "owner": "c855713c-4372-40e2-9d1e-029a4be0767f",
+    "peer": "ce457859-397e-4314-943c-1c2e776c35e2"
+  },
+  "assetsBefore": [
+    {
+      "/app/index.html": {
+        "sha256": "c3b322016b9f04cca1b8ee23fa8c120530c2ca8595f07fac8b55cb43c4779a63",
+        "at": "2026-12-20T18:27:13.011Z"
+      },
+      "/app/assets/index-HahPu4Kn.css": {
+        "sha256": "f708a37e1410c5943ec26141c7955e7e83370fe90f5b1566b098d61b86dfba32",
+        "at": "2026-12-20T18:27:13.233Z"
+      },
+      "/app/assets/index-DDNiSj2X.js": {
+        "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+        "at": "2026-12-20T18:27:13.337Z"
+      }
+    },
+    {
+      "/app/index.html": {
+        "sha256": "c3b322016b9f04cca1b8ee23fa8c120530c2ca8595f07fac8b55cb43c4779a63",
+        "at": "2026-12-20T18:27:13.009Z"
+      },
+      "/app/assets/index-HahPu4Kn.css": {
+        "sha256": "f708a37e1410c5943ec26141c7955e7e83370fe90f5b1566b098d61b86dfba32",
+        "at": "2026-12-20T18:27:13.222Z"
+      },
+      "/app/assets/index-DDNiSj2X.js": {
+        "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+        "at": "2026-12-20T18:27:13.394Z"
+      }
+    }
+  ],
+  "cacheBefore": {
+    "cache": "tiding-shell-d4bd901da570",
+    "entries": 23,
+    "hashList": "a937cb36f3ec251b5705c04b8804a30c4fd6ae176b45c184da537459ed23d0f0",
+    "onlyPublic": true,
+    "privateMatches": 0,
+    "workerControls": true
+  },
+  "offlineUi": {
+    "online": true,
+    "matchedIndices": [],
+    "netBanner": true,
+    "showsRetry": true
+  },
+  "cacheOffline": {
+    "cache": "tiding-shell-d4bd901da570",
+    "entries": 23,
+    "hashList": "a937cb36f3ec251b5705c04b8804a30c4fd6ae176b45c184da537459ed23d0f0",
+    "onlyPublic": true,
+    "privateMatches": 0,
+    "workerControls": true
+  },
+  "networkIsolation": {
+    "beforePatch": "offline",
+    "afterPatch": "offline",
+    "openedDuring": 0,
+    "deniedByGate": 3,
+    "mode": "isolated Chrome CONNECT TCP gate; TLS end-to-end; backup browser connected directly"
+  },
+  "cacheAfter": {
+    "cache": "tiding-shell-d4bd901da570",
+    "entries": 23,
+    "hashList": "a937cb36f3ec251b5705c04b8804a30c4fd6ae176b45c184da537459ed23d0f0",
+    "onlyPublic": true,
+    "privateMatches": 0,
+    "workerControls": true
+  },
+  "fact": {
+    "entryId": "3bb0f00a-fe8d-4389-ba3c-5884656290db",
+    "messageId": "620e78bb-f95f-49fa-985b-765999bb80e5",
+    "oldDue": "2026-12-20T18:44:00Z",
+    "newDue": "2026-12-20T19:08:00Z",
+    "patch": 200,
+    "restoredGet": 200,
+    "sameEntryInUi": true,
+    "noPrivateCache": true,
+    "offlineMarkerIndices": [],
+    "cleanup": 204,
+    "ws101": true
+  },
+  "stageAfter": {
+    "run": 50638240309,
+    "job": 156252313010,
+    "at": "2026-12-20T14:36:13Z",
+    "deploymentId": 8706126536,
+    "atChecked": "2026-12-20T18:27:22.248Z",
+    "sha": "f6edc84306ed4f7dd7fd29b08bfda9e5b31b9b1c"
+  },
+  "finished": "2026-12-20T18:27:22.524Z",
+  "trialNotes": {
+    "attemptsStoppedBeforePatch": [
+      "2026-12-20T18:25:28.810Z",
+      "2026-12-20T18:26:08.305Z"
+    ],
+    "observation": "After offline reload Chromium continued reporting navigator.onLine=true. No private UI marker was present.",
+    "rerun": "Isolated test browser restricted to a TCP proxy for staging, independent second session remained online. Recorded failed /me probes and no upstream connections during change.",
+    "cleanup": [
+      204,
+      204
+    ]
+  }
+}

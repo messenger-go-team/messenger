@@ -1,0 +1,311 @@
+{
+  "case": "REL-17e",
+  "purpose": "A to B with a real staging response held by the test browser",
+  "sha": "3603353270ea4bb2941d57aa3722b7761ce5efdc",
+  "start": "2026-12-21T20:09:51.595Z",
+  "trials": [
+    {
+      "width": 360,
+      "withPhoto": false,
+      "start": "2026-12-21T20:09:55.347Z",
+      "result": "PASS",
+      "stages": [],
+      "assetsBefore": {
+        "/app/index.html": {
+          "sha256": "c3b322016b9f04cca1b8ee23fa8c120530c2ca8595f07fac8b55cb43c4779a63",
+          "at": "2026-12-21T20:09:55.538Z"
+        },
+        "/app/assets/index-HahPu4Kn.css": {
+          "sha256": "f708a37e1410c5943ec26141c7955e7e83370fe90f5b1566b098d61b86dfba32",
+          "at": "2026-12-21T20:09:55.673Z"
+        },
+        "/app/assets/index-DDNiSj2X.js": {
+          "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+          "at": "2026-12-21T20:09:55.799Z"
+        }
+      },
+      "aBefore": null,
+      "uploadStartedAt": "2026-12-21T20:09:56.966Z",
+      "server": {
+        "requestedAt": "2026-12-21T20:09:56.966Z",
+        "holdAt": "2026-12-21T20:10:08.288Z",
+        "status": 200,
+        "version": "b517e8b2-691e-4ea3-850c-58144f793a93",
+        "requestId": "HNTEKQUHKRPV56E6Z2HWREA7NP"
+      },
+      "logout": {
+        "status": 204,
+        "utc": "2026-12-21T20:10:08.475Z"
+      },
+      "bAt": "2026-12-21T20:10:08.800Z",
+      "before": {
+        "ui": {
+          "image": false,
+          "initial": "Q"
+        },
+        "api": {
+          "id": "ae2b291d-0f21-47c1-96b1-f3fd03ccf3e9",
+          "version": null,
+          "http": 404,
+          "sha256": null
+        }
+      },
+      "releaseAt": "2026-12-21T20:10:08.945Z",
+      "client": {
+        "status": 200,
+        "sameVersion": true,
+        "at": "2026-12-21T20:10:08.946Z",
+        "forwarded": true
+      },
+      "after": {
+        "ui": {
+          "image": false,
+          "initial": "Q"
+        },
+        "api": {
+          "id": "ae2b291d-0f21-47c1-96b1-f3fd03ccf3e9",
+          "version": null,
+          "http": 404,
+          "sha256": null
+        }
+      },
+      "observed": {
+        "allowPhoto": false,
+        "unexpected": false,
+        "colors": [],
+        "numObservations": 2
+      },
+      "reload": {
+        "ui": {
+          "image": false,
+          "initial": "Q"
+        },
+        "api": {
+          "id": "ae2b291d-0f21-47c1-96b1-f3fd03ccf3e9",
+          "version": null,
+          "http": 404,
+          "sha256": null
+        }
+      },
+      "endLogout": {
+        "status": 204,
+        "utc": "2026-12-21T20:10:09.702Z"
+      },
+      "assetsAfter": {
+        "/app/index.html": {
+          "sha256": "c3b322016b9f04cca1b8ee23fa8c120530c2ca8595f07fac8b55cb43c4779a63",
+          "at": "2026-12-21T20:10:09.127Z"
+        },
+        "/app/assets/index-HahPu4Kn.css": {
+          "sha256": "f708a37e1410c5943ec26141c7955e7e83370fe90f5b1566b098d61b86dfba32",
+          "at": "2026-12-21T20:10:09.186Z"
+        },
+        "/app/assets/index-DDNiSj2X.js": {
+          "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+          "at": "2026-12-21T20:10:09.320Z"
+        }
+      },
+      "elapsedHeldMs": 657,
+      "finished": "2026-12-21T20:10:09.715Z"
+    },
+    {
+      "width": 1440,
+      "withPhoto": true,
+      "start": "2026-12-21T20:10:09.852Z",
+      "result": "PASS",
+      "stages": [],
+      "blue": {
+        "image": true,
+        "width": 96,
+        "height": 96,
+        "color": "blue"
+      },
+      "preparationLogout": {
+        "status": 204,
+        "utc": "2026-12-21T20:10:11.016Z"
+      },
+      "assetsBefore": {
+        "/app/index.html": {
+          "sha256": "c3b322016b9f04cca1b8ee23fa8c120530c2ca8595f07fac8b55cb43c4779a63",
+          "at": "2026-12-21T20:10:09.925Z"
+        },
+        "/app/assets/index-HahPu4Kn.css": {
+          "sha256": "f708a37e1410c5943ec26141c7955e7e83370fe90f5b1566b098d61b86dfba32",
+          "at": "2026-12-21T20:10:10.035Z"
+        },
+        "/app/assets/index-DDNiSj2X.js": {
+          "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+          "at": "2026-12-21T20:10:10.138Z"
+        }
+      },
+      "aBefore": "18797ed0-0e00-4478-bb9f-3fbf7a9fffb3",
+      "uploadStartedAt": "2026-12-21T20:10:11.566Z",
+      "server": {
+        "requestedAt": "2026-12-21T20:10:11.566Z",
+        "holdAt": "2026-12-21T20:10:22.889Z",
+        "status": 200,
+        "version": "859e657f-d44e-4216-9074-a29204394557",
+        "requestId": "UKVL24SB6B7ZKOGIVZFD7YWWGK"
+      },
+      "logout": {
+        "status": 204,
+        "utc": "2026-12-21T20:10:23.124Z"
+      },
+      "bAt": "2026-12-21T20:10:23.537Z",
+      "before": {
+        "ui": {
+          "image": true,
+          "width": 96,
+          "height": 96,
+          "color": "blue"
+        },
+        "api": {
+          "id": "ae2b291d-0f21-47c1-96b1-f3fd03ccf3e9",
+          "version": "20334270-a109-4893-96d2-c65894f67519",
+          "http": 200,
+          "sha256": "5f8562789108a8296bdfa55232033e23c4f2601d2a0c065e4320885af051d7ba"
+        }
+      },
+      "releaseAt": "2026-12-21T20:10:23.825Z",
+      "client": {
+        "status": 200,
+        "sameVersion": true,
+        "at": "2026-12-21T20:10:23.827Z",
+        "forwarded": true
+      },
+      "after": {
+        "ui": {
+          "image": true,
+          "width": 96,
+          "height": 96,
+          "color": "blue"
+        },
+        "api": {
+          "id": "ae2b291d-0f21-47c1-96b1-f3fd03ccf3e9",
+          "version": "20334270-a109-4893-96d2-c65894f67519",
+          "http": 200,
+          "sha256": "5f8562789108a8296bdfa55232033e23c4f2601d2a0c065e4320885af051d7ba"
+        }
+      },
+      "observed": {
+        "allowPhoto": true,
+        "unexpected": false,
+        "colors": [
+          "blue"
+        ],
+        "numObservations": 2
+      },
+      "reload": {
+        "ui": {
+          "image": true,
+          "width": 96,
+          "height": 96,
+          "color": "blue"
+        },
+        "api": {
+          "id": "ae2b291d-0f21-47c1-96b1-f3fd03ccf3e9",
+          "version": "20334270-a109-4893-96d2-c65894f67519",
+          "http": 200,
+          "sha256": "5f8562789108a8296bdfa55232033e23c4f2601d2a0c065e4320885af051d7ba"
+        }
+      },
+      "endLogout": {
+        "status": 204,
+        "utc": "2026-12-21T20:10:24.806Z"
+      },
+      "assetsAfter": {
+        "/app/index.html": {
+          "sha256": "c3b322016b9f04cca1b8ee23fa8c120530c2ca8595f07fac8b55cb43c4779a63",
+          "at": "2026-12-21T20:10:24.035Z"
+        },
+        "/app/assets/index-HahPu4Kn.css": {
+          "sha256": "f708a37e1410c5943ec26141c7955e7e83370fe90f5b1566b098d61b86dfba32",
+          "at": "2026-12-21T20:10:24.112Z"
+        },
+        "/app/assets/index-DDNiSj2X.js": {
+          "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+          "at": "2026-12-21T20:10:24.218Z"
+        }
+      },
+      "elapsedHeldMs": 936,
+      "finished": "2026-12-21T20:10:24.820Z"
+    }
+  ],
+  "shots": [
+    {
+      "file": "360-a-upload-pending.png",
+      "sha256": "65029e531cd10c9b2d04a2c8d4aa57763d6eb35ee0f6d1c3c32d1966c6cae361",
+      "utc": "2026-12-21T20:10:08.331Z",
+      "width": 360,
+      "height": 800
+    },
+    {
+      "file": "360-b-before-late-response.png",
+      "sha256": "378b527994fe1a486bdab151fb09d03863734ebe18e0856b2de4bbb00907fc84",
+      "utc": "2026-12-21T20:10:08.925Z",
+      "width": 360,
+      "height": 800
+    },
+    {
+      "file": "360-b-after-late-response.png",
+      "sha256": "378b527994fe1a486bdab151fb09d03863734ebe18e0856b2de4bbb00907fc84",
+      "utc": "2026-12-21T20:10:09.080Z",
+      "width": 360,
+      "height": 800
+    },
+    {
+      "file": "360-b-after-reload.png",
+      "sha256": "378b527994fe1a486bdab151fb09d03863734ebe18e0856b2de4bbb00907fc84",
+      "utc": "2026-12-21T20:10:09.558Z",
+      "width": 360,
+      "height": 800
+    },
+    {
+      "file": "1440-a-upload-pending.png",
+      "sha256": "a48b1c2059fd8149d7c582596dc02b3b2520e262600615d0ac1ab5920af81022",
+      "utc": "2026-12-21T20:10:22.968Z",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "1440-b-before-late-response.png",
+      "sha256": "6b0ac1a29723cb169c51f4069e5a06ac5aef8725c8b3b0a4d09e45e93cb84717",
+      "utc": "2026-12-21T20:10:23.813Z",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "1440-b-after-late-response.png",
+      "sha256": "6b0ac1a29723cb169c51f4069e5a06ac5aef8725c8b3b0a4d09e45e93cb84717",
+      "utc": "2026-12-21T20:10:23.988Z",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "1440-b-after-reload.png",
+      "sha256": "6b0ac1a29723cb169c51f4069e5a06ac5aef8725c8b3b0a4d09e45e93cb84717",
+      "utc": "2026-12-21T20:10:24.639Z",
+      "width": 1440,
+      "height": 900
+    }
+  ],
+  "status": "PASS",
+  "stageBefore": {
+    "run": 50827803732,
+    "job": 156866978574,
+    "at": "12/21/2026 14:57:27",
+    "deploymentId": 8730123915,
+    "atChecked": "2026-12-21T20:09:54.396Z",
+    "sha": "3603353270ea4bb2941d57aa3722b7761ce5efdc"
+  },
+  "browser": "159.0.8154.108",
+  "stageAfter": {
+    "run": 50827803732,
+    "job": 156866978574,
+    "at": "12/21/2026 14:57:27",
+    "deploymentId": 8730123915,
+    "atChecked": "2026-12-21T20:10:26.803Z",
+    "sha": "3603353270ea4bb2941d57aa3722b7761ce5efdc"
+  },
+  "finish": "2026-12-21T20:10:26.937Z"
+}

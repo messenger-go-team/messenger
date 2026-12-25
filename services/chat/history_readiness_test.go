@@ -36,7 +36,7 @@ func TestHistoryReadinessUsesOnlyFreshResultsAndRecovers(t *testing.T) {
 				return &healthpb.HealthCheckResponse{Status: healthpb.HealthCheckResponse_NOT_SERVING}, nil
 			}
 			return historyServing(), nil
-		}})
+		}}, false)
 		if !h.ready(t.Context()) {
 			t.Fatal("initial serving History was rejected")
 		}
@@ -81,7 +81,7 @@ func TestHistoryReadinessCoalescesReconnectBurst(t *testing.T) {
 						return nil, status.Error(codes.Unavailable, "History connection lost")
 					}
 					return historyServing(), nil
-				}})
+				}}, false)
 				expected := int32(1)
 				if warm {
 					if !h.ready(t.Context()) {
@@ -125,7 +125,7 @@ func TestHistoryReadinessCancelledWaiterDoesNotCancelProbe(t *testing.T) {
 			case <-ctx.Done():
 				return nil, ctx.Err()
 			}
-		}})
+		}}, false)
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		first, second := make(chan bool, 1), make(chan bool, 1)
@@ -159,7 +159,7 @@ func TestHistoryReadinessBoundsSlowSuccessAndTimeout(t *testing.T) {
 				<-ctx.Done()
 			}
 			return historyServing(), nil
-		}})
+		}}, false)
 		if !h.ready(t.Context()) {
 			t.Fatal("successful check within the probe deadline was rejected")
 		}
@@ -183,7 +183,7 @@ func TestHistoryReadinessIsPerReplica(t *testing.T) {
 		}
 		return nil, status.Error(codes.Unavailable, "second replica lost History")
 	}}
-	a, b := newHistoryReadiness(t.Context(), client), newHistoryReadiness(t.Context(), client)
+	a, b := newHistoryReadiness(t.Context(), client, false), newHistoryReadiness(t.Context(), client, false)
 	if !a.ready(t.Context()) || b.ready(t.Context()) || !a.ready(t.Context()) || b.ready(t.Context()) || calls.Load() != 2 {
 		t.Fatal("the replicas did not make independent readiness decisions")
 	}

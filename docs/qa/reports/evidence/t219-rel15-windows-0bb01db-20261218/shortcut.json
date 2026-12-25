@@ -1,0 +1,10 @@
+{
+  "utc": "2026-12-18T14:47:13.9204331Z",
+  "menu": "Windows Start",
+  "name": "Tiding.lnk",
+  "browserVersion": "159.0.8154.108",
+  "shortcutUtc": "2026-12-17T21:55:11.5586204Z",
+  "launcher": "chrome_proxy.exe",
+  "arguments": "--profile-directory=Default --app-id=cdiohopijjblmeepjafkbcnjgenefjmg",
+  "linkSHA256": "94aa07ff4c06cfa8ea2de31719b363b851702f991d0844737f0f1b512f9bdc81"
+}
