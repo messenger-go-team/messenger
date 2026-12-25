@@ -114,6 +114,62 @@ def services_hash(text):
     return out
 
 
+def endpoint_alias_model(services):
+    # Compose 2.40.3 createEndpointSettings/getAliases uses the container
+    # name, service name and any aliases declared for that network. In the
+    # pinned release there are no custom container names, links or explicit
+    # IPAM/driver/priority settings. Do not silently generalize the guard
+    # to an arbitrary future endpoint model.
+    require(type(services) is dict and set(services) == set(DIGESTS),
+            "unexpected endpoint service model")
+    result = {}
+    for service, model in services.items():
+        require(model.get("container_name") in (None, "") and model.get("links") in (None, [])
+                and model.get("external_links") in (None, []),
+                f"{service}: unexpected endpoint declaration")
+        networks = model.get("networks")
+        require(type(networks) is dict and set(networks) == NETWORKS[service],
+                f"{service}: unexpected endpoint network declaration")
+        result[service] = {}
+        for net, config in networks.items():
+            require(config is None or (type(config) is dict and set(config) <= {"aliases"}),
+                    f"{service}: unexpected explicit endpoint options in release")
+            aliases = (config or {}).get("aliases", [])
+            require(type(aliases) is list and all(type(alias) is str and alias for alias in aliases),
+                    f"{service}: unexpected alias declaration")
+            result[service][net] = frozenset(aliases)
+    return result
+
+
+def inspect_endpoints(project, service, number, actual, network_ids, model):
+    expected = model[service]
+    require(type(actual) is dict and
+            {n: ep["NetworkID"] for n, ep in actual.items()} ==
+            {project + "_" + n: network_ids[n] for n in expected},
+            f"{service}: unexpected attached network")
+    for net, configured_aliases in expected.items():
+        endpoint = actual[project + "_" + net]
+        aliases = endpoint.get("Aliases")
+        required = {f"{project}-{service}-{number}", service} | configured_aliases
+        require(type(aliases) is list and all(type(alias) is str and alias for alias in aliases)
+                and set(aliases) == required, f"{service}: unexpected endpoint aliases")
+        # No manual static IP/IPAM links, driver/interface options or gateway
+        # priority are part of the accepted release. Docker API versions can
+        # omit defaults or represent them as empty/null fields. IPAddress,
+        # MAC, DNSNames and EndpointID are assigned runtime state, NOT pins.
+        ipam = endpoint.get("IPAMConfig")
+        require(ipam is None or (type(ipam) is dict and
+                set(ipam) <= {"IPv4Address", "IPv6Address", "LinkLocalIPs"} and
+                ipam.get("IPv4Address") in (None, "") and ipam.get("IPv6Address") in (None, "") and
+                ipam.get("LinkLocalIPs") in (None, [])),
+                f"{service}: unexpected explicit endpoint IPAM")
+        require(endpoint.get("Links") in (None, []) and endpoint.get("DriverOpts") in (None, {}),
+                f"{service}: unexpected endpoint links or driver options")
+        priority = endpoint.get("GwPriority", 0)
+        require(type(priority) is int and priority == 0,
+                f"{service}: unexpected endpoint gateway priority")
+
+
 def volume_hash(project, name, model):
     # Compose 2.40.3 VolumeHash fills in the default "local" driver before
     # SHA256(json.Marshal(VolumeConfig)). Our two named volumes have no opts.
@@ -311,10 +367,13 @@ def verify(args, run=fields):
     # Service hashes alone do not include top-level resource definitions.
     def resources(spec):
         cfg = json.loads(dc(spec, "config", "--no-interpolate", "--no-env-resolution", "--format", "json"))
-        return tuple(cfg[k] for k in ("name", "volumes", "networks"))
-    canonical_name, canonical_vols, canonical_nets = resources(configs["unified"])
-    live_app_name, live_app_vols, live_app_nets = resources(configs["base"])
-    old_name, old_vols, old_nets = resources(configs["old-pinned"])
+        return cfg["name"], cfg["volumes"], cfg["networks"], endpoint_alias_model(cfg["services"])
+    canonical_name, canonical_vols, canonical_nets, canonical_endpoints = resources(configs["unified"])
+    live_app_name, live_app_vols, live_app_nets, live_app_endpoints = resources(configs["base"])
+    old_name, old_vols, old_nets, old_endpoints = resources(configs["old-pinned"])
+    _, _, _, split_endpoints = resources(configs["old"])
+    require(canonical_endpoints == live_app_endpoints == old_endpoints == split_endpoints,
+            "unified endpoint alias definitions would change")
     # The previously deployed data Compose predates attachments. Its
     # PostgreSQL volume must match, not its complete set of declarations.
     require(canonical_name == live_app_name == old_name == project
@@ -378,10 +437,7 @@ def verify(args, run=fields):
         require((work, files, env_files, digest) ==
                 (str(spec[0].parent), ",".join(map(str, spec)), ",".join(map(str, labelled_env)),
                  hashes[layout][service]), f"{service}: inconsistent live Compose source or hash")
-        actual_networks = json.loads(networks)
-        require({n: x["NetworkID"] for n, x in actual_networks.items()} ==
-                {project + "_" + n: network_ids[n] for n in NETWORKS[service]},
-                f"{service}: unexpected attached network")
+        inspect_endpoints(project, service, number, json.loads(networks), network_ids, canonical_endpoints)
         expected_mount = []
         if service == "postgres":
             pg_id = cid

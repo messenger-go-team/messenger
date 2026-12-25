@@ -504,6 +504,44 @@ def run(args, work, project):
         fingerprint = test_preflight
         print("PASS: real drifted network hash and forged-label MTU refused before STOP; containers, network and edge unchanged", flush=True)
 
+        # Actual endpoint drift on the same live container and network.
+        # Use the internal Chat/Redis network, not the public edge route.
+        # All data is still synthetic and user messages have not been seeded.
+        chat_one = project + "-chat-1"
+        expected_aliases = json.loads(d("inspect", "--format", aliases_tpl, chat_one))
+        require(set(expected_aliases) == {chat_one, "chat"}, "fixture normal Compose aliases differ")
+        endpoint_fmt = '{{with index .NetworkSettings.Networks "' + network + '"}}' + (
+            '{{.NetworkID}} {{json .Aliases}} {{json .IPAMConfig}} '
+            '{{json .Links}} {{json .DriverOpts}} {{json .GwPriority}}{{end}}')
+        net_id = d("network", "inspect", "--format", "{{.Id}}", network)
+        priority_tpl = '{{(index .NetworkSettings.Networks "' + network + '").GwPriority}}'
+
+        def reconnect_endpoint(names, priority=0):
+            d("network", "disconnect", network, chat_one)
+            flags = [flag for alias in names for flag in ("--alias", alias)]
+            if priority:
+                flags += ["--gw-priority", str(priority)]
+            d("network", "connect", *flags, network, chat_one)
+            require(d("network", "inspect", "--format", "{{.Id}}", network) == net_id,
+                    "endpoint drift changed selected network")
+            require(set(json.loads(d("inspect", "--format", aliases_tpl, chat_one))) == set(names)
+                    and d("inspect", "--format", priority_tpl, chat_one) == str(priority),
+                    "fixture failed to create expected endpoint drift")
+
+        for names, priority, reason in (
+                (expected_aliases + ["chat-monitor"], 0, "chat: unexpected endpoint aliases"),
+                ([chat_one], 0, "chat: unexpected endpoint aliases"),
+                (expected_aliases, 7, "chat: unexpected endpoint gateway priority")):
+            reconnect_endpoint(names, priority)
+            before = d("inspect", "--format", endpoint_fmt, chat_one)
+            refuse_network(reason)
+            require(d("inspect", "--format", endpoint_fmt, chat_one) == before,
+                    "endpoint refusal changed actual endpoint settings")
+        reconnect_endpoint(expected_aliases)
+        require(check("split", fingerprint) == fingerprint, "endpoint negatives changed baseline resources")
+        peers = wait_ready()
+        print("PASS: real extra/missing endpoint aliases and gateway priority refused before STOP; network, containers and HTTPS edge unchanged", flush=True)
+
         # A separate, unmounted synthetic volume tests the same fail-closed
         # check used by the guard; never delete or remount either fixture
         # data volume to construct the negative control.

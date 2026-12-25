@@ -89,5 +89,81 @@ class ResourcesTest(unittest.TestCase):
                 "name": PROJECT + "_postgres_data", "driver_opts": {"type": "tmpfs"}})
 
 
+class EndpointResourcesTest(unittest.TestCase):
+    def model(self):
+        return {service: {"networks": {network: None for network in expected}}
+                for service, expected in VERIFY.NETWORKS.items()}
+
+    def fixture(self):
+        model = VERIFY.endpoint_alias_model(self.model())
+        ids = {"default": "d" * 64, NETWORK: "c" * 64}
+        container = PROJECT + "-chat-1"
+        actual = {PROJECT + "_" + name: {
+            "NetworkID": identity, "Aliases": [container, "chat"],
+            "IPAMConfig": None, "Links": None, "DriverOpts": None, "GwPriority": 0,
+            "IPAddress": "172.20.0.5", "EndpointID": "e" * 64,
+            "MacAddress": "02:42:ac:14:00:05", "DNSNames": [container, "chat", "transient-id"],
+        } for name, identity in ids.items()}
+        return model, ids, actual
+
+    def verify(self, model, ids, actual):
+        VERIFY.inspect_endpoints(PROJECT, "chat", "1", actual, ids, model)
+
+    def test_normal_alias_set_ignores_transient_dns_and_endpoint_identity(self):
+        model, ids, actual = self.fixture()
+        self.verify(model, ids, actual)
+        other = actual[PROJECT + "_" + NETWORK]
+        other.update(Aliases=["chat", PROJECT + "-chat-1"],
+                     IPAMConfig={}, DriverOpts={}, Links=[],
+                     IPAddress="10.10.13.8", MacAddress="02:42:0a:0a:0d:08",
+                     DNSNames=["other-transient-id"], EndpointID="f" * 64)
+        other.pop("GwPriority")
+        self.verify(model, ids, actual)
+
+    def test_additional_and_missing_aliases_are_rejected_on_either_network(self):
+        for net in ("default", NETWORK):
+            for aliases in (["chat", PROJECT + "-chat-1", "extra-monitor"], ["chat"], None):
+                model, ids, actual = self.fixture()
+                actual[PROJECT + "_" + net]["Aliases"] = aliases
+                with self.subTest(net=net, aliases=aliases), self.assertRaisesRegex(
+                        VERIFY.Refused, "unexpected endpoint aliases"):
+                    self.verify(model, ids, actual)
+
+    def test_explicit_compose_alias_belongs_only_to_its_declared_endpoint(self):
+        services = self.model()
+        services["chat"]["networks"][NETWORK] = {"aliases": ["chat-monitor"]}
+        _, ids, actual = self.fixture()
+        model = VERIFY.endpoint_alias_model(services)
+        actual[PROJECT + "_" + NETWORK]["Aliases"].append("chat-monitor")
+        self.verify(model, ids, actual)
+        actual[PROJECT + "_default"]["Aliases"].append("chat-monitor")
+        with self.assertRaisesRegex(VERIFY.Refused, "unexpected endpoint aliases"):
+            self.verify(model, ids, actual)
+
+    def test_explicit_endpoint_settings_cannot_be_hidden_by_unchanged_aliases(self):
+        for changed, expected in (
+                ({"IPAMConfig": {"IPv4Address": "172.20.0.5"}}, "endpoint IPAM"),
+                ({"IPAMConfig": {"LinkLocalIPs": ["169.254.1.1"]}}, "endpoint IPAM"),
+                ({"Links": ["postgres:db"]}, "endpoint links"),
+                ({"DriverOpts": {"com.docker.network.endpoint.ifname": "eth3"}}, "endpoint links"),
+                ({"GwPriority": 7}, "endpoint gateway priority")):
+            model, ids, actual = self.fixture()
+            actual[PROJECT + "_" + NETWORK].update(changed)
+            with self.subTest(changed=changed), self.assertRaisesRegex(VERIFY.Refused, expected):
+                self.verify(model, ids, actual)
+        model, ids, actual = self.fixture()
+        actual[PROJECT + "_" + NETWORK]["IPAMConfig"] = {
+            "IPv4Address": "", "IPv6Address": "", "LinkLocalIPs": []}
+        self.verify(model, ids, actual)
+
+    def test_do_not_silently_generalize_to_future_endpoint_models(self):
+        for cfg in ({"ipv4_address": "172.20.0.5"}, {"gw_priority": 3},
+                    {"driver_opts": {"com.docker.network.endpoint.ifname": "eth3"}}):
+            services = self.model()
+            services["chat"]["networks"][NETWORK] = cfg
+            with self.subTest(cfg=cfg), self.assertRaisesRegex(VERIFY.Refused, "endpoint options"):
+                VERIFY.endpoint_alias_model(services)
+
+
 if __name__ == "__main__":
     unittest.main()
