@@ -50,15 +50,27 @@ func (r *Repository) SearchUsers(ctx context.Context, prefix string) ([]auth.Use
 	}
 	return readSummaries(rows)
 }
-func (r *Repository) ListContacts(ctx context.Context, owner string) ([]auth.UserSummary, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT u.id,u.username,a.version FROM auth.contacts c
+func (r *Repository) ListContacts(ctx context.Context, owner string) ([]auth.Contact, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT u.id,u.username,a.version,c.origin FROM auth.contacts c
  JOIN auth.users u ON u.id=c.contact_id
  LEFT JOIN auth.user_avatars a ON a.user_id=u.id WHERE c.user_id=$1
  ORDER BY u.username_normalized COLLATE "C"`, owner)
 	if err != nil {
 		return nil, errors.New("list contacts failed")
 	}
-	return readSummaries(rows)
+	defer func() { _ = rows.Close() }()
+	contacts := make([]auth.Contact, 0)
+	for rows.Next() {
+		var contact auth.Contact
+		if err := rows.Scan(&contact.ID, &contact.Username, &contact.AvatarVersion, &contact.Origin); err != nil {
+			return nil, errors.New("list contacts failed")
+		}
+		contacts = append(contacts, contact)
+	}
+	if rows.Err() != nil {
+		return nil, errors.New("list contacts failed")
+	}
+	return contacts, nil
 }
 func readSummaries(rows *sql.Rows) ([]auth.UserSummary, error) {
 	defer func() { _ = rows.Close() }()
@@ -76,8 +88,15 @@ func readSummaries(rows *sql.Rows) ([]auth.UserSummary, error) {
 	return users, nil
 }
 func (r *Repository) AddContact(ctx context.Context, owner, contact string) error {
-	_, err := r.db.ExecContext(ctx, `INSERT INTO auth.contacts(user_id,contact_id) VALUES($1,$2)
- ON CONFLICT(user_id,contact_id) DO NOTHING`, owner, contact)
+	return r.upsertContact(ctx, owner, contact, auth.ContactManual)
+}
+
+// upsertContact is storage only. The future automatic path must authorize
+// and fence its write in the same transaction, not call this unguarded.
+func (r *Repository) upsertContact(ctx context.Context, owner, contact string, origin auth.ContactOrigin) error {
+	_, err := r.db.ExecContext(ctx, `INSERT INTO auth.contacts AS c (user_id,contact_id,origin) VALUES($1,$2,$3)
+ ON CONFLICT(user_id,contact_id) DO UPDATE SET origin=EXCLUDED.origin
+ WHERE c.origin='auto' AND EXCLUDED.origin='manual'`, owner, contact, origin)
 	if err == nil {
 		return nil
 	}

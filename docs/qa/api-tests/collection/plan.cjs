@@ -219,7 +219,12 @@ for (const n of [1, 2])
     204,
   );
 a("CONTACT-LIST-A", "/contacts", "get", "/contacts", 200, {
-  check: ({ b, e, f }) => e(b.contacts.map((c) => c.id)).deep.equal([f.bID]),
+  check: ({ b, e, f, res }) => {
+    e(Object.keys(b)).deep.equal(["contacts"]);
+    e(b.contacts.map((c) => c.id)).deep.equal([f.bID]);
+    e(b.contacts[0]).not.have.property("origin");
+    e(res.headers["cache-control"]).equal("private, no-store");
+  },
 });
 a("CONTACT-LIST-B", "/contacts", "get", "/contacts", 200, {
   auth: "b",
@@ -1182,6 +1187,24 @@ a("INTERNAL-USERNAME-404", exactUsername, "get", exactUsername + "?username=qa49
 a("INTERNAL-USERNAME-NOT-PUBLIC", exactUsername, "get", exactUsername + "?username=QA49_A", 404, {
   auth: "service",
   transport: true,
+});
+
+a("CONTACT-ORIGIN-MANUAL", "/contacts", "get", "/contacts?include_origin=true", 200, {
+  check: ({ b, e, f, res }) => {
+    e(b.origins_included).equal(true);
+    e(b.contacts.map((c) => [c.id, c.origin])).deep.equal([[f.cID, "manual"]]);
+    e(res.headers["cache-control"]).equal("private, no-store");
+  },
+});
+a("CONTACT-ORIGIN-EMPTY", "/contacts", "get", "/contacts?include_origin=true", 200, {
+  auth: "b",
+  check: ({ b, e, res }) => {
+    e(b).deep.equal({ contacts: [], origins_included: true });
+    e(res.headers["cache-control"]).equal("private, no-store");
+  },
+});
+a("CONTACT-ORIGIN-REPEAT", "/contacts", "get", "/contacts?include_origin=true&include_origin=true", 422, {
+  check: ({ b, e }) => e(b.details[0].field).equal("include_origin"),
 });
 
 module.exports = { cases };

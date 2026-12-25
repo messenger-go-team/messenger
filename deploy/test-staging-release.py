@@ -463,6 +463,10 @@ http {{
                 VALUES ('{chat_id}','{probe_user}','member',3,5),
                        ('{chat_id}','{peer_id}','member',2,4);
             """)
+            sql(f"""
+                INSERT INTO auth.contacts(user_id,contact_id,created_at)
+                VALUES ('{probe_user}','{peer_id}','2026-01-02T03:04:05Z');
+            """)
             assert sql("SELECT version,dirty FROM public.history_schema_migrations") == "2|f"
             run("docker", "exec", edge, "wget", "-qO", "/dev/null", "http://history:8080/readyz")
             assert association()[0] == 404
@@ -678,7 +682,30 @@ http {{
             public_cursors = {probe_user: (2, 6), peer_id: (1, 4)}
             assert_receipts(public_cursors)
 
+            def assert_contacts(expect_origin, access_token):
+                for opt_in in (False, True):
+                    suffix = "?include_origin=true" if opt_in else ""
+                    request = urllib.request.Request(origin + "/contacts" + suffix,
+                        headers={"Authorization": f"Bearer {access_token}"})
+                    with urllib.request.urlopen(request, context=context, timeout=5) as response:
+                        assert response.status == 200
+                        assert response.headers["Cache-Control"] == ("private, no-store" if expect_origin else "no-store")
+                        body = json.load(response)
+                    assert ("origins_included" in body) == (opt_in and expect_origin)
+                    assert len(body["contacts"]) == 1
+                    contact, = body["contacts"]
+                    assert contact["id"] == peer_id
+                    if opt_in and expect_origin:
+                        assert body["origins_included"] is True and contact["origin"] == "manual"
+                    else:
+                        assert "origin" not in contact
+
+            assert_contacts(True, token)
+
             def assert_migrated_data():
+                assert sql("SELECT version,dirty FROM public.auth_schema_migrations") == "4|f"
+                assert sql(f"""SELECT origin, created_at = '2026-01-02T03:04:05Z'
+                    FROM auth.contacts WHERE user_id = '{probe_user}' AND contact_id = '{peer_id}'""") == "manual|t"
                 assert out(*compose, "ps", "-q", "postgres") == db_container
                 assert sql("SELECT version,dirty FROM public.history_schema_migrations") == f"{HISTORY_CURRENT_VERSION}|f"
                 assert sql(f"SELECT count(*) FROM history.chat_participants WHERE chat_id='{chat_id}'") == "2"
@@ -707,7 +734,8 @@ http {{
                 with error:
                     assert error.code == 404, error
             assert_migrated_data()
-            print(f"PASS: rollback to v2 binaries preserves readiness, v{HISTORY_CURRENT_VERSION} schema and public cursors", flush=True)
+            assert_contacts(False, token)
+            print(f"PASS: rollback to v2 binaries preserves readiness, v{HISTORY_CURRENT_VERSION} schema, contacts and public cursors", flush=True)
 
             # Model a saved snapshot from the old CD: its hash has no replica-count
             # file. A failed first dual release must keep this marker usable.
@@ -760,7 +788,7 @@ os.execv(probe, [probe, *sys.argv[1:]])
             assert sql("SELECT version,dirty FROM public.history_schema_migrations") == f"{HISTORY_UPGRADE_FIXTURE_VERSION}|f"
             v5_output = deploy(A, a, 0)
             assert ("applying migrations before switching services "
-                    f"(3:false,{HISTORY_UPGRADE_FIXTURE_VERSION}:false)") in v5_output
+                    f"(4:false,{HISTORY_UPGRADE_FIXTURE_VERSION}:false)") in v5_output
             assert_migrated_data()
             assert_receipts(public_cursors)
             print(f"PASS: existing clean History v{HISTORY_UPGRADE_FIXTURE_VERSION} "

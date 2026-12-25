@@ -10,7 +10,7 @@ import (
 type directoryStub struct {
 	get    func(context.Context, string) (User, error)
 	search func(context.Context, string) ([]UserSummary, error)
-	list   func(context.Context, string) ([]UserSummary, error)
+	list   func(context.Context, string) ([]Contact, error)
 	add    func(context.Context, string, string) error
 	remove func(context.Context, string, string) error
 }
@@ -22,7 +22,7 @@ func (r directoryStub) GetUser(c context.Context, id string) (User, error) { ret
 func (r directoryStub) SearchUsers(c context.Context, p string) ([]UserSummary, error) {
 	return r.search(c, p)
 }
-func (r directoryStub) ListContacts(c context.Context, id string) ([]UserSummary, error) {
+func (r directoryStub) ListContacts(c context.Context, id string) ([]Contact, error) {
 	return r.list(c, id)
 }
 func (r directoryStub) AddContact(c context.Context, a, b string) error    { return r.add(c, a, b) }
@@ -45,7 +45,7 @@ func TestDirectoryValidationAndOwnership(t *testing.T) {
 			return User{ID: owner, Username: "Alice_1"}, nil
 		},
 		search: func(_ context.Context, p string) ([]UserSummary, error) { seenPrefix = p; return []UserSummary{}, nil },
-		list:   func(_ context.Context, id string) ([]UserSummary, error) { seenOwner = id; return []UserSummary{}, nil },
+		list:   func(_ context.Context, id string) ([]Contact, error) { seenOwner = id; return []Contact{}, nil },
 		add:    func(_ context.Context, a, b string) error { seenOwner, seenContact = a, b; return nil },
 		remove: func(_ context.Context, a, b string) error { seenOwner, seenContact = a, b; return nil },
 	}
