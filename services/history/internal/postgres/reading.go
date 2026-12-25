@@ -154,6 +154,9 @@ func scanHistoryMessage(scan func(...any) error, prefix ...any) (reading.Message
 func (r *Repository) MarkRead(ctx context.Context, chat, user string, seq int64) error {
 	// Legacy REST rejected integers outside the protocol range before looking
 	// at the chat. The guarded fleet instead classifies them after membership.
+	// Use a fleet-wide priority here, irrespective of chat type: otherwise a
+	// non-member could distinguish a group from a personal chat by its error.
+	// The range-only rule for legacy groups applies after authorization below.
 	// Mode cannot switch while serving requests in a supported rollout.
 	if !receiptSeqInRange(seq) {
 		guarded, err := messageFrameMode(ctx, r.DB)

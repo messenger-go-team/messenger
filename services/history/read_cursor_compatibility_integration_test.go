@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"net/http"
 	"testing"
@@ -33,9 +34,9 @@ func TestReadCursorModeCompatibility(t *testing.T) {
 			group := messageChat(t, f.db, 3, userA, userB)
 			// A historical technical group has chat_members but no group kind.
 			groupExec(t, f.db, "UPDATE history.chats SET type='group' WHERE id=$1", group)
-			post := func(t *testing.T, chat, user, seq string, want int) {
+			post := func(t *testing.T, chat, user, seq string, want int) []byte {
 				t.Helper()
-				f.request(t, http.MethodPost, "/chats/"+chat+"/read", user, fmt.Sprintf("{\"seq\":%s}", seq), want)
+				return f.request(t, http.MethodPost, "/chats/"+chat+"/read", user, fmt.Sprintf("{\"seq\":%s}", seq), want)
 			}
 
 			t.Run("error-priority", func(t *testing.T) {
@@ -45,11 +46,25 @@ func TestReadCursorModeCompatibility(t *testing.T) {
 				}
 				for _, seq := range []string{"-1", "9007199254740992", "9223372036854775808", "-9223372036854775809"} {
 					t.Run(seq, func(t *testing.T) {
-						post(t, personal, userB, seq, http.StatusUnprocessableEntity)
-						post(t, personal, userC, seq, outsider)
-						post(t, group, userC, seq, outsider)
-						post(t, missing, userB, seq, absent)
+						invalid := post(t, personal, userB, seq, http.StatusUnprocessableEntity)
+						groupInvalid := post(t, group, userB, seq, http.StatusUnprocessableEntity)
+						personalDenied := post(t, personal, userC, seq, outsider)
+						groupDenied := post(t, group, userC, seq, outsider)
+						notFound := post(t, missing, userC, seq, absent)
 						post(t, personal, "", seq, http.StatusUnauthorized)
+						// A numeric error must not disclose the type of another
+						// user's chat. Both statuses and complete bodies agree.
+						if !bytes.Equal(invalid, groupInvalid) || !bytes.Equal(personalDenied, groupDenied) {
+							t.Fatal("numeric rejection disclosed chat type")
+						}
+						if mode.guarded {
+							if !bytes.Equal(personalDenied, post(t, personal, userC, "0", http.StatusForbidden)) ||
+								!bytes.Equal(notFound, post(t, missing, userC, "0", http.StatusNotFound)) {
+								t.Fatal("numeric rejection changed the usual access error")
+							}
+						} else if !bytes.Equal(invalid, personalDenied) || !bytes.Equal(invalid, notFound) {
+							t.Fatal("legacy numeric rejection disclosed access or existence")
+						}
 					})
 				}
 				// For syntax errors and out-of-chat values, the old precedence
