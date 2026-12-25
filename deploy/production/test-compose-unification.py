@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import socket
 import ssl
 import struct
@@ -21,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 import uuid
 
 HERE = Path(__file__).resolve().parent
@@ -112,7 +114,16 @@ def run(args, work, project):
     release = work / "release-source"
     base = release / "deploy/production/compose.yaml"
     legacy = work / "data-source" / "compose.yaml"
-    overlay = HERE / "compose.unify-0bb01db.yaml"
+    # Same protected path requirements as the real #287 runtime.
+    config = work / "config-source" / "deploy"
+    target_prod = config / "production"
+    target_prod.mkdir(parents=True)
+    (config / "backup").mkdir()
+    guard_script = target_prod / "verify-compose-unification.py"
+    overlay = target_prod / "compose.unify-0bb01db.yaml"
+    for filename in (guard_script, overlay):
+        shutil.copyfile(HERE / filename.name, filename)
+    shutil.copyfile(REPO / "deploy/backup/active_config.py", config / "backup/active_config.py")
     envfile = work / "secrets.env"
     images = work / "images.env"
     bare = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "LC_ALL": "C",
@@ -125,7 +136,7 @@ def run(args, work, project):
         result = subprocess.run(command, env=env, input=data, capture_output=True, timeout=timeout)
         if result.returncode != allowed:
             # Only the read-only guard emits predefined, secret-free diagnostics.
-            reason = result.stderr.decode().strip() if len(command) > 2 and command[2] == str(HERE / "verify-compose-unification.py") else ""
+            reason = result.stderr.decode().strip() if len(command) > 2 and command[2] == str(guard_script) else ""
             raise RuntimeError(f"fixture command failed: {Path(command[0]).name} exit {result.returncode} {reason}")
         return result.stdout.decode().strip() if not no_err else result.stderr.decode().strip()
 
@@ -144,16 +155,46 @@ def run(args, work, project):
             cmd += ["-f", str(f)]
         return call(cmd + list(a), env=env)
 
-    def check(phase, fingerprint=None, *, fail=None):
-        cmd = [sys.executable, "-B", str(HERE / "verify-compose-unification.py"), phase,
+    def check(phase, fingerprint=None, *, fail=None, legacy_file=None, fixture_sha=None):
+        cmd = [sys.executable, "-B", str(guard_script), phase,
                "--project", project, "--socket", "/var/run/docker.sock", "--compose-bin", str(args.compose),
-               "--legacy-sha", legacy_sha, "--legacy-file", str(legacy), "--release-source", str(release),
+               "--legacy-sha", fixture_sha or legacy_sha, "--legacy-file", str(legacy_file or legacy),
+               "--release-source", str(release),
                "--secrets", str(envfile), "--images", str(images)]
         if fingerprint is not None:
             cmd.extend(("--expect-resources", fingerprint))
         out = call(cmd, allowed=int(fail is not None), no_err=fail is not None)
         require(fail is None or fail in out, "negative control refused for the wrong reason")
         return out
+
+    def backup_compose_check(unified):
+        # Exercise the unchanged #287 reader with the real live labels and
+        # exact ordered Compose files; only the disposable project name differs.
+        rows = {name: [SimpleNamespace(id=cid) for cid in d(
+            "ps", "-q", "--no-trunc", "--filter", "label=com.docker.compose.project=" + project,
+            "--filter", "label=com.docker.compose.service=" + name).splitlines()] for name in verify.DIGESTS}
+
+        def read(argv, _deadline):
+            if argv[len(docker)] == "compose":
+                argv = [str(args.compose), *argv[len(docker) + 1:]]
+            return call(argv).encode()
+
+        backup = verify.active_config
+        previous = backup.PROJECT
+        backup.PROJECT = project
+        try:
+            try:
+                sums, working_dir = backup.compose_sums(tuple(docker), rows, time.monotonic_ns()+60_000_000_000,
+                                                        run=read)
+            except backup.ConfigError as exc:
+                require(not unified and "disagree on main Compose file" in str(exc),
+                        "the unchanged backup Compose verifier unexpectedly rejected the layout")
+            else:
+                require(unified and working_dir == base.parent and sums == {
+                    "compose/01.yaml": verify.checksum(base), "compose/02.yaml": verify.checksum(overlay)},
+                    "the unchanged backup Compose verifier did not attest the same layout")
+        finally:
+            backup.PROJECT = previous
 
     def wait_ready():
         addrs = {}
@@ -218,7 +259,10 @@ def run(args, work, project):
     old = base.read_text().replace("postgres:18-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411",
                                    legacy_tag)
     old = re.sub(r"(?m)^(  (?:postgres|redis):\n    image: [^\n]+\n)    logging: \*production-logging\n", r"\1    logging:\n      driver: json-file\n", old)
-    require(legacy_tag in old, "fixture did not model legacy PostgreSQL tag")
+    # The old data Compose was created before attachment storage existed.
+    old = old.replace("    volumes:\n      - attachments_data:/var/lib/messenger/attachments\n", "")
+    old = old.replace("  attachments_data:\n", "")
+    require(legacy_tag in old and "attachments_data" not in old, "fixture did not model the old data source")
     legacy.parent.mkdir()
     legacy.write_text(old)
     legacy_sha = verify.checksum(legacy)
@@ -252,8 +296,18 @@ def run(args, work, project):
         peers = wait_ready()
         fingerprint = check("split")
         require(verify.SHA.fullmatch(fingerprint), "missing initial fixture fingerprint")
+        backup_compose_check(unified=False)
 
         unchanged = d("ps", "-aq", "--no-trunc", "--filter", "label=com.docker.compose.project=" + project)
+        plain = json.loads(dc("split-app", "config", "--format", "json"))["services"]
+        canonical = json.loads(dc("unified", "config", "--format", "json"))["services"]
+        require(plain["postgres"]["image"] != canonical["postgres"]["image"]
+                and plain["redis"]["logging"] != canonical["redis"]["logging"],
+                "the old one-file helper should not be used for maintenance")
+        reviewed = overlay.read_text()
+        overlay.write_text(reviewed.replace("  postgres:\n", '  postgres:\n    restart: "no"\n'))
+        check("split", fail="unexpected unification override digest")
+        overlay.write_text(reviewed)
         original = images.read_text()
         images.write_text(original.replace(apps["AUTH_IMAGE"], apps["CHAT_IMAGE"], 1))
         check("split", fail="canonical image references differ")
@@ -261,9 +315,34 @@ def run(args, work, project):
         legacy.write_text(old.replace("postgres_data:", "wrong_data:"))
         check("split", fail="unexpected legacy Compose source digest")
         legacy.write_text(old)
+        legacy.write_text(old.replace("  postgres_data:\n", "  postgres_data:\n    name: " + project + "_wrong\n"))
+        check("split", fail="volume or network definitions would change", fixture_sha=verify.checksum(legacy))
+        legacy.write_text(old)
+        alias = work / "legacy-link"
+        alias.symlink_to(legacy.parent)
+        check("split", fail="path ownership or mode is unsafe", legacy_file=alias / legacy.name)
+        unsafe = work / "unsafe-legacy"
+        unsafe.mkdir(mode=0o700)
+        (unsafe / legacy.name).write_text(old)
+        unsafe.chmod(0o777)
+        try:
+            check("split", fail="path ownership or mode is unsafe", legacy_file=unsafe / legacy.name)
+        finally:
+            unsafe.chmod(0o700)
+
+        extra = project + "_unplanned"
+        d("network", "create", extra)
+        try:
+            d("network", "connect", extra, project + "-auth-1")
+            try:
+                check("split", fail="unexpected attached network")
+            finally:
+                d("network", "disconnect", extra, project + "-auth-1")
+        finally:
+            d("network", "rm", extra)
         require(d("ps", "-aq", "--no-trunc", "--filter", "label=com.docker.compose.project=" + project) == unchanged,
                 "negative checks changed test containers")
-        print("PASS: rejected stale layout/wrong image before any replacement", flush=True)
+        print("PASS: rejected changed source/override, wrong image/volume, unsafe path and foreign network", flush=True)
 
         # The exact outer image is independent of the test Compose project.
         # Only the test route targets Docker DNS instead of host loopback.
@@ -354,18 +433,34 @@ def run(args, work, project):
         peers = up("unified", "unified", recreate=True)
         require(check("unified", fingerprint) == fingerprint, "canonical resources changed")
         check("unified", "0" * 64, fail="original volumes or networks did not survive")
+        backup_compose_check(unified=True)
         smoke("unified", peers)
         print("PASS: unified provenance, same volumes/networks, original data and HTTPS/WSS", flush=True)
 
         stop()
         peers = up("rolled-data", "split-app", recreate=True)
         require(check("rollback", fingerprint) == fingerprint, "rollback resources changed")
+        backup_compose_check(unified=False)
         smoke("rollback", peers)
         messages = json.loads(http("GET", f"/chats/{chat}/messages", 200, tokens[1]))["messages"]
         require(any(m["id"] == first and m["body"] == "443_split" for m in messages), "original message lost")
         require(d("inspect", "--format", "{{.Id}} {{.State.StartedAt}}", edge) == outer_id,
                 "outer edge was recreated")
         print("PASS: split rollback uses pinned image and original data; external edge was not replaced", flush=True)
+
+        # A retry starts from the attested rollback variant, not the initial split.
+        require(check("rollback", fingerprint) == fingerprint, "cannot attest rollback before retry")
+        check("split", fail="inconsistent live Compose source or hash")
+        stop()
+        peers = up("unified", "unified", recreate=True)
+        require(check("unified", fingerprint) == fingerprint, "retry changed original resources")
+        backup_compose_check(unified=True)
+        smoke("retry", peers)
+        messages = json.loads(http("GET", f"/chats/{chat}/messages", 200, tokens[1]))["messages"]
+        require(any(m["id"] == first and m["body"] == "443_split" for m in messages), "original message lost on retry")
+        require(d("inspect", "--format", "{{.Id}} {{.State.StartedAt}}", edge) == outer_id,
+                "retry recreated the outer edge")
+        print("PASS: retry after attested rollback, same data and both Chat replicas", flush=True)
     finally:
         # Cleanup only the unique synthetic project and separately named edge.
         ids = d("ps", "-aq", "--no-trunc", "--filter", "label=com.docker.compose.project=" + project).splitlines()
@@ -396,7 +491,7 @@ def main():
     args.backend = args.backend.resolve(strict=True)
     args.web = args.web.resolve(strict=True)
     require(os.geteuid() and Path.home().name != "messenger-production", "never run the fixture as root or production")
-    with tempfile.TemporaryDirectory(prefix="messenger443-") as directory:
+    with tempfile.TemporaryDirectory(prefix=".messenger443-", dir=Path.home()) as directory:
         run(args, Path(directory), "messenger443-" + secrets.token_hex(6))
 
 

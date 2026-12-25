@@ -10,8 +10,12 @@ import stat
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).absolute().parent.parent / "backup"))
+import active_config  # noqa: E402
+
 REVISION = "0bb01db2306223b0479f33ef9502f599d989fdff"
 LEGACY_SHA = "e669213f7b4006214f64ea4ec7af5d166952cedd1e08ea2f9674742eb2d2d423"
+OVERLAY_SHA = "e0f56f1969ef41d7c6a310fc8f4153723aee05e52c9220566eeaa6540338967f"
 SOURCE_SHA = {
     "deploy/production/compose.yaml": "6817f40e25be47cf1e620f82cae7025ca8caa6429cfa944216bf90e813c196f2",
     "deploy/production/nginx.conf": "4402812783fee9b438f4113371ac32757379480b5a9d605de8f6bb79170fe75f",
@@ -65,10 +69,16 @@ def checksum(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
+def trusted(path, *, directory=False, private=False):
+    # Use the same path rules as #287. Do NOT resolve symlinks away before
+    # verifying ownership and mode of the file and every ancestor.
+    path = active_config.path_value(str(path.absolute()))
+    active_config.protected(path, owners={0, os.geteuid()}, directory=directory, private=private)
+    return path
+
+
 def stamp(path):
-    st = path.stat(follow_symlinks=False)
-    require(stat.S_ISREG(st.st_mode) and not st.st_mode & 0o022 and st.st_uid in (0, os.geteuid()),
-            "config or metadata file is not a trusted regular file")
+    st = trusted(path).lstat()
     return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
 
 
@@ -93,11 +103,11 @@ def services_hash(text):
 
 def verify(args, run=fields):
     project = args.project
-    source = args.release_source.resolve(strict=True)
-    old = args.legacy_file.resolve(strict=True)
-    secrets = args.secrets.resolve(strict=True)
-    images = args.images.resolve(strict=True)
-    overlay = Path(__file__).with_name("compose.unify-0bb01db.yaml").resolve(strict=True)
+    source = trusted(args.release_source, directory=True)
+    old = trusted(args.legacy_file)
+    secrets = trusted(args.secrets, private=True)
+    images = trusted(args.images)
+    overlay = trusted(Path(__file__).with_name("compose.unify-0bb01db.yaml"))
     base = source / "deploy/production/compose.yaml"
     main = source / "deploy/production/nginx.conf"
     snippets = source / "deploy/nginx/snippets"
@@ -106,7 +116,6 @@ def verify(args, run=fields):
             "unsupported comma in a Compose provenance path")
     require(project == PROD or re.fullmatch(r"messenger443-[a-f0-9]{12}", project), "unexpected project name")
     require(not args.legacy_sha or project != PROD, "production legacy source digest cannot be overridden")
-    require(stat.S_IMODE(secrets.stat().st_mode) & 0o077 == 0, "secrets file permissions must be private")
     tracked = tuple(source / p for p in SOURCE_SHA) + (old, secrets, images, overlay)
     before = {p: stamp(p) for p in tracked}
     require({p.name for p in snippets.iterdir()} ==
@@ -115,6 +124,14 @@ def verify(args, run=fields):
     for item, digest in SOURCE_SHA.items():
         require(checksum(source / item) == digest, "release Compose or ingress source differs from 0bb01db")
     require(checksum(old) == (args.legacy_sha or LEGACY_SHA), "unexpected legacy Compose source digest")
+    require(checksum(overlay) == OVERLAY_SHA, "unexpected unification override digest")
+
+    for path in (base, overlay):
+        data = active_config.private_bytes(path, owners={0, os.geteuid()}, limit=active_config.MAX_FILE)
+        require(not active_config.UNSUPPORTED_COMPOSE.search(data) and all(
+                    key.decode("ascii") in active_config.APPROVED_INTERPOLATIONS
+                    for key in active_config.INTERPOLATION.findall(data)),
+                "canonical Compose would fail backup source verification")
 
     # A fixture can use its own local daemon; production must use this account's private daemon.
     socket = args.socket or Path(f"/run/user/{os.getuid()}/docker.sock")
@@ -154,7 +171,16 @@ def verify(args, run=fields):
     def resources(spec):
         cfg = json.loads(dc(spec, "config", "--no-interpolate", "--no-env-resolution", "--format", "json"))
         return tuple(cfg[k] for k in ("name", "volumes", "networks"))
-    require(resources(configs["unified"]) == resources(configs["old-pinned"]),
+    canonical_name, canonical_vols, canonical_nets = resources(configs["unified"])
+    live_app_name, live_app_vols, live_app_nets = resources(configs["base"])
+    old_name, old_vols, old_nets = resources(configs["old-pinned"])
+    # The previously deployed data Compose predates attachments. Its
+    # PostgreSQL volume must match, not its complete set of declarations.
+    require(canonical_name == live_app_name == old_name == project
+            and canonical_nets == live_app_nets == old_nets
+            and canonical_vols == live_app_vols
+            and set(canonical_vols) == {"postgres_data", "attachments_data"}
+            and old_vols == {"postgres_data": canonical_vols["postgres_data"]},
             "unified volume or network definitions would change")
     refs = dict(REFS)
     if project != PROD:
@@ -273,7 +299,7 @@ def main():
         actual = verify(args)
         require(not args.expect_resources or args.expect_resources == actual,
                 "original volumes or networks did not survive")
-    except Refused as e:
+    except (Refused, active_config.ConfigError) as e:
         sys.exit(f"Compose unification: {e}")
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         sys.exit("Compose unification: state could not be verified")
