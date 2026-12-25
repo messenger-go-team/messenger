@@ -61,7 +61,8 @@ READY_ENDPOINTS = (("auth", "1"), ("history", "1"), ("chat", "1"), ("chat", "2")
 CONTAINER_FIELDS = [
     "{{.Id}}", "{{.Name}}", "{{.Image}}", "{{.State.Status}}", "{{.State.Running}}",
     "{{.State.Paused}}", "{{.State.Restarting}}",
-    "{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}",
+    # Compound Docker templates may use a map with no Health key.
+    '{{with index .State "Health"}}{{index . "Status"}}{{else}}none{{end}}',
     "{{.State.StartedAt}}", "{{.RestartCount}}", "{{json .Mounts}}",
     "{{json .NetworkSettings.Networks}}", "{{json .HostConfig.PortBindings}}",
     "{{json .HostConfig.LogConfig}}",

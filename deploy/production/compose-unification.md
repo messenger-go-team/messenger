@@ -131,7 +131,7 @@ running_generation() {
   [[ "${#ids[@]}" == 7 ]] || return 1
   for id in "${ids[@]}"; do [[ "$id" =~ ^[0-9a-f]{64}$ ]] || return 1; done
   clean_docker inspect --type container --format \
-    '{{.Id}} {{.State.Status}} {{.State.Running}} {{.State.Paused}} {{.State.Restarting}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{.State.StartedAt}} {{.RestartCount}}' "${ids[@]}" |
+    '{{.Id}} {{.State.Status}} {{.State.Running}} {{.State.Paused}} {{.State.Restarting}} {{with index .State "Health"}}{{index . "Status"}}{{else}}none{{end}} {{.State.StartedAt}} {{.RestartCount}}' "${ids[@]}" |
     LC_ALL=C awk '$2!="running" || $3!="true" || $4!="false" || $5!="false" ||
       ($6!="none" && $6!="healthy") {exit 1} {print} END {if (NR!=7) exit 1}' |
     LC_ALL=C sort | sha256sum | cut -d' ' -f1
