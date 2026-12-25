@@ -1,6 +1,7 @@
 """Read-only proof of the split or unified Compose layout for #443."""
 import argparse
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -111,6 +112,89 @@ def services_hash(text):
         out[parts[0]] = parts[1]
     require(set(out) == set(DIGESTS), "expected exactly six Compose services")
     return out
+
+
+def volume_hash(project, name, model):
+    # Compose 2.40.3 VolumeHash fills in the default "local" driver before
+    # SHA256(json.Marshal(VolumeConfig)). Our two named volumes have no opts.
+    expected = {"name": project + "_" + name, "driver": "local"}
+    require(name in {"postgres_data", "attachments_data"} and
+            model in ({"name": expected["name"]}, expected),
+            "unexpected canonical volume declaration")
+    return hashlib.sha256(json.dumps(expected, separators=(",", ":")).encode("ascii")).hexdigest()
+
+
+def inspect_volume(command, project, name, model):
+    expected_hash = volume_hash(project, name, model)
+    raw = command("volume", "inspect", "--format",
+                  '{{.Name}}\t{{.Driver}}\t{{.CreatedAt}}\t{{.Mountpoint}}\t{{.Scope}}\t'
+                  '{{json .Labels}}\t{{json .Options}}', project + "_" + name)
+    cols = raw.split("\t")
+    require(len(cols) == 7 and cols[:2] == [project + "_" + name, "local"] and all(cols[2:4])
+            and cols[4] == "local", "unexpected existing data volume")
+    labels = json.loads(cols[5])
+    require(type(labels) is dict and labels.get(LABEL + "config-hash") == expected_hash,
+            "existing data volume config hash differs from Compose")
+    require(labels == {LABEL + "project": project, LABEL + "volume": name,
+                       LABEL + "config-hash": expected_hash, LABEL + "version": "2.40.3"},
+            "unexpected existing data volume provenance")
+    require(json.loads(cols[6]) in ({}, None), "existing data volume driver options differ")
+    return raw
+
+
+def network_hash(project, name, model):
+    # Compose 2.40.3 NetworkHash is SHA256(json.Marshal(NetworkConfig)).
+    # compose-go v2.9.1 marshals the empty IPAM struct even with omitempty.
+    # Limit the calculation to the two exact, simple network declarations
+    # of 0bb01db rather than attempting to emulate arbitrary Go structs.
+    expected = {"name": project + "_" + name, "ipam": {}}
+    if name == "chat-redis":
+        expected["internal"] = True
+    require(name in {"default", "chat-redis"} and model == expected,
+            "unexpected canonical network declaration")
+    return hashlib.sha256(json.dumps(expected, separators=(",", ":")).encode("ascii")).hexdigest()
+
+
+def inspect_network(command, project, name, model):
+    expected_hash = network_hash(project, name, model)
+    raw = command("network", "inspect", "--format",
+                  '{{.Id}}\t{{.Name}}\t{{.Driver}}\t{{.Scope}}\t{{.Internal}}\t'
+                  '{{.Attachable}}\t{{.Ingress}}\t{{.EnableIPv4}}\t{{.EnableIPv6}}\t'
+                  '{{json .Labels}}\t{{json .Options}}\t{{json .IPAM}}',
+                  project + "_" + name)
+    cols = raw.split("\t")
+    require(len(cols) == 12 and SHA.fullmatch(cols[0]) and
+            cols[1:9] == [project + "_" + name, "bridge", "local", str(name == "chat-redis").lower(),
+                          "false", "false", "true", "false"],
+            "unexpected existing project network")
+    labels = json.loads(cols[9])
+    require(type(labels) is dict and labels.get(LABEL + "config-hash") == expected_hash,
+            "existing project network config hash differs from Compose")
+    require(labels == {LABEL + "project": project, LABEL + "network": name,
+                       LABEL + "config-hash": expected_hash, LABEL + "version": "2.40.3"},
+            "unexpected existing project network provenance")
+    require(json.loads(cols[10]) in ({}, None), "existing project network driver options differ")
+    ipam = json.loads(cols[11])
+    # The canonical config has no IPAM settings. Docker chooses a single
+    # IPv4 subnet/gateway dynamically. Do not compare it to an empty
+    # Compose struct or hardcode the automatically allocated address.
+    require(type(ipam) is dict and set(ipam) == {"Driver", "Options", "Config"}
+            and ipam["Driver"] == "default" and ipam["Options"] in ({}, None)
+            and type(ipam["Config"]) is list and len(ipam["Config"]) == 1,
+            "existing project network IPAM differs")
+    pool = ipam["Config"][0]
+    require(type(pool) is dict and {"Subnet", "IPRange", "Gateway"} <= set(pool)
+            and set(pool) <= {"Subnet", "IPRange", "Gateway", "AuxiliaryAddresses"}
+            and pool["IPRange"] == "" and pool.get("AuxiliaryAddresses") in (None, {}),
+            "existing project network IPAM pool differs")
+    try:
+        subnet = ipaddress.IPv4Network(pool["Subnet"])
+        gateway = ipaddress.IPv4Address(pool["Gateway"])
+        require(gateway in subnet and gateway not in (subnet.network_address, subnet.broadcast_address),
+                "existing project network IPAM gateway differs")
+    except (ValueError, TypeError):
+        raise Refused("existing project network IPAM is not ordinary IPv4") from None
+    return cols[0], raw
 
 
 def ingress_bytes(command, cid):
@@ -244,28 +328,13 @@ def verify(args, run=fields):
         if service in ("auth", "history", "chat"):
             require(image[2:] == [REVISION], f"{service}: unexpected OCI revision")
 
-    volume_ids = {}
-    for name in ("postgres_data", "attachments_data"):
-        vol = project + "_" + name
-        raw = command("volume", "inspect", "--format",
-                      '{{.Name}}\t{{.Driver}}\t{{.CreatedAt}}\t{{.Mountpoint}}\t{{.Scope}}\t'
-                      '{{index .Labels "com.docker.compose.project"}}\t{{index .Labels "com.docker.compose.volume"}}', vol)
-        cols = raw.split("\t")
-        require(len(cols) == 7 and cols[:2] == [vol, "local"] and all(cols[2:4])
-                and cols[4:] == ["local", project, name], "unexpected existing data volume")
-        volume_ids[vol] = raw
+    volume_ids = {name: inspect_volume(command, project, name, model)
+                  for name, model in canonical_vols.items()}
 
-    network_ids = {}
-    for name in ("default", "chat-redis"):
-        raw = command("network", "inspect", "--format",
-                      '{{.Id}}\t{{.Name}}\t{{.Driver}}\t{{.Internal}}\t'
-                      '{{index .Labels "com.docker.compose.project"}}\t{{index .Labels "com.docker.compose.network"}}',
-                      project + "_" + name)
-        cols = raw.split("\t")
-        require(len(cols) == 6 and SHA.fullmatch(cols[0]) and
-                cols[1:] == [project + "_" + name, "bridge", str(name == "chat-redis").lower(), project, name],
-                "unexpected existing project network")
-        network_ids[name] = cols[0]
+    require(set(canonical_nets) == {"default", "chat-redis"}, "unexpected canonical networks")
+    network_snapshot = {name: inspect_network(command, project, name, model)
+                        for name, model in canonical_nets.items()}
+    network_ids = {name: identity for name, (identity, _raw) in network_snapshot.items()}
 
     expected = {(service, str(i)) for service in DIGESTS for i in range(1, 3 if service == "chat" else 2)}
     def ids_now():
@@ -329,7 +398,13 @@ def verify(args, run=fields):
     require(ids_now() == ids and command("inspect", "--type", "container", "--format", INSPECT, *ids) == snapshot and
             {p: stamp(p) for p in tracked} == before, "live snapshot drifted during verification")
     ingress_bytes(command, inner_id)
-    return hashlib.sha256(json.dumps((volume_ids, network_ids), sort_keys=True).encode()).hexdigest()
+    require({name: inspect_volume(command, project, name, model)
+             for name, model in canonical_vols.items()} == volume_ids,
+            "live volume snapshot drifted during verification")
+    require({name: inspect_network(command, project, name, model)
+             for name, model in canonical_nets.items()} == network_snapshot,
+            "live network snapshot drifted during verification")
+    return hashlib.sha256(json.dumps((volume_ids, network_snapshot), sort_keys=True).encode()).hexdigest()
 
 
 def main():

@@ -439,6 +439,105 @@ def run(args, work, project):
             finally:
                 conn.close()
 
+        # Reproduce Compose's network replacement condition on the disposable
+        # project after the edge works but BEFORE seeding data or accepting the
+        # resource fingerprint for the transition. No application image or
+        # container is changed to construct the negative control.
+        network = project + "_chat-redis"
+        model = json.loads(dc("unified", "config", "--format", "json"))["networks"]["chat-redis"]
+        correct_hash = verify.network_hash(project, "chat-redis", model)
+        labels = json.loads(d("network", "inspect", "--format", "{{json .Labels}}", network))
+        require(labels[verify.LABEL + "config-hash"] == correct_hash,
+                "calculated hash differs from actual Compose-created network")
+        members = json.loads(d("network", "inspect", "--format", "{{json .Containers}}", network))
+        aliases_tpl = '{{json (index .NetworkSettings.Networks "' + network + '").Aliases}}'
+        aliases = {cid: json.loads(d("inspect", "--format", aliases_tpl, cid)) for cid in members}
+        require(len(aliases) == 3, "expected Redis and both Chat peers")
+        net_fmt = '{{.Id}} {{json .Options}} {{json .IPAM}} {{json .Labels}}'
+        identities = d("ps", "-aq", "--no-trunc", "--filter", "label=com.docker.compose.project=" + project)
+        members_fmt = '{{.Id}} {{.State.Running}} {{.State.StartedAt}} {{json .Config.Labels}}'
+        original_generation = d("inspect", "--format", members_fmt, *identities.splitlines())
+        edge_route = verify.checksum(edge_root / "production-route.inc")
+        mtu = {"com.docker.network.driver.mtu": "1400"}
+
+        def rebuild_lab_network(hash_value, options):
+            for cid in aliases:
+                d("network", "disconnect", network, cid)
+            d("network", "rm", network)
+            args = ["network", "create", "--driver", "bridge", "--internal"]
+            args += [flag for key, value in (labels | {verify.LABEL + "config-hash": hash_value}).items()
+                     for flag in ("--label", key + "=" + value)]
+            args += [flag for key, value in options.items() for flag in ("--opt", key + "=" + value)]
+            d(*args, network)
+            for cid, names in aliases.items():
+                flags = [flag for name in (names or []) for flag in ("--alias", name)]
+                d("network", "connect", *flags, network, cid)
+
+        def refuse_network(expected_reason):
+            # The fixture has all original containers attached to the drifted
+            # network and has not run STOP. Guard must change none of them,
+            # the drifted network itself, edge activation or route.
+            before = d("network", "inspect", "--format", net_fmt, network)
+            require(d("inspect", "--format", members_fmt, *identities.splitlines()) == original_generation,
+                    "fixture network drift changed original container identity")
+            require(http("GET", "/app/", 200), "fixture public route is not active")
+            check("split", fail=expected_reason)
+            require(d("network", "inspect", "--format", net_fmt, network) == before
+                    and d("inspect", "--format", members_fmt, *identities.splitlines()) == original_generation
+                    and d("inspect", "--format", "{{.Id}} {{.State.StartedAt}}", edge) == outer_id
+                    and verify.checksum(edge_root / "production-route.inc") == edge_route
+                    and http("GET", "/app/", 200), "network refusal modified containers, network or route")
+
+        wrong_model = {"name": network, "driver_opts": mtu, "ipam": {}, "internal": True}
+        wrong_hash = hashlib.sha256(json.dumps(wrong_model, separators=(",", ":")).encode()).hexdigest()
+        rebuild_lab_network(wrong_hash, mtu)
+        refuse_network("existing project network config hash differs")
+        rebuild_lab_network(correct_hash, mtu)
+        refuse_network("existing project network driver options differ")
+        rebuild_lab_network(correct_hash, {})
+        peers = wait_ready()
+        # The intentionally replaced synthetic network is now the baseline,
+        # before any accepted user data. From here on its ID and all other
+        # resource identities must survive every forward/backward transition.
+        test_preflight = check("split")
+        require(test_preflight != fingerprint, "resource fingerprint ignored changed network identity")
+        fingerprint = test_preflight
+        print("PASS: real drifted network hash and forged-label MTU refused before STOP; containers, network and edge unchanged", flush=True)
+
+        # A separate, unmounted synthetic volume tests the same fail-closed
+        # check used by the guard; never delete or remount either fixture
+        # data volume to construct the negative control.
+        volume_project = "messenger443-" + secrets.token_hex(6)
+        volume_name = volume_project + "_postgres_data"
+        volume_model = {"name": volume_name}
+        volume_hash = verify.volume_hash(volume_project, "postgres_data", volume_model)
+        volume_label = {verify.LABEL + "project": volume_project, verify.LABEL + "volume": "postgres_data",
+                        verify.LABEL + "version": "2.40.3"}
+        for label_hash, opts, reason in (
+                ("0" * 64, {}, "data volume config hash differs"),
+                (volume_hash, {"type": "tmpfs", "device": "tmpfs", "o": "size=1m"},
+                 "data volume driver options differ")):
+            require(not d("volume", "ls", "-q", "--filter", "name=^" + volume_name + "$"),
+                    "negative volume already exists")
+            flags = [flag for key, value in (volume_label | {verify.LABEL + "config-hash": label_hash}).items()
+                     for flag in ("--label", key + "=" + value)]
+            flags += [flag for key, value in opts.items() for flag in ("--opt", key + "=" + value)]
+            d("volume", "create", *flags, volume_name)
+            try:
+                volume_fmt = '{{.Name}} {{.CreatedAt}} {{json .Labels}} {{json .Options}}'
+                before = d("volume", "inspect", "--format", volume_fmt, volume_name)
+                try:
+                    verify.inspect_volume(d, volume_project, "postgres_data", volume_model)
+                except verify.Refused as refused:
+                    require(reason in str(refused), "unexpected volume refusal")
+                else:
+                    raise RuntimeError("divergent volume must not be accepted")
+                require(d("volume", "inspect", "--format", volume_fmt, volume_name) == before,
+                        "volume refusal changed disposable volume")
+            finally:
+                d("volume", "rm", volume_name)
+        print("PASS: separate unmounted volume hash and forged-label driver options refused without replacing volume", flush=True)
+
         creds = [{"username": "fixture443_" + ident, "password": secrets.token_hex(16)} for ident in ("a", "b")]
         users = [json.loads(http("POST", "/auth/register", 201, value=c)) for c in creds]
         tokens = [json.loads(http("POST", "/auth/login", 200, value=c))["access_token"] for c in creds]
