@@ -1,0 +1,50 @@
+{
+  "utc": "2026-12-22T12:13:58.051Z",
+  "model": "OPPO CPH2801",
+  "client": "ru.tidingm.staging 0.1.4",
+  "status": "PASS",
+  "start": {
+    "run": 51045711538,
+    "job": 157604979812,
+    "at": "2026-12-22T11:28:30Z",
+    "deploymentId": 8756504360,
+    "atChecked": "2026-12-22T12:14:00.686Z",
+    "sha": "9c1db66af1b7dab20e9191d81fe1f90ecc8fa496"
+  },
+  "launch": {
+    "login": true,
+    "standalone": true,
+    "twa": true,
+    "webapk": false
+  },
+  "login": {
+    "status": 200,
+    "me": 200,
+    "accountVerified": true
+  },
+  "push": {
+    "standalone": true,
+    "controlled": true,
+    "permission": "granted",
+    "subscription": true,
+    "notices": 0
+  },
+  "api": {
+    "enabled": true,
+    "registrations": 1
+  },
+  "closed": {
+    "at": "2026-12-22T12:14:04.840Z",
+    "stagingPages": 0,
+    "twaForeground": false,
+    "webapkForeground": false
+  },
+  "end": {
+    "run": 51045711538,
+    "job": 157604979812,
+    "at": "2026-12-22T11:28:30Z",
+    "deploymentId": 8756504360,
+    "atChecked": "2026-12-22T12:14:07.181Z",
+    "sha": "9c1db66af1b7dab20e9191d81fe1f90ecc8fa496"
+  }
+}

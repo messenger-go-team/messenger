@@ -1,0 +1,50 @@
+{
+  "utc": "2026-12-22T11:46:07.520Z",
+  "device": "OPPO CPH2801",
+  "client": "installed Chrome WebAPK",
+  "status": "PASS",
+  "start": {
+    "run": 51045711538,
+    "job": 157604979812,
+    "at": "2026-12-22T11:28:30Z",
+    "deploymentId": 8756504360,
+    "atChecked": "2026-12-22T11:46:09.723Z",
+    "sha": "9c1db66af1b7dab20e9191d81fe1f90ecc8fa496"
+  },
+  "offline": {
+    "status": "PASS",
+    "notice": true,
+    "previousMessageVisible": false,
+    "mode": "CDP emulation on physical Chrome WebAPK target",
+    "recovery": true
+  },
+  "logoutB": {
+    "at": "2026-12-22T11:46:12.577Z",
+    "status": 204
+  },
+  "afterLogout": {
+    "subscription": false,
+    "notices": 0
+  },
+  "isolation": {
+    "loginC": true,
+    "afterReload": true,
+    "oldChatInAPI": false,
+    "oldReminderInAPI": false,
+    "oldChatInUI": false,
+    "subscription": false,
+    "notices": 0
+  },
+  "logoutC": {
+    "at": "2026-12-22T11:46:15.249Z",
+    "status": 204
+  },
+  "end": {
+    "run": 51045711538,
+    "job": 157604979812,
+    "at": "2026-12-22T11:28:30Z",
+    "deploymentId": 8756504360,
+    "atChecked": "2026-12-22T11:46:18.331Z",
+    "sha": "9c1db66af1b7dab20e9191d81fe1f90ecc8fa496"
+  }
+}

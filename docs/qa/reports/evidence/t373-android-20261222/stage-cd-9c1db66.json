@@ -1,0 +1,15 @@
+{
+  "sha": "9c1db66af1b7dab20e9191d81fe1f90ecc8fa496",
+  "job": 157604979812,
+  "run": 51045711538,
+  "state": "success",
+  "utc": "2026-12-22T11:28:30Z",
+  "readiness": [
+    "2026-12-22T11:28:24.4028067Z staging: messenger36-stage-history-1 /readyz OK (revision 9c1db66af1b7dab20e9191d81fe1f90ecc8fa496)",
+    "2026-12-22T11:28:25.8586543Z staging: messenger36-stage-auth-1 /readyz OK (revision 9c1db66af1b7dab20e9191d81fe1f90ecc8fa496)",
+    "2026-12-22T11:28:26.1698605Z staging: messenger36-stage-chat-1 /readyz OK (revision 9c1db66af1b7dab20e9191d81fe1f90ecc8fa496)",
+    "2026-12-22T11:28:26.4605131Z staging: messenger36-stage-chat-2 /readyz OK (revision 9c1db66af1b7dab20e9191d81fe1f90ecc8fa496)",
+    "2026-12-22T11:28:27.0848246Z staging: messenger36-stage-history-1 /readyz OK (revision 9c1db66af1b7dab20e9191d81fe1f90ecc8fa496)",
+    "2026-12-22T11:28:27.6712820Z staging: web SHA 9c1db66af1b7dab20e9191d81fe1f90ecc8fa496 passed HTTPS smoke (/app/, login, contacts, JS, CSS); artifact sha256:3e05e78e6f8e408c57cad89a20d12c5ddf3a3f4c3352fb6102126d8b45c3b95c"
+  ]
+}
