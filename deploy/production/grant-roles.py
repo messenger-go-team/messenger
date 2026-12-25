@@ -37,7 +37,7 @@ DO $$ BEGIN
   -- The initial release supports only these migration versions. Update this
   -- guard and the grants together when preparing a newer schema baseline.
   IF current_database() <> 'messenger_production' OR
-     NOT EXISTS (SELECT FROM public.auth_schema_migrations WHERE version = 3 AND NOT dirty) OR
+     NOT EXISTS (SELECT FROM public.auth_schema_migrations WHERE version = 4 AND NOT dirty) OR
      NOT EXISTS (SELECT FROM public.history_schema_migrations WHERE version = 14 AND NOT dirty) THEN
     RAISE EXCEPTION 'unexpected database or migration version';
   END IF;
@@ -63,6 +63,7 @@ GRANT UPDATE ON auth.refresh_tokens TO production_auth;
 GRANT UPDATE (version, content_type, content) ON auth.user_avatars TO production_auth;
 GRANT DELETE ON auth.user_avatars TO production_auth;
 GRANT DELETE ON auth.contacts TO production_auth;
+GRANT UPDATE (origin) ON auth.contacts TO production_auth;
 GRANT USAGE ON SCHEMA history TO production_history;
 GRANT SELECT, INSERT ON history.chats, history.chat_members, history.personal_chat_pairs,
     history.messages, history.later_entries, history.presence_deliveries TO production_history;

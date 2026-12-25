@@ -50,7 +50,7 @@ func TestDirectoryDependencyErrorsAndContext(t *testing.T) {
 						}
 						return nil, outage
 					},
-					list: func(got context.Context, id string) ([]UserSummary, error) {
+					list: func(got context.Context, id string) ([]Contact, error) {
 						check(got)
 						calls++
 						if id != owner {

@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"flag"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/golang-migrate/migrate/v4"
 	migratedb "github.com/golang-migrate/migrate/v4/database"
@@ -209,8 +211,8 @@ func migrateService(service, direction string, steps int, config databaseConfig)
 	}
 
 	migrationDriver := migratedb.Driver(driver)
-	if direction == directionUp && service == "history" {
-		migrationDriver = &historyUpDriver{Driver: driver}
+	if direction == directionUp {
+		migrationDriver = &checkedUpDriver{Driver: driver, service: service}
 	}
 	if direction == directionDown || direction == "check-down" {
 		migrationDriver = &checkedDownDriver{Driver: driver, source: sourceDriver, steps: steps, database: database, service: service}
@@ -303,6 +305,11 @@ func (d *checkedDownDriver) check() error {
 				return errors.New("messages without text prevent rollback")
 			}
 		}
+		if d.service == "auth" && version == 4 {
+			if err := d.checkAuthContactDowngrade(); err != nil {
+				return err
+			}
+		}
 		if d.service == "history" && version == 5 {
 			var exists bool
 			if err := d.database.QueryRow("SELECT EXISTS (SELECT 1 FROM history.attachments)").Scan(&exists); err != nil {
@@ -393,13 +400,47 @@ func (d *checkedDownDriver) check() error {
 	return nil
 }
 
+// A plain SELECT in preflight can wait indefinitely behind a conflicting DDL
+// lock, before the migration reaches its own bounded lock. Pin a read-only
+// connection and refuse the conflict; the actual down locks and checks again.
+func (d *checkedDownDriver) checkAuthContactDowngrade() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	tx, err := d.database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return fmt.Errorf("start Auth v4 rollback preflight: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `LOCK TABLE auth.contacts IN ACCESS SHARE MODE NOWAIT`); err != nil {
+		return fmt.Errorf("lock contacts for Auth v4 rollback preflight: %w", err)
+	}
+	var exists bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM auth.contacts WHERE origin <> 'manual')`).Scan(&exists); err != nil {
+		return fmt.Errorf("check automatic contacts before rollback: %w", err)
+	}
+	if exists {
+		return errors.New("automatic contacts prevent Auth v4 downgrade")
+	}
+	return nil
+}
+
 // Known lock refusals occur before any DDL. golang-migrate already
 // marked the target version dirty; restore the known previous clean version.
-type historyUpDriver struct{ migratedb.Driver }
+type checkedUpDriver struct {
+	migratedb.Driver
+	service string
+}
 
-func (d *historyUpDriver) Run(body io.Reader) error {
+func (d *checkedUpDriver) Run(body io.Reader) error {
 	err := d.Driver.Run(body)
-	switch migrationSQLState(err) {
+	code := migrationSQLState(err)
+	if d.service == "auth" && code == "P0271" {
+		return restoreVetoedVersion(d.Driver, err, 4, 3)
+	}
+	if d.service != "history" {
+		return err
+	}
+	switch code {
 	case "P0252":
 		return restoreVetoedVersion(d.Driver, err, 9, 8)
 	case "P0254":
@@ -417,15 +458,19 @@ func (d *historyUpDriver) Run(body io.Reader) error {
 }
 
 // Run restores the previous clean version only for explicit, transactional
-// History rollback vetoes. A writer can commit after preflight but before the SQL
+// rollback vetoes. A writer can commit after preflight but before the SQL
 // obtains its table lock. The migrate advisory lock is still held here.
 func (d *checkedDownDriver) Run(body io.Reader) error {
 	err := d.Driver.Run(body)
+	code := migrationSQLState(err)
+	if d.service == "auth" && (code == "P0272" || code == "P0273") {
+		return restoreVetoedVersion(d.Driver, err, 3, 4)
+	}
 	if d.service != "history" {
 		return err
 	}
 	var vetoedVersion int
-	switch migrationSQLState(err) {
+	switch code {
 	case "P0248":
 		vetoedVersion = 5
 	case "P0250":

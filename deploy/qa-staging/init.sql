@@ -13,6 +13,7 @@ GRANT UPDATE ON auth.refresh_tokens TO qa_auth;
 GRANT UPDATE (version, content_type, content) ON auth.user_avatars TO qa_auth;
 GRANT DELETE ON auth.user_avatars TO qa_auth;
 GRANT DELETE ON auth.contacts TO qa_auth;
+GRANT UPDATE (origin) ON auth.contacts TO qa_auth;
 
 GRANT USAGE ON SCHEMA history TO qa_history;
 GRANT SELECT, INSERT ON history.chats, history.chat_members, history.personal_chat_pairs,
