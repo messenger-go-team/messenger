@@ -215,6 +215,14 @@ def run(args, work, project):
                         time.sleep(0.5)
                 if role == "chat":
                     addrs[name] = addr + ":8080"
+        checked = [project + "-" + name for name in ("postgres-1", "redis-1", "chat-1", "chat-2")]
+        state_tpl = '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}'
+        for attempt in range(35):
+            if d("inspect", "--format", state_tpl, *checked).splitlines() == ["running healthy"] * len(checked):
+                break
+            if attempt == 34:
+                raise RuntimeError("fixture healthchecks did not recover")
+            time.sleep(0.5)
         return set(addrs.values())
 
     def up(data_mode, app_mode, recreate=False):
@@ -541,6 +549,47 @@ def run(args, work, project):
         require(check("split", fingerprint) == fingerprint, "endpoint negatives changed baseline resources")
         peers = wait_ready()
         print("PASS: real extra/missing endpoint aliases and gateway priority refused before STOP; network, containers and HTTPS edge unchanged", flush=True)
+
+        # Actual availability drift with unchanged container generation,
+        # Compose labels, resources and externally reachable static web.
+        # Docker pause still reports Running=true. A separate local SIGSTOP
+        # of Auth PID1 leaves Docker's state "running" with no paused flag,
+        # but the private readiness endpoint can no longer respond.
+        state_fmt = ('{{.Id}} {{.State.Status}} {{.State.Running}} {{.State.Paused}} '
+                     '{{.State.Restarting}} {{.State.StartedAt}} {{.RestartCount}}')
+        chat_two = project + "-chat-2"
+        initial_chat_state = d("inspect", "--format", state_fmt, chat_two).split()
+        d("pause", chat_two)
+        try:
+            paused_state = d("inspect", "--format", state_fmt, chat_two).split()
+            require(paused_state[0] == initial_chat_state[0] and
+                    paused_state[1:5] == ["paused", "true", "true", "false"] and
+                    paused_state[5:] == initial_chat_state[5:],
+                    "paused fixture did not preserve original IDs/generation")
+            refuse_network("chat: container is not fully running")
+            require(d("inspect", "--format", state_fmt, chat_two).split() == paused_state,
+                    "paused negative guard changed the original Chat state")
+        finally:
+            d("unpause", chat_two)
+        peers = wait_ready()
+        require(check("split", fingerprint) == fingerprint, "paused negative changed resources")
+
+        auth_one = project + "-auth-1"
+        initial_auth_state = d("inspect", "--format", state_fmt, auth_one)
+        # Signals apply only to this disposable, synthetic project. A CONT
+        # is guaranteed even when the expected negative test itself fails.
+        d("kill", "--signal", "STOP", auth_one)
+        try:
+            require(d("inspect", "--format", state_fmt, auth_one) == initial_auth_state,
+                    "SIGSTOP negative must leave Docker's running state unchanged")
+            refuse_network("auth-1: direct readiness not confirmed")
+            require(d("inspect", "--format", state_fmt, auth_one) == initial_auth_state,
+                    "readiness refusal changed the original Auth state")
+        finally:
+            d("kill", "--signal", "CONT", auth_one)
+        peers = wait_ready()
+        require(check("split", fingerprint) == fingerprint, "not-ready negative changed resources")
+        print("PASS: paused Chat and running-but-not-ready Auth refused before STOP; IDs, data resources and HTTPS edge unchanged", flush=True)
 
         # A separate, unmounted synthetic volume tests the same fail-closed
         # check used by the guard; never delete or remount either fixture

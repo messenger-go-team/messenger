@@ -56,10 +56,18 @@ HOST_RESOURCES = {
 }
 RESTART = {"Name": "unless-stopped", "MaximumRetryCount": 0}
 MUTABLE = ("RestartPolicy", *HOST_RESOURCES)
+HEALTHCHECKED = {"postgres", "redis", "chat"}
+READY_ENDPOINTS = (("auth", "1"), ("history", "1"), ("chat", "1"), ("chat", "2"))
+CONTAINER_FIELDS = [
+    "{{.Id}}", "{{.Name}}", "{{.Image}}", "{{.State.Status}}", "{{.State.Running}}",
+    "{{.State.Paused}}", "{{.State.Restarting}}",
+    "{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}",
+    "{{.State.StartedAt}}", "{{.RestartCount}}", "{{json .Mounts}}",
+    "{{json .NetworkSettings.Networks}}", "{{json .HostConfig.PortBindings}}",
+    "{{json .HostConfig.LogConfig}}",
+]
 INSPECT = "\t".join(
-    ["{{.Id}}", "{{.Name}}", "{{.Image}}", "{{.State.Running}}", "{{json .Mounts}}",
-     "{{json .NetworkSettings.Networks}}", "{{json .HostConfig.PortBindings}}",
-     "{{json .HostConfig.LogConfig}}"] +
+    CONTAINER_FIELDS +
     [f'{{{{index .Config.Labels "{LABEL + name}"}}}}' for name in LABEL_FIELDS] +
     [f'{{{{json (index .HostConfig "{name}")}}}}' for name in MUTABLE]
 )
@@ -112,6 +120,41 @@ def services_hash(text):
         out[parts[0]] = parts[1]
     require(set(out) == set(DIGESTS), "expected exactly six Compose services")
     return out
+
+
+def require_running(service, status, running, paused, restarting, health):
+    # Docker considers a paused container Running=true. A stale health
+    # status or an otherwise matching Compose label is not admission.
+    require((status, running, paused, restarting) == ("running", "true", "false", "false"),
+            f"{service}: container is not fully running")
+    require(health == ("healthy" if service in HEALTHCHECKED else "none"),
+            f"{service}: expected container health is not confirmed")
+
+
+def verify_readiness(command, ingress, peers):
+    # Probe every original service endpoint by its own inspected IPv4
+    # address from the exact running ingress. A public route or a service
+    # DNS name can reach only one healthy replica. Raw, bounded HTTP GET
+    # avoids DNS, proxy settings and following any redirect. The body and
+    # any headers other than the status line are discarded, not printed.
+    require(set(peers) == set(READY_ENDPOINTS), "missing individual service readiness endpoints")
+    try:
+        addresses = {key: ipaddress.IPv4Address(peers[key]) for key in READY_ENDPOINTS}
+    except (ValueError, TypeError):
+        raise Refused("invalid individual service readiness endpoint") from None
+    require(len(set(addresses.values())) == len(READY_ENDPOINTS)
+            and all(not (addr.is_unspecified or addr.is_loopback or addr.is_multicast)
+                    for addr in addresses.values()), "invalid individual service readiness endpoint")
+    script = r"""
+status=$(printf 'GET /readyz HTTP/1.1\r\nHost: %s:8080\r\nConnection: close\r\n\r\n' "$1" |
+    timeout 5 nc -n -w 3 "$1" 8080 | head -n1)
+printf '%s\n' "$status" | grep -Eq '^HTTP/1\.[01] 200( |$)'
+"""
+    for service, number in READY_ENDPOINTS:
+        try:
+            command("exec", ingress, "sh", "-ec", script, "sh", str(addresses[service, number]))
+        except (Refused, subprocess.SubprocessError):
+            raise Refused(f"{service}-{number}: direct readiness not confirmed") from None
 
 
 def endpoint_alias_model(services):
@@ -415,16 +458,24 @@ def verify(args, run=fields):
     require(len(ids) == len(expected) and all(SHA.fullmatch(i) for i in ids), "unexpected project container inventory")
     snapshot = command("inspect", "--type", "container", "--format", INSPECT, *ids)
     pg_id = inner_id = None
+    readiness_peers = {}
+    default_pool = json.loads(network_snapshot["default"][1].split("\t")[-1])["Config"][0]
+    default_subnet = ipaddress.IPv4Network(default_pool["Subnet"])
+    default_gateway = ipaddress.IPv4Address(default_pool["Gateway"])
     for line in snapshot.splitlines():
         cols = line.split("\t")
-        require(len(cols) == 17 + len(MUTABLE), "unexpected container provenance response")
-        cid, name, image, live, mounts, networks, ports, logging = cols[:8]
-        proj, service, work, files, env_files, digest, version, number, once = cols[8:17]
-        settings = dict(zip(MUTABLE, map(json.loads, cols[17:]), strict=True))
+        nfields = len(CONTAINER_FIELDS)
+        nlabels = nfields + len(LABEL_FIELDS)
+        require(len(cols) == nlabels + len(MUTABLE), "unexpected container provenance response")
+        cid, name, image, status, live, paused, restarting, health, started, restarts, mounts, networks, ports, logging = cols[:nfields]
+        proj, service, work, files, env_files, digest, version, number, once = cols[nfields:nlabels]
+        settings = dict(zip(MUTABLE, map(json.loads, cols[nlabels:]), strict=True))
         key = (service, number)
         require(key in expected and cid in ids and name == f"/{project}-{service}-{number}"
-                and image == "sha256:" + DIGESTS[service] and live == "true" and proj == project
+                and image == "sha256:" + DIGESTS[service] and proj == project
                 and once == "False" and VERS.fullmatch(version), "unexpected running container identity")
+        require_running(service, status, live, paused, restarting, health)
+        require(bool(started) and restarts.isdecimal(), "invalid container generation metadata")
         expected.remove(key)
         require(settings.pop("RestartPolicy") == RESTART,
                 f"{service}: live restart policy differs from inventory")
@@ -437,7 +488,14 @@ def verify(args, run=fields):
         require((work, files, env_files, digest) ==
                 (str(spec[0].parent), ",".join(map(str, spec)), ",".join(map(str, labelled_env)),
                  hashes[layout][service]), f"{service}: inconsistent live Compose source or hash")
-        inspect_endpoints(project, service, number, json.loads(networks), network_ids, canonical_endpoints)
+        actual_networks = json.loads(networks)
+        inspect_endpoints(project, service, number, actual_networks, network_ids, canonical_endpoints)
+        if key in READY_ENDPOINTS:
+            addr = ipaddress.IPv4Address(actual_networks[project + "_default"]["IPAddress"])
+            require(addr in default_subnet and
+                    addr not in (default_subnet.network_address, default_subnet.broadcast_address, default_gateway),
+                    f"{service}: readiness address is not on the accepted network")
+            readiness_peers[key] = str(addr)
         expected_mount = []
         if service == "postgres":
             pg_id = cid
@@ -462,6 +520,7 @@ def verify(args, run=fields):
         actual = command("exec", pg_id, "psql", "-XAt", "-U", "postgres", "-d", "messenger_production",
                          "-v", "ON_ERROR_STOP=1", "-c", f"SELECT version, dirty FROM {table}")
         require(actual == version, "unexpected database schema or dirty migration state")
+    verify_readiness(command, inner_id, readiness_peers)
     require(ids_now() == ids and command("inspect", "--type", "container", "--format", INSPECT, *ids) == snapshot and
             {p: stamp(p) for p in tracked} == before, "live snapshot drifted during verification")
     ingress_bytes(command, inner_id)

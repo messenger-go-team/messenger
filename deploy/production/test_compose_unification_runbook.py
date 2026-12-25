@@ -27,7 +27,11 @@ clean_docker() {
       for i in {1..7}; do printf '%064d\n' "$i"; done ;;
     inspect:--type)
       for i in {1..7}; do
-        printf '%064d true %s 0\n' "$i" "$(cat "$STATE/generation")"
+        if [[ "$i" == 7 && "$(cat "$STATE/availability")" == paused ]]; then
+          printf '%064d paused true true false healthy %s 0\n' "$i" "$(cat "$STATE/generation")"
+        else
+          printf '%064d running true false false healthy %s 0\n' "$i" "$(cat "$STATE/generation")"
+        fi
       done ;;
     inspect:--format) printf 'exited 0\n' ;;
     *) return 99 ;;
@@ -37,6 +41,7 @@ guard() {
   local result
   printf 'guard %s\n' "$*" >>"$TRACE"
   [[ "$(cat "$STATE/config")" == good ]] || return 31
+  [[ "$(cat "$STATE/readiness")" == ready ]] || return 33
   result="$(cat "$STATE/resource")"
   if [[ "${2-}" == --expect-resources ]]; then
     [[ "$3" == "$result" ]] || return 32
@@ -57,6 +62,8 @@ class TestRunbookAdmission(unittest.TestCase):
         (self.root / "config").write_text("good")
         (self.root / "generation").write_text("before")
         (self.root / "resource").write_text("a" * 64)
+        (self.root / "availability").write_text("running")
+        (self.root / "readiness").write_text("ready")
         self.trace = self.root / "trace"
         self.trace.touch()
         # If a future runbook mistakenly invokes real clients, fail the test
@@ -146,6 +153,31 @@ class TestRunbookAdmission(unittest.TestCase):
         self.assertIn("edge close", calls)
         self.assertNotIn("edge restore", calls)
         self.assertFalse(any(call.startswith("compose ") for call in calls))
+
+    def test_known_paused_before_edge_never_admits_edge_or_stop(self):
+        (self.root / "availability").write_text("paused")
+        result, calls = self.simulate()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, [])
+
+    def test_not_ready_before_edge_never_admits_edge_or_stop(self):
+        (self.root / "readiness").write_text("bad")
+        result, calls = self.simulate()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, ["guard split"])
+
+    def test_pause_between_phases_refuses_stop_and_restore(self):
+        result, calls = self.simulate(scenario='printf paused >"$STATE/availability"', recover=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("edge close", calls)
+        self.assertNotIn("edge restore", calls)
+        self.assertFalse(any(call.startswith("compose ") for call in calls))
+
+    def test_readiness_loss_between_phases_refuses_stop_and_restore_even_with_same_generation(self):
+        result, calls = self.simulate(scenario='printf bad >"$STATE/readiness"', recover=True)
+        self.assertNotEqual(result.returncode, 0)
+        expected = "guard split --expect-resources " + "a" * 64
+        self.assertEqual(calls, ["guard split", expected, "edge close", expected, expected])
 
     def test_candidate_repaired_without_stop_allows_verified_cancellation(self):
         result, calls = self.simulate(scenario='printf bad >"$STATE/config"',
