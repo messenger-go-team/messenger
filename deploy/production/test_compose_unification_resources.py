@@ -47,16 +47,23 @@ class ResourcesTest(unittest.TestCase):
 
     def test_implicit_ipam_allows_different_dynamic_addresses(self):
         one, a = VERIFY.inspect_network(self.network(), PROJECT, NETWORK, MODEL)
+        # Docker 29.9.3 emits materialized default flags and omits the
+        # empty IPRange; Docker 29.10.0 rootless may use empty options and
+        # explicit empty IPRange. Both are ordinary automatic IPAM.
         other = {"Driver": "default", "Options": {},
-                 "Config": [{"Subnet": "10.10.13.0/24", "IPRange": "", "Gateway": "10.10.13.1"}]}
-        two, b = VERIFY.inspect_network(self.network(ipam=other), PROJECT, NETWORK, MODEL)
+                 "Config": [{"Subnet": "10.10.13.0/24", "Gateway": "10.10.13.1"}]}
+        options = {"com.docker.network.enable_ipv4": "true", "com.docker.network.enable_ipv6": "false"}
+        two, b = VERIFY.inspect_network(self.network(ipam=other, options=options),
+                                        PROJECT, NETWORK, MODEL)
         self.assertEqual(one, two)
         self.assertNotEqual(a, b)
 
     def test_config_hash_without_actual_options_is_not_enough(self):
-        with self.assertRaisesRegex(VERIFY.Refused, "network driver options differ"):
-            VERIFY.inspect_network(self.network(options={"com.docker.network.driver.mtu": "1400"}),
-                                   PROJECT, NETWORK, MODEL)
+        for options in ({"com.docker.network.driver.mtu": "1400"},
+                        {"com.docker.network.enable_ipv4": "false"},
+                        {"com.docker.network.enable_ipv6": "true"}):
+            with self.subTest(options=options), self.assertRaisesRegex(VERIFY.Refused, "network driver options differ"):
+                VERIFY.inspect_network(self.network(options=options), PROJECT, NETWORK, MODEL)
         with self.assertRaisesRegex(VERIFY.Refused, "network config hash differs"):
             VERIFY.inspect_network(self.network(labels={VERIFY.LABEL + "config-hash": ""}),
                                    PROJECT, NETWORK, MODEL)

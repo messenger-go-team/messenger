@@ -177,7 +177,14 @@ def inspect_network(command, project, name, model):
     require(labels == {LABEL + "project": project, LABEL + "network": name,
                        LABEL + "config-hash": expected_hash, LABEL + "version": "2.40.3"},
             "unexpected existing project network provenance")
-    require(json.loads(cols[10]) in ({}, None), "existing project network driver options differ")
+    # Docker Engine may materialize its implicit IPv4/IPv6 defaults in
+    # driver options. The live flags were also checked above. A real MTU,
+    # gateway or other driver override is never silently accepted.
+    opts = json.loads(cols[10])
+    default_opts = {"com.docker.network.enable_ipv4": "true", "com.docker.network.enable_ipv6": "false"}
+    require(opts is None or (type(opts) is dict and set(opts) <= set(default_opts)
+                             and all(value == default_opts[key] for key, value in opts.items())),
+            "existing project network driver options differ")
     ipam = json.loads(cols[11])
     # The canonical config has no IPAM settings. Docker chooses a single
     # IPv4 subnet/gateway dynamically. Do not compare it to an empty
@@ -187,9 +194,9 @@ def inspect_network(command, project, name, model):
             and type(ipam["Config"]) is list and len(ipam["Config"]) == 1,
             "existing project network IPAM differs")
     pool = ipam["Config"][0]
-    require(type(pool) is dict and {"Subnet", "IPRange", "Gateway"} <= set(pool)
+    require(type(pool) is dict and {"Subnet", "Gateway"} <= set(pool)
             and set(pool) <= {"Subnet", "IPRange", "Gateway", "AuxiliaryAddresses"}
-            and pool["IPRange"] == "" and pool.get("AuxiliaryAddresses") in (None, {}),
+            and pool.get("IPRange", "") == "" and pool.get("AuxiliaryAddresses") in (None, {}),
             "existing project network IPAM pool differs")
     try:
         subnet = ipaddress.IPv4Network(pool["Subnet"])
