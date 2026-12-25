@@ -46,7 +46,10 @@ class Engine(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.endswith("/version"):
-            return self.reply(200, {"Os": "linux", "Version": "29.1.3"})
+            return self.reply(200, {
+                "Os": getattr(self.server, "engine_os", "linux"),
+                "Version": getattr(self.server, "engine_version", "29.1.3"),
+            })
         if "/events?" not in self.path:
             return self.reply(404)
         self.server.event_path = self.path
@@ -126,6 +129,35 @@ class TestStopAuthority(unittest.TestCase):
         self.assertCountEqual(self.fixture.calls, TARGETS)
         self.assertNotIn("since=", self.fixture.event_path)
         return results
+
+    def test_shared_fixture_arms_without_version_overrides(self):
+        # Other backup suites create their own Client/Engine, without this test class.
+        self.assertNotIn("engine_os", vars(self.fixture))
+        self.assertNotIn("engine_version", vars(self.fixture))
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        self.assertTrue(self.owner._armed)
+        self.assertEqual(self.fixture.calls, [])
+
+    def test_verified_29_10_0_arms_and_stops_with_live_evidence(self):
+        self.fixture.engine_version = "29.10.0"
+        self.fixture.stop_modes[TARGETS[0]] = "drop-valid"
+        result = self.stop()
+        self.assertEqual(result[0], StopProof(TARGETS[0], "event"))
+        self.assertTrue(all(row.clean_stop for row in result[1:]))
+
+    def test_unverified_version_or_os_fails_before_event_subscription_and_stop(self):
+        cases = (("linux", "29.1.4"), ("linux", "29.9.3"), ("linux", "29.10.0-rc.1"),
+                 ("linux", "29.10.1"), ("linux", "29.10.2"), ("linux", "30.0.0"),
+                 ("linux", None), ("windows", "29.10.0"))
+        for engine_os, version in cases:
+            with self.subTest(engine_os=engine_os, version=version):
+                self.fixture.engine_os = engine_os
+                self.fixture.engine_version = version
+                with self.assertRaisesRegex(StopAuthorityError, "version lacks verified STOP-event"):
+                    self.owner.arm(time.monotonic_ns() + 3 * NS)
+                self.assertIsNone(self.fixture.event_path)
+                self.assertEqual(self.fixture.calls, [])
+                self.assertEqual(self.owner._sent_at, {})
 
     def test_complete_engine_error_is_terminal_not_success(self):
         self.fixture.stop_modes[TARGETS[0]] = "fail"
