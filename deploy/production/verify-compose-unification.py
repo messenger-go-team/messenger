@@ -113,6 +113,40 @@ def services_hash(text):
     return out
 
 
+def ingress_bytes(command, cid):
+    # The same bind path can refer to an older inode inside a container.
+    # Inspect only the expected files' digests, never full nginx -T/contents.
+    snippets = "/etc/nginx/messenger/snippets"
+    expected = {
+        "/etc/nginx/nginx.conf": SOURCE_SHA["deploy/production/nginx.conf"],
+        **{f"{snippets}/{Path(path).name}": digest for path, digest in SOURCE_SHA.items()
+           if path.startswith("deploy/nginx/snippets/")},
+    }
+    script = r'''
+dir=/etc/nginx/messenger/snippets
+for path in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
+    [ -e "$path" ] || [ -L "$path" ] || continue
+    known=no
+    for allowed; do
+        if [ "$path" = "$allowed" ]; then known=yes; break; fi
+    done
+    [ "$known" = yes ] || exit 78
+done
+for path; do
+    [ -f "$path" ] && [ ! -L "$path" ] || exit 78
+done
+exec sha256sum "$@"
+'''
+    out = command("exec", cid, "sh", "-ec", script, "sh", *expected)
+    found = {}
+    for line in out.splitlines():
+        pair = line.split(maxsplit=1)
+        require(len(pair) == 2 and pair[1] in expected and pair[1] not in found
+                and SHA.fullmatch(pair[0]), "invalid mounted ingress file evidence")
+        found[pair[1]] = pair[0]
+    require(found == expected, "mounted ingress configuration differs from the accepted release")
+
+
 def verify(args, run=fields):
     project = args.project
     source = trusted(args.release_source, directory=True)
@@ -241,7 +275,7 @@ def verify(args, run=fields):
     ids = ids_now()
     require(len(ids) == len(expected) and all(SHA.fullmatch(i) for i in ids), "unexpected project container inventory")
     snapshot = command("inspect", "--type", "container", "--format", INSPECT, *ids)
-    pg_id = None
+    pg_id = inner_id = None
     for line in snapshot.splitlines():
         cols = line.split("\t")
         require(len(cols) == 17 + len(MUTABLE), "unexpected container provenance response")
@@ -275,6 +309,7 @@ def verify(args, run=fields):
         elif service == "history":
             expected_mount = [("volume", project + "_attachments_data", "/var/lib/messenger/attachments", True)]
         elif service == "ingress":
+            inner_id = cid
             expected_mount = [("bind", str(main), "/etc/nginx/nginx.conf", False),
                               ("bind", str(snippets), "/etc/nginx/messenger/snippets", False)]
         actual_mount = [(m["Type"], m.get("Name") if m["Type"] == "volume" else m["Source"],
@@ -285,13 +320,15 @@ def verify(args, run=fields):
         opts = {} if service in DATA else {"max-size": "10m", "max-file": "3"}
         require(json.loads(logging) == {"Type": "json-file", "Config": opts},
                 f"{service}: actual logging differs from inventory")
-    require(not expected and pg_id, "missing running container")
+    require(not expected and pg_id and inner_id, "missing running container")
+    ingress_bytes(command, inner_id)
     for table, version in DB_VERSIONS:
         actual = command("exec", pg_id, "psql", "-XAt", "-U", "postgres", "-d", "messenger_production",
                          "-v", "ON_ERROR_STOP=1", "-c", f"SELECT version, dirty FROM {table}")
         require(actual == version, "unexpected database schema or dirty migration state")
     require(ids_now() == ids and command("inspect", "--type", "container", "--format", INSPECT, *ids) == snapshot and
             {p: stamp(p) for p in tracked} == before, "live snapshot drifted during verification")
+    ingress_bytes(command, inner_id)
     return hashlib.sha256(json.dumps((volume_ids, network_ids), sort_keys=True).encode()).hexdigest()
 
 

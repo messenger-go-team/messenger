@@ -363,6 +363,34 @@ def run(args, work, project):
         peers = wait_ready()
         print("PASS: actual docker update drift refused before replacement, despite unchanged Compose labels", flush=True)
 
+        # An atomic file replacement fixes the host path but not an existing
+        # bind to the older inode. Prove refusal with a separate portless probe.
+        probe = project + "-inode-probe"
+        original_main = (base.parent / "nginx.conf").read_bytes()
+        mounted = work / "mounted-nginx.conf"
+        mounted.write_bytes(b"# stale fixture inode\n" + original_main)
+        fresh = work / "fresh-nginx.conf"
+        fresh.write_bytes(original_main)
+        probe_id = d("run", "-d", "--pull", "never", "--name", probe, "--network", "none", "--read-only",
+                     "--mount", f"type=bind,src={mounted},dst=/etc/nginx/nginx.conf,readonly",
+                     "--mount", f"type=bind,src={release / 'deploy/nginx/snippets'},dst=/etc/nginx/messenger/snippets,readonly",
+                     "--entrypoint", "/bin/sh", verify.REFS["ingress"], "-ec", "sleep 120")
+        try:
+            fresh.replace(mounted)
+            require(verify.checksum(mounted) == verify.SOURCE_SHA["deploy/production/nginx.conf"],
+                    "fixture host digest should already be correct")
+            require(d("inspect", "--format", '{{(index .Mounts 0).Source}}', probe_id) == str(mounted),
+                    "fixture bind Source string should not have changed")
+            try:
+                verify.ingress_bytes(d, probe_id)
+            except verify.Refused as refused:
+                require("mounted ingress configuration differs" in str(refused), "wrong stale-inode reason")
+            else:
+                raise RuntimeError("stale ingress bind should have been rejected")
+        finally:
+            d("rm", "-f", probe_id)
+        print("PASS: stale mounted ingress inode refused despite correct host path and bytes", flush=True)
+
         # The exact outer image is independent of the test Compose project.
         # Only the test route targets Docker DNS instead of host loopback.
         asset_root = work / "web"
