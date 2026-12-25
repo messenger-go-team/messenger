@@ -1,0 +1,284 @@
+"""Read-only proof of the split or unified Compose layout for #443."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import stat
+import subprocess
+import sys
+
+REVISION = "0bb01db2306223b0479f33ef9502f599d989fdff"
+LEGACY_SHA = "e669213f7b4006214f64ea4ec7af5d166952cedd1e08ea2f9674742eb2d2d423"
+SOURCE_SHA = {
+    "deploy/production/compose.yaml": "6817f40e25be47cf1e620f82cae7025ca8caa6429cfa944216bf90e813c196f2",
+    "deploy/production/nginx.conf": "4402812783fee9b438f4113371ac32757379480b5a9d605de8f6bb79170fe75f",
+    "deploy/nginx/snippets/acme-location.conf": "02e056848485f9b2521f50500b6af50285948eb59e57342a47ecb357e361aa0e",
+    "deploy/nginx/snippets/attachment-upload.conf": "b037258a4e1221a70f7167943b4a3b262524bbf0f39d72faee80aeae6403ca4b",
+    "deploy/nginx/snippets/auth-locations.conf": "0883f9630bd36d00d3ff69c2babee85328a42bd24e6641e916373c115e9310c8",
+    "deploy/nginx/snippets/backends.conf": "a3295501ce94d59e64196bb28c46b1cdcd5ecb74abbab9baaf4770cab344ff7b",
+    "deploy/nginx/snippets/public-locations.conf": "1a45ff7152d7c4e38dd79a5e24cc8297e50a85fc6883310c692f6b0d62b9d76c",
+    "deploy/nginx/snippets/staging-rate-limit-server.conf": "399b764291bbf89c1fc73b24569f2947b6982b9334f0989bdd3580af31811fa9",
+    "deploy/nginx/snippets/staging-rate-limit-zones.conf": "8c7c6f36bee7160a41bb186b74c57e3fd7afb2216328f8d76c7fda0deef918c4",
+}
+DIGESTS = {
+    "postgres": "0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71",
+    "redis": "5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483",
+    "auth": "663d195e59b0c4c1ed0f7b7320e710c59560bdb30df79b3409f636db20438c04",
+    "history": "e27e14bed5f170461c98304b396672bce7a3d38c2a20eef6077809206c69e8f9",
+    "chat": "51e69221624e82f645beffd928dcbf9af6ec3a06f7e8e3188f9df311aa4ff625",
+    "ingress": "7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae",
+}
+REPOSITORIES = {"postgres": "postgres", "redis": "redis:8-alpine", "ingress": "nginx:alpine",
+                **{s: f"ghcr.io/messenger-go-team/messenger-{s}" for s in ("auth", "history", "chat")}}
+REFS = {s: f"{REPOSITORIES[s]}@sha256:{d}" for s, d in DIGESTS.items()}
+DATA = {"postgres", "redis"}
+DB_VERSIONS = (("public.auth_schema_migrations", "3|f"), ("public.history_schema_migrations", "9|f"))
+PROD = "messenger-production"
+LABEL = "com.docker.compose."
+LABEL_FIELDS = ("project", "service", "project.working_dir", "project.config_files",
+                "project.environment_file", "config-hash", "version", "container-number", "oneoff")
+INSPECT = "\t".join(
+    ["{{.Id}}", "{{.Name}}", "{{.Image}}", "{{.State.Running}}", "{{json .Mounts}}",
+     "{{json .NetworkSettings.Networks}}", "{{json .HostConfig.PortBindings}}",
+     "{{json .HostConfig.LogConfig}}"] +
+    [f'{{{{index .Config.Labels "{LABEL + name}"}}}}' for name in LABEL_FIELDS]
+)
+SHA = re.compile("[0-9a-f]{64}")
+VERS = re.compile(r"v?2\.40\.3(?:\+[A-Za-z0-9._~+:-]{1,64})?")
+NETWORKS = {s: {"default"} for s in DIGESTS} | {"chat": {"default", "chat-redis"}, "redis": {"chat-redis"}}
+
+
+class Refused(Exception):
+    pass
+
+
+def require(condition, reason):
+    if not condition:
+        raise Refused(reason)
+
+
+def checksum(path):
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def stamp(path):
+    st = path.stat(follow_symlinks=False)
+    require(stat.S_ISREG(st.st_mode) and not st.st_mode & 0o022 and st.st_uid in (0, os.geteuid()),
+            "config or metadata file is not a trusted regular file")
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+
+def fields(command, env):
+    # Compose failures can quote an interpolated value. Never forward its stderr.
+    response = subprocess.run(command, env=env, stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=30, check=False)
+    require(response.returncode == 0, "Docker or Compose verification command failed")
+    return response.stdout.decode("utf-8").strip()
+
+
+def services_hash(text):
+    out = {}
+    for line in text.splitlines():
+        parts = line.split()
+        require(len(parts) == 2 and parts[0] in DIGESTS and parts[0] not in out
+                and SHA.fullmatch(parts[1]), "unexpected Compose config hash format")
+        out[parts[0]] = parts[1]
+    require(set(out) == set(DIGESTS), "expected exactly six Compose services")
+    return out
+
+
+def verify(args, run=fields):
+    project = args.project
+    source = args.release_source.resolve(strict=True)
+    old = args.legacy_file.resolve(strict=True)
+    secrets = args.secrets.resolve(strict=True)
+    images = args.images.resolve(strict=True)
+    overlay = Path(__file__).with_name("compose.unify-0bb01db.yaml").resolve(strict=True)
+    base = source / "deploy/production/compose.yaml"
+    main = source / "deploy/production/nginx.conf"
+    snippets = source / "deploy/nginx/snippets"
+    require(old.name == "compose.yaml" and old.parent != base.parent, "expected separate split Compose sources")
+    require("," not in str(source) + str(old) + str(secrets) + str(images) + str(overlay),
+            "unsupported comma in a Compose provenance path")
+    require(project == PROD or re.fullmatch(r"messenger443-[a-f0-9]{12}", project), "unexpected project name")
+    require(not args.legacy_sha or project != PROD, "production legacy source digest cannot be overridden")
+    require(stat.S_IMODE(secrets.stat().st_mode) & 0o077 == 0, "secrets file permissions must be private")
+    tracked = tuple(source / p for p in SOURCE_SHA) + (old, secrets, images, overlay)
+    before = {p: stamp(p) for p in tracked}
+    require({p.name for p in snippets.iterdir()} ==
+            {Path(p).name for p in SOURCE_SHA if p.startswith("deploy/nginx/snippets/")},
+            "release snippets directory differs from the accepted release")
+    for item, digest in SOURCE_SHA.items():
+        require(checksum(source / item) == digest, "release Compose or ingress source differs from 0bb01db")
+    require(checksum(old) == (args.legacy_sha or LEGACY_SHA), "unexpected legacy Compose source digest")
+
+    # A fixture can use its own local daemon; production must use this account's private daemon.
+    socket = args.socket or Path(f"/run/user/{os.getuid()}/docker.sock")
+    require(project != PROD or args.socket is None, "production Docker socket cannot be overridden")
+    require(project != PROD or pwd.getpwuid(os.geteuid()).pw_name == PROD,
+            "production verification requires the rootless service account")
+    require(socket.is_absolute() and stat.S_ISSOCK(socket.stat().st_mode), "expected a local Docker socket")
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(Path.home()),
+           "LC_ALL": "C", "DOCKER_HOST": "unix://" + str(socket)}
+    docker = [args.docker]
+    compose = [str(args.compose_bin)] if args.compose_bin else docker + ["compose"]
+    require(project != PROD or args.compose_bin is None, "production Compose binary cannot be overridden")
+    require(VERS.fullmatch(run(compose + ["version", "--short"], env)), "Compose must match 2.40.3 provenance")
+
+    def command(*a):
+        return run(docker + list(a), env)
+
+    if project == PROD:
+        version, security = command("info", "--format", "{{.ServerVersion}}\t{{json .SecurityOptions}}").split("\t")
+        require(version == "29.10.0" and "name=rootless" in json.loads(security),
+                "production expects the inventoried Docker Engine 29.10.0 rootless")
+
+    def dc(config, *argv):
+        cmd = compose + ["-p", project, "--project-directory", str(config[0].parent),
+                         "--env-file", str(secrets), "--env-file", str(images)]
+        for p in config:
+            cmd += ["-f", str(p)]
+        return run(cmd + list(argv), env)
+
+    configs = {"old": (old,), "old-pinned": (old, overlay), "base": (base,), "unified": (base, overlay)}
+    hashes = {name: services_hash(dc(spec, "config", "--hash", "*")) for name, spec in configs.items()}
+    for service in DIGESTS:
+        compare = "old-pinned" if service in DATA else "base"
+        require(hashes["unified"][service] == hashes[compare][service],
+                f"{service}: unified effective service would change")
+    # Service hashes alone do not include top-level resource definitions.
+    def resources(spec):
+        cfg = json.loads(dc(spec, "config", "--no-interpolate", "--no-env-resolution", "--format", "json"))
+        return tuple(cfg[k] for k in ("name", "volumes", "networks"))
+    require(resources(configs["unified"]) == resources(configs["old-pinned"]),
+            "unified volume or network definitions would change")
+    refs = dict(REFS)
+    if project != PROD:
+        # Docker save/load preserves these OCI IDs, but not registry aliases.
+        refs.update({s: "sha256:" + DIGESTS[s] for s in ("auth", "history", "chat")})
+    require(set(dc(configs["unified"], "config", "--images").splitlines()) == set(refs.values()),
+            "canonical image references differ from the accepted release")
+    for service, ref in refs.items():
+        template = "{{.Id}} {{.Os}}/{{.Architecture}}"
+        if service in ("auth", "history", "chat"):
+            template += ' {{index .Config.Labels "org.opencontainers.image.revision"}}'
+        image = command("image", "inspect", "--format", template, ref).split()
+        require(image[:2] == ["sha256:" + DIGESTS[service], "linux/amd64"],
+                f"{service}: exact local image is missing")
+        if service in ("auth", "history", "chat"):
+            require(image[2:] == [REVISION], f"{service}: unexpected OCI revision")
+
+    volume_ids = {}
+    for name in ("postgres_data", "attachments_data"):
+        vol = project + "_" + name
+        raw = command("volume", "inspect", "--format",
+                      '{{.Name}}\t{{.Driver}}\t{{.CreatedAt}}\t{{.Mountpoint}}\t{{.Scope}}\t'
+                      '{{index .Labels "com.docker.compose.project"}}\t{{index .Labels "com.docker.compose.volume"}}', vol)
+        cols = raw.split("\t")
+        require(len(cols) == 7 and cols[:2] == [vol, "local"] and all(cols[2:4])
+                and cols[4:] == ["local", project, name], "unexpected existing data volume")
+        volume_ids[vol] = raw
+
+    network_ids = {}
+    for name in ("default", "chat-redis"):
+        raw = command("network", "inspect", "--format",
+                      '{{.Id}}\t{{.Name}}\t{{.Driver}}\t{{.Internal}}\t'
+                      '{{index .Labels "com.docker.compose.project"}}\t{{index .Labels "com.docker.compose.network"}}',
+                      project + "_" + name)
+        cols = raw.split("\t")
+        require(len(cols) == 6 and SHA.fullmatch(cols[0]) and
+                cols[1:] == [project + "_" + name, "bridge", str(name == "chat-redis").lower(), project, name],
+                "unexpected existing project network")
+        network_ids[name] = cols[0]
+
+    expected = {(service, str(i)) for service in DIGESTS for i in range(1, 3 if service == "chat" else 2)}
+    def ids_now():
+        out = command("ps", "-aq", "--no-trunc", "--filter", "label=" + LABEL + "project=" + project)
+        return tuple(sorted(out.splitlines()))
+
+    ids = ids_now()
+    require(len(ids) == len(expected) and all(SHA.fullmatch(i) for i in ids), "unexpected project container inventory")
+    snapshot = command("inspect", "--type", "container", "--format", INSPECT, *ids)
+    pg_id = None
+    for line in snapshot.splitlines():
+        cols = line.split("\t")
+        require(len(cols) == 17, "unexpected container provenance response")
+        cid, name, image, live, mounts, networks, ports, logging, *labels = cols
+        proj, service, work, files, env_files, digest, version, number, once = labels
+        key = (service, number)
+        require(key in expected and cid in ids and name == f"/{project}-{service}-{number}"
+                and image == "sha256:" + DIGESTS[service] and live == "true" and proj == project
+                and once == "False" and VERS.fullmatch(version), "unexpected running container identity")
+        expected.remove(key)
+        layout = "unified" if args.phase == "unified" else "base"
+        if service in DATA and args.phase != "unified":
+            layout = "old" if args.phase == "split" else "old-pinned"
+        spec = configs[layout]
+        labelled_env = (secrets,) if layout == "old" else (secrets, images)
+        require((work, files, env_files, digest) ==
+                (str(spec[0].parent), ",".join(map(str, spec)), ",".join(map(str, labelled_env)),
+                 hashes[layout][service]), f"{service}: inconsistent live Compose source or hash")
+        actual_networks = json.loads(networks)
+        require({n: x["NetworkID"] for n, x in actual_networks.items()} ==
+                {project + "_" + n: network_ids[n] for n in NETWORKS[service]},
+                f"{service}: unexpected attached network")
+        expected_mount = []
+        if service == "postgres":
+            pg_id = cid
+            expected_mount = [("volume", project + "_postgres_data", "/var/lib/postgresql", True)]
+        elif service == "history":
+            expected_mount = [("volume", project + "_attachments_data", "/var/lib/messenger/attachments", True)]
+        elif service == "ingress":
+            expected_mount = [("bind", str(main), "/etc/nginx/nginx.conf", False),
+                              ("bind", str(snippets), "/etc/nginx/messenger/snippets", False)]
+        actual_mount = [(m["Type"], m.get("Name") if m["Type"] == "volume" else m["Source"],
+                         m["Destination"], m["RW"]) for m in json.loads(mounts)]
+        require(sorted(actual_mount) == sorted(expected_mount), f"{service}: unexpected mount identity")
+        port = {"8080/tcp": [{"HostIp": "127.0.0.1", "HostPort": "18081"}]} if service == "ingress" else {}
+        require((json.loads(ports) or {}) == port, f"{service}: unexpected published port")
+        opts = {} if service in DATA else {"max-size": "10m", "max-file": "3"}
+        require(json.loads(logging) == {"Type": "json-file", "Config": opts},
+                f"{service}: actual logging differs from inventory")
+    require(not expected and pg_id, "missing running container")
+    for table, version in DB_VERSIONS:
+        actual = command("exec", pg_id, "psql", "-XAt", "-U", "postgres", "-d", "messenger_production",
+                         "-v", "ON_ERROR_STOP=1", "-c", f"SELECT version, dirty FROM {table}")
+        require(actual == version, "unexpected database schema or dirty migration state")
+    require(ids_now() == ids and command("inspect", "--type", "container", "--format", INSPECT, *ids) == snapshot and
+            {p: stamp(p) for p in tracked} == before, "live snapshot drifted during verification")
+    return hashlib.sha256(json.dumps((volume_ids, network_ids), sort_keys=True).encode()).hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("phase", choices=("split", "unified", "rollback"))
+    parser.add_argument("--release-source", type=Path, required=True)
+    parser.add_argument("--legacy-file", type=Path, required=True)
+    parser.add_argument("--secrets", type=Path, required=True)
+    parser.add_argument("--images", type=Path, required=True)
+    parser.add_argument("--project", default=PROD)
+    parser.add_argument("--docker", default="docker")
+    parser.add_argument("--socket", type=Path, help="isolated fixture only")
+    parser.add_argument("--compose-bin", type=Path, help="isolated fixture only")
+    parser.add_argument("--legacy-sha", help="isolated fixture only")
+    parser.add_argument("--expect-resources", help="preflight resource fingerprint, required after transition")
+    args = parser.parse_args()
+    try:
+        require(args.phase == "split" or bool(args.expect_resources and SHA.fullmatch(args.expect_resources)),
+                "pass the verified preflight resource fingerprint")
+        actual = verify(args)
+        require(not args.expect_resources or args.expect_resources == actual,
+                "original volumes or networks did not survive")
+    except Refused as e:
+        sys.exit(f"Compose unification: {e}")
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+        sys.exit("Compose unification: state could not be verified")
+    print(actual)
+
+
+if __name__ == "__main__":
+    main()
