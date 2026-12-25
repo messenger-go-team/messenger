@@ -25,9 +25,10 @@ NS = 1_000_000_000
 MAX_EVENT = 65536
 MAX_REPLY = 16384
 STOP_RECEIPT_WAIT_NS = NS
-# The tested daemon emits the terminal event after its last stop/kill action:
+# The tested Linux daemons emit the terminal event after the last stop/kill action:
 # https://github.com/moby/moby/blob/docker-v29.1.3/daemon/stop.go#L45-L77
-EVENT_COMPATIBLE_DAEMONS = {"29.1.3"}
+# https://github.com/moby/moby/blob/06db1734267bf7770914b417bff6556d835bf8cc/daemon/stop.go#L45-L82
+EVENT_COMPATIBLE_DAEMONS = {"29.1.3", "29.10.0"}
 TRANSPORT_ERRORS = (OSError, EOFError, http.client.HTTPException)
 
 
