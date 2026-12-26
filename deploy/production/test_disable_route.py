@@ -1,3 +1,4 @@
+import fcntl
 import importlib.util
 from pathlib import Path
 import subprocess
@@ -44,6 +45,19 @@ class DisableRouteTest(unittest.TestCase):
         backup = list(self.root.glob("production-route-backup-*/production-route.inc"))
         self.assertEqual(len(backup), 1)
         self.assertEqual(backup[0].read_bytes(), previous)
+
+    def test_legacy_entry_point_does_not_coordinate_backup_maintenance(self):
+        # Negative control for the #443 runbook. The legacy command is
+        # deliberately NOT the edge phase once #287 is installed.
+        source = self.root / "source"
+        source.mkdir(mode=0o700)
+        lock = source / "maintenance.lock"
+        calls = []
+        with lock.open("xb") as held:
+            lock.chmod(0o600)
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.run_disable(lambda *args: calls.append(args), lambda: None)
+        self.assertIn(("-s", "reload"), calls)
 
     def test_invalid_candidate_restores_previous_route(self):
         previous = self.route.read_bytes()
