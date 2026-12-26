@@ -2,7 +2,9 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -10,6 +12,31 @@ import (
 )
 
 func testPrivacyMigration(t *testing.T) {
+	// Up applies every available migration. Limit this historical round trip
+	// to v5, while the general integration round trip still uses the full set.
+	fixture := t.TempDir()
+	path := filepath.Join("services", "auth", "migrations")
+	target := filepath.Join(fixture, path)
+	if err := os.MkdirAll(target, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for version := 1; version <= 5; version++ {
+		for _, direction := range []string{"up", "down"} {
+			files, err := filepath.Glob(filepath.Join(path, fmt.Sprintf("%06d_*.%s.sql", version, direction)))
+			if err != nil || len(files) != 1 {
+				t.Fatalf("Auth v%d %s migration: expected one file, got %v (%v)", version, direction, files, err)
+			}
+			body, err := os.ReadFile(files[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(target, filepath.Base(files[0])), body, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	t.Chdir(fixture)
+
 	config, db := newMigrationTestDatabase(t)
 	if err := migrateService("auth", directionUp, 1, config); err != nil {
 		t.Fatal(err)

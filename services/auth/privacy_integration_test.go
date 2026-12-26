@@ -602,7 +602,13 @@ func TestIncomingMessagePolicyIntegration(t *testing.T) {
 		if count("SELECT count(*) FROM auth.refresh_tokens WHERE user_id=$1", alice.ID) != 0 {
 			t.Fatal("account session not removed")
 		}
+		if identity, err := verifier.Verify(aliceJWT); err != nil || identity.UserID != alice.ID {
+			t.Fatalf("deleted account fixture needs a still-valid access JWT: %v", err)
+		}
 		status("GET", settings, aliceJWT, "", 401)
+		status("PUT", settings, "invalid-jwt", "{", 401)
+		status("PUT", settings, aliceJWT, "{", 422)
+		status("PUT", settings, aliceJWT, `{"mode":"unsupported"}`, 422)
 		status("PUT", settings, aliceJWT, `{"mode":"all"}`, 401)
 		if revision(bob.ID, dan.ID) != 1 {
 			t.Fatal("cascade damaged unrelated revision")
