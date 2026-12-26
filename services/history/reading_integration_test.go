@@ -35,8 +35,13 @@ type readingFixture struct {
 
 func newReadingFixture(t *testing.T) *readingFixture {
 	t.Helper()
-	f := &readingFixture{db: historyDatabase(t)}
-	f.repo = &postgres.Repository{DB: f.db}
+	db := historyDatabase(t)
+	return newReadingFixtureWithRepository(t, db, &postgres.Repository{DB: db})
+}
+
+func newReadingFixtureWithRepository(t *testing.T, db *sql.DB, repo *postgres.Repository) *readingFixture {
+	t.Helper()
+	f := &readingFixture{db: db, repo: repo}
 	auth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+serviceSecret {
 			t.Error("incorrect service credential")
@@ -608,7 +613,7 @@ func TestReadCursorRollbackAndCancellation(t *testing.T) {
 		}
 		done := make(chan error, 1)
 		go func() { done <- f.repo.MarkRead(t.Context(), chat, userA, 10) }()
-		waitMessageQuery(t, f.db, "SELECT last_seq FROM history.chats", true)
+		waitMessageQuery(t, f.db, "SELECT type,last_seq FROM history.chats WHERE id=$1 FOR UPDATE", true)
 		if _, err = gate.Exec(`DELETE FROM history.chat_members WHERE chat_id=$1 AND user_id=$2`, chat, userA); err != nil {
 			t.Fatal(err)
 		}

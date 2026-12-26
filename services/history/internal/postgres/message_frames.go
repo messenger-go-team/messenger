@@ -135,22 +135,30 @@ func requireFrameStructures(ctx context.Context, db frameQuerier) error {
 // An enabled gate must not silently fall back when a restart loses the env.
 // The administrator may change the gate only with the fleet stopped.
 func RequireLegacyFrameMode(ctx context.Context, db *sql.DB) error {
-	var installed bool
-	if err := db.QueryRowContext(ctx, `SELECT to_regclass('history.message_frame_gate') IS NOT NULL
-		OR to_regprocedure('history.message_frame_enabled()') IS NOT NULL`).Scan(&installed); err != nil {
-		return err
-	}
-	if !installed {
-		return nil
-	}
-	var enabled bool
-	if err := db.QueryRowContext(ctx, `SELECT history.message_frame_enabled()`).Scan(&enabled); err != nil {
+	enabled, err := messageFrameMode(ctx, db)
+	if err != nil {
 		return err
 	}
 	if enabled {
 		return ErrFrameUnavailable
 	}
 	return nil
+}
+
+func messageFrameMode(ctx context.Context, db frameQuerier) (bool, error) {
+	var installed bool
+	if err := db.QueryRowContext(ctx, `SELECT to_regclass('history.message_frame_gate') IS NOT NULL
+		OR to_regprocedure('history.message_frame_enabled()') IS NOT NULL`).Scan(&installed); err != nil {
+		return false, err
+	}
+	if !installed {
+		return false, nil
+	}
+	var enabled bool
+	if err := db.QueryRowContext(ctx, `SELECT history.message_frame_enabled()`).Scan(&enabled); err != nil {
+		return false, err
+	}
+	return enabled, nil
 }
 
 func (f FrameStore) Ready(ctx context.Context) error {
@@ -193,7 +201,11 @@ func (f FrameStore) CheckOwner(ctx context.Context, o FrameOwner, hash []byte) e
 	return requireFrameOwner(ctx, f.Admission, o.ID, o.Identity, o.OwnerDevice, o.OwnerInode, hash)
 }
 
-func beginFrameTx(ctx context.Context, db *sql.DB) (*sql.Tx, error) {
+type frameTxStarter interface {
+	BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
+}
+
+func beginFrameTx(ctx context.Context, db frameTxStarter) (*sql.Tx, error) {
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return nil, err
@@ -460,11 +472,15 @@ func (p *FramePriority) withPriority(ctx context.Context, chat string, run func(
 // The pinned session must hold writer priority, so no new admissions can
 // appear between the last poll and the transaction's authoritative checks.
 func waitForMessageFrames(ctx context.Context, conn *sql.Conn, chat string, viewer sql.NullString) error {
+	return waitForPendingFrames(ctx, conn, `SELECT history.message_frame_pending($1,$2)`, chat, viewer)
+}
+
+func waitForPendingFrames(ctx context.Context, conn *sql.Conn, query string, args ...any) error {
 	poll := time.NewTicker(5 * time.Millisecond)
 	defer poll.Stop()
 	for {
 		var pending bool
-		if err := conn.QueryRowContext(ctx, `SELECT history.message_frame_pending($1,$2)`, chat, viewer).Scan(&pending); err != nil {
+		if err := conn.QueryRowContext(ctx, query, args...).Scan(&pending); err != nil {
 			return err
 		}
 		if !pending {
