@@ -1,3 +1,4 @@
+from http.client import HTTPConnection, HTTPResponse
 from http.server import BaseHTTPRequestHandler
 import json
 from pathlib import Path
@@ -54,15 +55,31 @@ class Engine(BaseHTTPRequestHandler):
             return self.reply(404)
         self.server.event_path = self.path
         self.send_response(200)
-        self.send_header("Connection", "close")
+        chunked = getattr(self.server, "chunked_events", False)
+        if chunked:
+            # Moby streams HTTP/1.1 chunked events; the default fixture
+            # continues to exercise the existing close-delimited transport.
+            self.send_header("Transfer-Encoding", "chunked")
+        else:
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.flush()
         self.close_connection = True
         while True:
             payload = self.server.channel.get(timeout=5)
             if payload is None:
+                if chunked:
+                    try:
+                        self.wfile.write(b"0\r\n\r\n")
+                        self.wfile.flush()
+                    except OSError:
+                        pass  # client intentionally shut down the stream
                 break
-            self.wfile.write(json.dumps(payload).encode("ascii") + b"\n")
+            data = json.dumps(payload).encode("ascii") + b"\n"
+            if chunked:
+                self.wfile.write(f"{len(data):x}\r\n".encode("ascii") + data + b"\r\n")
+            else:
+                self.wfile.write(data)
             self.wfile.flush()
 
     def do_POST(self):
@@ -531,6 +548,148 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
         self.assertEqual(result[0], StopProof(TARGETS[0], "not-sent"))
         self.assertEqual(result[1:], tuple(StopProof(t, "http", 204) for t in TARGETS[1:]))
         self.assertCountEqual(self.fixture.calls, TARGETS[1:])
+
+    def test_chunked_event_connection_has_one_close_owner_after_positive_stop(self):
+        # Reproduce the actual CPython shutdown interleaving deterministically:
+        # the event reader detects truncated chunk framing after socket shutdown,
+        # and a competing HTTPConnection.close() would clear response.fp before
+        # the reader's own _close_conn() runs. No synthetic HTTP response objects.
+        self.fixture.chunked_events = True
+        reading, closing, reader_at_close, release, foreign_close = (
+            threading.Event() for _ in range(5))
+        event_conn = []
+        errors = []
+        original_connect = UnixConnection.connect
+        original_connection_close = HTTPConnection.close
+        original_response_close = HTTPResponse._close_conn
+        original_read_chunk = HTTPResponse._read_next_chunk_size
+
+        def connect(conn):
+            original_connect(conn)
+            if threading.current_thread() is self.owner._thread:
+                event_conn.append(conn)
+
+        def read_chunk(response):
+            if (threading.current_thread() is self.owner._thread
+                    and self.owner._markers):
+                reading.set()
+            return original_read_chunk(response)
+
+        def response_close(response):
+            if (threading.current_thread() is self.owner._thread
+                    and response.chunked and closing.is_set()
+                    and not reader_at_close.is_set()):
+                reader_at_close.set()
+                if not release.wait(4):
+                    raise AssertionError("event-reader close interleaving was not released")
+            return original_response_close(response)
+
+        def connection_close(conn):
+            if (event_conn and conn is event_conn[0]
+                    and threading.current_thread() is not self.owner._thread):
+                foreign_close.set()
+                try:
+                    if not reader_at_close.wait(3):
+                        raise AssertionError("event reader did not reach its EOF close")
+                    return original_connection_close(conn)
+                finally:
+                    release.set()
+            return original_connection_close(conn)
+
+        original_hook = threading.excepthook
+
+        def hook(args):
+            if args.thread is self.owner._thread:
+                errors.append((args.exc_type.__name__, str(args.exc_value)))
+            else:
+                original_hook(args)
+
+        with (patch.object(UnixConnection, "connect", connect),
+              patch.object(HTTPConnection, "close", connection_close),
+              patch.object(HTTPResponse, "_close_conn", response_close),
+              patch.object(HTTPResponse, "_read_next_chunk_size", read_chunk),
+              patch.object(threading, "excepthook", hook)):
+            self.assertTrue(all(row.clean_stop for row in self.stop()))
+            self.assertTrue(reading.wait(2), "reader must be blocked on a real HTTP chunk")
+            self.assertEqual(len(event_conn), 1)
+            closing.set()
+            closer = threading.Thread(target=self.owner.close, daemon=True)
+            closer.start()
+            try:
+                self.assertTrue(reader_at_close.wait(2), "reader must encounter chunk EOF")
+                # The broken implementation enters connection_close from the
+                # closing thread and releases the reader only after clearing fp.
+                # The fixed implementation has no second connection owner.
+                foreign_close.wait(0.2)
+            finally:
+                release.set()
+                closer.join(4)
+                self.owner._thread.join(2)
+
+        self.assertFalse(closer.is_alive(), "close must have a bounded wait")
+        self.assertFalse(self.owner._thread.is_alive(), "reader must release its socket")
+        self.assertEqual(errors, [], "uncaught event-thread exception after close")
+        self.assertFalse(foreign_close.is_set(), "closing thread must not close HTTP response")
+        self.assertTrue(self.owner._fault)
+        self.assertCountEqual(self.fixture.calls, TARGETS)
+
+    def test_close_before_arm_refuses_events_and_stop(self):
+        self.owner.close()
+        with self.assertRaisesRegex(StopAuthorityError, "closed"):
+            self.owner.arm(time.monotonic_ns() + 3 * NS)
+        with self.assertRaises(StopAuthorityError):
+            now = time.monotonic_ns()
+            self.owner.stop(3, now + NS, now + 2 * NS)
+        self.assertIsNone(self.fixture.event_path)
+        self.assertEqual(self.fixture.calls, [])
+
+    def test_close_during_connect_prevents_late_event_subscription(self):
+        connected, release = threading.Event(), threading.Event()
+        connect = UnixConnection.connect
+        result = queue.Queue()
+
+        def pause(conn):
+            connect(conn)
+            if threading.current_thread() is self.owner._thread:
+                connected.set()
+                if not release.wait(4):
+                    raise AssertionError("connection interleaving not released")
+
+        def arm():
+            try:
+                self.owner.arm(time.monotonic_ns() + 3 * NS)
+            except StopAuthorityError as exc:
+                result.put(str(exc))
+            else:
+                result.put("unexpectedly armed")
+
+        with patch.object(UnixConnection, "connect", pause):
+            worker = threading.Thread(target=arm, daemon=True)
+            worker.start()
+            try:
+                self.assertTrue(connected.wait(2))
+                self.owner.close()
+            finally:
+                release.set()
+                worker.join(4)
+                if self.owner._thread is not None:
+                    self.owner._thread.join(2)
+        self.assertFalse(worker.is_alive())
+        self.assertFalse(self.owner._thread.is_alive())
+        self.assertNotEqual(result.get_nowait(), "unexpectedly armed")
+        self.assertIsNone(self.fixture.event_path)
+        self.assertEqual(self.fixture.calls, [])
+
+    def test_chunked_stream_loss_before_marker_still_fails_closed(self):
+        self.fixture.chunked_events = True
+        self.fixture.send_probe = False
+        # End the real event stream before any marker can arrive.
+        self.fixture.channel.put(None)
+        with self.assertRaises(StopAuthorityError):
+            self.owner.arm(time.monotonic_ns() + 3 * NS)
+        self.assertFalse(self.owner._armed)
+        self.assertEqual(self.fixture.calls, [])
+        self.assertEqual(self.owner._sent_at, {})
 
     def test_http_headers_alone_cannot_authorize_stop(self):
         self.fixture.send_probe = False

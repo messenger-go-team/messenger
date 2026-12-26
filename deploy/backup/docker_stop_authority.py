@@ -242,7 +242,7 @@ class StopAuthority:
         self._receipt_writers = {}
         self._open = False
         self._fault = False
-        self._event_client = None
+        self._closing = False
         self._event_socket = None
         self._thread = None
         self._armed = False
@@ -265,16 +265,23 @@ class StopAuthority:
         uri = ROOT + "/events?" + urlencode({"filters": json.dumps(filters, separators=(",", ":"))})
         try:
             with UnixConnection(self.path, remaining(deadline)) as conn:
-                # The event transport must outlive the preflight deadline.
-                conn.timeout = 150.0
-                self._event_client = conn
+                # Bound connect by preflight; the connected stream must
+                # outlive that deadline. Only this reader owns the HTTP
+                # connection/response, including their context-manager close.
                 conn.connect()
-                self._event_socket = conn.sock
+                conn.timeout = 150.0
+                conn.sock.settimeout(conn.timeout)
+                with self._changed:
+                    if self._closing:
+                        return
+                    self._event_socket = conn.sock
                 # No 'since': current live channel, never replay historical events.
                 conn.request("GET", uri)
                 with conn.getresponse() as response:
                     require(response.status == 200, "Docker event stream refused")
                     with self._changed:
+                        if self._closing:
+                            return
                         self._open = True
                         self._changed.notify_all()
                     while True:
@@ -289,6 +296,7 @@ class StopAuthority:
             pass
         finally:
             with self._changed:
+                self._event_socket = None
                 self._fault = True
                 self._changed.notify_all()
 
@@ -303,6 +311,8 @@ class StopAuthority:
         if type(target) is not str:
             return
         with self._changed:
+            if self._closing:
+                return
             if target == self.ingress and isinstance(action, str) and action.startswith("exec_create: /bin/true tiding-backup-event-"):
                 attributes = actor.get("Attributes")
                 exec_id = attributes.get("execID") if type(attributes) is dict else None
@@ -363,14 +373,20 @@ class StopAuthority:
             return predicate()
 
     def arm(self, deadline):
+        with self._changed:
+            require(not self._closing, "Docker event authority is closed")
         status, body = self._engine_call("GET", ROOT + "/version", deadline)
         version = json.loads(body)
         require(status == 200 and type(version) is dict and version.get("Os") == "linux"
                 and version.get("Version") in EVENT_COMPATIBLE_DAEMONS,
                 "Docker version lacks verified STOP-event completion semantics")
-        self._thread = threading.Thread(target=self._receive_events, args=(deadline,), daemon=True)
-        self._thread.start()
-        require(self._wait(lambda: self._open, deadline), "Docker event stream did not open")
+        with self._changed:
+            require(not self._closing, "Docker event authority is closed")
+            require(self._thread is None, "Docker event authority already used")
+            self._thread = threading.Thread(target=self._receive_events, args=(deadline,), daemon=True)
+            self._thread.start()
+        require(self._wait(lambda: self._open and not self._closing, deadline),
+                "Docker event stream did not open")
         for _ in range(3):
             token = "tiding-backup-event-" + secrets.token_hex(16)
             body = json.dumps({"Cmd": ["/bin/true", token]}, separators=(",", ":"))
@@ -577,16 +593,27 @@ class StopAuthority:
             )
 
     def close(self):
-        sock = self._event_socket
+        with self._changed:
+            # Close admission before taking the socket snapshot: a reader
+            # that connects later must not publish a new live subscription.
+            self._closing = True
+            self._fault = True
+            self._armed = False
+            sock = self._event_socket
+            thread = self._thread
+            self._changed.notify_all()
         if sock is not None:
             try:
                 sock.shutdown(socket.SHUT_RDWR)
             except OSError:
                 pass
-        if self._event_client is not None:
-            self._event_client.close()
-        if self._thread is not None:
-            self._thread.join(timeout=1)
+        # HTTPResponse.readline() may itself close its file at chunk EOF.
+        # Closing the HTTPConnection here would race with that cleanup and
+        # clear response.fp in the reader thread. Shutdown wakes the reader;
+        # its own context managers close the response and connection.
+        if (thread is not None and thread.ident is not None
+                and thread is not threading.current_thread()):
+            thread.join(timeout=1)
         with self._changed:
             for writer in self._receipt_writers.values():
                 writer.close()
