@@ -1,0 +1,101 @@
+{
+  "case": "REL-18",
+  "source": "selected evidence from historical local staging capture, not a new test",
+  "browser": "Chrome 159.0.8154.113",
+  "revision": "4ce701e361c381a12d297e00bfde660a63da37aa",
+  "entry": "/app/assets/index-BEIRbWId.js",
+  "webSHA256": "6ed7d6095b90399d941b2fae56333a75468d6a7d325f1d2e39a6f4f920f4520a",
+  "stagingCD": "https://github.com/messenger-go-team/messenger/actions/runs/51681782699/job/159758794247",
+  "layout": {
+    "start": "2026-12-25T06:47:46.951Z",
+    "finish": "2026-12-25T06:47:59.996Z",
+    "boundaryWebMatch": true,
+    "serverSHA": "NOT RUN",
+    "checks": [
+      {
+        "id": "chats-empty",
+        "status": "PASS"
+      },
+      {
+        "id": "contacts-ready",
+        "status": "PASS"
+      },
+      {
+        "id": "chat-opened",
+        "status": "PASS"
+      },
+      {
+        "id": "four-sections-360",
+        "status": "PASS"
+      },
+      {
+        "id": "four-sections-768",
+        "status": "PASS"
+      },
+      {
+        "id": "four-sections-1440",
+        "status": "PASS"
+      },
+      {
+        "id": "reminder-dialog-and-done",
+        "status": "PASS"
+      },
+      {
+        "id": "loading-error-chats",
+        "status": "PASS"
+      },
+      {
+        "id": "loading-error-contacts",
+        "status": "PASS"
+      },
+      {
+        "id": "loading-error-later",
+        "status": "PASS"
+      }
+    ]
+  },
+  "focused": {
+    "start": "2026-12-25T06:48:00.389Z",
+    "finish": "2026-12-25T06:48:06.612Z",
+    "boundaryWebMatch": true,
+    "serverSHA": "NOT RUN"
+  },
+  "screenshots": [
+    {
+      "file": "rel18/360-chats-empty.png",
+      "width": 360,
+      "height": 800,
+      "utc": "2026-12-25T06:47:49.306Z",
+      "originalSHA256": "41ec0fc0c0d4d9df5db8ce93ab90bee8bbb0da6251ca56847589b890f8511ebc",
+      "sha256": "41ec0fc0c0d4d9df5db8ce93ab90bee8bbb0da6251ca56847589b890f8511ebc",
+      "note": "unchanged PNG; no account identifiers visible"
+    },
+    {
+      "file": "rel18/768-chats-empty.png",
+      "width": 768,
+      "height": 1024,
+      "utc": "2026-12-25T06:47:49.397Z",
+      "originalSHA256": "32c84444cdf48aa18c105be3d16ff50a25e11576e9426759b9f2cebd2a346aa1",
+      "sha256": "32c84444cdf48aa18c105be3d16ff50a25e11576e9426759b9f2cebd2a346aa1",
+      "note": "unchanged PNG; no account identifiers visible"
+    },
+    {
+      "file": "rel18/1440-chats-empty.png",
+      "width": 1440,
+      "height": 900,
+      "utc": "2026-12-25T06:47:49.492Z",
+      "originalSHA256": "d79f6aa57366dd50c97f350d15857cae4c6f578023e36f0bdf2ba34171d7ba79",
+      "sha256": "d79f6aa57366dd50c97f350d15857cae4c6f578023e36f0bdf2ba34171d7ba79",
+      "note": "unchanged PNG; no account identifiers visible"
+    },
+    {
+      "file": "rel18/1440-contacts-no-filter-redacted.png",
+      "width": 1440,
+      "height": 900,
+      "utc": "2026-12-25T06:48:05.463Z",
+      "originalSHA256": "805708f6a8f37a28712a05d5dffa74f4c23b010cfbd3b479b1fe1f1a0c01f218",
+      "sha256": "2bec255f9a1c0896b25ab4428ba6cabf6c977921979a55993297d050e6a468ce",
+      "note": "synthetic contact alias masked at x=114..232, y=160..185; original layout and placeholder unchanged"
+    }
+  ]
+}
