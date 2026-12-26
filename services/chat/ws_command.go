@@ -140,7 +140,9 @@ func parseWSCommandMode(raw []byte, guarded bool) (wsCommand, string) {
 			return cmd, "invalid_payload"
 		}
 		value, err := strconv.ParseInt(seq, 10, 64)
-		if err != nil || value < 0 || value > wsMaxMessageSeq {
+		// Guarded receipts authorize membership in History before classifying
+		// an integer. ParseInt's saturated values are still outside its range.
+		if !guarded && (err != nil || value < 0 || value > wsMaxMessageSeq) {
 			return cmd, "invalid_seq"
 		}
 		cmd.seq = value

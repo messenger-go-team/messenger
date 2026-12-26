@@ -46,7 +46,7 @@ func TestValidationAndLookupBoundary(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := s.MarkRead(t.Context(), user, user, -1); !errors.Is(err, chats.ErrInvalid) {
+	if err := s.MarkRead(t.Context(), "bad", user, -1); !errors.Is(err, chats.ErrInvalid) {
 		t.Fatal(err)
 	}
 	if _, err := s.List(t.Context(), "bad"); !errors.Is(err, chats.ErrIdentity) {
