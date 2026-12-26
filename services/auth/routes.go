@@ -221,6 +221,8 @@ func writeAuthError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &validation):
 		status, code, message = http.StatusUnprocessableEntity, "validation_error", "Запрос содержит некорректные поля."
 		response["details"] = validation.Details
+	case errors.Is(err, auth.ErrPolicyUnavailable):
+		status, code, message = http.StatusServiceUnavailable, "temporarily_unavailable", "Операция временно недоступна."
 	case errors.Is(err, auth.ErrInvalidIdentity):
 		status, code, message = http.StatusUnauthorized, "unauthorized", "Требуется действующий пользователь."
 		w.Header().Set("WWW-Authenticate", "Bearer")

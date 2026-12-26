@@ -49,10 +49,14 @@ func newInternalHandler(service userLookup, secret string) http.Handler {
 }
 
 func internalAuthorization(secret string, next http.Handler) http.Handler {
+	return internalAuthorizationWithCache(secret, "no-store", next)
+}
+
+func internalAuthorizationWithCache(secret, cacheControl string, next http.Handler) http.Handler {
 	configured := validateInternalToken(secret) == nil
 	expected := sha256.Sum256([]byte(secret))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Cache-Control", cacheControl)
 		values := r.Header.Values("Authorization")
 		var raw string
 		if len(values) == 1 {

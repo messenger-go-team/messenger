@@ -680,7 +680,7 @@ http {{
             assert_contacts(True, token)
 
             def assert_migrated_data():
-                assert sql("SELECT version,dirty FROM public.auth_schema_migrations") == "4|f"
+                assert sql("SELECT version,dirty FROM public.auth_schema_migrations") == "5|f"
                 assert sql(f"""SELECT origin, created_at = '2026-01-02T03:04:05Z'
                     FROM auth.contacts WHERE user_id = '{probe_user}' AND contact_id = '{peer_id}'""") == "manual|t"
                 assert out(*compose, "ps", "-q", "postgres") == db_container
@@ -765,7 +765,7 @@ os.execv(probe, [probe, *sys.argv[1:]])
             assert sql("SELECT version,dirty FROM public.history_schema_migrations") == f"{HISTORY_UPGRADE_FIXTURE_VERSION}|f"
             v5_output = deploy(A, a, 0)
             assert ("applying migrations before switching services "
-                    f"(4:false,{HISTORY_UPGRADE_FIXTURE_VERSION}:false)") in v5_output
+                    f"(5:false,{HISTORY_UPGRADE_FIXTURE_VERSION}:false)") in v5_output
             assert_migrated_data()
             assert_receipts(public_cursors)
             print(f"PASS: existing clean History v{HISTORY_UPGRADE_FIXTURE_VERSION} "
@@ -1063,6 +1063,19 @@ fi
                                                        "STAGING_CHAT_E2E_PROJECT": project,
                                                        "STAGING_CHAT_E2E_JWT_SECRET": jwt})
             print("PASS: changed backend bundle at the same SHA, idempotent retry, and rollback")
+            # The Auth v5 gate is one-way. Enable it only at the end of this
+            # isolated fixture, without any subsequent application traffic.
+            runtime_ids = out(*compose, "ps", "-q")
+            activation = (state / "current").read_text()
+            sql("UPDATE auth.dm_policy_activation SET enabled=true")
+            assert "active or unknown DM policy" in deploy(B, b, 1)
+            refused = subprocess.run([*script, "rollback"], env=env, text=True,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            assert refused.returncode == 1 and "active or unknown DM policy" in refused.stdout
+            assert (state / "current").read_text() == activation
+            assert not (state / "pending").exists()
+            assert out(*compose, "ps", "-q") == runtime_ids
+            print("PASS: ordinary deploy and rollback refuse active Auth v5 policy before switching")
             print(f"PASS: v2→v{HISTORY_CURRENT_VERSION}, authenticated HTTPS receipts, "
                   "A → B → duplicate B → failed Nginx, JS MIME and WSS → B → manual rollback A")
         finally:
