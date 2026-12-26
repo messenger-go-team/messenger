@@ -1,3 +1,4 @@
+import fcntl
 import hashlib
 import json
 import os
@@ -124,6 +125,79 @@ class NginxFixture:
     def check(self, deadline):
         return ac.verify_nginx(("/sbin/mock-docker",), lambda: self.locate(deadline), self.target,
                                deadline, run=self.run)
+
+
+class TestEdgeMaintenanceAdmission(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(dir=Path.home())
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.lock = self.root / "maintenance.lock"
+        self.lock.touch(mode=0o600)
+        self.uid, self.gid = os.geteuid(), os.getegid()
+
+    def run_edge(self, operation, *, journal_status=0, expect_busy=False):
+        with patch.object(ac, "SOURCE_ROOT", self.root), \
+             patch.object(ac, "EDGE_STATE", self.root), \
+             patch.object(ac.sys, "argv", ["active_config.py", operation]), \
+             patch.object(ac.pwd, "getpwnam", return_value=SimpleNamespace(
+                 pw_uid=self.uid, pw_gid=self.gid)), \
+             patch.object(ac.os, "geteuid", return_value=0), \
+             patch.object(ac.subprocess, "run") as journal, \
+             patch.object(ac, "reload_and_attest") as reload, \
+             patch.object(ac, "finish_nginx_activation") as finish:
+            def assert_lock_busy():
+                with self.lock.open("rb") as competing:
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(competing, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+            def check_journal(command, **_kwargs):
+                assert_lock_busy()
+                self.assertEqual(command[-1], "check-journal")
+                return SimpleNamespace(returncode=journal_status)
+
+            def change_edge(*_args, **_kwargs):
+                assert_lock_busy()
+                journal.assert_called_once()
+
+            journal.side_effect = check_journal
+            reload.side_effect = finish.side_effect = change_edge
+            if expect_busy:
+                with self.assertRaises(BlockingIOError):
+                    ac.main()
+                journal.assert_not_called()
+                reload.assert_not_called()
+                finish.assert_not_called()
+            elif journal_status:
+                with self.assertRaisesRegex(ac.ConfigError, "source recovery journal not cleared"):
+                    ac.main()
+                journal.assert_called_once()
+                reload.assert_not_called()
+                finish.assert_not_called()
+            else:
+                ac.main()
+                journal.assert_called_once()
+                (reload if operation == "reload-edge" else finish).assert_called_once()
+                (finish if operation == "reload-edge" else reload).assert_not_called()
+
+    def test_busy_shared_lock_rejects_both_edge_phases_before_check_or_reload(self):
+        for operation in ("reload-edge", "finish-edge"):
+            with self.subTest(operation=operation), self.lock.open("rb") as held:
+                fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                self.run_edge(operation, expect_busy=True)
+
+    def test_journal_rejected_before_edge_phase_under_shared_lock(self):
+        for operation in ("reload-edge", "finish-edge"):
+            with self.subTest(operation=operation):
+                self.run_edge(operation, journal_status=1)
+                with self.lock.open("rb") as released:
+                    fcntl.flock(released, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_edge_activation_phases_hold_lock_then_release_for_next_phase(self):
+        for operation in ("reload-edge", "finish-edge", "reload-edge"):
+            self.run_edge(operation)
+            with self.lock.open("rb") as released:
+                fcntl.flock(released, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 class TestEffectiveConfig(unittest.TestCase):
