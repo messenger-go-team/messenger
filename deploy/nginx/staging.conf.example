@@ -13,6 +13,13 @@ http {
         server_name staging.example.com;
         include /etc/nginx/messenger/snippets/acme-location.conf;
 
+        location ~ ^/groups(?:/|$) {
+            access_log off;
+            error_log stderr emerg;
+            add_header Cache-Control 'private, no-store' always;
+            return 404;
+        }
+
         location / {
             return 308 https://staging.example.com$request_uri;
         }

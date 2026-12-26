@@ -34,6 +34,14 @@ func (r *Repository) CreateGroup(ctx context.Context, user, kind, title string) 
 }
 
 func (r *Repository) ListGroups(ctx context.Context, user string) ([]groups.Item, error) {
+	return listGroups(ctx, r.DB, user, nil)
+}
+
+type groupListQueryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func listGroups(ctx context.Context, db groupListQueryer, user string, chat *string) ([]groups.Item, error) {
 	// One snapshot for active membership, owner, latest visible message and unread.
 	// Separate indexed scans avoid materializing each member's entire history:
 	// latest stops at the first visible seq, unread considers only incoming rows
@@ -43,19 +51,25 @@ func (r *Repository) ListGroups(ctx context.Context, user string) ([]groups.Item
     WHERE p.chat_id=c.id AND p.user_id=mine.user_id AND x.seq>p.joined_after_seq
       AND (p.left_through_seq IS NULL OR x.seq<=p.left_through_seq)
   ))`
-	rows, err := r.DB.QueryContext(ctx, `SELECT c.id,c.group_kind,c.title,c.created_at,owner.user_id,mine.current_membership_id,
-    m.id,m.chat_id,m.seq,m.sender_id,m.body,m.created_at,m.reply_to_message_id IS NOT NULL,`+messageAttachmentsSQL+`,
+	const query = `SELECT c.id,c.group_kind,c.title,c.created_at,owner.user_id,mine.current_membership_id,
+    m.id,m.chat_id,m.seq,m.sender_id,m.body,m.created_at,m.reply_to_message_id IS NOT NULL,` + messageAttachmentsSQL + `,
     (SELECT count(*) FROM history.messages x
-      WHERE x.chat_id=c.id AND x.seq>mine.last_read_seq AND x.sender_id<>mine.user_id AND `+visible+`)
+      WHERE x.chat_id=c.id AND x.seq>mine.last_read_seq AND x.sender_id<>mine.user_id AND ` + visible + `)
     FROM history.group_member_state mine
     JOIN history.chats c ON c.id=mine.chat_id AND c.group_kind IS NOT NULL AND c.group_closed_at IS NULL
     JOIN history.group_member_state owner ON owner.chat_id=c.id AND owner.role='owner'
     LEFT JOIN LATERAL (
       SELECT x.id,x.chat_id,x.seq,x.sender_id,x.body,x.created_at,x.reply_to_message_id
-      FROM history.messages x WHERE x.chat_id=c.id AND `+visible+` ORDER BY x.seq DESC LIMIT 1
+      FROM history.messages x WHERE x.chat_id=c.id AND ` + visible + ` ORDER BY x.seq DESC LIMIT 1
     ) m ON true
-    WHERE mine.user_id=$1 AND mine.current_membership_id IS NOT NULL
-    ORDER BY m.created_at DESC NULLS LAST,c.id ASC`, user)
+    WHERE mine.user_id=$1 AND mine.current_membership_id IS NOT NULL`
+	const order = ` ORDER BY m.created_at DESC NULLS LAST,c.id ASC`
+	q, args := query, []any{user}
+	if chat != nil {
+		q += ` AND c.id=$2`
+		args = append(args, *chat)
+	}
+	rows, err := db.QueryContext(ctx, q+order, args...)
 	if err != nil {
 		return nil, err
 	}

@@ -119,6 +119,7 @@ func TestMessageFramePublicMutationsThroughTwoChatReplicas(t *testing.T) {
 	applyHistoryMigration(t, db, "000003_public_receipts")
 	applyHistoryMigration(t, db, "000014_message_frame_guards")
 	applyHistoryMigration(t, db, "000015_personal_message_edit")
+	applyHistoryMigration(t, db, groupLinksMigration)
 	store, editRepo := editRuntimeFixture(t, db)
 	groupExec(t, db, "UPDATE history.message_edit_gate SET enabled=true")
 	// Match the guarded History listener's production pool size. Prewarm the

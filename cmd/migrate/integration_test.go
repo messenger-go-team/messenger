@@ -102,7 +102,7 @@ func assertMigrationTestInt(t *testing.T, db *sql.DB, query string, want int) {
 
 func migrationTestVersion(service string) int {
 	if service == "history" {
-		return 15
+		return 16
 	}
 	return 4
 }
@@ -143,6 +143,10 @@ func TestMigrationsIntegration(t *testing.T) {
 		freezeHistoryMigrationBoundary(t, 15)
 		testPersonalMessageEditDowngradeRace(t)
 	})
+	t.Run("group link migration and downgrade", func(t *testing.T) {
+		freezeHistoryMigrationBoundary(t, 16)
+		testGroupLinkSchema(t)
+	})
 
 	t.Run("round trip and constraints", func(t *testing.T) {
 		config, db := newMigrationTestDatabase(t)
@@ -160,7 +164,7 @@ func TestMigrationsIntegration(t *testing.T) {
 		apply("auth", directionUp)
 		assertMigrationTestInt(t, db, "SELECT count(*) FROM pg_class WHERE relname = 'history_schema_migrations'", 0)
 		apply("history", directionUp)
-		assertMigrationTestInt(t, db, "SELECT count(*) FROM information_schema.tables WHERE table_schema IN ('auth', 'history')", 25)
+		assertMigrationTestInt(t, db, "SELECT count(*) FROM information_schema.tables WHERE table_schema IN ('auth', 'history')", 27)
 		for _, service := range services {
 			assertMigrationTestInt(t, db, fmt.Sprintf("SELECT count(*) FROM %s_schema_migrations WHERE version = %d AND NOT dirty", service, migrationTestVersion(service)), 1)
 		}
