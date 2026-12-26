@@ -10,6 +10,10 @@ describe('isPrivateHttpPath (#152)', () => {
     '/contacts',
     '/contacts/search',
     '/chats',
+    '/groups',
+    '/groups/',
+    '/groups/link',
+    '/groups/abc/link',
     '/chats/abc/messages',
     '/chats/abc/messages/mid/context',
     '/chats/abc/read',
@@ -36,6 +40,7 @@ describe('isPrivateHttpPath (#152)', () => {
     '/app/icons/icon-192-v2.png',
     '/app/sw.js',
     '/app/later-ui', // не API Later
+    '/groups-extra',
   ])('keeps shell path %s public', (path) => {
     expect(isPrivateHttpPath(path)).toBe(false)
   })

@@ -63,12 +63,14 @@ describe('buildOfflineShellSw (#152)', () => {
       const addAll = vi.fn<(urls: Array<string | Request>) => Promise<void>>()
       addAll.mockResolvedValue(undefined)
       const skipWaiting = vi.fn().mockResolvedValue(undefined)
+      const match = vi.fn(async (req: unknown) =>
+        req === shellUrl ? { status: 200, body: 'cached-shell' } : undefined,
+      )
+      const put = vi.fn().mockResolvedValue(undefined)
+      const openCache = vi.fn(async () => ({ match, put, addAll }))
+      const respondWith = vi.fn<(promise: Promise<unknown>) => void>()
       const fakeCaches = {
-        open: async () => ({
-          match: async (req: unknown) =>
-            req === shellUrl ? { status: 200, body: 'cached-shell' } : undefined,
-          addAll,
-        }),
+        open: openCache,
         keys: async () => ['tiding-shell-deadbeef', 'other-cache'],
         delete: async (key: string) => {
           deletedCaches.push(key)
@@ -108,6 +110,7 @@ describe('buildOfflineShellSw (#152)', () => {
         const event: FakeFetchEvent = {
           request: { url, mode, method },
           respondWith: (p) => {
+            respondWith(p)
             responsePromise = p
           },
           waitUntil: (p) => {
@@ -124,6 +127,10 @@ describe('buildOfflineShellSw (#152)', () => {
         deletedCaches,
         unregisterCalls,
         addAll,
+        match,
+        put,
+        openCache,
+        respondWith,
         skipWaiting,
         async dispatchInstall() {
           const handler = listeners.get('install')
@@ -221,7 +228,27 @@ describe('buildOfflineShellSw (#152)', () => {
       expect(sw.unregisterCalls).toHaveLength(0)
     })
 
+    it('serves a precached shell asset without a network fetch', async () => {
+      const fetchMock = vi.fn()
+      const sw = runSw(fetchMock)
+      const cachedAsset = { status: 200, body: 'cached-asset' }
+      sw.match.mockResolvedValueOnce(cachedAsset)
+
+      expect(
+        await sw.dispatchFetch('https://staging.tidingm.ru/app/assets/index-abc.js', 'cors'),
+      ).toBe(cachedAsset)
+      expect(sw.respondWith).toHaveBeenCalledOnce()
+      expect(sw.openCache).toHaveBeenCalledWith('tiding-shell-deadbeef')
+      expect(sw.match).toHaveBeenCalledOnce()
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
     it.each([
+      ['/groups', 'cors', 'GET'],
+      ['/groups/', 'navigate', 'GET'],
+      ['/groups/link', 'cors', 'GET'],
+      ['/groups/abc/link', 'cors', 'GET'],
+      ['/groups/abc/link', 'navigate', 'GET'],
       ['/attachments/limits', 'cors', 'GET'],
       ['/chats/abc/attachments', 'cors', 'POST'],
       ['/chats/abc/attachments/file-id?download=1', 'cors', 'GET'],
@@ -237,6 +264,11 @@ describe('buildOfflineShellSw (#152)', () => {
         expect(
           await sw.dispatchFetch(`https://staging.tidingm.ru${path}`, mode, method),
         ).toBeUndefined()
+        expect(sw.respondWith).not.toHaveBeenCalled()
+        expect(sw.openCache).not.toHaveBeenCalled()
+        expect(sw.match).not.toHaveBeenCalled()
+        expect(sw.put).not.toHaveBeenCalled()
+        expect(sw.addAll).not.toHaveBeenCalled()
         expect(fetchMock).not.toHaveBeenCalled()
       },
     )

@@ -150,7 +150,14 @@ try:
         raise ValueError()
     # A v16 release must actually carry the canonical proxy routes. A
     # fallback is valid for a recovery snapshot, not a forward deployment.
-    if len(sys.argv) > 2 and (sys.argv[2:] != ["require-routing"] or known != [proxy]):
+    mode = sys.argv[2:] or ["effective"]
+    if mode == ["require-routing"]:
+        if known != [proxy]:
+            raise ValueError()
+    elif mode == ["deny-routing"]:
+        if known == [proxy]:
+            raw = raw.replace(proxy, deny, 1)
+    elif mode != ["effective"]:
         raise ValueError()
     sys.stdout.buffer.write(raw if known else raw + b"\n" + deny)
 except (OSError, ValueError):
@@ -488,6 +495,76 @@ sys.exit(not ok)
     return 1
 }
 
+# Read the actual worker generations, not just the configuration on disk.
+# The installed staging ingress uses one worker and the default PID-1 master.
+ingress_worker_generation() {
+    local generation row
+    generation=$(docker exec "$ingress" sh -ec '
+        set -efu
+        title() { tr "\000" "\n" < "/proc/$1/cmdline" | sed -n "1p"; }
+        starttime() { sed "s/^.*) //" "/proc/$1/stat" | awk "NF >= 20 {print \$20}"; }
+        [ "$(title 1)" = "nginx: master process nginx -g daemon off;" ] || exit 78
+        printf "m %s\n" "$(starttime 1)"
+        for p in $(cat /proc/1/task/1/children); do
+            case "$(title "$p")" in
+                "nginx: worker process") printf "w %s %s\n" "$p" "$(starttime "$p")" ;;
+                "nginx: worker process is shutting down") printf "d %s %s\n" "$p" "$(starttime "$p")" ;;
+                "nginx: cache manager process"|"nginx: cache loader process") ;;
+                *) exit 78 ;;
+            esac
+        done
+    ') || return 1
+    [[ ${generation%%$'\n'*} =~ ^m\ [0-9]+$ ]] || return 1
+    local accepting=0
+    while IFS= read -r row; do
+        [[ $row =~ ^[wd]\ [0-9]+\ [0-9]+$ ]] || return 1
+        if [[ $row == w\ * ]]; then accepting=$((accepting + 1)); fi
+    done <<< "${generation#*$'\n'}"
+    (( accepting > 0 )) || return 1
+    printf '%s\n' "$generation"
+}
+
+# Restore the selected legacy snapshot's routes with a deny-only group
+# namespace. Do not copy the candidate's active file: a failed activation
+# can leave invalid, unverified bytes there. A reload signal alone is not
+# proof: let all pre-fence workers (including draining workers on previously
+# accepted connections) exit before old History can receive requests.
+# An undrained/unknown generation blocks the switch.
+deny_groups_before_legacy() (
+    local revision=$1 before after worker marker tmp challenge actual attempt
+    before=$(ingress_worker_generation) || return 1
+    tmp=$(mktemp "$snippets/.privacy.XXXXXXXX") || return 1
+    marker=$(mktemp "$snippets/.release.XXXXXXXX") || { rm -f "$tmp"; return 1; }
+    trap 'rm -f "$tmp" "$marker"' EXIT
+    render_public_snippet "$revision/public-locations.conf" deny-routing > "$tmp" || return 1
+    # Use a fresh transition marker. It must not be confused with a verified
+    # release digest (the selected images are not running yet).
+    challenge=$(printf '%s\n' "$marker" | sha256sum | cut -d ' ' -f 1) || return 1
+    printf 'return 200 "%s";\n' "$challenge" > "$marker" &&
+        chmod 0644 "$tmp" "$marker" && mv -fT "$tmp" "$active_snippet" &&
+        mv -fT "$marker" "$marker_snippet" && reload_ingress || return 1
+    for ((attempt=1; attempt<=30; attempt++)); do
+        actual=$(docker exec "$ingress" wget -T 2 -qO- http://127.0.0.1:8081/) || actual=
+        if [[ $actual == "$challenge" ]] && after=$(ingress_worker_generation); then
+            worker=${after#*$'\n'}
+            # Exactly one accepting worker, same master, no draining workers,
+            # and the accepting worker did not exist before the reload.
+            if [[ ${after%%$'\n'*} == "${before%%$'\n'*}" &&
+                $worker =~ ^w\ [0-9]+\ [0-9]+$ ]] &&
+                ! grep -Fxq "w ${worker#* }" <<< "$before" &&
+                ! grep -Fxq "d ${worker#* }" <<< "$before" &&
+                [[ $(docker exec "$ingress" wget -T 2 -qO- http://127.0.0.1:8081/) == "$challenge" &&
+                    $(ingress_worker_generation) == "$after" ]]; then
+                log 'group routes closed and previous Nginx workers drained before legacy History'
+                return 0
+            fi
+        fi
+        sleep 1
+    done
+    log 'group privacy fence not confirmed or previous Nginx workers still draining; legacy switch refused' >&2
+    return 1
+)
+
 verify_runtime() {
     local revision=$1 expected recorded original actual attempt later_status receipts_status=404 web_ref
     runtime_matches "$revision" && effective_snippet_matches "$revision" || return 1
@@ -557,6 +634,12 @@ activate() {
     local up=(up -d --no-deps --no-build --pull never --force-recreate)
     local recover_up=(up -d --no-deps --no-build --pull never)
     "${target[@]}" config --quiet || return 1
+    # A legacy target has no safe group request logger. Before starting any
+    # of its containers, prove that the *running* ingress no longer routes
+    # that namespace. This applies to explicit rollback and pending recovery.
+    if ! render_public_snippet "$revision/public-locations.conf" require-routing >/dev/null 2>&1; then
+        deny_groups_before_legacy "$revision" || return 1
+    fi
     if [[ $mode == recover ]]; then
         local service
         for service in auth history; do

@@ -41,7 +41,7 @@ def section(start, end):
 FUNCTIONS = "\n".join((
     section("chat_replicas() {", "running_containers() {"),
     section("atomic_copy() {", "write_overlay() {"),
-    section("verify_runtime() {", "migrate() {"),
+    section("ingress_worker_generation() {", "migrate() {"),
     section("valid_ref() {", 'docker network inspect "$network"'),
 ))
 
@@ -57,12 +57,23 @@ url=https://fixture.invalid
 wss_probe=true
 wss_credentials=$1/credentials
 ingress=fixture-only
-compose=(true)
+compose=(fixture_compose)
 services=(auth chat history)
 fail_confirm=no
+fail_reload=no
+fail_marker=no
+undrained=no
 die() { printf '%s\n' "$*" >&2; exit 1; }
 log() { printf '%s\n' "$*"; }
-runtime_matches() { true; }
+runtime_matches() {
+    local revision=$1 service selected
+    shift
+    if [[ $# == 0 ]]; then set -- "${services[@]}"; fi
+    selected=$(sed -n 's/^# //p' "$revision/compose.yaml")
+    for service in "$@"; do
+        [[ $(<"$root/running-$service") == "$selected" ]] || return 1
+    done
+}
 health() { true; }
 redis_ready() { true; }
 verify_replica_ingress() { true; }
@@ -71,20 +82,64 @@ probe_assetlinks() { true; }
 prepare_web_rollback() { true; }
 activate_web() { true; }
 confirm_web() { [[ $fail_confirm == no || $1 != "$state/rel.first/next" ]]; }
-chat_configuration_matches() { true; }
+chat_configuration_matches() { runtime_matches "$1" chat; }
 history_volume_mounted() { true; }
 running_containers() { printf 'fixture-container\n'; }
+fixture_compose() {
+    [[ $1 == --file && $2 == "$overlay" ]] || return 1
+    [[ $3 == config || $3 == up ]] || return 1
+    [[ $3 == up ]] || return 0
+    local selected service
+    selected=$(sed -n 's/^# //p' "$overlay")
+    for service in "$@"; do
+        case "$service" in auth|history|chat)
+            # Observe the boundary at the actual Compose start, not the
+            # eventual on-disk snippet. The old History must never start
+            # until a loaded deny-only generation has been proved.
+            if [[ $service == history && $selected == a ]]; then
+                if ! grep -Fqx 'location ^~ /groups/ {' "$root/live-public.conf" ||
+                    grep -Fq 'location ~ ^/groups/' "$root/live-public.conf" ||
+                    grep -q '^d ' "$root/live-generation" ||
+                    ! cmp -s "$root/live-marker" "$root/observed-marker"; then
+                    printf 'unsafe legacy History start\n' | tee -a "$root/events" >&2
+                    return 1
+                fi
+            fi
+            printf '%s\n' "$selected" > "$root/running-$service"
+            printf 'up:%s:%s\n' "$service" "$selected" >> "$root/events"
+        ;; esac
+    done
+}
 docker() {
-    [[ $1 == exec && $2 == fixture-only && $3 == wget ]] || return 1
-    sed -n 's/^return 200 "\([a-f0-9]\{64\}\)";$/\1/p' "$marker_snippet"
+    [[ $1 == exec && $2 == fixture-only ]] || return 1
+    if [[ $3 == sh ]]; then
+        cat "$root/live-generation"
+        return
+    fi
+    [[ $3 == wget ]] || return 1
+    cp "$root/live-marker" "$root/observed-marker"
+    sed -n 's/^return 200 "\([a-f0-9]\{64\}\)";$/\1/p' "$root/live-marker"
 }
 reload_ingress() {
-    # Capture ALL reloads, including the early recover-mode reload that runs
-    # before Chat is restored. No actual Docker or Nginx is called here.
-    local count
+    # Disk and running configuration are distinct. A reload that returns
+    # success can still leave an older generation alive.
+    local count previous
+    [[ $fail_reload == no ]] || return 1
+    ! grep -Fq invalid_staging_test_directive "$active_snippet" || return 1
     count=$(find "$root/reloads" -maxdepth 1 -name '*.conf' | wc -l)
     cp "$active_snippet" "$root/reloads/$count.conf"
+    cp "$active_snippet" "$root/live-public.conf"
+    if [[ $fail_marker == no ]]; then
+        cp "$marker_snippet" "$root/live-marker"
+    fi
+    previous=$(grep '^w ' "$root/live-generation")
+    printf 'm 1\nw %s 1\n' "$((100 + count + 1))" > "$root/live-generation"
+    if [[ $undrained == yes ]]; then
+        printf 'd %s\n' "${previous#* }" >> "$root/live-generation"
+    fi
+    printf 'reload:%s\n' "$count" >> "$root/events"
 }
+sleep() { :; }
 """
 
 
@@ -130,6 +185,12 @@ def setup(work):
     (work / "snippets/public-locations.conf").write_bytes(LEGACY)
     original = digest(state / "rel.old/next", LEGACY)
     (work / "snippets/release-marker.conf").write_text(f'return 200 "{original}";\n')
+    (work / "live-public.conf").write_bytes(LEGACY)
+    (work / "live-marker").write_bytes((work / "snippets/release-marker.conf").read_bytes())
+    (work / "live-generation").write_text("m 1\nw 100 1\n")
+    (work / "events").touch()
+    for service in ("auth", "history", "chat"):
+        (work / f"running-{service}").write_text("a\n")
     return state
 
 
@@ -146,6 +207,10 @@ def assert_recovered(work, state, pointer, count):
     assert len(reloads) == count, reloads
     assert reloads[0].read_bytes() == CURRENT
     assert all(f.read_bytes() == EFFECTIVE for f in reloads[1:])
+    events = (work / "events").read_text().splitlines()
+    assert "unsafe legacy History start" not in events
+    assert events.index("reload:1") < events.index("up:history:a")
+    assert events.index("up:history:a") < events.index("reload:2")
 
 
 def main():
@@ -153,7 +218,7 @@ def main():
         work = pathlib.Path(temp)
         state = setup(work)
         shell(work, 'switch_to rel.first/next; verify_runtime "$state/rel.first/next"; rollback')
-        assert_recovered(work, state, "rel.first/previous", 2)
+        assert_recovered(work, state, "rel.first/previous", 3)
         shell(work, 'verify_runtime "$state/rel.first/previous"')
         shell(work, 'verify_runtime "$state/rel.old/next"')
         # An actually protected snapshot remains exact; rendering is idempotent.
@@ -166,7 +231,7 @@ def main():
         # verified active configuration even if the image IDs are unchanged.
         shell(work, 'printf "\\n# unexpected drift\\n" >> "$active_snippet"; ! effective_snippet_matches "$state/rel.old/next"')
         (work / "snippets/public-locations.conf").write_bytes(EFFECTIVE)
-        (work / "snippets/release-marker.conf").write_text('return 200 "incorrect";\n')
+        (work / "live-marker").write_text('return 200 "incorrect";\n')
         shell(work, 'sleep() { :; }; ! verify_runtime "$state/rel.old/next"')
         (state / "rel.old/next/marker").write_text("0" * 64 + "\n")
         shell(work, '! verify_runtime "$state/rel.old/next"')
@@ -185,7 +250,7 @@ def main():
         work = pathlib.Path(temp)
         state = setup(work)
         shell(work, 'fail_confirm=yes; ! switch_to rel.first/next')
-        assert_recovered(work, state, "rel.old/next", 3)
+        assert_recovered(work, state, "rel.old/next", 4)
         shell(work, 'verify_runtime "$state/rel.old/next"')
         # Subsequent capture from a legacy current pointer must use the exact
         # effective bytes; a recovery does not strand a verified dual release.
@@ -197,7 +262,36 @@ def main():
         # snippet with the raw old snapshot fails exact effective validation.
         (work / "snippets/public-locations.conf").write_bytes(LEGACY)
         shell(work, '! effective_snippet_matches "$state/rel.old/next"')
-    print("PASS: actual snapshot switch, rollback, failed activation/recovery, legacy marker and exact capture; runtime stubs only")
+    with tempfile.TemporaryDirectory(prefix="staging-privacy-invalid-candidate-") as temp:
+        work = pathlib.Path(temp)
+        state = setup(work)
+        shell(work, 'switch_to rel.first/next')
+        (state / "pending").write_text("rel.first/next\n")
+        (state / "current").write_text("rel.old/next\n")
+        (work / "snippets/public-locations.conf").write_bytes(CURRENT + b"\ninvalid_staging_test_directive;\n")
+        shell(work, 'recover_pending')
+        assert_recovered(work, state, "rel.old/next", 4)
+
+    for fault, mode in (
+        (fault, mode) for fault in ("fail_reload", "fail_marker", "undrained") for mode in ("deploy", "recover")
+    ):
+        with tempfile.TemporaryDirectory(prefix="staging-privacy-fault-") as temp:
+            work = pathlib.Path(temp)
+            state = setup(work)
+            shell(work, 'switch_to rel.first/next')
+            shell(work, f'{fault}=yes; ! activate "$state/rel.first/previous" {mode}')
+            events = (work / "events").read_text().splitlines()
+            assert "up:history:a" not in events
+            assert "unsafe legacy History start" not in events
+            assert (work / "running-history").read_text() == "b\n"
+            assert (work / "running-auth").read_text() == "b\n"
+            assert (work / "running-chat").read_text() == "b\n"
+            # Retry a genuine rollback after the injected barrier failure.
+            shell(work, 'rollback')
+            assert (work / "running-history").read_text() == "a\n"
+            assert (work / "live-public.conf").read_bytes() == EFFECTIVE
+
+    print("PASS: actual snapshot switch, rollback, failed activation/recovery, pre-History deny/loaded marker/worker drain and refusal controls; runtime stubs only")
 
 
 if __name__ == "__main__":

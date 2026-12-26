@@ -785,7 +785,52 @@ http {{
                     FROM history.chat_members WHERE chat_id='{chat_id}' ORDER BY user_id='{probe_user}' DESC
                 """).splitlines() == ["3|5|2|6", "2|4|1|4"]
 
-            run(*script, "rollback", env=env)
+            # Exercise the actual pre-legacy-start boundary. The outer
+            # TLS edge must already deny group requests while the new
+            # History is still running; checking the final rollback alone
+            # misses the old logger's intermediate exposure.
+            old_marker = out("docker", "exec", edge, "wget", "-qO-", "http://127.0.0.1:8081/")
+            worker_pids = [
+                match.group(1)
+                for line in out("docker", "exec", edge, "ps", "-o", "pid,args").splitlines()
+                if (match := re.match(r"^\s*([0-9]+)\s+nginx: worker process(?:\s|$)", line))
+            ]
+            assert worker_pids and all(int(pid) > 1 for pid in worker_pids), worker_pids
+            history_before_rollback = out(*compose, "ps", "-q", "history")
+            guarded_bin = work / "privacy-rollback-bin"
+            guarded_bin.mkdir()
+            guarded_docker = guarded_bin / "docker"
+            guarded_docker.write_text("""#!/usr/bin/env bash
+set -euo pipefail
+if [[ $1 == compose && " $* " == *" up "* && " $* " == *" history "* ]]; then
+    [[ $("$REAL_DOCKER" inspect --format '{{.State.Running}}' "$HISTORY_BEFORE_ROLLBACK") == true ]]
+    for path in /groups/link /groups/00000000-0000-4000-8000-000000000001/link; do
+        headers=$(curl --silent --show-error --proto '=https' --max-time 5 \
+            --dump-header - --output /dev/null "$STAGING_URL$path" | tr -d '\r')
+        grep -Eiq '^HTTP/[^ ]+ 404( |$)' <<< "$headers"
+        grep -Fxiq 'Cache-Control: private, no-store' <<< "$headers"
+    done
+    loaded=$("$REAL_DOCKER" exec "$STAGING_INGRESS" wget -T 2 -qO- http://127.0.0.1:8081/)
+    [[ $loaded =~ ^[a-f0-9]{64}$ && $loaded != "$OLD_MARKER" ]]
+    for pid in $OLD_WORKERS; do
+        "$REAL_DOCKER" exec "$STAGING_INGRESS" sh -ec '[ ! -e "/proc/$1/stat" ]' sh "$pid"
+    done
+    touch "$PRIVACY_CONFIRMED"
+fi
+exec "$REAL_DOCKER" "$@"
+""")
+            guarded_docker.chmod(0o700)
+            privacy_confirmed = work / "privacy-before-legacy-start"
+            run(*script, "rollback", env=env | {
+                "PATH": f"{guarded_bin}:{os.environ['PATH']}",
+                "REAL_DOCKER": shutil.which("docker"),
+                "HISTORY_BEFORE_ROLLBACK": history_before_rollback,
+                "OLD_MARKER": old_marker,
+                "OLD_WORKERS": " ".join(worker_pids),
+                "PRIVACY_CONFIRMED": str(privacy_confirmed),
+            })
+            assert privacy_confirmed.is_file(), "missing ingress proof before legacy History start"
+            print("PASS: real TLS privacy and worker drain confirmed before replacing History", flush=True)
             run("docker", "run", "--rm", "--mount", f"type=volume,source={volume},target=/data",
                 "--entrypoint", "sh", "postgres:18-alpine", "-c",
                 "test $(cat /data/sentinel) = persistent")
