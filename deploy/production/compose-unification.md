@@ -414,7 +414,12 @@ route не разрешает бэкап: после отката он оста�
 Скрипт [test-compose-unification.py](test-compose-unification.py) требует
 локальный Docker, Compose 2.40.3, OpenSSL, закрытый каталог WSL HOME, точные образы и два артефакта
 GitHub Actions `0bb01db`: [backend][backend] и [web][web]. Используйте
-только отдельный непродовый daemon. Скрипт проверяет контрольные суммы
+только отдельный непродовый daemon. Обязательно передайте абсолютный
+путь к его Unix-сокету в `--socket`. Этот адрес используется для всех
+вызовов Docker, Compose и guard, включая очистку. Неявного выбора
+системного сокета нет. Уберите `DOCKER_CONTEXT`; если задан
+`DOCKER_HOST`, он должен указывать на тот же Unix-сокет. Конфликт
+прерывает запуск до первого Docker-вызова. Скрипт проверяет контрольные суммы
 архивов, разворачивает временный Compose-проект, инициализирует новую
 синтетическую базу и выполняет репетицию. Реальные файлы и пароли не
 используются. Проверяется исходная раскладка, единая раскладка, её
@@ -442,7 +447,8 @@ Docker-сети. Файлы рабочего edge не читаются.
 
 ```bash
 python3 -B deploy/production/test-compose-unification.py \
-  --isolated-fixture --compose "$LOCAL_COMPOSE_2403" \
+  --isolated-fixture --socket "$LOCAL_TEST_DOCKER_SOCKET" \
+  --compose "$LOCAL_COMPOSE_2403" \
   --backend "$VERIFIED_BACKEND_ZIP" --web "$VERIFIED_WEB_ZIP"
 ```
 

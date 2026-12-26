@@ -17,6 +17,7 @@ import secrets
 import shutil
 import socket
 import ssl
+import stat
 import struct
 import subprocess
 import sys
@@ -39,6 +40,43 @@ WEB_SHA = "8d979bcb739ae1558b254ebb977438ff22bd7c747582502a013f1a93960a2e94"
 def require(condition, reason):
     if not condition:
         raise RuntimeError(reason)
+
+
+def local_socket(path):
+    require(path.is_absolute(), "expected an absolute local Docker socket path")
+    try:
+        path = path.resolve(strict=True)
+        mode = path.stat().st_mode
+    except (OSError, RuntimeError, ValueError):
+        raise RuntimeError("expected an existing local Docker Unix socket") from None
+    require(stat.S_ISSOCK(mode), "expected an existing local Docker Unix socket")
+    return path
+
+
+def select_socket(path, environ):
+    selected = local_socket(path)
+    require(not environ.get("DOCKER_CONTEXT"), "unset DOCKER_CONTEXT and select the fixture daemon with --socket")
+    host = environ.get("DOCKER_HOST")
+    if host:
+        conflict = "DOCKER_HOST conflicts with --socket; unset it or select the same local Docker socket"
+        require(host.startswith("unix://"), conflict)
+        try:
+            ambient = local_socket(Path(host.removeprefix("unix://")))
+        except RuntimeError:
+            raise RuntimeError(conflict) from None
+        require(ambient == selected, conflict)
+    return selected
+
+
+def docker_target(args, project):
+    endpoint = "unix://" + str(args.socket)
+    env = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "LC_ALL": "C", "DOCKER_HOST": endpoint}
+    # Standalone Compose takes DOCKER_HOST from env. The guard constructs its
+    # own clean env using --socket, and Docker CLI also gets an explicit host.
+    return (["docker", "--host", endpoint],
+            [str(args.compose), "-p", project],
+            ["--socket", str(args.socket), "--compose-bin", str(args.compose)],
+            env)
 
 
 class WS:
@@ -108,8 +146,7 @@ class WS:
 
 
 def run(args, work, project):
-    docker = ["docker", "--host", "unix:///var/run/docker.sock"]
-    core = [str(args.compose), "-p", project]
+    docker, core, guard_target, bare = docker_target(args, project)
     edge = project + "-edge"
     release = work / "release-source"
     base = release / "deploy/production/compose.yaml"
@@ -126,8 +163,6 @@ def run(args, work, project):
     shutil.copyfile(REPO / "deploy/backup/active_config.py", config / "backup/active_config.py")
     envfile = work / "secrets.env"
     images = work / "images.env"
-    bare = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "LC_ALL": "C",
-            "DOCKER_HOST": "unix:///var/run/docker.sock"}
     pw = {name: secrets.token_hex(32) for name in
           ("POSTGRES_PASSWORD", "REDIS_PASSWORD", "JWT_SECRET", "AUTH_INTERNAL_TOKEN", "AUTH_DB_PASSWORD", "HISTORY_DB_PASSWORD")}
     apps = {name.upper() + "_IMAGE": "sha256:" + verify.DIGESTS[name] for name in ("auth", "chat", "history")}
@@ -157,7 +192,7 @@ def run(args, work, project):
 
     def check(phase, fingerprint=None, *, fail=None, legacy_file=None, fixture_sha=None):
         cmd = [sys.executable, "-B", str(guard_script), phase,
-               "--project", project, "--socket", "/var/run/docker.sock", "--compose-bin", str(args.compose),
+               "--project", project, *guard_target,
                "--legacy-sha", fixture_sha or legacy_sha, "--legacy-file", str(legacy_file or legacy),
                "--release-source", str(release),
                "--secrets", str(envfile), "--images", str(images)]
@@ -734,11 +769,16 @@ def run(args, work, project):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--socket", type=Path, required=True, help="absolute Unix socket of the isolated Docker daemon")
     parser.add_argument("--compose", type=Path, required=True, help="local verified Compose 2.40.3 binary")
     parser.add_argument("--backend", type=Path, required=True, help="accepted 0bb01db GitHub Actions backend ZIP")
     parser.add_argument("--web", type=Path, required=True, help="accepted 0bb01db GitHub Actions web ZIP")
     parser.add_argument("--isolated-fixture", action="store_true", required=True, help="must be a non-production local daemon")
     args = parser.parse_args()
+    try:
+        args.socket = select_socket(args.socket, os.environ)
+    except RuntimeError as exc:
+        parser.error(str(exc))
     args.compose = args.compose.resolve(strict=True)
     args.backend = args.backend.resolve(strict=True)
     args.web = args.web.resolve(strict=True)
