@@ -9,8 +9,10 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	historyv1 "github.com/messenger-go-team/messenger/api/gen/history/v1"
 	"github.com/messenger-go-team/messenger/internal/frameguard"
+	"github.com/messenger-go-team/messenger/services/history/internal/messages"
 	"github.com/messenger-go-team/messenger/services/history/internal/postgres"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -23,6 +25,7 @@ type messageEventsGRPC struct {
 	root  *frameguard.Root
 	store postgres.FrameStore
 	token string
+	edits *postgres.Repository
 }
 
 func (s *messageEventsGRPC) ready(ctx context.Context) error {
@@ -80,13 +83,56 @@ func frameLookupError(ctx context.Context, err error) error {
 	return status.Error(codes.Unavailable, "message frame authority unavailable")
 }
 
-func (s *messageEventsGRPC) MutateMessage(ctx context.Context, _ *historyv1.MutateMessageRequest) (*historyv1.MutateMessageResponse, error) {
+func (s *messageEventsGRPC) MutateMessage(ctx context.Context, r *historyv1.MutateMessageRequest) (*historyv1.MutateMessageResponse, error) {
 	if err := s.authenticate(ctx); err != nil {
 		return nil, err
 	}
-	// #309–#311 own the atomic and authorized state transitions in History.
-	// Carrying a guarded Chat transport must never open a write by itself.
-	return nil, status.Error(codes.Unimplemented, "message mutation writes not enabled")
+	edit, supported := r.GetAction().(*historyv1.MutateMessageRequest_EditBody)
+	if !supported || edit == nil || s.edits == nil {
+		// #310 and #311 own the other state transitions in History.
+		return nil, status.Error(codes.Unimplemented, "message mutation writes not enabled")
+	}
+	if err := messages.ValidateEdit(r.GetChatId(), r.GetMessageId(), r.GetActorId(), r.GetCommandId(), edit.EditBody); err != nil {
+		return nil, mutationEditError(ctx, err)
+	}
+	if err := s.root.Check(); err != nil {
+		return nil, mutationEditError(ctx, err)
+	}
+	seq, position, duplicate, err := s.edits.EditMessage(ctx, r.GetChatId(), r.GetMessageId(), r.GetActorId(), r.GetCommandId(), edit.EditBody)
+	if err != nil {
+		return nil, mutationEditError(ctx, err)
+	}
+	return &historyv1.MutateMessageResponse{Event: &historyv1.MessageEvent{
+		ChatId: r.GetChatId(), MessageId: r.GetMessageId(), Seq: seq, MessageSeq: position,
+		Kind: historyv1.MessageEventKind_MESSAGE_EVENT_KIND_EDITED,
+	}, Duplicate: duplicate}, nil
+}
+
+func mutationEditError(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return status.FromContextError(ctx.Err()).Err()
+	}
+	var pg *pgconn.PgError
+	var state string
+	if errors.As(err, &pg) {
+		state = pg.Code
+	}
+	switch {
+	case errors.Is(err, messages.ErrInvalid) || state == "22023":
+		return status.Error(codes.InvalidArgument, "invalid message edit")
+	case state == "P0274":
+		return status.Error(codes.PermissionDenied, "message edit forbidden")
+	case errors.Is(err, postgres.ErrEditDisabled) || state == "P0276":
+		return status.Error(codes.Unimplemented, "message edit disabled")
+	case state == "P0266":
+		return status.Error(codes.AlreadyExists, "message mutation command conflict")
+	case state == "22003":
+		return status.Error(codes.OutOfRange, "message sequence exhausted")
+	default:
+		// Includes an unknown commit outcome. The caller must retry the
+		// exact same command without guessing whether it committed.
+		return status.Error(codes.Unavailable, "message edit not confirmed")
+	}
 }
 
 func ownerRegistrationNotAttempted(ctx context.Context, err error) (*historyv1.RegisterFrameOwnerResponse, error) {

@@ -93,7 +93,11 @@ func (r *Repository) AdvanceReceipt(ctx context.Context, chat, actor string, seq
 	if kind != "personal" {
 		return cursors, false, reading.ErrReceiptChatType
 	}
-	if seq < 0 || seq > last || seq > messages.MaxSeq {
+	valid, err := validReceiptPosition(ctx, tx, chat, kind, seq, last)
+	if err != nil {
+		return cursors, false, err
+	}
+	if !valid {
 		return cursors, false, reading.ErrReceiptSeq
 	}
 
@@ -115,6 +119,39 @@ func (r *Repository) AdvanceReceipt(ctx context.Context, chat, actor string, seq
 		return reading.PublicCursors{}, false, err
 	}
 	return cursors, cursors.Delivered > oldDelivered, nil
+}
+
+func receiptSeqInRange(seq int64) bool {
+	return seq >= 0 && seq <= messages.MaxSeq
+}
+
+// Call under the chat and membership write locks. Save and mutation writers
+// serialize on this same chat, so classification cannot race the cursor write.
+func validReceiptPosition(ctx context.Context, tx *sql.Tx, chat, kind string, seq, last int64) (bool, error) {
+	if !receiptSeqInRange(seq) || seq > last {
+		return false, nil
+	}
+	// Group mutation streams are not part of this cutover. Legacy group
+	// REST reads keep the range rule even when the frame gate is enabled.
+	if seq == 0 || kind != "personal" {
+		return true, nil
+	}
+	// The message row is also the durable NEW entry, including tombstones.
+	// Use its unique (chat_id, seq) index; do not read payload or visibility.
+	var created bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(
+		SELECT FROM history.messages WHERE chat_id=$1 AND seq=$2)`, chat, seq).Scan(&created); err != nil {
+		return false, err
+	}
+	if created {
+		return true, nil
+	}
+	// Legacy transport accepts gaps. The durable frame gate (not the edit
+	// writer gate) switches receipts to creation positions only. It cannot
+	// be disabled after a mutation and cannot change during a supported
+	// running-fleet transition. Unknown mode is an error, never a legacy write.
+	guarded, err := messageFrameMode(ctx, tx)
+	return !guarded && err == nil, err
 }
 
 func (r *Repository) ReceiptsReady(ctx context.Context) error {
