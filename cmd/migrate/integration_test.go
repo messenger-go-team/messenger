@@ -135,8 +135,14 @@ func TestMigrationsIntegration(t *testing.T) {
 		freezeHistoryMigrationBoundary(t, 14)
 		testFrameGuardSchema(t)
 	})
-	t.Run("personal message edit migration and downgrade", testPersonalMessageEditSchema)
-	t.Run("personal message edit commits after downgrade preflight", testPersonalMessageEditDowngradeRace)
+	t.Run("personal message edit migration and downgrade", func(t *testing.T) {
+		freezeHistoryMigrationBoundary(t, 15)
+		testPersonalMessageEditSchema(t)
+	})
+	t.Run("personal message edit commits after downgrade preflight", func(t *testing.T) {
+		freezeHistoryMigrationBoundary(t, 15)
+		testPersonalMessageEditDowngradeRace(t)
+	})
 
 	t.Run("round trip and constraints", func(t *testing.T) {
 		config, db := newMigrationTestDatabase(t)
