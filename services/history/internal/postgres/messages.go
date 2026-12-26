@@ -61,7 +61,18 @@ func (r *Repository) Save(ctx context.Context, in messages.Input) (messages.Save
 	).Scan(&saved.ID, &saved.Seq, &saved.CreatedAt, &body, &target, (*attachmentList)(&saved.Attachments))
 	switch {
 	case err == nil:
-		if body != in.Body || target.String != in.ReplyToMessageID || !sameAttachmentIDs(saved, in.AttachmentIDs) {
+		match := body == in.Body && target.String == in.ReplyToMessageID && sameAttachmentIDs(saved, in.AttachmentIDs)
+		if chatType == "personal" {
+			replay, suppressed, err := r.editAwareSendReplay(ctx, tx, in, saved, match)
+			if err != nil {
+				return messages.Saved{}, err
+			}
+			match = replay
+			if suppressed {
+				saved.Attachments = nil
+			}
+		}
+		if !match {
 			return messages.Saved{}, messages.ErrConflict
 		}
 		saved.Duplicate = true

@@ -105,3 +105,32 @@ func TestSaveRepositoryBoundary(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateEdit(t *testing.T) {
+	const chat = "864b14d2-acde-4a75-8c43-d443e2a54311"
+	const message = "4acbd7f1-d7fc-4dc6-8ccf-a4d451221a83"
+	const actor = "49c7fa5d-4c8f-4fa7-92f6-f53776ab04d8"
+	const command = "de71c635-e9a2-4c77-aa0e-80db0c101c1d"
+	for _, tc := range []struct {
+		name, c, m, a, key, body string
+		want                     error
+	}{
+		{"empty resolved by transaction", chat, message, actor, command, "", nil},
+		{"4096 code points", chat, message, actor, command, strings.Repeat("🙂", 4096), nil},
+		{"4097 code points", chat, message, actor, command, strings.Repeat("🙂", 4097), ErrInvalid},
+		{"whitespace is not absent", chat, message, actor, command, "\u2007 \u0085", ErrInvalid},
+		{"null", chat, message, actor, command, "before\x00after", ErrInvalid},
+		{"invalid encoding", chat, message, actor, command, "\xff", ErrInvalid},
+		{"invalid chat", "", message, actor, command, "ok", ErrInvalid},
+		{"invalid target", chat, "urn:uuid:" + message, actor, command, "ok", ErrInvalid},
+		{"noncanonical actor", chat, message, strings.ToUpper(actor), command, "ok", ErrInvalid},
+		{"non v4 command", chat, message, actor, strings.Replace(command, "-4c77-", "-5c77-", 1), "ok", ErrInvalid},
+		{"non RFC variant", chat, message, actor, strings.Replace(command, "-aa0e-", "-0a0e-", 1), "ok", ErrInvalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := ValidateEdit(tc.c, tc.m, tc.a, tc.key, tc.body); err != tc.want {
+				t.Fatal(err, tc.want)
+			}
+		})
+	}
+}

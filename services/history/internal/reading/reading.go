@@ -184,8 +184,6 @@ func (s *Service) MarkRead(ctx context.Context, chat, user string, seq int64) er
 	if err != nil {
 		return err
 	}
-	if seq < 0 || seq > messages.MaxSeq {
-		return chats.ErrInvalid
-	}
+	// Storage applies the receipt rules for the current transport mode.
 	return s.Repo.MarkRead(ctx, chat, user, seq)
 }
