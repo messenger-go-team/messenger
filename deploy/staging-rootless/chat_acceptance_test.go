@@ -315,6 +315,8 @@ func TestChatReplicasThroughStagingIngress(t *testing.T) {
 		api("GET", route, users[0].Token, http.StatusOK, nil, &body)
 	}
 	stagingDocker(t, ctx, "start", redis)
+	// The next deploy checks Docker health, not just live Redis commands.
+	waitStagingHealth(t, ctx, redis, "healthy")
 	for _, name := range replicas {
 		waitStagingHealth(t, ctx, name, "healthy")
 	}

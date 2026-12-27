@@ -94,10 +94,27 @@ func (r *Repository) AddContact(ctx context.Context, owner, contact string) erro
 // upsertContact is storage only. The future automatic path must authorize
 // and fence its write in the same transaction, not call this unguarded.
 func (r *Repository) upsertContact(ctx context.Context, owner, contact string, origin auth.ContactOrigin) error {
-	_, err := r.db.ExecContext(ctx, `INSERT INTO auth.contacts AS c (user_id,contact_id,origin) VALUES($1,$2,$3)
+	tx, active, err := r.beginContactWriter(ctx, owner)
+	if err != nil {
+		return contactWriteError(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, `INSERT INTO auth.contacts AS c (user_id,contact_id,origin) VALUES($1,$2,$3)
  ON CONFLICT(user_id,contact_id) DO UPDATE SET origin=EXCLUDED.origin
  WHERE c.origin='auto' AND EXCLUDED.origin='manual'`, owner, contact, origin)
 	if err == nil {
+		changed, err := result.RowsAffected()
+		if err != nil {
+			return errors.New("add contact failed")
+		}
+		if active && changed != 0 {
+			if err := bumpContactRevision(ctx, tx, owner, contact); err != nil {
+				return contactWriteError(err)
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			return errors.New("add contact failed")
+		}
 		return nil
 	}
 	var pg *pgconn.PgError
@@ -111,9 +128,32 @@ func (r *Repository) upsertContact(ctx context.Context, owner, contact string, o
 	}
 	return errors.New("add contact failed")
 }
+
+// The legacy contacts endpoints retain internal_error on indeterminate
+// writes. Their callers must refresh instead of replaying the old intent.
+func contactWriteError(err error) error {
+	if errors.Is(err, auth.ErrInvalidIdentity) {
+		return err
+	}
+	return errors.New("contact write failed")
+}
+
 func (r *Repository) RemoveContact(ctx context.Context, owner, contact string) error {
-	_, err := r.db.ExecContext(ctx, `DELETE FROM auth.contacts WHERE user_id=$1 AND contact_id=$2`, owner, contact)
+	tx, active, err := r.beginContactWriter(ctx, owner)
 	if err != nil {
+		return contactWriteError(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, `DELETE FROM auth.contacts WHERE user_id=$1 AND contact_id=$2`, owner, contact)
+	if err != nil {
+		return errors.New("remove contact failed")
+	}
+	if active {
+		if err := bumpContactRevision(ctx, tx, owner, contact); err != nil {
+			return contactWriteError(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return errors.New("remove contact failed")
 	}
 	return nil
