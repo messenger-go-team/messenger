@@ -175,6 +175,9 @@ class TestStopAuthority(unittest.TestCase):
         self.fixture.engine_version = "29.10.0"
         self.fixture.stop_modes[TARGETS[0]] = "drop-valid"
         result = self.stop()
+        if not result[0].settled:
+            result = self.owner.reconcile(result, time.monotonic_ns() + 2 * NS)
+        self.assertCountEqual(self.fixture.calls, TARGETS)
         self.assertEqual(result[0], StopProof(TARGETS[0], "event"))
         self.assertTrue(all(row.clean_stop for row in result[1:]))
 
@@ -203,15 +206,39 @@ class TestStopAuthority(unittest.TestCase):
     def test_dropped_stop_uses_correlated_live_terminal_event(self):
         self.fixture.stop_modes[TARGETS[0]] = "drop-valid"
         result = self.stop()
+        if not result[0].settled:
+            result = self.owner.reconcile(result, time.monotonic_ns() + 2 * NS)
+        self.assertCountEqual(self.fixture.calls, TARGETS)
         self.assertEqual(result[0], StopProof(TARGETS[0], "event"))
         self.assertTrue(all(row.settled for row in result))
         self.assertFalse(result[0].clean_stop)
 
     def test_wrong_event_stale_event_or_die_cannot_clear_dropped_stop(self):
         self.fixture.stop_modes[TARGETS[0]] = "drop-wrong"
-        result = self.stop()
-        self.assertEqual(result[0], StopProof(TARGETS[0], "unresolved"))
-        self.assertTrue(all(row.clean_stop for row in result[1:]))
+        seen = threading.Event()
+        feed_event = self.owner.feed_event
+
+        def watched(event):
+            feed_event(event)
+            # The stale STOP is queued last, after the unrelated STOP
+            # and target die. All three have now been processed.
+            if event["Action"] == "stop" and event["timeNano"] == 1:
+                seen.set()
+
+        with patch.object(self.owner, "feed_event", side_effect=watched):
+            result = self.stop()
+            self.assertEqual(result[0], StopProof(TARGETS[0], "unresolved"))
+            self.assertTrue(all(row.clean_stop for row in result[1:]))
+            self.assertTrue(seen.wait(2))
+            self.assertFalse(self.owner._fault)
+            # A bounded live recovery wait is still allowed to collect a
+            # genuine event. None of these wrong events can grant it.
+            began = time.monotonic_ns()
+            late = self.owner.reconcile(result, began + 200_000_000)
+            self.assertGreaterEqual(time.monotonic_ns() - began, 190_000_000)
+            self.assertFalse(self.owner._fault)
+        self.assertEqual(late, result)
+        self.assertCountEqual(self.fixture.calls, TARGETS)
 
     def test_complete_stop_response_framing_is_terminal(self):
         cases = {
@@ -422,7 +449,14 @@ class TestStopAuthority(unittest.TestCase):
         self.fixture.stop_modes[TARGETS[0]] = "drop-valid"
         self.fixture.stop_modes[TARGETS[1]] = "drop-wrong"
         self.fixture.stop_modes[TARGETS[2]] = "fail"
-        self.stop()
+        proofs = self.stop()
+        if not proofs[0].settled:
+            proofs = self.owner.reconcile(proofs, time.monotonic_ns() + 2 * NS)
+        self.assertEqual(proofs, (StopProof(TARGETS[0], "event"),
+                                  StopProof(TARGETS[1], "unresolved"),
+                                  StopProof(TARGETS[2], "http", 500),
+                                  StopProof(TARGETS[3], "http", 204)))
+        self.assertCountEqual(self.fixture.calls, TARGETS)
         # Read through a new instance, the original driver's memory is not
         # part of a manual caller's authority.
         evidence = Evidence(self.socket.parent, attempt)
@@ -435,7 +469,7 @@ class TestStopAuthority(unittest.TestCase):
         self.owner.evidence.reserve(TARGETS)
         self.fixture.stop_modes.update({TARGETS[0]: "drop-valid", TARGETS[1]: "drop-wrong"})
         seen = {target: threading.Event() for target in TARGETS[:2]}
-        durable = threading.Event()
+        durable, initial_done = threading.Event(), threading.Event()
         feed_event, stop_done = self.owner.feed_event, self.owner.evidence.stop_done
         result = queue.Queue()
 
@@ -454,13 +488,27 @@ class TestStopAuthority(unittest.TestCase):
               patch.object(self.owner.evidence, "stop_done", side_effect=persisted)):
             self.owner.arm(time.monotonic_ns() + 3 * NS)
             now = time.monotonic_ns()
-            thread = threading.Thread(target=lambda: result.put(self.owner.stop(3, now + 3 * NS, now + 7 * NS)),
-                                      daemon=True)
+            def collect():
+                proofs = self.owner.stop(3, now + 3 * NS, now + 7 * NS)
+                initial_done.set()
+                # The capture pass must not wait for a sibling that can
+                # no longer produce clean HTTP. Keep the original absolute
+                # deadline for the separate live-event recovery collector.
+                while any(not proof.settled for proof in proofs):
+                    late = self.owner.reconcile(proofs, now + 7 * NS)
+                    if late == proofs:
+                        break
+                    proofs = late
+                result.put(proofs)
+
+            thread = threading.Thread(target=collect, daemon=True)
             thread.start()
             try:
                 self.assertTrue(all(event.wait(2) for event in seen.values()))
                 self.assertTrue(durable.wait(2), "the exact receipt must reach disk")
-                self.assertTrue(thread.is_alive(), "one sibling still lacks any positive STOP evidence")
+                self.assertTrue(initial_done.wait(2), "capture pass waited for an impossible clean STOP")
+                self.assertTrue(thread.is_alive(), "late recovery must still wait for the unresolved sibling")
+                self.assertFalse(self.owner._fault)
                 fresh = Evidence(self.socket.parent, attempt)
                 self.assertEqual(fresh.stop_state(TARGETS[0]), "settled")
                 self.assertEqual(fresh.stop_state(TARGETS[1]), "unknown")
@@ -471,6 +519,7 @@ class TestStopAuthority(unittest.TestCase):
         self.assertFalse(thread.is_alive())
         self.assertEqual(result.get_nowait()[:2],
                          (StopProof(TARGETS[0], "event"), StopProof(TARGETS[1], "unresolved")))
+        self.assertCountEqual(self.fixture.calls, TARGETS)
 
     def test_live_event_before_late_clean_http_is_not_irrevocable_capture_failure(self):
         self.assert_live_event_before_late_http(terminal_error=False)

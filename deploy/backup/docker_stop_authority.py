@@ -737,39 +737,32 @@ class StopAuthority:
             return not for_capture and any(target in self._observed_stops
                                            and target not in self._pending_stops for target in missing)
 
-        def terminal_nonclean():
-            # A complete nonclean HTTP response or positive nondispatch
-            # is irrevocable, even while Events is live. An event-only
-            # observation is different: an active transport may still
-            # upgrade it to clean HTTP, and recovery may still need the
-            # event before the initial pass returns.
-            def terminal(proof):
-                return proof.via in {"http", "not-sent"} and not proof.clean_stop
-
-            return (any(terminal(row) for row in results)
-                    or any(terminal(self._observed_stops[target])
-                           for target in missing if target in self._observed_stops))
-
         def capture_ruled_out():
-            # Only used after observed event-channel loss. An unfinished
-            # worker may still produce an independent clean HTTP result.
-            # A completed worker without one cannot make this batch clean.
-            return nonclean or self.evidence_fault or any(
-                target not in self._stop_workers
-                and not (target in self._observed_stops and self._observed_stops[target].clean_stop)
-                for target in missing
-            )
+            # Only clean HTTP 204/304 permits capture. A terminal HTTP
+            # error or positive nondispatch cannot become clean, even
+            # while the event subscription is healthy. An event-only
+            # observation may still be upgraded by an active HTTP worker;
+            # a completed worker without clean HTTP cannot do so.
+            if nonclean or self.evidence_fault:
+                return True
+            for target in missing:
+                observed = self._observed_stops.get(target)
+                if observed is not None and observed.clean_stop:
+                    continue
+                if (observed is not None and observed.via in {"http", "not-sent"}
+                        or target not in self._stop_workers):
+                    return True
+            return False
 
         with self._changed:
             while unobserved := missing.difference(self._observed_stops):
                 if recovery_progress():
                     break  # return newly safe peers before waiting on their siblings
-                if (for_capture and terminal_nonclean()
-                        or self._fault and (unobserved.isdisjoint(self._stop_workers)
-                                            or for_capture and capture_ruled_out())):
-                    # The initial capture cannot succeed, but later HTTP
-                    # proof may still return independently. Let recovery
-                    # START the proven peers now and collect further waves.
+                if (for_capture and capture_ruled_out()
+                        or self._fault and unobserved.isdisjoint(self._stop_workers)):
+                    # The initial capture cannot succeed, but later live
+                    # events or HTTP proof can still support recovery.
+                    # START proven peers now and collect further waves.
                     break
                 try:
                     self._changed.wait(remaining(proof_deadline))

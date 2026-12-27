@@ -1423,14 +1423,21 @@ sys.exit(report.returncode)
     def test_definitive_stop_error_never_returns_unknown_writer_without_proof(self):
         self.assert_live_event_recovery_after_nonclean_stop(late_event=False)
 
-    def assert_live_event_recovery_after_nonclean_stop(self, *, late_event):
+    def test_completed_lost_stop_transport_returns_safe_peers_while_events_live(self):
+        self.assert_live_event_recovery_after_nonclean_stop(late_event=True, terminal_error=False)
+
+    def test_completed_lost_stop_transport_never_returns_unknown_writer_without_proof(self):
+        self.assert_live_event_recovery_after_nonclean_stop(late_event=False, terminal_error=False)
+
+    def assert_live_event_recovery_after_nonclean_stop(self, *, late_event, terminal_error=True):
         import queue
 
         from test_docker_stop_authority import Client, Engine, EXEC_ID
 
         # Actual short capture plan: the initial cutoff is 3 s. There is
-        # no viable snapshot after a definitive HTTP500, even when the
-        # event stream is still open and another STOP lacks its outcome.
+        # no viable snapshot after the exact STOP transport completed
+        # without clean HTTP (with or without another definitive HTTP500),
+        # even while live Events can still prove its eventual completion.
         self.plan = replace(self.plan, budget_ns=7 * NS, restart_reserve_ns=4 * NS)
         fixture = self.wh
         targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
@@ -1443,7 +1450,7 @@ sys.exit(report.returncode)
         fixture_state = self.state
         # A complete HTTP500 is terminal handler evidence, not proof the
         # writer is stopped. Cover both actual stopped and still running.
-        error_stopped = late_event
+        error_stopped = late_event or not terminal_error
 
         class LiveEvents(Engine):
             def do_POST(self):
@@ -1479,7 +1486,7 @@ sys.exit(report.returncode)
                     self.close_connection = True
                     self.connection.shutdown(socket.SHUT_RDWR)
                     return  # no HTTP or live event until safe START
-                if exact == nonclean:
+                if exact == nonclean and terminal_error:
                     return self.reply(500, {"message": "definitive test response"})
                 return self.reply(204)
 
@@ -1527,13 +1534,13 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         self.assertFalse(first[2], "safe START depended on loss of the live Events channel")
         self.assertLess(first[1], record["capture_deadline_ns"] - NS,
                         "safe START waited until cutoff although capture was already impossible")
-        expected = targets if late_event else targets[2:]
+        expected = targets if late_event else targets[2:] if terminal_error else targets[1:]
         self.assertCountEqual([row[0] for row in starts], expected)
         self.assertCountEqual(grants, [(target, "settled", "unknown") for target in expected])
         self.assertNotIn("capture", fixture.events)
         fresh = Evidence(self.state, IDENTIFIER)
         self.assertEqual(fresh.get("stopped-" + nonclean),
-                         {"id": nonclean, "via": "http", "status": 500})
+                         {"id": nonclean, "via": "http", "status": 500 if terminal_error else 204})
         self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets[1:]))
         self.assertTrue(all(fresh.start_state(target) == "settled" for target in expected))
         first_audit = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
@@ -1552,7 +1559,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             else:
                 self.assertEqual(fresh.stop_state(unknown), "unknown")
                 self.assertEqual(fresh.start_state(unknown), "unsent")
-                self.assertEqual(fresh.start_state(nonclean), "unsent")
+                self.assertEqual(fresh.start_state(nonclean), "unsent" if terminal_error else "settled")
                 self.assertEqual(fixture.stopped, {unknown})
                 self.assertEqual(self.phase(), "stopping")
                 with self.assertRaises(CaptureError):
