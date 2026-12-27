@@ -92,6 +92,10 @@ class Engine(BaseHTTPRequestHandler):
         assert target in TARGETS and self.path.endswith("/stop?t=3")
         self.server.calls.append(target)
         mode = self.server.stop_modes.get(target, "clean")
+        if mode == "hold-http":
+            self.server.stop_entered[target].set()
+            assert self.server.stop_first[target].wait(timeout=5)
+            return self.reply(204)
         if mode == "fail":
             return self.reply(500, {"message": "definitive test response"})
         if mode == "event-before-http":
@@ -632,6 +636,125 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
         self.assertFalse(foreign_close.is_set(), "closing thread must not close HTTP response")
         self.assertTrue(self.owner._fault)
         self.assertCountEqual(self.fixture.calls, TARGETS)
+
+    def test_post_marker_eof_refuses_every_stop_before_http_cleanup_finishes(self):
+        self.fixture.chunked_events = True
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        cleanup_entered, release_cleanup = threading.Event(), threading.Event()
+        response_exit = HTTPResponse.__exit__
+
+        def stall_exit(response, *exc):
+            if threading.current_thread() is self.owner._thread:
+                cleanup_entered.set()
+                if not release_cleanup.wait(6):
+                    raise AssertionError("event response cleanup was not released")
+            return response_exit(response, *exc)
+
+        with patch.object(HTTPResponse, "__exit__", stall_exit):
+            self.owner.arm(time.monotonic_ns() + 3 * NS)
+            self.fixture.channel.put(None)  # real, successful chunked EOF after the marker
+            try:
+                self.assertTrue(cleanup_entered.wait(3))
+                now = time.monotonic_ns()
+                proofs = self.owner.stop(3, now + 2 * NS, now + 3 * NS)
+                self.assertTrue(self.owner._thread.is_alive(), "response cleanup must still be blocked")
+            finally:
+                release_cleanup.set()
+                self.owner._thread.join(2)
+        self.assertEqual(self.fixture.calls, [])
+        self.assertEqual(self.owner._sent_at, {})
+        self.assertEqual(proofs, tuple(StopProof(t, "not-sent") for t in TARGETS))
+        fresh = Evidence(self.socket.parent, attempt)
+        self.assertFalse(fresh.stops_admitted(TARGETS))
+        for target in TARGETS:
+            self.assertIsNone(fresh.get("stop-" + target))
+            self.assertEqual(fresh.get("stopped-" + target)["via"], "not-sent")
+            self.assertEqual(fresh.stop_state(target), "unsent")
+        with self.assertRaisesRegex(StopAuthorityError, "repeated"):
+            self.owner.stop(3, now + 2 * NS, now + 3 * NS)
+
+    def test_eof_during_stop_preserves_admitted_proofs_and_fences_connected_peer(self):
+        self.fixture.chunked_events = True
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        via_event, via_http, unknown, unsent = TARGETS
+        http_entered, event_durable, unknown_returned, connect_paused, release_connect = (
+            threading.Event() for _ in range(5))
+        self.fixture.stop_entered = {via_http: http_entered}
+        self.fixture.stop_modes.update({via_event: "drop-valid", via_http: "hold-http", unknown: "drop-wrong"})
+        current = threading.local()
+        stop, connect, stop_done = self.owner._stop, UnixConnection.connect, evidence.stop_done
+        result = queue.Queue()
+
+        def watched_stop(target, grace, request_deadline):
+            current.target = target
+            proof = stop(target, grace, request_deadline)
+            if target == unknown:
+                unknown_returned.set()
+            return proof
+
+        def delayed_connect(conn):
+            connect(conn)
+            if getattr(current, "target", None) == unsent:
+                connect_paused.set()
+                if not release_connect.wait(5):
+                    raise AssertionError("connected STOP worker was not released")
+
+        def watched_receipt(proof):
+            stop_done(proof)
+            if proof == StopProof(via_event, "event"):
+                event_durable.set()
+
+        def run_stop():
+            now = time.monotonic_ns()
+            try:
+                result.put(self.owner.stop(3, now + 5 * NS, now + 6 * NS))
+            except Exception as exc:
+                result.put(exc)
+
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        with (patch.object(self.owner, "_stop", side_effect=watched_stop),
+              patch.object(UnixConnection, "connect", delayed_connect),
+              patch.object(evidence, "stop_done", side_effect=watched_receipt)):
+            worker = threading.Thread(target=run_stop, daemon=True)
+            worker.start()
+            try:
+                self.assertTrue(connect_paused.wait(2), "peer must be paused after connect, before admission")
+                self.assertTrue(http_entered.wait(2), "one admitted STOP must still wait on HTTP")
+                self.assertTrue(event_durable.wait(2), "correlated event must already be durable")
+                self.assertTrue(unknown_returned.wait(2), "lost HTTP without a matching event must return")
+                self.assertCountEqual(self.fixture.calls, [via_event, via_http, unknown])
+                self.fixture.channel.put(None)
+                self.owner._thread.join(2)
+                self.assertFalse(self.owner._thread.is_alive())
+                self.assertTrue(self.owner._fault)
+            finally:
+                release_connect.set()
+                self.fixture.stop_first[via_http].set()
+                worker.join(7)
+
+        self.assertFalse(worker.is_alive())
+        self.assertCountEqual(self.fixture.calls, [via_event, via_http, unknown])
+        self.assertEqual(set(self.owner._sent_at), {via_event, via_http, unknown})
+        proofs = result.get_nowait()
+        if isinstance(proofs, Exception):
+            raise proofs
+        self.assertEqual(proofs, (StopProof(via_event, "event"), StopProof(via_http, "http", 204),
+                                  StopProof(unknown, "unresolved"), StopProof(unsent, "not-sent")))
+        fresh = Evidence(self.socket.parent, attempt)
+        self.assertTrue(fresh.stops_admitted(TARGETS))
+        self.assertEqual(tuple(fresh.stop_state(t) for t in TARGETS),
+                         ("settled", "settled", "unknown", "unsent"))
+        self.assertEqual(fresh.get("stopped-" + via_event)["via"], "event")
+        self.assertEqual(fresh.get("stopped-" + via_http)["via"], "http")
+        self.assertIsNone(fresh.get("stopped-" + unknown))
+        self.assertEqual(fresh.get("stopped-" + unsent)["via"], "not-sent")
+        self.assertFalse(self.owner.evidence_fault)
 
     def test_close_before_arm_refuses_events_and_stop(self):
         self.owner.close()

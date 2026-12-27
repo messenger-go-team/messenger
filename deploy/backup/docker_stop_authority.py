@@ -6,6 +6,7 @@ created exec marker on the independently verified ingress. Only a terminal
 Engine response, positive nondispatch, or the matching live terminal event
 can clear a STOP. Inspect alone is never clearance.
 """
+from contextlib import ExitStack
 from dataclasses import dataclass
 import http.client
 import json
@@ -264,20 +265,22 @@ class StopAuthority:
         filters = {"type": ["container"], "container": containers}
         uri = ROOT + "/events?" + urlencode({"filters": json.dumps(filters, separators=(",", ":"))})
         try:
-            with UnixConnection(self.path, remaining(deadline)) as conn:
-                # Bound connect by preflight; the connected stream must
-                # outlive that deadline. Only this reader owns the HTTP
-                # connection/response, including their context-manager close.
-                conn.connect()
-                conn.timeout = 150.0
-                conn.sock.settimeout(conn.timeout)
-                with self._changed:
-                    if self._closing:
-                        return
-                    self._event_socket = conn.sock
-                # No 'since': current live channel, never replay historical events.
-                conn.request("GET", uri)
-                with conn.getresponse() as response:
+            with ExitStack() as cleanup:
+                try:
+                    conn = cleanup.enter_context(UnixConnection(self.path, remaining(deadline)))
+                    # Bound connect by preflight; the connected stream must
+                    # outlive that deadline. Only this reader owns the HTTP
+                    # connection/response, including their context-manager close.
+                    conn.connect()
+                    conn.timeout = 150.0
+                    conn.sock.settimeout(conn.timeout)
+                    with self._changed:
+                        if self._closing:
+                            return
+                        self._event_socket = conn.sock
+                    # No 'since': current live channel, never replay historical events.
+                    conn.request("GET", uri)
+                    response = cleanup.enter_context(conn.getresponse())
                     require(response.status == 200, "Docker event stream refused")
                     with self._changed:
                         if self._closing:
@@ -292,13 +295,17 @@ class StopAuthority:
                         event = json.loads(raw)
                         if type(event) is dict:
                             self.feed_event(event)
+                finally:
+                    with self._changed:
+                        # Revoke admission when the reader detects termination,
+                        # before response or connection cleanup can delay it.
+                        # Keep evidence for already admitted STOP operations.
+                        self._event_socket = None
+                        self._open = False
+                        self._fault = True
+                        self._changed.notify_all()
         except (StopAuthorityError, ValueError, UnicodeError, *TRANSPORT_ERRORS):
             pass
-        finally:
-            with self._changed:
-                self._event_socket = None
-                self._fault = True
-                self._changed.notify_all()
 
     def feed_event(self, event):
         """Consume ordered events from the one authenticated live channel."""
@@ -461,9 +468,17 @@ class StopAuthority:
         self._observe_stop(proof)
         return proof
 
+    def _stop_admission_open_locked(self):
+        return self._armed and not self._fault and not self._closing
+
     def _stop(self, target, grace, request_deadline):
         # Only the owning process can call this method. Do not retry even when
         # HTTP fails; a second admitted STOP could outlive our one event.
+        with self._changed:
+            live = self._stop_admission_open_locked()
+        if not live:
+            return self._not_sent(target)
+
         conn = None
         try:
             conn = UnixConnection(self.path, remaining(request_deadline))
@@ -475,18 +490,20 @@ class StopAuthority:
         with conn:
             admitted = False
             with self._changed:
-                require(self._armed and target not in self._sent_at,
-                        "duplicate or unarmed Docker STOP")
-                try:
-                    # Preparation, socket connect or lock contention may
-                    # have used this writer's complete dispatch window.
-                    # Refresh the timeout at admission, not at connect.
-                    conn.sock.settimeout(remaining(request_deadline))
-                except OSError:
-                    pass  # no HTTP bytes have been given to the socket
-                else:
-                    self._sent_at[target] = time.time_ns()
-                    admitted = True
+                require(target not in self._sent_at, "duplicate Docker STOP")
+                # The reader marks stream loss under this same condition.
+                # A connected worker is still unsent until admission here;
+                # a later fault does not retract an admitted operation.
+                if self._stop_admission_open_locked():
+                    try:
+                        # Preparation, socket connect or lock contention may
+                        # have used this writer's complete dispatch window.
+                        conn.sock.settimeout(remaining(request_deadline))
+                    except OSError:
+                        pass  # no HTTP bytes have been given to the socket
+                    else:
+                        self._sent_at[target] = time.time_ns()
+                        admitted = True
             if not admitted:
                 return self._not_sent(target)
             try:
@@ -526,6 +543,12 @@ class StopAuthority:
                     return self._batch_not_sent(proof_deadline)
                 self._receipt_writers[target] = writer
 
+        with self._changed:
+            live = self._stop_admission_open_locked()
+        if not live:
+            return self._batch_not_sent(proof_deadline)
+
+        if self.evidence is not None:
             def prepare(target):
                 if time.monotonic_ns() >= request_deadline:
                     return False
