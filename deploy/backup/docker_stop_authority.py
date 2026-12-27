@@ -559,7 +559,16 @@ class StopAuthority:
             # while every writer still runs; no worker can issue STOP until
             # the entire preparation is complete within the dispatch window.
             prepared = dispatch_when_ready(self.targets, prepare, on_worker_error=lambda _target: False)
-            if prepared is None or not all(prepared) or time.monotonic_ns() >= request_deadline:
+            if prepared is None or not all(prepared):
+                return self._batch_not_sent(proof_deadline)
+            with self._changed:
+                # The intent fsyncs may have outlived the event stream.
+                # If loss is already known, never authorize the durable
+                # seal: a crash before non-dispatch receipts must leave
+                # a recoverably unsealed batch.
+                seal_allowed = (self._stop_admission_open_locked()
+                                and time.monotonic_ns() < request_deadline)
+            if not seal_allowed:
                 return self._batch_not_sent(proof_deadline)
             try:
                 # The durable batch seal, not a combination of inspect states,
@@ -569,7 +578,13 @@ class StopAuthority:
                 # If the write may have happened, preserve the per-ID local
                 # non-dispatch proofs. No HTTP worker has been launched.
                 return self._batch_not_sent(proof_deadline)
-            if time.monotonic_ns() >= request_deadline:
+            with self._changed:
+                # Never hold the event condition across disk I/O. If the
+                # stream died during sealing, retain the seal and settle
+                # nondispatch per target, before starting transport workers.
+                live = (self._stop_admission_open_locked()
+                        and time.monotonic_ns() < request_deadline)
+            if not live:
                 return self._batch_not_sent(proof_deadline)
 
         def failed_worker(target):

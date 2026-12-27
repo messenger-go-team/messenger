@@ -449,6 +449,73 @@ class TestStopAuthority(unittest.TestCase):
         self.assertFalse(self.fixture.calls)
         self.assertFalse(self.owner._sent_at)
 
+    def test_event_eof_during_intent_prepare_refuses_seal_and_every_stop(self):
+        self.fixture.chunked_events = True
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        intent = evidence.stop_intent
+
+        def lose_stream():
+            self.fixture.channel.put(None)
+            self.owner._thread.join(2)
+            self.assertFalse(self.owner._thread.is_alive())
+            self.assertTrue(self.owner._fault)
+
+        ready = threading.Barrier(len(TARGETS), action=lose_stream, timeout=4)
+
+        def prepare(target):
+            intent(target)
+            ready.wait()  # every durable intent predates observed stream loss
+
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        now = time.monotonic_ns()
+        with patch.object(evidence, "stop_intent", side_effect=prepare):
+            proofs = self.owner.stop(3, now + 5 * NS, now + 6 * NS)
+        self.assertTrue(self.owner._fault)
+        self.assertEqual(self.fixture.calls, [])
+        self.assertEqual(proofs, tuple(StopProof(t, "not-sent") for t in TARGETS))
+        fresh = Evidence(self.socket.parent, attempt)
+        self.assertFalse(fresh.stops_admitted(TARGETS))
+        for target in TARGETS:
+            self.assertEqual(fresh.get("stop-" + target), {"id": target})
+            self.assertEqual(fresh.get("stopped-" + target)["via"], "not-sent")
+            self.assertEqual(fresh.stop_state(target), "unsent")
+        self.assertFalse(self.owner.evidence_fault)
+
+    def test_event_eof_during_seal_retains_seal_and_settles_non_dispatch(self):
+        self.fixture.chunked_events = True
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        seal = evidence.seal_stops
+
+        def lose_stream_during_seal(targets):
+            # The seal was allowed while live, but fsync can outlive that
+            # decision. Retain the seal and obtain positive non-dispatch.
+            # Joining the reader here also detects holding its condition
+            # across durable storage operations.
+            self.fixture.channel.put(None)
+            self.owner._thread.join(2)
+            self.assertFalse(self.owner._thread.is_alive())
+            self.assertTrue(self.owner._fault)
+            seal(targets)
+
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        now = time.monotonic_ns()
+        with (patch.object(evidence, "seal_stops", side_effect=lose_stream_during_seal),
+              patch.object(self.owner, "_stop", wraps=self.owner._stop) as worker):
+            proofs = self.owner.stop(3, now + 5 * NS, now + 6 * NS)
+        self.assertEqual(self.fixture.calls, [])
+        worker.assert_not_called()
+        self.assertEqual(proofs, tuple(StopProof(t, "not-sent") for t in TARGETS))
+        fresh = Evidence(self.socket.parent, attempt)
+        self.assertTrue(fresh.stops_admitted(TARGETS))
+        self.assertTrue(all(fresh.stop_state(target) == "unsent" for target in TARGETS))
+        self.assertFalse(self.owner.evidence_fault)
+
     def test_owner_crash_after_prepare_leaves_unsealed_batch_without_wire_stop(self):
         attempt = "20261222T123456Z-1111222233334444"
         fresh = Evidence(self.socket.parent, attempt)
