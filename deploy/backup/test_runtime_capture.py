@@ -3247,6 +3247,85 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         self.assertFalse(self.wh.stopped)
         self.assertNotIn("capture", self.wh.events)
 
+    def test_transient_first_wave_inspect_failure_recovers_in_final_pass(self):
+        self.assert_first_wave_inspect_recovery("transient")
+
+    def test_persistent_recovery_inspect_failure_retains_fence(self):
+        self.assert_first_wave_inspect_recovery("persistent")
+
+    def test_first_wave_exception_after_start_retains_fence(self):
+        self.assert_first_wave_inspect_recovery("lost-start")
+
+    def assert_first_wave_inspect_recovery(self, mode):
+        fixture = self.wh
+        fixture.settle_stop = False
+        fixture.late_stop = True
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        early = set(targets[1:])
+        stop, reconcile = fixture.stop, fixture.reconcile
+        inspect, start = fixture.inspect, fixture.start
+        failed = []
+
+        def durable_stop(*args):
+            for target in targets:
+                fixture.evidence.stop_intent(target)
+            fixture.evidence.seal_stops(targets)
+            proofs = stop(*args)
+            for proof in proofs:
+                fixture.evidence.stop_done(proof)
+            return proofs
+
+        def durable_reconcile(proofs, *args, **kwargs):
+            result = reconcile(proofs, *args, **kwargs)
+            for previous, proof in zip(proofs, result):
+                if not previous.settled:
+                    fixture.evidence.stop_done(proof)
+            return result
+
+        def inspect_recovery(ids, deadline):
+            if mode != "lost-start" and (set(ids) == early or mode == "persistent" and set(ids) == set(targets)):
+                failed.append(set(ids))
+                self.assertTrue(all(fixture.evidence.start_state(target) == "unsent" for target in early))
+                raise CaptureRuntimeError("read-only recovery inspect failed")
+            return inspect(ids, deadline)
+
+        def durable_start(rows, *, deadline, evidence):
+            token = {row.id: evidence.start_intent(row.id) for row in rows}
+            result = start(rows, deadline=deadline)
+            if mode == "lost-start" and set(token) == early:
+                raise CaptureRuntimeError("START response lost after dispatch")
+            for target, attempt in token.items():
+                evidence.start_done(target, attempt)
+            return result
+
+        fixture.stop, fixture.reconcile = durable_stop, durable_reconcile
+        fixture.inspect, fixture.start = inspect_recovery, durable_start
+        with self.assertRaises(CaptureRuntimeError) as abandoned:
+            self.capture()
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets))
+        self.assertCountEqual([target for group in fixture.start_calls for target in group],
+                              [targets[0]] if mode == "persistent" else targets)
+        self.assertEqual(fixture.stopped, early if mode == "persistent" else set())
+        self.assertEqual(fresh.start_state(targets[0]), "settled")
+        expected = {"transient": "settled", "persistent": "unsent", "lost-start": "unknown"}[mode]
+        self.assertTrue(all(fresh.start_state(target) == expected for target in early))
+        self.assertEqual(len(failed), {"transient": 1, "persistent": 2, "lost-start": 0}[mode])
+        self.assertEqual(self.phase(), {"transient": "watchdog_restored", "persistent": "stopping",
+                                       "lost-start": "recovering"}[mode])
+        self.assertNotIn("capture", fixture.events)
+        self.assertEqual(self.plan.staging_dir.exists(), mode != "transient")
+        self.assertEqual(fixture.events.count("all-four-ready"), 1 if mode == "persistent" else 2)
+        with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+            if mode == "transient":
+                reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+            else:
+                with self.assertRaises(CaptureError):
+                    reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+        error = {"transient": "unconfirmed daemon STOP", "persistent": "read-only recovery inspect failed",
+                 "lost-start": "daemon START is unresolved"}[mode]
+        self.assertIn(error, str(abandoned.exception))
+
     def test_proof_persistence_failure_does_not_prevent_safe_start(self):
         with patch("runtime_capture.record_stop_proofs", side_effect=OSError("test fsync failure")):
             with self.assertRaisesRegex(CaptureError, "durable Docker STOP proof is missing"):

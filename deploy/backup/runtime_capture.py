@@ -1251,9 +1251,10 @@ class RecoveryStartWaves:
                     result[0] = start_missing(self.docker, rows, self.project, self.deadline,
                                               attempted, evidence=pinned)
             except Exception:
-                # The journal/individual receipts retain any uncertainty.
-                # Failure of one exact wave does not block the others.
-                pass
+                # A failed read-only inspection has admitted no START.
+                # The final exact-scope pass can recover those writers;
+                # once any START was attempted, retain its uncertainty.
+                result[0] = not attempted
             finally:
                 os.close(fd)
 
