@@ -718,30 +718,51 @@ class StopAuthority:
         # its exact response or matching terminal event proves settlement.
         proofs = tuple(row if row is not None else StopProof(target, "unresolved")
                        for target, row in zip(self.targets, results))
-        return self.reconcile(proofs, proof_deadline)
+        return self.reconcile(proofs, proof_deadline, for_capture=True)
 
     def _batch_not_sent(self, deadline):
         # No worker reached the daemon. A stale mutation deadline should
         # not curtail this independent, bounded local confirmation.
         proofs = tuple(self._not_sent(target) for target in self.targets)
-        return self.reconcile(proofs, max(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS))
+        return self.reconcile(proofs, max(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS),
+                              for_capture=True)
 
-    def reconcile(self, results, proof_deadline):
+    def reconcile(self, results, proof_deadline, *, for_capture=False):
         missing = {row.target for row in results if not row.settled}
+        nonclean = any(row.settled and not row.clean_stop for row in results)
+
+        def recovery_progress():
+            # A settled proof returned to an earlier recovery wave is not
+            # new progress. A pending durable receipt cannot yet be used.
+            return not for_capture and any(target in self._observed_stops
+                                           and target not in self._pending_stops for target in missing)
+
+        def capture_ruled_out():
+            # Only used after observed event-channel loss. An unfinished
+            # worker may still produce an independent clean HTTP result.
+            # A completed worker without one cannot make this batch clean.
+            return nonclean or self.evidence_fault or any(
+                target not in self._stop_workers
+                and not (target in self._observed_stops and self._observed_stops[target].clean_stop)
+                for target in missing
+            )
+
         with self._changed:
-            # Stream loss rules out future event evidence, not an already
-            # running HTTP worker's independent reply or proof of non-
-            # dispatch. Once no worker can settle a missing target, return
-            # to recovery promptly rather than wait for impossible events.
             while unobserved := missing.difference(self._observed_stops):
-                if self._fault and unobserved.isdisjoint(self._stop_workers):
+                if recovery_progress():
+                    break  # return newly safe peers before waiting on their siblings
+                if self._fault and (unobserved.isdisjoint(self._stop_workers)
+                                    or for_capture and capture_ruled_out()):
+                    # The initial capture cannot succeed, but later HTTP
+                    # proof may still return independently. Let recovery
+                    # START the proven peers now and collect further waves.
                     break
                 try:
                     self._changed.wait(remaining(proof_deadline))
                 except TimeoutError:
                     break
             until = min(proof_deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
-            while self._pending_stops:
+            while self._pending_stops and not recovery_progress():
                 try:
                     self._changed.wait(remaining(until))
                 except TimeoutError:

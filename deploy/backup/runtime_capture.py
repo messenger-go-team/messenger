@@ -1308,22 +1308,33 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                     # No duplicate aggregate write can gate the first wave
                     # of safe returns when an individual receipt is pending.
                     durable_stop_proof = bounded_stop_audit(journal, plan.backup_id, proofs, settle_deadline)
-                    late = authority.reconcile(proofs, max(proof_until, settle_deadline - 5 * NS))
-                    require(tuple(proof.target for proof in late) == tuple(row.id for row in authors),
-                            "late Docker STOP proof scope differs")
-                    late_proven = {proof.target for proof in late if proof.settled}
-                    require(proven.issubset(late_proven), "late Docker STOP proof regressed")
-                    if late_proven != proven:
+                    late_by = max(proof_until, settle_deadline - 5 * NS)
+                    progressed = False
+                    while len(proven) < len(authors):
+                        late = authority.reconcile(proofs, late_by)
+                        require(tuple(proof.target for proof in late) == tuple(row.id for row in authors),
+                                "late Docker STOP proof scope differs")
+                        late_proven = {proof.target for proof in late if proof.settled}
+                        require(proven.issubset(late_proven), "late Docker STOP proof regressed")
+                        newly_proven = late_proven - proven
+                        proofs = late
+                        if not newly_proven:
+                            break  # no new bounded proof, retain the unresolved fence
                         returnable = {proof.target for proof in late if proof.via != "not-sent"}
                         start_replies_ok &= start_missing(
-                            docker, tuple(row for row in authors if row.id in (late_proven - proven) & returnable),
+                            docker, tuple(row for row in authors if row.id in newly_proven & returnable),
                             plan.project, settle_deadline, attempted_starts, evidence=evidence,
                         )
+                        proven = late_proven
+                        progressed = True
+                    if progressed:
+                        # Per-ID STOP/START receipts are independently durable
+                        # between waves. Write the immutable aggregate audit
+                        # once, after all bounded recovery progress.
                         durable_stop_proof &= bounded_stop_audit(
-                            journal, plan.backup_id, late, settle_deadline, late=True,
+                            journal, plan.backup_id, proofs, settle_deadline, late=True,
                         )
-                    proofs = late
-                    stop_settled = len(late_proven) == len(authors)
+                    stop_settled = len(proven) == len(authors)
                     # Preserve the nonterminal phase if any ID remains fenced.
                 if stop_settled and all(proof.via == "not-sent" for proof in proofs):
                     # An intent can overrun the nominal budget before any

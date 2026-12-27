@@ -1417,6 +1417,158 @@ sys.exit(report.returncode)
         with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
             reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
 
+    def test_event_loss_and_permanent_unknown_stop_return_safe_peers_before_proof_deadline(self):
+        self.assert_mixed_stop_recovery_waves(late_count=1)
+
+    def test_event_loss_and_two_late_http_proofs_return_each_new_safe_peer(self):
+        self.assert_mixed_stop_recovery_waves(late_count=2, short_window=True)
+
+    def assert_mixed_stop_recovery_waves(self, *, late_count, short_window=False):
+        import queue
+
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        fixture = self.wh
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        unknown = targets[0]
+        late = targets[1:late_count + 1]
+        immediate = targets[late_count + 1:]
+        ingress = fixture.rows["ingress"][0].id
+        endpoint = self.root / "engine.sock"
+        release = {target: threading.Event() for target in late}
+        posts, waves, deadlines, late_deadlines = [], [], [], []
+        shortened_late_by = None
+        in_stop = False
+
+        class MixedStops(Engine):
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                target = self.path.split("/")[3]
+                assert target in targets and self.path.endswith("/stop?t=1")
+                posts.append(target)
+                fixture.stopped.add(target)
+                submitted.wait(timeout=4)
+                if target == unknown:
+                    self.close_connection = True
+                    self.connection.shutdown(socket.SHUT_RDWR)
+                    return  # daemon action occurred, no independent terminal proof
+                if target in immediate:
+                    return self.reply(204)
+                self.wfile.write(b"HTTP/1.1 204 No Content\r\n")
+                self.wfile.flush()
+                # Real keep-alive headers remain incomplete until the
+                # preceding safe wave has actually been STARTed. Neither
+                # the socket timeout nor a positive proof is fabricated.
+                for _ in range(90):
+                    if release[target].wait(.25):
+                        break
+                    self.wfile.write(b"X-Pad: ok\r\n")
+                    self.wfile.flush()
+                else:
+                    raise AssertionError("preceding writer recovery did not run")
+                self.wfile.write(b"\r\n")
+                self.wfile.flush()
+
+        with Client(str(endpoint), MixedStops) as engine:
+            engine.chunked_events = True
+            engine.channel = queue.Queue()
+            submitted = threading.Barrier(len(targets), action=lambda: engine.channel.put(None))
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+
+            def arm(*args, **kwargs):
+                owner = docker.arm_stops(*args, **kwargs)
+                stop, reconcile = owner.stop, owner.reconcile
+
+                def tracked_stop(grace, request_deadline, proof_deadline):
+                    nonlocal in_stop, shortened_late_by
+                    if short_window:
+                        # Scale only this second fault scenario's time
+                        # windows; the real daemon I/O and capture/recovery
+                        # orchestration are unchanged. Fix one final bound
+                        # rather than granting another budget each wave.
+                        now = time.monotonic_ns()
+                        request_deadline = min(request_deadline, now + 800_000_000)
+                        proof_deadline = min(proof_deadline, now + 1700_000_000)
+                        shortened_late_by = now + 4 * NS
+                    deadlines.extend((request_deadline, proof_deadline))
+                    in_stop = True
+                    try:
+                        return stop(grace, request_deadline, proof_deadline)
+                    finally:
+                        in_stop = False
+
+                def tracked_reconcile(proofs, deadline, **kwargs):
+                    if not in_stop:
+                        late_deadlines.append(deadline)
+                        if shortened_late_by is not None:
+                            deadline = min(deadline, shortened_late_by)
+                    return reconcile(proofs, deadline, **kwargs)
+
+                owner.stop = tracked_stop
+                owner.reconcile = tracked_reconcile
+                return owner
+
+            fixture.arm_stops = arm
+            start = fixture.start
+
+            def durable_start(rows, *, deadline, evidence=None):
+                ids = tuple(row.id for row in rows)
+                waves.append((ids, time.monotonic_ns()))
+                attempts = {id_: evidence.start_intent(id_) for id_ in ids}
+                done = start(rows, deadline=deadline)
+                for id_ in ids:
+                    evidence.start_done(id_, attempts[id_])
+                if set(ids) == set(immediate):
+                    release[late[0]].set()
+                elif late_count == 2 and ids == (late[0],):
+                    release[late[1]].set()
+                return done
+
+            fixture.start = durable_start
+            try:
+                with self.assertRaisesRegex(CaptureRuntimeError, "unconfirmed daemon STOP"):
+                    self.capture()
+            finally:
+                for gate in release.values():
+                    gate.set()
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+
+        self.assertCountEqual(posts, targets)
+        self.assertEqual([ids for ids, _ in waves], [immediate, *((target,) for target in late)])
+        # With one late peer use the actual take_snapshot request/proof
+        # windows (10 s / 17.5 s). The first START must not consume the
+        # remaining proof window merely because a different STOP is unknown.
+        first_start = waves[0][1]
+        self.assertLess(first_start, deadlines[1] - (200_000_000 if short_window else NS))
+        if short_window:
+            self.assertLess(waves[-1][1], shortened_late_by - 300_000_000)
+        self.assertEqual(len(late_deadlines), late_count + 1)
+        self.assertEqual(len(set(late_deadlines)), 1, "late waves cannot extend the original recovery budget")
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertEqual(fresh.stop_state(unknown), "unknown")
+        self.assertEqual(fresh.start_state(unknown), "unsent")
+        self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets[1:]))
+        self.assertTrue(all(fresh.start_state(target) == "settled" for target in targets[1:]))
+        self.assertEqual(fixture.stopped, {unknown})
+        self.assertEqual(self.phase(), "stopping")
+        self.assertNotIn("capture", fixture.events)
+        initial_audit = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
+        late_audit = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
+        self.assertEqual([row["via"] for row in initial_audit["targets"]],
+                         ["unresolved"] * (late_count + 1) + ["http"] * len(immediate))
+        self.assertEqual([row["via"] for row in late_audit["targets"]], ["unresolved", "http", "http", "http"])
+        with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+            with self.assertRaises(CaptureError):
+                reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+
     def test_external_configuration_change_after_stop_is_never_authorized(self):
         observations = iter(("before", "after"))
         def metadata(_rows, _deadline):

@@ -242,6 +242,122 @@ def crash_after_event_loss_during_stop_prepare(root):
     raise AssertionError("owner must die at the durable STOP batch decision")
 
 
+def crash_after_first_late_stop_return(root):
+    """Kill a capture owner between two real late STOP recovery waves."""
+    import queue
+
+    from runtime_capture import INVENTORY, take_snapshot
+    from test_docker_stop_authority import Client, Engine, EXEC_ID
+    from test_runtime_capture import APP, IMAGE
+
+    fixture = Lifecycle()
+    writers = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+    unknown, first_late, second_late, immediate = writers
+    ingress = fixture.rows["ingress"][0].id
+    sock = root / "engine.sock"
+    plan = CapturePlan(ID, BOOT, PROJECT, "tiding_lab_review", PROJECT + "_attachments_data",
+                       root / "state", root / "maintenance.lock", root / "captures" / ID,
+                       2, 120 * NS, 30 * NS)
+    release = threading.Event()
+
+    class MixedEngine(Engine):
+        def do_POST(self):
+            if self.path.endswith("/exec"):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                self.event(ingress, "exec_create: " + " ".join(body["Cmd"]), {"execID": EXEC_ID})
+                return self.reply(201, {"Id": EXEC_ID})
+            target = self.path.split("/")[3]
+            assert target in writers and self.path.endswith("/stop?t=3")
+            fixture.stopped.add(target)
+            (root / ("stopped-" + target)).touch(mode=0o600)
+            ready.wait(timeout=4)
+            if target == unknown:
+                self.close_connection = True
+                self.connection.shutdown(socket.SHUT_RDWR)
+                return
+            if target == immediate:
+                return self.reply(204)
+            self.wfile.write(b"HTTP/1.1 204 No Content\r\n")
+            self.wfile.flush()
+            # second_late never delivers a complete response before the
+            # process dies, while first_late is released by immediate START.
+            for _ in range(50):
+                if target == first_late and release.wait(.1):
+                    self.wfile.write(b"\r\n")
+                    self.wfile.flush()
+                    return
+                if target == second_late:
+                    time.sleep(.1)
+                self.wfile.write(b"X-Pad: ok\r\n")
+                self.wfile.flush()
+            raise AssertionError("owner must die between recovery waves")
+
+    with Client(str(sock), MixedEngine) as engine:
+        engine.channel = queue.Queue()
+        engine.chunked_events = True
+        ready = threading.Barrier(len(writers), action=lambda: engine.channel.put(None))
+        thread = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+        thread.start()
+        cli = Docker("/bin/false", sock, PROJECT, plan.database, "unused", "unused", "172.20.0.0/24", 32)
+        late_by = None
+        in_stop = False
+
+        def arm(*args, **kwargs):
+            owner = cli.arm_stops(*args, **kwargs)
+            stop, reconcile = owner.stop, owner.reconcile
+
+            def short_stop(grace, request_deadline, proof_deadline):
+                nonlocal late_by, in_stop
+                now = time.monotonic_ns()
+                late_by = now + 4 * NS
+                in_stop = True
+                try:
+                    return stop(grace, min(request_deadline, now + 800_000_000),
+                                min(proof_deadline, now + 1700_000_000))
+                finally:
+                    in_stop = False
+
+            def bounded_reconcile(proofs, deadline, **kwargs):
+                return reconcile(proofs, deadline if in_stop else min(deadline, late_by), **kwargs)
+
+            owner.stop = short_stop
+            owner.reconcile = bounded_reconcile
+            return owner
+
+        fixture.arm_stops = arm
+        start = fixture.start
+
+        def durable_start(rows, *, deadline, evidence=None):
+            ids = tuple(row.id for row in rows)
+            tokens = {id_: evidence.start_intent(id_) for id_ in ids}
+            done = start(rows, deadline=deadline)
+            for id_ in ids:
+                evidence.start_done(id_, tokens[id_])
+                (root / ("started-" + id_)).touch(mode=0o600)
+            if ids == (immediate,):
+                release.set()
+            elif ids == (first_late,):
+                # If aggregate audit is not yet published, these exact
+                # receipts must be sufficient for the next manual owner.
+                os._exit(79)
+            return done
+
+        fixture.start = durable_start
+        try:
+            with patch("runtime_capture.subprocess.run", return_value=subprocess.CompletedProcess(
+                    [], 0, stdout=b"pg_restore (PostgreSQL) 18.7\n")):
+                take_snapshot(fixture, plan, lambda *_: ({"app_sha": APP}, {"auth": 3, "history": 12}),
+                              {name: IMAGE for name in INVENTORY}, min_free=1, grace=3, peer=None,
+                              preflight_release=lambda: True, deadline_notice=lambda: None,
+                              restore_tool=Path("/bin/false"))
+        finally:
+            release.set()
+            engine.channel.put(None)
+            engine.shutdown()
+            thread.join(1)
+    raise AssertionError("capture must die after the first late receipt and START")
+
+
 class TestManualReconcile(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -831,6 +947,46 @@ class TestManualReconcile(unittest.TestCase):
         self.assertFalse(self.docker.start_calls)
         self.assertIn("all-four-ready", self.docker.events)
         self.ordinary_fence()
+        self.assertEqual(self.last.read_bytes(), b"previous-good-point\n")
+        self.assertFalse(tuple(self.paths.job.outbox.iterdir()))
+
+    def test_crash_between_late_stop_recovery_waves_retains_individual_durable_proofs(self):
+        self.partial.unlink()
+        self.plan.staging_dir.rmdir()
+        child = ("import sys; from pathlib import Path; "
+                 "from test_manual_reconcile import crash_after_first_late_stop_return; "
+                 "crash_after_first_late_stop_return(Path(sys.argv[1]))")
+        result = subprocess.run((sys.executable, "-B", "-c", child, str(self.root)),
+                                cwd=Path(__file__).parent, check=False, timeout=12)
+        self.assertEqual(result.returncode, 79)
+        unknown, first_late, second_late, immediate = (row.id for row in self.authors)
+        untouched = {unknown, second_late}
+        for row in self.authors:
+            self.assertTrue((self.root / ("stopped-" + row.id)).exists())
+            if row.id in untouched:
+                self.docker.stopped.add(row.id)
+                self.assertFalse((self.root / ("started-" + row.id)).exists())
+                self.assertEqual(self.evidence.stop_state(row.id), "unknown")
+                self.assertEqual(self.evidence.start_state(row.id), "unsent")
+            else:
+                self.assertTrue((self.root / ("started-" + row.id)).exists())
+                self.assertEqual(self.evidence.stop_state(row.id), "settled")
+                self.assertEqual(self.evidence.start_state(row.id), "settled")
+        self.assertTrue((self.plan.state_dir / (ID + ".stops")).is_file())
+        self.assertFalse((self.plan.state_dir / (ID + ".late.stops")).exists())
+        self.assertEqual(self.state()["phase"], "stopping")
+        self.assertTrue(all(self.evidence.reader_state(reader) == ("unsent", None)
+                            for reader in ("postgres", "archive")))
+        # The independent recovery owner must respect each exact receipt
+        # without the final aggregate audit. No late/unknown writer can
+        # be started, and neither already restored peer can be repeated.
+        with self.assertRaisesRegex(CaptureError, "STOP requests are unresolved"):
+            reconcile(self.source, ID)
+        self.assertFalse(self.docker.start_calls)
+        self.assertEqual(self.docker.stopped, untouched)
+        with self.assertRaises(CaptureError):
+            self.ordinary_fence()
+        self.assertEqual(self.state()["phase"], "stopping")
         self.assertEqual(self.last.read_bytes(), b"previous-good-point\n")
         self.assertFalse(tuple(self.paths.job.outbox.iterdir()))
 

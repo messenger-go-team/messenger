@@ -836,9 +836,9 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
                 if set(peers).issubset(published):
                     peer_receipts.set()
 
-        def reconcile_after_join(*args):
+        def reconcile_after_join(*args, **kwargs):
             reconciling.set()
-            return original_reconcile(*args)
+            return original_reconcile(*args, **kwargs)
 
         def run():
             now = time.monotonic_ns()
