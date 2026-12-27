@@ -1223,6 +1223,169 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
         fresh = Evidence(self.socket.parent, attempt)
         self.assertTrue(all(fresh.stop_state(target) == "settled" for target in TARGETS))
 
+    def test_definitive_http_error_closes_connected_stop_gate_before_collector(self):
+        self.assert_gate_before_collector(mode="terminal")
+
+    def test_lost_http_closes_connected_stop_gate_before_collector(self):
+        self.assert_gate_before_collector(mode="lost")
+
+    def test_completed_event_only_transport_closes_connected_stop_gate(self):
+        self.assert_gate_before_collector(mode="lost-with-event")
+
+    def test_active_event_only_transport_does_not_close_connected_stop_gate(self):
+        self.assert_gate_before_collector(mode="event-active")
+
+    def test_clean_http_preserves_connected_stop_gate_before_collector(self):
+        self.assert_gate_before_collector(mode="clean")
+
+    def test_failed_stop_receipt_closes_connected_stop_gate_before_collector(self):
+        self.assert_gate_before_collector(mode="receipt-failed")
+
+    def test_positive_local_nondispatch_closes_connected_stop_gate_before_collector(self):
+        self.assert_gate_before_collector(mode="not-sent")
+
+    def assert_gate_before_collector(self, *, mode):
+        import docker_stop_authority as transport_module
+
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        delayed, trigger, *others = TARGETS
+        expect_open = mode in {"clean", "event-active"}
+        connected, release, completed, collector_paused, on_wire = (threading.Event() for _ in range(5))
+        current = threading.local()
+        stop, connect, stop_done = self.owner._stop, UnixConnection.connect, evidence.stop_done
+        dispatch = transport_module.dispatch_when_ready
+        observed_gate = []
+
+        def initial_wire():
+            assert connected.wait(2), "the final peer must be connected before admission"
+            assert collector_paused.wait(2), "collector must be descheduled"
+            # One-use wire barrier: the final peer may later be admitted
+            # in the positive controls, without waiting for another group.
+            self.fixture.stop_barrier = None
+            on_wire.set()
+
+        self.fixture.stop_barrier = threading.Barrier(
+            len(TARGETS) - (2 if mode == "not-sent" else 1), action=initial_wire, timeout=4)
+        self.fixture.stop_modes[trigger] = {
+            "terminal": "fail", "lost": "drop-wrong", "lost-with-event": "drop-valid",
+            "event-active": "event-before-http",
+        }.get(mode, "clean")
+
+        def watched_stop(target, grace, request_deadline):
+            current.target = target
+            if target == trigger and mode == "not-sent":
+                assert on_wire.wait(2)
+                raise RuntimeError("local STOP transport never admitted")
+            try:
+                return stop(target, grace, request_deadline)
+            finally:
+                if target == delayed:
+                    completed.set()
+
+        def held_connect(conn):
+            connect(conn)
+            if getattr(current, "target", None) == delayed:
+                connected.set()
+                assert release.wait(4), "test must release the connected peer"
+
+        def persisted(proof):
+            if mode == "receipt-failed" and proof.target == trigger:
+                raise OSError("test receipt write failed")
+            stop_done(proof)
+
+        def descheduled(*args, **kwargs):
+            collect = kwargs.get("await_results")
+            if collect is not None:
+                def collect_later(results):
+                    # Pause the real collector until the decisive
+                    # transport/receipt transition has occurred. The
+                    # connected peer then crosses its actual admission
+                    # check before the original collector runs at all.
+                    collector_paused.set()
+                    until = time.monotonic_ns() + 3 * NS
+                    with self.owner._changed:
+                        def decisive():
+                            if mode == "receipt-failed":
+                                return trigger in self.owner._failed_stops
+                            if mode == "lost":
+                                return trigger not in self.owner._stop_workers
+                            if mode == "lost-with-event":
+                                return (trigger not in self.owner._stop_workers
+                                        and trigger in self.owner._durable_stops)
+                            return trigger in self.owner._durable_stops
+                        while not decisive():
+                            left = (until - time.monotonic_ns()) / NS
+                            self.assertGreater(left, 0)
+                            self.owner._changed.wait(left)
+                        self.assertTrue(connected.is_set())
+                        self.assertIn(delayed, self.owner._stop_workers)
+                        self.assertNotIn(delayed, self.owner._sent_at)
+                        if mode == "event-active":
+                            self.assertIn(trigger, self.owner._stop_workers)
+                            self.assertEqual(self.owner._observed_stops[trigger], StopProof(trigger, "event"))
+                        self.assertFalse(self.owner._fault)
+                        observed_gate.append(self.owner._stop_admission_open_locked())
+                    self.assertEqual(Evidence(self.socket.parent, attempt).stop_state(delayed), "unknown")
+                    release.set()
+                    self.assertTrue(completed.wait(2))
+                    if mode == "event-active":
+                        self.fixture.stop_first[trigger].set()
+                    return collect(results)
+                kwargs["await_results"] = collect_later
+            return dispatch(*args, **kwargs)
+
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        now = time.monotonic_ns()
+        try:
+            with (patch.object(self.owner, "_stop", side_effect=watched_stop),
+                  patch.object(UnixConnection, "connect", held_connect),
+                  patch.object(evidence, "stop_done", side_effect=persisted),
+                  patch.object(transport_module, "dispatch_when_ready", side_effect=descheduled)):
+                proofs = self.owner.stop(3, now + 5 * NS, now + 6 * NS)
+                proofs = self.after_transport(self.owner, proofs)
+        finally:
+            release.set()
+            self.fixture.stop_first[trigger].set()
+        fresh = Evidence(self.socket.parent, attempt)
+        self.assertEqual(observed_gate, [expect_open])
+        expected = list(TARGETS)
+        if not expect_open:
+            expected.remove(delayed)
+            self.assertNotIn(delayed, self.owner._sent_at)
+            self.assertEqual(proofs[0], StopProof(delayed, "not-sent"))
+            self.assertEqual(fresh.stop_state(delayed), "unsent")
+            self.assertEqual(fresh.get("stopped-" + delayed),
+                             {"id": delayed, "via": "not-sent", "status": None})
+        else:
+            self.assertTrue(all(proof.clean_stop for proof in proofs))
+            self.assertEqual(fresh.stop_state(delayed), "settled")
+        if mode == "not-sent":
+            expected.remove(trigger)
+            self.assertEqual(proofs[1], StopProof(trigger, "not-sent"))
+            self.assertEqual(fresh.stop_state(trigger), "unsent")
+        elif mode == "lost":
+            self.assertEqual(proofs[1], StopProof(trigger, "unresolved"))
+            self.assertEqual(fresh.stop_state(trigger), "unknown")
+        elif mode == "lost-with-event":
+            self.assertEqual(proofs[1], StopProof(trigger, "event"))
+            self.assertEqual(fresh.stop_state(trigger), "settled")
+        elif mode == "terminal":
+            self.assertEqual(proofs[1], StopProof(trigger, "http", 500))
+            self.assertEqual(fresh.stop_state(trigger), "settled")
+        else:
+            self.assertEqual(proofs[1], StopProof(trigger, "http", 204))
+        if mode == "receipt-failed":
+            self.assertTrue(self.owner.evidence_fault)
+            self.assertEqual(fresh.stop_state(trigger), "unknown")
+        else:
+            self.assertFalse(self.owner.evidence_fault)
+        self.assertCountEqual(self.fixture.calls, expected)
+        self.assertTrue(all(proof.clean_stop for proof in proofs[2:]))
+        self.assertTrue(all(fresh.stop_state(target) == "settled" for target in others))
+
     def test_partial_thread_start_failure_dispatches_no_engine_stop(self):
         self.owner.arm(time.monotonic_ns() + 3 * NS)
         original_start = threading.Thread.start

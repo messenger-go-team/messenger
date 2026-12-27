@@ -96,6 +96,20 @@ def crash_after_live_stop_receipt_fault(root):
     uncertain = writers[0]
     ingress = fixture.rows["ingress"][0].id
     sock = root / "engine.sock"
+    admitted = threading.Barrier(len(writers), timeout=4)
+    peers_durable = threading.Event()
+    persisted = set()
+    receipt_lock = threading.Lock()
+    stop_done = Evidence.stop_done
+
+    def observe_receipt(bank, proof):
+        stop_done(bank, proof)
+        with receipt_lock:
+            if proof.target != uncertain:
+                persisted.add(proof.target)
+            if set(writers[1:]).issubset(persisted):
+                peers_durable.set()
+
     plan = CapturePlan(ID, BOOT, PROJECT, "tiding_lab_review", PROJECT + "_attachments_data",
                        root / "state", root / "maintenance.lock", root / "captures" / ID,
                        2, 120 * NS, 30 * NS)
@@ -111,6 +125,12 @@ def crash_after_live_stop_receipt_fault(root):
             assert target in writers and self.path.endswith("/stop?t=3")
             fixture.stopped.add(target)
             (root / ("stopped-" + target)).touch(mode=0o600)
+            admitted.wait()
+            if target == uncertain:
+                # The crash scenario kills the first START after all
+                # writers were admitted and the other three receipts
+                # persisted. Do not rely on transport collector timing.
+                assert peers_durable.wait(3)
             return self.reply(204)
 
     server = Client(str(sock), LocalEngine)
@@ -139,6 +159,7 @@ def crash_after_live_stop_receipt_fault(root):
     # death follows exactly one intention; the fake daemon is a local Unix
     # socket and the START CLI is killed before spawning any process.
     with (patch("recovery_evidence.os.pwrite", side_effect=stop_receipt_eio),
+          patch.object(Evidence, "stop_done", observe_receipt),
           patch("runtime_capture.dispatch_when_ready", return_value=None),
           patch("runtime_capture.subprocess.Popen", side_effect=killed_before_exec),
           patch("runtime_capture.subprocess.run", return_value=subprocess.CompletedProcess(

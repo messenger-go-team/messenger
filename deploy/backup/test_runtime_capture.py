@@ -493,7 +493,19 @@ class TestStandaloneCapture(unittest.TestCase):
         endpoint = self.root / "engine.sock"
         stalled, release, disk_done, first_start, expired = (threading.Event() for _ in range(5))
         confirmations, observed_started = [], []
-        real_clock, fsync = time.monotonic_ns, os.fsync
+        on_wire = threading.Barrier(len(targets), timeout=4)
+        peers_durable = threading.Event()
+        peer_receipts = set()
+        receipt_lock = threading.Lock()
+        real_clock, fsync, stop_done = time.monotonic_ns, os.fsync, Evidence.stop_done
+
+        def persisted(bank, proof):
+            stop_done(bank, proof)
+            with receipt_lock:
+                if proof.target in other:
+                    peer_receipts.add(proof.target)
+                if set(other).issubset(peer_receipts):
+                    peers_durable.set()
         original_start = fixture.start
 
         def now():
@@ -546,7 +558,14 @@ class TestStandaloneCapture(unittest.TestCase):
                 confirmations.append(exact)
                 fixture.stopped.add(exact)
                 if event_only:
+                    on_wire.wait()
                     self.event(exact, "stop")
+                    # All intended wire STOPs and the three independent
+                    # durable receipts precede any lost HTTP. Otherwise
+                    # early cancellation may legally prevent an operation
+                    # this stalled-disk scenario is meant to exercise.
+                    assert stalled.wait(2)
+                    assert peers_durable.wait(2)
                     self.close_connection = True
                     return
                 return self.reply(204)
@@ -571,6 +590,7 @@ class TestStandaloneCapture(unittest.TestCase):
             try:
                 with (patch("runtime_capture.time.monotonic_ns", side_effect=now),
                       patch("recovery_evidence.os.fsync", side_effect=blocked_fsync),
+                      patch.object(Evidence, "stop_done", persisted),
                       patch("runtime_capture.record_stop_proofs", side_effect=blocked_audit)):
                     capture.start()
                     try:
@@ -1454,6 +1474,10 @@ sys.exit(report.returncode)
         deadlines, owners = [], []
         done, halt = threading.Event(), threading.Event()
         event_lock = threading.Lock()
+        on_wire = threading.Barrier(len(targets), timeout=4)
+        immediate_durable = threading.Event()
+        peer_receipts = set()
+        receipt_lock = threading.Lock()
         fixture_state = self.state
         original_capture = fixture.capture
 
@@ -1491,11 +1515,13 @@ sys.exit(report.returncode)
                 assert self.path.endswith("/stop?t=1")
                 stops.append(exact)
                 fixture.stopped.add(exact)
+                on_wire.wait()
                 if exact != delayed:
                     return self.reply(204)
                 if mode != "late-event":
                     self.delayed_event()
                 if mode == "lost-reply":
+                    assert immediate_durable.wait(2)
                     self.close_connection = True
                     self.connection.shutdown(socket.SHUT_RDWR)
                     done.set()
@@ -1549,6 +1575,17 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             def arm(*args, **kwargs):
                 owner = docker.arm_stops(*args, **kwargs)
                 owners.append(owner)
+                write = owner._write_stop_receipt
+
+                def persisted(proof):
+                    write(proof)
+                    with receipt_lock:
+                        if proof.target != delayed:
+                            peer_receipts.add(proof.target)
+                        if set(targets[1:]).issubset(peer_receipts):
+                            immediate_durable.set()
+
+                owner._write_stop_receipt = persisted
                 stop = owner.stop
 
                 def tracked(grace, request_deadline, proof_deadline):
@@ -1988,8 +2025,15 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
     def test_unadmitted_stop_released_before_deadline_still_allows_clean_capture(self):
         self.assert_unadmitted_transport_recovery(mode="all-clean")
 
-    def assert_unadmitted_transport_recovery(self, *, mode):
+    def test_definitive_stop_error_revokes_admission_before_collector_gets_cpu(self):
+        self.assert_unadmitted_transport_recovery(mode="terminal", suspend_collector=True)
+
+    def test_clean_stop_preserves_admission_before_collector_gets_cpu(self):
+        self.assert_unadmitted_transport_recovery(mode="all-clean", suspend_collector=True)
+
+    def assert_unadmitted_transport_recovery(self, *, mode, suspend_collector=False):
         import queue
+        import docker_stop_authority as transport_module
 
         from test_docker_stop_authority import Client, Engine, EXEC_ID
 
@@ -2013,6 +2057,8 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         nonclean = targets[1]
         durable_peers = set()
         ready_for_error = threading.Event()
+        collector_paused, delayed_receipt = threading.Event(), threading.Event()
+        release_state = []
 
         class DelayedAdmission(Engine):
             def do_POST(self):
@@ -2043,8 +2089,11 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 with lock:
                     stops.append(exact)
                     fixture.stopped.add(exact)
-                    if len(stops) == 3 and all_clean:
+                    if len(stops) == 3 and all_clean and not suspend_collector:
                         release.set()
+                if suspend_collector and exact == nonclean:
+                    assert paused.wait(2)
+                    assert collector_paused.wait(2)
                 if mode == "terminal" and exact == nonclean:
                     assert ready_for_error.wait(3)
                     return self.reply(500, {"message": "definitive test response"})
@@ -2089,7 +2138,17 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 def persisted(proof):
                     write_receipt(proof)
                     if proof.target == delayed:
+                        delayed_receipt.set()
                         return
+                    if suspend_collector and proof.target == nonclean:
+                        fresh = Evidence(fixture_state, IDENTIFIER)
+                        with owner._changed:
+                            release_state.append((
+                                delayed in owner._sent_at, delayed in owner._stop_workers,
+                                fresh.stop_state(delayed), fresh.get("stopped-" + nonclean)["status"],
+                                owner._stop_dispatch_closed, owner._fault,
+                            ))
+                        release.set()
                     with lock:
                         if proof.clean_stop:
                             durable_peers.add(proof.target)
@@ -2127,9 +2186,34 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
 
             fixture.arm_stops, fixture.start = arm, docker.start
             error = None
+            dispatch = transport_module.dispatch_when_ready
+
+            def descheduled_collector(*args, **kwargs):
+                collect = kwargs.get("await_results")
+                if suspend_collector and collect is not None:
+                    def collect_later(results):
+                        # Delay only the owner/collector, not the actual
+                        # transport or receipt workers. The fourth worker
+                        # attempts admission after its peer's receipt
+                        # became durable, before the owner can close any gate.
+                        collector_paused.set()
+                        assert delayed_done.wait(3)
+                        assert delayed_receipt.wait(2)
+                        owner = owners[0]
+                        with owner._changed:
+                            until = time.monotonic_ns() + 2 * NS
+                            while delayed in owner._stop_workers:
+                                left = (until - time.monotonic_ns()) / NS
+                                assert left > 0
+                                owner._changed.wait(left)
+                        return collect(results)
+                    kwargs["await_results"] = collect_later
+                return dispatch(*args, **kwargs)
+
             try:
                 try:
-                    self.capture()
+                    with patch.object(transport_module, "dispatch_when_ready", descheduled_collector):
+                        self.capture()
                 except CaptureRuntimeError as exc:
                     error = exc
                 self.assertTrue(delayed_done.wait(2))
@@ -2154,6 +2238,9 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         request_deadline, proof_deadline = deadline_samples
         self.assertEqual(proof_deadline, record["capture_deadline_ns"])
         self.assertEqual(len(initial), 1)
+        if suspend_collector:
+            self.assertEqual(release_state, [(False, True, "unknown", 204 if all_clean else 500,
+                                              not all_clean, False)])
         if all_clean:
             self.assertIsNone(error)
             self.assertTrue(initial[0][2], "delayed writer must be genuinely admitted")
@@ -2163,9 +2250,13 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         else:
             self.assertIsInstance(error, CaptureRuntimeError)
             self.assertNotIn("capture", fixture.events)
-            self.assertEqual(initial[0][1:], (mode == "fault", False, True))
-            self.assertEqual(before_release, [(False, True, "unknown", False)],
-                             "capture exclusion must not invent a nondispatch receipt")
+            if suspend_collector:
+                self.assertEqual(initial[0][1:], (False, False, False))
+                self.assertEqual(before_release, [(False, False, "unsent", True)])
+            else:
+                self.assertEqual(initial[0][1:], (mode == "fault", False, True))
+                self.assertEqual(before_release, [(False, True, "unknown", False)],
+                                 "capture exclusion must not invent a nondispatch receipt")
             first_start = min(when for _, when in starts)
             if mode == "live":
                 self.assertLessEqual(request_deadline, first_start)
@@ -2183,10 +2274,15 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             self.assertEqual(fresh.start_state(delayed), "unsent")
             self.assertEqual(fresh.get("stopped-" + delayed),
                              {"id": delayed, "via": "not-sent", "status": None})
-            self.assertEqual([row["via"] for row in first_audit["targets"]],
-                             ["unresolved"] + ["http"] * 3)
-            late_audit = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
-            self.assertEqual([row["via"] for row in late_audit["targets"]], ["not-sent"] + ["http"] * 3)
+            if suspend_collector:
+                self.assertEqual([row["via"] for row in first_audit["targets"]],
+                                 ["not-sent"] + ["http"] * 3)
+                self.assertFalse((self.state / (IDENTIFIER + ".late.stops")).exists())
+            else:
+                self.assertEqual([row["via"] for row in first_audit["targets"]],
+                                 ["unresolved"] + ["http"] * 3)
+                late_audit = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
+                self.assertEqual([row["via"] for row in late_audit["targets"]], ["not-sent"] + ["http"] * 3)
             self.assertEqual(self.phase(), "watchdog_restored")
         self.assertEqual(owners[0]._stop_request_deadline, request_deadline)
         with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
@@ -2212,6 +2308,9 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         endpoint = self.root / "engine.sock"
         release = {target: threading.Event() for target in late}
         posts, waves, deadlines, late_deadlines = [], [], [], []
+        immediate_durable = threading.Event()
+        peer_receipts = set()
+        receipt_lock = threading.Lock()
         shortened_late_by = None
         in_stop = False
 
@@ -2227,6 +2326,9 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 fixture.stopped.add(target)
                 submitted.wait(timeout=4)
                 if target == unknown:
+                    # Fix the first wave to the genuine independent
+                    # receipts rather than a race with lost transport.
+                    assert immediate_durable.wait(.5)
                     self.close_connection = True
                     self.connection.shutdown(socket.SHUT_RDWR)
                     return  # daemon action occurred, no independent terminal proof
@@ -2259,6 +2361,17 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             def arm(*args, **kwargs):
                 owner = docker.arm_stops(*args, **kwargs)
                 stop, reconcile = owner.stop, owner.reconcile
+                write = owner._write_stop_receipt
+
+                def persisted(proof):
+                    write(proof)
+                    with receipt_lock:
+                        if proof.target in immediate:
+                            peer_receipts.add(proof.target)
+                        if set(immediate).issubset(peer_receipts):
+                            immediate_durable.set()
+
+                owner._write_stop_receipt = persisted
 
                 def tracked_stop(grace, request_deadline, proof_deadline):
                     nonlocal in_stop, shortened_late_by

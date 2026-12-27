@@ -524,6 +524,7 @@ class StopAuthority:
                 else:
                     self._failed_stops.add(proof.target)
                     self.evidence_fault = True
+                    self._stop_dispatch_closed = True
                 self._pending_stops.remove(proof.target)
                 self._changed.notify_all()
 
@@ -534,6 +535,11 @@ class StopAuthority:
         previous = self._observed_stops.get(target)
         if previous is None or proof.via == "http":
             self._observed_stops[target] = proof
+        # The collector need not have run yet. Reject new admission in
+        # the same critical section that first makes capture impossible.
+        # An event alone does not exclude a still-active clean HTTP reply.
+        if proof.via in {"http", "not-sent"} and not proof.clean_stop:
+            self._stop_dispatch_closed = True
         if (self.evidence is None or target in self._pending_stops
                 or target in self._durable_stops or target in self._failed_stops):
             return
@@ -547,6 +553,7 @@ class StopAuthority:
             self._pending_stops.remove(target)
             self._failed_stops.add(target)
             self.evidence_fault = True
+            self._stop_dispatch_closed = True
 
     def _observe_stop(self, proof):
         with self._changed:
@@ -704,6 +711,12 @@ class StopAuthority:
                 # request deadline. Announce completion after its proof.
                 with self._changed:
                     self._stop_workers.remove(target)
+                    observed = self._observed_stops.get(target)
+                    if observed is None or not observed.clean_stop:
+                        # A completed transport cannot produce clean HTTP
+                        # later, even if a matching live event already
+                        # proves or eventually proves safe recovery.
+                        self._stop_dispatch_closed = True
                     self._changed.notify_all()
 
         def await_transport(_results):
