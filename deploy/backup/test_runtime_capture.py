@@ -3339,6 +3339,40 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             self.assertFalse(attempted)
             self.assertFalse(self.wh.start_calls)
 
+    def test_first_wave_image_mismatch_fences_later_starts(self):
+        fixture = self.wh
+        fixture.settle_stop = False
+        fixture.late_stop = True
+        inspect, reconcile = fixture.inspect, fixture.reconcile
+        rejected = []
+
+        def inspect_recovery(ids, deadline):
+            rows = inspect(ids, deadline)
+            if set(ids) == set(fixture.original[1:]) and not rejected:
+                rejected.append(ids)
+                return (replace(rows[0], image="sha256:" + "a" * 64), *rows[1:])
+            return rows
+
+        def reconcile_after_first_wave(proofs, deadline, *, pending_receipts_while):
+            while pending_receipts_while() and time.monotonic_ns() < deadline:
+                time.sleep(.005)
+            self.assertFalse(pending_receipts_while())
+            return reconcile(proofs, deadline)
+
+        fixture.inspect = inspect_recovery
+        fixture.reconcile = reconcile_after_first_wave
+        with self.assertRaises(CaptureRuntimeError) as abandoned:
+            self.capture()
+        self.assertEqual(len(rejected), 1)
+        self.assertFalse(fixture.start_calls)
+        self.assertIn("exact original writers", str(abandoned.exception))
+        self.assertEqual(fixture.stopped, set(fixture.original))
+        self.assertEqual(self.phase(), "stopping")
+        self.assertNotIn("capture", fixture.events)
+
+    def test_final_inspect_outage_after_completed_start_waves_does_not_fence_next_backup(self):
+        self.assert_first_wave_inspect_recovery("completed-waves")
+
     def test_persistent_recovery_inspect_failure_retains_fence(self):
         self.assert_first_wave_inspect_recovery("persistent")
 
@@ -3379,7 +3413,11 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         def inspect_recovery(ids, deadline):
             if set(ids) == set(targets):
                 self.assertTrue(all(fixture.evidence.stop_state(t) == "settled" for t in targets))
-            if mode != "lost-start" and (set(ids) == early or mode == "persistent" and set(ids) == set(targets)):
+            if mode == "completed-waves" and set(ids) == set(targets) and not fixture.stopped:
+                raise DockerReadUnavailable("redundant inspect after all STARTs settled")
+            if mode in {"transient", "persistent"} and (
+                set(ids) == early or mode == "persistent" and set(ids) == set(targets)
+            ):
                 failed.append(set(ids))
                 self.assertTrue(all(fixture.evidence.start_state(target) == "unsent" for target in early))
                 raise DockerReadUnavailable("read-only recovery inspect failed")
@@ -3404,10 +3442,10 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                               [targets[0]] if mode == "persistent" else targets)
         self.assertEqual(fixture.stopped, early if mode == "persistent" else set())
         self.assertEqual(fresh.start_state(targets[0]), "settled")
-        expected = {"transient": "settled", "persistent": "unsent", "lost-start": "unknown"}[mode]
+        expected = {"persistent": "unsent", "lost-start": "unknown"}.get(mode, "settled")
         self.assertTrue(all(fresh.start_state(target) == expected for target in early))
         early_failures = failed.count(early)
-        if mode == "lost-start":
+        if mode in {"lost-start", "completed-waves"}:
             self.assertFalse(failed)
         else:
             self.assertGreaterEqual(early_failures, 1)
@@ -3416,19 +3454,21 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             self.assertEqual(bool(full_failures), mode == "persistent")
             if mode == "persistent":
                 self.assertGreaterEqual(full_failures, 2)
-        self.assertEqual(self.phase(), {"transient": "watchdog_restored", "persistent": "stopping",
-                                       "lost-start": "recovering"}[mode])
+        restored = mode in {"transient", "completed-waves"}
+        self.assertEqual(self.phase(), {"persistent": "stopping", "lost-start": "recovering"}.get(
+            mode, "watchdog_restored",
+        ))
         self.assertNotIn("capture", fixture.events)
-        self.assertEqual(self.plan.staging_dir.exists(), mode != "transient")
+        self.assertEqual(self.plan.staging_dir.exists(), not restored)
         self.assertEqual(fixture.events.count("all-four-ready"), 1 if mode == "persistent" else 2)
         with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
-            if mode == "transient":
+            if restored:
                 reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
             else:
                 with self.assertRaises(CaptureError):
                     reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
-        error = {"transient": "unconfirmed daemon STOP", "persistent": "read-only recovery inspect failed",
-                 "lost-start": "daemon START is unresolved"}[mode]
+        error = {"persistent": "read-only recovery inspect failed",
+                 "lost-start": "daemon START is unresolved"}.get(mode, "unconfirmed daemon STOP")
         self.assertIn(error, str(abandoned.exception))
 
     def test_proof_persistence_failure_does_not_prevent_safe_start(self):

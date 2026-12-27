@@ -38,7 +38,10 @@ from postgres_generation import (
 )
 from postgres_reader import PostgresReader, SETTLED
 from recovery_evidence import Evidence, RECOVERY_SLOTS
-from production_adapter import CONTAINER_FORMAT, VOLUME_FORMAT, FULL_ID, IMAGE_ID, parse_container_inspect, parse_volume_inspect
+from production_adapter import (
+    AdapterError, CONTAINER_FORMAT, VOLUME_FORMAT, FULL_ID, IMAGE_ID,
+    parse_container_inspect, parse_volume_inspect,
+)
 
 
 NS = 1_000_000_000
@@ -137,6 +140,14 @@ class CaptureRuntimeError(CaptureError):
 
 class DockerReadUnavailable(CaptureRuntimeError):
     """A read-only CLI command failed without returning a verifiable result."""
+
+
+class RecoveryScopeMismatch(CaptureRuntimeError):
+    def __init__(self):
+        super().__init__("Docker recovery scope differs from the exact original writers")
+
+
+RETRYABLE_DOCKER_READ_ERRORS = (DockerReadUnavailable, subprocess.TimeoutExpired, ConnectionError)
 
 
 def require(condition, message):
@@ -1080,11 +1091,17 @@ def prune_terminal_evidence(plan):
 
 def exact_original(docker, authors, project, deadline):
     original = {row.id: row for row in authors}
-    rows = {row.id: row for row in docker.inspect(tuple(original), deadline)}
-    require(set(rows) == set(original) and all(
-        (row.project, row.service, row.image) == (project, original[id_].service, original[id_].image)
+    try:
+        inspected = docker.inspect(tuple(original), deadline)
+    except AdapterError as exc:
+        # Docker.inspect rejects unexpected IDs and malformed identity evidence.
+        raise RecoveryScopeMismatch() from exc
+    rows = {row.id: row for row in inspected}
+    if set(rows) != set(original) or any(
+        (row.project, row.service, row.image) != (project, original[id_].service, original[id_].image)
         for id_, row in rows.items()
-    ), "Docker recovery scope differs from the exact original writers")
+    ):
+        raise RecoveryScopeMismatch()
     return rows
 
 
@@ -1140,7 +1157,8 @@ def bounded_stop_audit(directory, identifier, proofs, deadline, *, late=False):
                          until, release=lambda: os.close(fd))
 
 
-def start_missing(docker, authors, project, deadline, attempted, *, evidence=None, inspect_scope=None):
+def start_missing(docker, authors, project, deadline, attempted, *,
+                  evidence=None, inspect_scope=None, scope_rejected=None):
     if not authors:
         return True
     # Broaden only the *read* when every STOP is proven. This lets a wave
@@ -1148,27 +1166,32 @@ def start_missing(docker, authors, project, deadline, attempted, *, evidence=Non
     # stays exactly its own. Never retry a scope mismatch or an admitted START.
     probe, backoff = authors, .05
     while True:
+        if scope_rejected is not None and scope_rejected.is_set():
+            return False
         try:
             current = exact_original(docker, probe, project, deadline)
             break
-        except (DockerReadUnavailable, subprocess.TimeoutExpired, ConnectionError):
+        except RETRYABLE_DOCKER_READ_ERRORS:
             if inspect_scope is None:
                 raise
             alternate = inspect_scope() if probe is authors else ()
             if alternate and alternate != authors:
                 probe = alternate
             else:
-                if left(deadline) <= backoff:
+                if deadline - time.monotonic_ns() <= backoff * NS:
                     raise
                 time.sleep(backoff)
                 backoff = min(.5, backoff * 2)
                 probe = authors
-            left(deadline)
+            if time.monotonic_ns() >= deadline:
+                raise
     require(all(current[row.id].status in {"running", "exited", "created"} for row in authors),
             "unexpected original writer state during recovery")
     missing = tuple(row for row in authors if current[row.id].status != "running" and row.id not in attempted)
     if not missing:
         return True
+    if scope_rejected is not None and scope_rejected.is_set():
+        return False
     # Do not retry an admitted START on a later pass if it is still
     # applying in Docker, even if an inspect still reports it as stopped.
     attempted.update(row.id for row in missing)
@@ -1192,6 +1215,7 @@ class RecoveryStartWaves:
         self.scheduled = set(attempted)
         self.full_scope_ready = threading.Event()
         self.full_scope = ()
+        self.scope_rejected = threading.Event()
         self.spares = []
         self.prepared = False
         self.workers = []
@@ -1228,6 +1252,8 @@ class RecoveryStartWaves:
         self.deadline = deadline
 
     def launch(self, rows):
+        if self.scope_rejected.is_set():
+            return
         rows = tuple(row for row in rows if row.id not in self.scheduled)
         if not rows:
             return
@@ -1275,13 +1301,19 @@ class RecoveryStartWaves:
                 # wave's still-live duplicate, never a recycled owner FD.
                 pinned = Evidence(self.evidence.path, self.evidence.attempt, owner_lock_fd=fd)
                 if time.monotonic_ns() < self.deadline:
-                    result[0] = start_missing(self.docker, rows, self.project, self.deadline,
-                                              attempted, evidence=pinned, inspect_scope=self.inspect_scope)
-            except Exception:
-                # A failed read-only inspection has admitted no START.
-                # The final exact-scope pass can recover those writers;
-                # once any START was attempted, retain its uncertainty.
+                    result[0] = start_missing(
+                        self.docker, rows, self.project, self.deadline, attempted, evidence=pinned,
+                        inspect_scope=self.inspect_scope, scope_rejected=self.scope_rejected,
+                    )
+            except RecoveryScopeMismatch:
+                # A later matching result cannot undo incompatible identity evidence.
+                self.scope_rejected.set()
+            except RETRYABLE_DOCKER_READ_ERRORS:
+                # A transient inspect failure before dispatch permits the final exact-scope pass.
                 result[0] = not attempted
+            except Exception:
+                # Preserve the failed result and any admitted STARTs for the owner.
+                result[0] = False
             finally:
                 os.close(fd)
 
@@ -1350,6 +1382,8 @@ class RecoveryStartWaves:
             else:
                 self.attempted.update(attempted)
                 ok &= result[0]
+        if self.scope_rejected.is_set():
+            raise RecoveryScopeMismatch()
         return ok
 
 
@@ -1495,7 +1529,11 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
             require(stop_settled, "unconfirmed daemon STOP; capture refused")
             require(all(proof.clean_stop for proof in proofs),
                     "Docker STOP failed or lost its response; recovery only")
-            observed = exact_original(docker, authors, plan.project, budget)
+            try:
+                observed = exact_original(docker, authors, plan.project, budget)
+            except RecoveryScopeMismatch:
+                starts.scope_rejected.set()
+                raise
             require(all(row.status == "exited" for row in observed.values()),
                     "original writers not proven stopped")
             require(time.monotonic_ns() < cutoff and not peer_lost(peer), "source lost during STOP")
@@ -1564,13 +1602,16 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                     # wire attempt. Never START a writer we did not STOP.
                     mark_untouched_when_ready(docker, journal, record, authors, ingress)
                     gate_can_discard = True
-                elif stop_settled and readers_settled:
+                elif stop_settled and readers_settled and not starts.scope_rejected.is_set():
                     returnable = {proof.target for proof in proofs if proof.via != "not-sent"}
-                    start_replies_ok &= start_missing(
-                        docker, tuple(row for row in authors if row.id in returnable),
-                        plan.project, settle_deadline, attempted_starts, evidence=evidence,
-                        inspect_scope=starts.inspect_scope if starts.workers and returnable - attempted_starts else None,
-                    )
+                    # This inspection only authorizes START for previously unattempted IDs.
+                    # Readiness below still verifies the full original scope.
+                    if returnable - attempted_starts:
+                        start_replies_ok &= start_missing(
+                            docker, tuple(row for row in authors if row.id in returnable),
+                            plan.project, settle_deadline, attempted_starts, evidence=evidence,
+                            inspect_scope=starts.inspect_scope if starts.workers else None,
+                        )
                     # Readiness is still useful for an incident, but it does
                     # not settle a lost START. A delayed START could otherwise
                     # affect a later capture after our lock was released.
