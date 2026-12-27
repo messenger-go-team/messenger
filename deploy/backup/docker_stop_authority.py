@@ -755,19 +755,29 @@ class StopAuthority:
             return False
 
         with self._changed:
-            while unobserved := missing.difference(self._observed_stops):
-                if recovery_progress():
-                    break  # return newly safe peers before waiting on their siblings
-                if (for_capture and capture_ruled_out()
-                        or self._fault and unobserved.isdisjoint(self._stop_workers)):
-                    # The initial capture cannot succeed, but later live
-                    # events or HTTP proof can still support recovery.
-                    # START proven peers now and collect further waves.
-                    break
-                try:
-                    self._changed.wait(remaining(proof_deadline))
-                except TimeoutError:
-                    break
+            if for_capture:
+                # A live event is sufficient for recovery, not for capture.
+                # Even when every target has an observed proof, an event-
+                # only observation can still become clean HTTP before the
+                # cutoff while its exact transport worker is active.
+                while any(target not in self._observed_stops
+                          or not self._observed_stops[target].clean_stop for target in missing):
+                    if capture_ruled_out():
+                        break  # capture is impossible; restore proven peers now
+                    try:
+                        self._changed.wait(remaining(proof_deadline))
+                    except TimeoutError:
+                        break
+            else:
+                while unobserved := missing.difference(self._observed_stops):
+                    if recovery_progress():
+                        break  # return newly safe peers before waiting on their siblings
+                    if self._fault and unobserved.isdisjoint(self._stop_workers):
+                        break
+                    try:
+                        self._changed.wait(remaining(proof_deadline))
+                    except TimeoutError:
+                        break
             until = min(proof_deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
             # During late recovery a slow independent START may still be
             # returning while another exact STOP receipt is pending. A
