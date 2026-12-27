@@ -1543,9 +1543,10 @@ sys.exit(report.returncode)
 
         self.assertCountEqual(posts, targets)
         self.assertEqual([ids for ids, _ in waves], [immediate, *((target,) for target in late)])
-        # With one late peer use the actual take_snapshot request/proof
-        # windows (10 s / 17.5 s). The first START must not consume the
-        # remaining proof window merely because a different STOP is unknown.
+        # With one late peer use the actual take_snapshot 10 s request
+        # window and 15 s capture cutoff. The first START must not consume
+        # the remaining capture window merely because a different STOP
+        # is unknown.
         first_start = waves[0][1]
         self.assertLess(first_start, deadlines[1] - (200_000_000 if short_window else NS))
         if short_window:
@@ -1568,6 +1569,151 @@ sys.exit(report.returncode)
         with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
             with self.assertRaises(CaptureError):
                 reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+
+    def test_late_stop_proof_after_capture_cutoff_returns_safe_peers_first(self):
+        self.assert_stop_proof_relative_to_capture_cutoff(after_cutoff=True)
+
+    def test_all_stop_proofs_before_capture_cutoff_still_allow_capture(self):
+        self.assert_stop_proof_relative_to_capture_cutoff(after_cutoff=False)
+
+    def test_late_stop_proof_after_standard_capture_cutoff_returns_safe_peers_first(self):
+        self.assert_stop_proof_relative_to_capture_cutoff(after_cutoff=True, standard_budget=True)
+
+    def assert_stop_proof_relative_to_capture_cutoff(self, *, after_cutoff, standard_budget=False):
+        import queue
+
+        from runtime_capture import EMERGENCY_RECOVERY_NS
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        # A valid short plan gives a 2 s capture cutoff and 4 s
+        # legacy initial proof deadline. Also test the actual 20/5 plan
+        # (15 s cutoff, 17.5 s legacy proof deadline). No mock clock.
+        if not standard_budget:
+            self.plan = replace(self.plan, budget_ns=6 * NS, restart_reserve_ns=4 * NS)
+        fixture = self.wh
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        delayed = targets[0]
+        ingress = fixture.rows["ingress"][0].id
+        endpoint = self.root / "engine.sock"
+        posts, wire_completed, waves, deadlines, late_deadlines = [], [], [], [], []
+        in_stop = False
+
+        class SlowCompleteStop(Engine):
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                target = self.path.split("/")[3]
+                assert target in targets and self.path.endswith("/stop?t=1")
+                posts.append(target)
+                fixture.stopped.add(target)
+                submitted.wait(timeout=4)
+                if target != delayed:
+                    return self.reply(204)
+                self.wfile.write(b"HTTP/1.1 204 No Content\r\n")
+                self.wfile.flush()
+                for piece in (b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"\r\n"):
+                    time.sleep(4 if standard_budget else (.8 if after_cutoff else .3))
+                    if piece == b"\r\n":
+                        wire_completed.append(time.monotonic_ns())
+                    self.wfile.write(piece)
+                    self.wfile.flush()
+
+        with Client(str(endpoint), SlowCompleteStop) as engine:
+            engine.chunked_events = True
+            engine.channel = queue.Queue()
+            submitted = threading.Barrier(len(targets), action=lambda: engine.channel.put(None))
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+
+            def arm(*args, **kwargs):
+                owner = docker.arm_stops(*args, **kwargs)
+                stop, reconcile = owner.stop, owner.reconcile
+
+                def tracked_stop(grace, request_deadline, proof_deadline):
+                    nonlocal in_stop
+                    deadlines.extend((request_deadline, proof_deadline))
+                    in_stop = True
+                    try:
+                        return stop(grace, request_deadline, proof_deadline)
+                    finally:
+                        in_stop = False
+
+                def tracked_reconcile(proofs, deadline, **kwargs):
+                    if not in_stop:
+                        late_deadlines.append(deadline)
+                    return reconcile(proofs, deadline, **kwargs)
+
+                owner.stop = tracked_stop
+                owner.reconcile = tracked_reconcile
+                return owner
+
+            fixture.arm_stops = arm
+            start = fixture.start
+
+            def durable_start(rows, *, deadline, evidence=None):
+                ids = tuple(row.id for row in rows)
+                waves.append((ids, time.monotonic_ns()))
+                tokens = {id_: evidence.start_intent(id_) for id_ in ids}
+                done = start(rows, deadline=deadline)
+                for id_ in ids:
+                    evidence.start_done(id_, tokens[id_])
+                return done
+
+            fixture.start = durable_start
+            error = None
+            try:
+                try:
+                    self.capture()
+                except CaptureRuntimeError as exc:
+                    error = exc
+            finally:
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+
+        self.assertCountEqual(posts, targets)
+        self.assertEqual(len(wire_completed), 1)
+        record = json.loads((self.state / (IDENTIFIER + ".json")).read_text())
+        cutoff = record["capture_deadline_ns"]
+        recovery_deadline = record["recovery_deadline_ns"]
+        legacy_proof_until = recovery_deadline - self.plan.restart_reserve_ns // 2
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets))
+        self.assertTrue(all(fresh.start_state(target) == "settled" for target in targets))
+        self.assertFalse(fixture.stopped)
+        if after_cutoff:
+            self.assertLess(cutoff, wire_completed[0])
+            self.assertLess(wire_completed[0], legacy_proof_until)
+            self.assertEqual([ids for ids, _ in waves], [targets[1:], (delayed,)])
+            self.assertLessEqual(cutoff, waves[0][1])
+            self.assertLess(waves[0][1], wire_completed[0], "do not delay safe peers beyond capture cutoff")
+            self.assertLess(waves[0][1], cutoff + 600_000_000)
+            self.assertEqual(deadlines[1], cutoff)
+            if standard_budget:
+                self.assertLess(deadlines[0], cutoff)
+            else:
+                self.assertEqual(deadlines[0], cutoff)
+            self.assertEqual(late_deadlines, [max(legacy_proof_until, recovery_deadline + EMERGENCY_RECOVERY_NS - 5 * NS)])
+            self.assertIsInstance(error, CaptureRuntimeError)
+            self.assertEqual(self.phase(), "watchdog_restored")
+            self.assertNotIn("capture", fixture.events)
+            first = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
+            final = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
+            self.assertEqual([row["via"] for row in first["targets"]], ["unresolved", "http", "http", "http"])
+            self.assertEqual([row["via"] for row in final["targets"]], ["http"] * 4)
+        else:
+            self.assertLess(wire_completed[0], cutoff)
+            self.assertEqual([ids for ids, _ in waves], [targets])
+            self.assertIsNone(error)
+            self.assertEqual(self.phase(), "confirmed")
+            self.assertIn("capture", fixture.events)
+            self.assertFalse(late_deadlines)
+        with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+            reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
 
     def test_external_configuration_change_after_stop_is_never_authorized(self):
         observations = iter(("before", "after"))

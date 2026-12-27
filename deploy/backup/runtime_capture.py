@@ -1260,7 +1260,12 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
             # already proves the service never reached mutation dispatch.
             mark_phase(journal, record, "stopping")
             entered_stop_dispatch = True
-            observed_proofs = authority.stop(grace, min(request_until, proof_until), proof_until)
+            # The capture cannot start after cutoff. Preserve the longer
+            # proof/recovery budget for late settlement, but do not spend
+            # it delaying the first safe writer returns for an impossible
+            # snapshot.
+            observed_proofs = authority.stop(grace, min(request_until, proof_until),
+                                             min(cutoff, proof_until))
             require(tuple(proof.target for proof in observed_proofs) == tuple(row.id for row in authors),
                     "Docker STOP proof scope differs from the original writers")
             proofs = observed_proofs
