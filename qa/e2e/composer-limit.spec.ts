@@ -42,6 +42,29 @@ async function drop(field: Locator, text: string) {
   await page.locator('#qa-drop-src').dragTo(field)
 }
 
+async function cancelDragOver(field: Locator) {
+  const page = field.page()
+  await page.evaluate(() => {
+    document.getElementById('qa-drop-src')?.remove()
+    const source = document.createElement('div')
+    source.id = 'qa-drop-src'
+    source.draggable = true
+    source.textContent = 'YZ'
+    source.style.cssText = 'position:fixed;top:8px;right:8px;z-index:9999;background:#fff;padding:8px'
+    source.addEventListener('dragstart', (event) => {
+      event.dataTransfer?.setData('text/plain', 'YZ')
+    })
+    document.body.appendChild(source)
+  })
+  const box = await field.boundingBox()
+  if (!box) throw new Error('missing field box')
+  await page.locator('#qa-drop-src').hover()
+  await page.mouse.down()
+  await page.mouse.move(box.x + 20, box.y + box.height / 2, { steps: 8 })
+  await page.mouse.move(8, 8, { steps: 8 })
+  await page.mouse.up()
+}
+
 for (const target of ['message', 'photo caption']) {
   test(`code point limit preserves text and selection in the ${target}`, async ({
     page, request,
@@ -87,6 +110,27 @@ for (const target of ['message', 'photo caption']) {
         await field.press('ControlOrMeta+z')
         await expect(field).toHaveValue('')
       }
+    })
+
+    await test.step('keep a fitting IME commit when the candidate changes after overflow', async () => {
+      const emoji = '🙂'.repeat(4096)
+      await expect(field).toHaveValue('')
+      await field.click()
+      await compose('x'.repeat(4097))
+      await page.keyboard.insertText(emoji)
+      await expect(field).toHaveValue(emoji)
+      await field.press('ControlOrMeta+z')
+      await expect(field).toHaveValue('')
+    })
+
+    await test.step('undo a clipped IME commit that started from a short preedit', async () => {
+      await expect(field).toHaveValue('')
+      await field.click()
+      await compose('a')
+      await page.keyboard.insertText('x'.repeat(4097))
+      await expect(field).toHaveValue('x'.repeat(4096))
+      await field.press('ControlOrMeta+z')
+      await expect(field).toHaveValue('')
     })
 
     await placeCaret(field)
@@ -135,6 +179,21 @@ for (const target of ['message', 'photo caption']) {
       await expect(field).toHaveValue(almostFull)
       await field.press('ControlOrMeta+Shift+z')
       await expect(field).toHaveValue(prefix + 'Ax' + suffix)
+    })
+
+    await test.step('a cancelled drag does not restore a stale selection', async () => {
+      await placeCaret(field)
+      await field.evaluate((input: HTMLInputElement) => input.setSelectionRange(10, 15))
+      await cancelDragOver(field)
+      await field.evaluate((input: HTMLInputElement) => {
+        input.focus()
+        input.setSelectionRange(30, 30)
+      })
+      await field.press('X')
+      await expect(field).toHaveValue(full)
+      expect(await selection(field)).toEqual([30, 30])
+      await field.press('Backspace')
+      await expect(field).toHaveValue(full.slice(0, 30) + full.slice(31))
     })
 
     await placeCaret(field)

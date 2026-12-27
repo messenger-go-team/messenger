@@ -61,6 +61,7 @@ export function useCodePointLimit(
   onValueChange: (next: string) => void,
 ) {
   const before = useRef<ReturnType<typeof selection> | null>(null)
+  const origin = useRef<{ value: string; start: number; end: number } | null>(null)
   const [preedit, setPreedit] = useState<string | null>(null)
 
   // Native beforeinput covers paste even when React's synthetic event does not.
@@ -105,18 +106,37 @@ export function useCodePointLimit(
         const accepted = limitTextEdit(input.value, next, max)
         if (accepted === null) {
           event.preventDefault()
-          restoreSelection(input, selectionBeforeDrop ?? range)
+          // Restore the pre-drop caret only for a rejected drop. A cancelled
+          // drag must not reuse that range for ordinary typing.
+          if (event.inputType === 'insertFromDrop') {
+            restoreSelection(input, selectionBeforeDrop ?? range)
+          }
         } else if (accepted !== next) clipNextInsertion(input, accepted.length)
         if (event.inputType === 'insertFromDrop') forgetDropSelection()
       }
+      const capComposition = (event: Event) => {
+        const start = origin.current
+        if (!start) return
+        const data = event instanceof CompositionEvent ? event.data : ''
+        const next = start.value.slice(0, start.start) + data + start.value.slice(start.end)
+        const accepted = limitTextEdit(start.value, next, max)
+        // Use the current candidate, not the previous preedit. Composition can
+        // replace 4097 ASCII with 4096 emoji before the browser commits.
+        if (accepted !== null && accepted !== next) input.maxLength = accepted.length
+        else input.removeAttribute('maxlength')
+      }
       input.addEventListener('beforeinput', beforeInput)
+      input.addEventListener('compositionupdate', capComposition)
       input.addEventListener('dragenter', rememberDropSelection)
-      input.addEventListener('dragend', forgetDropSelection)
+      // External drags fire dragend on the source, not on this field.
+      document.addEventListener('dragend', forgetDropSelection)
       return () => {
         input.removeEventListener('beforeinput', beforeInput)
+        input.removeEventListener('compositionupdate', capComposition)
         input.removeEventListener('dragenter', rememberDropSelection)
-        input.removeEventListener('dragend', forgetDropSelection)
+        document.removeEventListener('dragend', forgetDropSelection)
         before.current = null
+        origin.current = null
         setPreedit(null)
       }
     },
@@ -148,6 +168,7 @@ export function useCodePointLimit(
       const input = event.currentTarget
       const range = selection(input, true)
       before.current = range
+      origin.current = { value, start: range.start, end: range.end }
       // Changing selection direction ends Chromium's typing group without moving
       // the caret. Otherwise undoing the IME also removes the preceding typing.
       if (range.start === range.end && input.value) {
@@ -160,10 +181,6 @@ export function useCodePointLimit(
       const input = event.currentTarget
       if (before.current?.composing) {
         setPreedit(input.value)
-        // Composition is not cancelable. Cap the field so Chromium clips the
-        // commit itself and records one native undo step, as with paste.
-        const accepted = limitTextEdit(value, input.value, max)
-        if (accepted !== null && accepted !== input.value) input.maxLength = accepted.length
         return
       }
       commit(input)
