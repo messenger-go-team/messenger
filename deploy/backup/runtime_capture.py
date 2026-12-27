@@ -135,6 +135,10 @@ class CaptureRuntimeError(CaptureError):
     pass
 
 
+class DockerReadUnavailable(CaptureRuntimeError):
+    """A read-only CLI command failed without returning a verifiable result."""
+
+
 def require(condition, message):
     if not condition:
         raise CaptureRuntimeError(message)
@@ -369,8 +373,9 @@ class Docker:
                 time.sleep(min(backoff, left(deadline)))
                 backoff = min(.5, backoff * 2)
                 continue
-            require(result.returncode == 0 and len(result.stdout) <= 128 * 1024,
-                    "pinned Docker read could not be verified")
+            require(len(result.stdout) <= 128 * 1024, "pinned Docker read could not be verified")
+            if result.returncode:
+                raise DockerReadUnavailable("pinned Docker read could not be verified")
             return result.stdout.decode("utf-8").strip()
 
     def inspect(self, ids, deadline):
@@ -1135,11 +1140,31 @@ def bounded_stop_audit(directory, identifier, proofs, deadline, *, late=False):
                          until, release=lambda: os.close(fd))
 
 
-def start_missing(docker, authors, project, deadline, attempted, *, evidence=None):
+def start_missing(docker, authors, project, deadline, attempted, *, evidence=None, inspect_scope=None):
     if not authors:
         return True
-    current = exact_original(docker, authors, project, deadline)
-    require(all(row.status in {"running", "exited", "created"} for row in current.values()),
+    # Broaden only the *read* when every STOP is proven. This lets a wave
+    # retry independently of slow STARTs for other IDs; mutation scope below
+    # stays exactly its own. Never retry a scope mismatch or an admitted START.
+    probe, backoff = authors, .05
+    while True:
+        try:
+            current = exact_original(docker, probe, project, deadline)
+            break
+        except (DockerReadUnavailable, subprocess.TimeoutExpired, ConnectionError):
+            if inspect_scope is None:
+                raise
+            alternate = inspect_scope() if probe is authors else ()
+            if alternate and alternate != authors:
+                probe = alternate
+            else:
+                if left(deadline) <= backoff:
+                    raise
+                time.sleep(backoff)
+                backoff = min(.5, backoff * 2)
+                probe = authors
+            left(deadline)
+    require(all(current[row.id].status in {"running", "exited", "created"} for row in authors),
             "unexpected original writer state during recovery")
     missing = tuple(row for row in authors if current[row.id].status != "running" and row.id not in attempted)
     if not missing:
@@ -1165,6 +1190,8 @@ class RecoveryStartWaves:
         self.docker, self.project, self.deadline = docker, project, deadline
         self.attempted, self.evidence = attempted, evidence
         self.scheduled = set(attempted)
+        self.full_scope_ready = threading.Event()
+        self.full_scope = ()
         self.spares = []
         self.prepared = False
         self.workers = []
@@ -1249,7 +1276,7 @@ class RecoveryStartWaves:
                 pinned = Evidence(self.evidence.path, self.evidence.attempt, owner_lock_fd=fd)
                 if time.monotonic_ns() < self.deadline:
                     result[0] = start_missing(self.docker, rows, self.project, self.deadline,
-                                              attempted, evidence=pinned)
+                                              attempted, evidence=pinned, inspect_scope=self.inspect_scope)
             except Exception:
                 # A failed read-only inspection has admitted no START.
                 # The final exact-scope pass can recover those writers;
@@ -1304,7 +1331,13 @@ class RecoveryStartWaves:
         # progress that justifies extending the bounded receipt sub-wait.
         return any(thread.is_alive() for thread, *_ in self.workers)
 
-    def finish(self):
+    def inspect_scope(self):
+        return self.full_scope if self.full_scope_ready.is_set() else ()
+
+    def finish(self, *, full_scope=()):
+        if full_scope:
+            self.full_scope = full_scope
+            self.full_scope_ready.set()
         self.cancel_unused()
         ok = self.launch_ok
         for thread, result, attempted, targets in self.workers:
@@ -1518,13 +1551,13 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                             durable_stop_proof &= bounded_stop_audit(
                                 journal, plan.backup_id, proofs, settle_deadline, late=True,
                             )
+                        stop_settled = len(proven) == len(authors)
                     finally:
                         # Only after all possible STOP grants were scheduled
                         # may the owner join START work, within the original
                         # absolute deadline. An unresolved START never
                         # authorizes a terminal journal or later capture.
-                        start_replies_ok &= starts.finish()
-                    stop_settled = len(proven) == len(authors)
+                        start_replies_ok &= starts.finish(full_scope=authors if stop_settled else ())
                     # Preserve the nonterminal phase if any ID remains fenced.
                 if stop_settled and all(proof.via == "not-sent" for proof in proofs):
                     # An intent can overrun the nominal budget before any
@@ -1536,6 +1569,7 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                     start_replies_ok &= start_missing(
                         docker, tuple(row for row in authors if row.id in returnable),
                         plan.project, settle_deadline, attempted_starts, evidence=evidence,
+                        inspect_scope=starts.inspect_scope if starts.workers and returnable - attempted_starts else None,
                     )
                     # Readiness is still useful for an incident, but it does
                     # not settle a lost START. A delayed START could otherwise

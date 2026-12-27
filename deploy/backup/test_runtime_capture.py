@@ -23,11 +23,11 @@ from postgres_generation import HostGeneration, INSIDE_PROBE, PostgresGeneration
 from production_adapter import parse_container_inspect
 from recovery_evidence import Evidence, RECOVERY_SLOTS
 from runtime_capture import (
-    CaptureOutcome, CaptureRuntimeError, Docker, DUMP_SCRIPT, INVENTORY, LAB_HANG_SCRIPT, NS,
+    CaptureOutcome, CaptureRuntimeError, Docker, DockerReadUnavailable, DUMP_SCRIPT, INVENTORY, LAB_HANG_SCRIPT, NS,
     PG_CLEAR_GATE_WITNESSES, PG_CREATE_GATE, PG_REVOKE_GATE, PG_VERIFY_REVOKED, PG_VERIFY_SETTLED,
     PG_TIMEOUT_PROBE, PG_TIMEOUT_RECEIPT,
     CAPTURE_MIN_INODES, JOURNAL_MIN_INODES, SETTLED, clear_recovered_stage, prune_recovered_stages,
-    take_snapshot, verify_capture_space,
+    start_missing, take_snapshot, verify_capture_space,
 )
 
 
@@ -1723,7 +1723,16 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
     def test_completed_lost_stop_transport_never_returns_unknown_writer_without_proof(self):
         self.assert_live_event_recovery_after_nonclean_stop(late_event=False, terminal_error=False)
 
-    def assert_live_event_recovery_after_nonclean_stop(self, *, late_event, terminal_error=True):
+    def test_transient_inspect_with_permanent_unknown_stop_restores_proven_peers(self):
+        self.assert_live_event_recovery_after_nonclean_stop(late_event=False, terminal_error=False,
+                                                           inspect_outage=(.35, .65))
+
+    def test_event_eof_with_delayed_stop_http_does_not_end_proven_peers_inspect(self):
+        self.assert_live_event_recovery_after_nonclean_stop(late_event=False, terminal_error=False,
+                                                           inspect_outage=(1.1, .15), slow_proof=True)
+
+    def assert_live_event_recovery_after_nonclean_stop(self, *, late_event, terminal_error=True,
+                                                     inspect_outage=None, slow_proof=False):
         import queue
 
         from test_docker_stop_authority import Client, Engine, EXEC_ID
@@ -1744,6 +1753,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         durable_peers = set()
         receipt_lock = threading.Lock()
         start_lock = threading.Lock()
+        outage_until, failed_inspects, scopes = [], [], []
         fixture_state = self.state
         # A complete HTTP500 is terminal handler evidence, not proof the
         # writer is stopped. Cover both actual stopped and still running.
@@ -1769,7 +1779,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                                 # Keep Events alive to prove the unknown
                                 # STOP only AFTER safe recovery has begun.
                                 self.event(unknown, "stop")
-                            else:
+                            elif not inspect_outage:
                                 # A later EOF makes the absent proof
                                 # permanently unavailable for this owner.
                                 self.server.channel.put(None)
@@ -1784,9 +1794,16 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                     # in the initial recovery wave. Pin real durability,
                     # not a race between HTTP response processing threads.
                     assert terminal_peers_durable.wait(2)
+                    if inspect_outage:
+                        outage_until.append(time.monotonic() + inspect_outage[0])
+                        self.server.eof_timer = threading.Timer(inspect_outage[1], self.server.channel.put, args=(None,))
+                        self.server.eof_timer.start()
                     self.close_connection = True
                     self.connection.shutdown(socket.SHUT_RDWR)
                     return  # no HTTP or live event until safe START
+                if slow_proof and exact == targets[-1]:
+                    self.event(exact, "stop")  # independent proof before late HTTP
+                    time.sleep(1.7)
                 if exact == nonclean and terminal_error:
                     assert clean_peers_durable.wait(2)
                     return self.reply(500, {"message": "definitive test response"})
@@ -1834,19 +1851,36 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 owner._write_stop_receipt = persisted
                 return owner
 
-            fixture.arm_stops, fixture.start = arm, docker.start
+            normal_inspect = fixture.inspect
+
+            def inspect(ids, deadline):
+                scopes.append(tuple(ids))
+                if outage_until and time.monotonic() < outage_until[0]:
+                    failed_inspects.append(tuple(ids))
+                    with patch("runtime_capture.subprocess.run", return_value=subprocess.CompletedProcess([], 1, b"")):
+                        return docker.inspect(ids, deadline)  # actual nonzero CLI read
+                return normal_inspect(ids, deadline)
+
+            fixture.arm_stops, fixture.start, fixture.inspect = arm, docker.start, inspect
             try:
                 with self.assertRaisesRegex(CaptureRuntimeError, "unconfirmed daemon STOP"):
                     self.capture()
             finally:
+                if inspect_outage and hasattr(engine, "eof_timer"):
+                    engine.eof_timer.join(2)
                 engine.channel.put(None)
                 engine.shutdown()
                 server.join(1)
 
         self.assertCountEqual(stops, targets)
+        if inspect_outage:
+            self.assertTrue(failed_inspects)
+            self.assertTrue(all(set(ids) == set(targets[1:]) for ids in scopes))
+        self.assertEqual(len(starts), len(targets) if late_event else 2 if terminal_error else 3)
         first = min(starts, key=lambda row: row[1])
         record = json.loads((self.state / (IDENTIFIER + ".json")).read_text())
-        self.assertFalse(first[2], "safe START depended on loss of the live Events channel")
+        if not inspect_outage:
+            self.assertFalse(first[2], "safe START depended on loss of the live Events channel")
         self.assertLess(first[1], record["capture_deadline_ns"] - NS,
                         "safe START waited until cutoff although capture was already impossible")
         expected = targets if late_event else targets[2:] if terminal_error else targets[1:]
@@ -1860,7 +1894,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         self.assertTrue(all(fresh.start_state(target) == "settled" for target in expected))
         first_audit = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
         self.assertEqual([row["via"] for row in first_audit["targets"]],
-                         ["unresolved", "http", "http", "http"])
+                         ["unresolved", "http", "http", "event" if slow_proof else "http"])
         with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
             if late_event:
                 self.assertEqual(fresh.get("stopped-" + unknown),
@@ -2101,7 +2135,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         # operations have genuinely persisted their independent receipts.
         nonclean = targets[1]
         durable_peers = set()
-        ready_for_error = threading.Event()
+        ready_for_error, full_error_receipt = threading.Event(), threading.Event()
         collector_paused, delayed_receipt = threading.Event(), threading.Event()
         release_state = []
 
@@ -2182,6 +2216,8 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
 
                 def persisted(proof):
                     write_receipt(proof)
+                    if proof.target == nonclean and proof.status == 500:
+                        full_error_receipt.set()
                     if proof.target == delayed:
                         delayed_receipt.set()
                         return
@@ -2223,6 +2259,12 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                         with owner._changed:
                             initial.append((time.monotonic_ns(), owner._fault,
                                             delayed in owner._sent_at, delayed in owner._stop_workers))
+                            if mode == "terminal" and not suspend_collector:
+                                self.assertTrue(owner._stop_dispatch_closed)
+                        if mode == "terminal" and not suspend_collector:
+                            # Sample the closed gate above without waiting. Only the
+                            # initial audit in this case requires the full 500 receipt.
+                            self.assertTrue(full_error_receipt.wait(3))
                     return reconcile(proofs, deadline, **kwargs)
 
                 owner.stop, owner._stop, owner.reconcile = tracked_stop, hold_transport, tracked_reconcile
@@ -2663,8 +2705,11 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
     def test_late_stop_return_after_two_local_coordinator_start_failures(self):
         self.assert_independent_start_waves(lost_start_reply=False, coordinator_failures=2)
 
+    def test_late_stop_inspect_does_not_wait_for_prior_slow_start_reply(self):
+        self.assert_independent_start_waves(lost_start_reply=False, inspect_outage=True)
+
     def assert_independent_start_waves(self, *, lost_start_reply, pending_receipt=False,
-                                       coordinator_failures=0):
+                                       coordinator_failures=0, inspect_outage=False):
         import queue
 
         from test_docker_stop_authority import Client, Engine, EXEC_ID
@@ -2802,6 +2847,18 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         response.read()
         sys.exit(0 if response.status == 204 else 1)
 """, "--host", "unix://" + str(endpoint))
+            failed_scopes = []
+            if inspect_outage:
+                original_inspect = fixture.inspect
+
+                def unavailable_subset(ids, deadline):
+                    scope = tuple(ids)
+                    if scope == (delayed,) or scope == targets and targets not in failed_scopes:
+                        failed_scopes.append(scope)
+                        raise DockerReadUnavailable("late peer inspect unavailable")
+                    return original_inspect(ids, deadline)
+
+                fixture.inspect = unavailable_subset
             fixture.arm_stops = docker.arm_stops
             fixture.start = docker.start
             try:
@@ -2817,6 +2874,9 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 engine.shutdown()
                 server.join(1)
 
+        if inspect_outage:
+            self.assertIn((delayed,), failed_scopes)
+            self.assertIn(targets, failed_scopes)
         self.assertEqual(len(rejected_coordinators), coordinator_failures)
         self.assertGreater(len(coordinator_attempts), coordinator_failures)
         self.assertCountEqual(stops, targets)
@@ -3250,6 +3310,35 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
     def test_transient_first_wave_inspect_failure_recovers_in_final_pass(self):
         self.assert_first_wave_inspect_recovery("transient")
 
+    def test_partial_wave_does_not_retry_scope_mismatch_or_spend_an_expired_budget(self):
+        rows = self.wh.rows["chat"]
+        wrong_scope = tuple(replace(row, project="other") for row in rows)
+        cases = ((wrong_scope, None, 2 * NS), (None, DockerReadUnavailable("offline"), 1_000_000))
+        for answer, failure, budget in cases:
+            with self.subTest(failure=failure), patch.object(
+                    self.wh, "inspect", return_value=answer, side_effect=failure) as inspect:
+                attempted = set()
+                with self.assertRaises(CaptureRuntimeError):
+                    start_missing(self.wh, rows, self.plan.project, time.monotonic_ns() + budget,
+                                  attempted, inspect_scope=lambda: rows)
+                inspect.assert_called_once()
+                self.assertFalse(attempted)
+                self.assertFalse(self.wh.start_calls)
+
+    def test_broader_inspect_does_not_hide_changed_identity_outside_wave(self):
+        rows = self.wh.rows["chat"]
+        extra, = self.wh.rows["auth"]
+        full, wrong = (*rows, extra), (*rows, replace(extra, project="other"))
+        with patch.object(self.wh, "inspect", side_effect=[DockerReadUnavailable("offline"), wrong]) as inspect:
+            attempted = set()
+            with self.assertRaisesRegex(CaptureRuntimeError, "exact original writers"):
+                start_missing(self.wh, rows, self.plan.project, time.monotonic_ns() + NS,
+                              attempted, inspect_scope=lambda: full)
+            self.assertEqual([call.args[0] for call in inspect.call_args_list],
+                             [tuple(row.id for row in group) for group in (rows, full)])
+            self.assertFalse(attempted)
+            self.assertFalse(self.wh.start_calls)
+
     def test_persistent_recovery_inspect_failure_retains_fence(self):
         self.assert_first_wave_inspect_recovery("persistent")
 
@@ -3260,6 +3349,11 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         fixture = self.wh
         fixture.settle_stop = False
         fixture.late_stop = True
+        if mode == "persistent":
+            self.plan = replace(self.plan, budget_ns=2 * NS, restart_reserve_ns=NS)
+            settle = patch("runtime_capture.EMERGENCY_RECOVERY_NS", 0)
+            settle.start()
+            self.addCleanup(settle.stop)
         targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
         early = set(targets[1:])
         stop, reconcile = fixture.stop, fixture.reconcile
@@ -3283,10 +3377,12 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             return result
 
         def inspect_recovery(ids, deadline):
+            if set(ids) == set(targets):
+                self.assertTrue(all(fixture.evidence.stop_state(t) == "settled" for t in targets))
             if mode != "lost-start" and (set(ids) == early or mode == "persistent" and set(ids) == set(targets)):
                 failed.append(set(ids))
                 self.assertTrue(all(fixture.evidence.start_state(target) == "unsent" for target in early))
-                raise CaptureRuntimeError("read-only recovery inspect failed")
+                raise DockerReadUnavailable("read-only recovery inspect failed")
             return inspect(ids, deadline)
 
         def durable_start(rows, *, deadline, evidence):
@@ -3310,7 +3406,16 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         self.assertEqual(fresh.start_state(targets[0]), "settled")
         expected = {"transient": "settled", "persistent": "unsent", "lost-start": "unknown"}[mode]
         self.assertTrue(all(fresh.start_state(target) == expected for target in early))
-        self.assertEqual(len(failed), {"transient": 1, "persistent": 2, "lost-start": 0}[mode])
+        early_failures = failed.count(early)
+        if mode == "lost-start":
+            self.assertFalse(failed)
+        else:
+            self.assertGreaterEqual(early_failures, 1)
+            full_failures = failed.count(set(targets))
+            self.assertEqual(early_failures + full_failures, len(failed))
+            self.assertEqual(bool(full_failures), mode == "persistent")
+            if mode == "persistent":
+                self.assertGreaterEqual(full_failures, 2)
         self.assertEqual(self.phase(), {"transient": "watchdog_restored", "persistent": "stopping",
                                        "lost-start": "recovering"}[mode])
         self.assertNotIn("capture", fixture.events)
