@@ -31,6 +31,7 @@ UUID первичных ключей и серверные `timestamptz` соз�
 | `username` | `varchar(32)` | NOT NULL, pattern `^[A-Za-z0-9_]{3,32}$` | Отображаемое написание username |
 | `username_normalized` | `varchar(32)` | NOT NULL, UNIQUE | ASCII lower-case версия `username` |
 | `password_hash` | `text` | NOT NULL | bcrypt или argon2-хеш пароля |
+| `incoming_message_mode` | `text` | NOT NULL, DEFAULT all, CHECK all/manual_contacts | Режим входящих личных сообщений |
 | `created_at` | `timestamptz` | NOT NULL | Время регистрации |
 
 `username_normalized` вычисляется из `username` и не принимается от клиента.
@@ -60,6 +61,17 @@ ASCII-имён не должны зависеть от locale базы данн�
 Исходный refresh-токен в БД не хранится. Ротация атомарно отзывает старую
 запись и создаёт новую; два параллельных refresh не должны оба использовать
 один токен. Logout отзывает только переданный refresh-токен.
+
+### `auth.contact_revisions` и `auth.dm_policy_activation` (v5)
+
+`contact_revisions` хранит направленные пары (user_id, contact_id), PK,
+FK к auth.users, без собственной пары, и положительный bigint revision.
+Счётчик остаётся после удаления контакта. Отсутствие счётчика означает
+начальную ревизию; выдача маркера и запись счётчиков начинаются лишь после
+будущей активации. Единственная строка dm_policy_activation имеет булевый
+первичный ключ singleton=true и enabled=false. Runtime читает её, не
+меняет; сохранённое true нельзя сбросить штатным DML. Подробности в
+[контракте #321](../contact-privacy.md).
 
 ### `auth.contacts`
 
