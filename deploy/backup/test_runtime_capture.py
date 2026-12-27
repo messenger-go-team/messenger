@@ -1715,6 +1715,235 @@ sys.exit(report.returncode)
         with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
             reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
 
+    def test_late_stop_return_does_not_wait_for_prior_slow_start_reply(self):
+        self.assert_independent_start_waves(lost_start_reply=False)
+
+    def test_late_stop_return_does_not_wait_for_prior_lost_start_reply(self):
+        self.assert_independent_start_waves(lost_start_reply=True)
+
+    def assert_independent_start_waves(self, *, lost_start_reply):
+        import queue
+
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        # Real AF_UNIX STOP responses and START subprocesses with genuine
+        # token-bound receipts. This 6/4 plan has a 2 s capture cutoff.
+        self.plan = replace(self.plan, budget_ns=6 * NS, restart_reserve_ns=4 * NS)
+        fixture = self.wh
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        delayed, slow, *_ = targets
+        ingress = fixture.rows["ingress"][0].id
+        endpoint = self.root / "engine.sock"
+        late_started = threading.Event()
+        stops, starts, replies, admissions, stop_receipts = [], [], [], [], []
+        stop_done = Evidence.stop_done
+
+        def record_stop(bank, proof):
+            stop_done(bank, proof)
+            stop_receipts.append((proof.target, time.monotonic_ns()))
+
+        class MixedReplies(Engine):
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                target = self.path.split("/")[3]
+                assert target in targets
+                if self.path.endswith("/start"):
+                    starts.append((target, time.monotonic_ns()))
+                    fresh = Evidence(fixture_state, IDENTIFIER)
+                    admissions.append((target, fresh.stop_state(target), fresh.start_state(target)))
+                    fixture.stopped.remove(target)
+                    if target == delayed:
+                        late_started.set()
+                    if target == slow:
+                        # Give the old serial collector time to miss the
+                        # nominal recovery budget, but eventually reply
+                        # even on that build. The new collector starts the
+                        # late target before this prior reply is available.
+                        late_started.wait(4.5)
+                        if lost_start_reply:
+                            replies.append((target, time.monotonic_ns()))
+                            self.close_connection = True
+                            self.connection.shutdown(socket.SHUT_RDWR)
+                            return
+                    replies.append((target, time.monotonic_ns()))
+                    return self.reply(204)
+                assert self.path.endswith("/stop?t=1")
+                stops.append(target)
+                fixture.stopped.add(target)
+                submitted.wait(timeout=4)
+                if target != delayed:
+                    return self.reply(204)
+                self.wfile.write(b"HTTP/1.1 204 No Content\r\n")
+                self.wfile.flush()
+                for part in (b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"\r\n"):
+                    time.sleep(.7)
+                    self.wfile.write(part)
+                    self.wfile.flush()
+
+        fixture_state = self.state
+        with Client(str(endpoint), MixedReplies) as engine:
+            engine.chunked_events = True
+            engine.channel = queue.Queue()
+            submitted = threading.Barrier(len(targets), action=lambda: engine.channel.put(None))
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+            # Replace only the CLI executable with a synthetic HTTP client.
+            # Docker.start, transition, subprocess and StartIntent are real.
+            docker.tool = (sys.executable, "-c", """
+import http.client, socket, sys
+assert sys.argv[1] == "--host" and sys.argv[2].startswith("unix://")
+assert sys.argv[3] == "start" and len(sys.argv[4]) == 64
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+    sock.connect(sys.argv[2][7:])
+    conn = http.client.HTTPConnection("localhost")
+    conn.sock = sock
+    conn.request("POST", "/v1.44/containers/" + sys.argv[4] + "/start", body=b"")
+    with conn.getresponse() as response:
+        response.read()
+        sys.exit(0 if response.status == 204 else 1)
+""", "--host", "unix://" + str(endpoint))
+            fixture.arm_stops = docker.arm_stops
+            fixture.start = docker.start
+            try:
+                with (patch.object(Evidence, "stop_done", record_stop),
+                      self.assertRaises(CaptureError) as abandoned):
+                    self.capture()
+            finally:
+                late_started.set()
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+
+        self.assertCountEqual(stops, targets)
+        self.assertCountEqual([target for target, _ in starts], targets)
+        self.assertCountEqual(admissions, [(target, "settled", "unknown") for target in targets])
+        self.assertCountEqual([target for target, _ in stop_receipts], targets)
+        by_start, by_reply, by_stop = dict(starts), dict(replies), dict(stop_receipts)
+        record = json.loads((self.state / (IDENTIFIER + ".json")).read_text())
+        self.assertLess(record["capture_deadline_ns"], by_stop[delayed])
+        self.assertLessEqual(by_stop[delayed], by_start[delayed])
+        self.assertLess(by_start[slow], by_start[delayed])
+        self.assertLess(by_start[delayed], by_reply[slow],
+                        "newly proven peer was held behind another START reply")
+        self.assertLess(by_start[delayed], record["recovery_deadline_ns"])
+        self.assertFalse(fixture.stopped)
+        self.assertNotIn("capture", fixture.events)
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets))
+        self.assertTrue(all(fresh.start_state(target) == "settled" for target in targets if target != slow))
+        initial = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
+        terminal = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
+        self.assertEqual([row["via"] for row in initial["targets"]], ["unresolved"] + ["http"] * 3)
+        self.assertEqual([row["via"] for row in terminal["targets"]], ["http"] * 4)
+        with shared_lock(self.plan.shared_lock) as fd, private_directory(self.state) as journal:
+            if lost_start_reply:
+                from manual_reconcile import reconcile_locked
+                self.assertEqual(fresh.start_state(slow), "unknown")
+                self.assertIn("daemon START is unresolved", str(abandoned.exception))
+                self.assertEqual(self.phase(), "recovering")
+                self.assertTrue(self.plan.staging_dir.exists())
+                with self.assertRaises(CaptureError):
+                    reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+                # Independent manual owner reads the exact durable journal.
+                # All peers are running, but the lost reply cannot be
+                # replaced by readiness or a duplicate START.
+                with (patch.object(fixture, "start") as resend,
+                      self.assertRaisesRegex(CaptureError, "START requests are unresolved")):
+                    reconcile_locked(fixture, self.plan, journal, owner_lock_fd=fd)
+                resend.assert_not_called()
+                self.assertEqual(self.phase(), "recovering")
+            else:
+                self.assertEqual(fresh.start_state(slow), "settled")
+                self.assertIn("unconfirmed daemon STOP", str(abandoned.exception))
+                self.assertEqual(self.phase(), "watchdog_restored")
+                self.assertFalse(self.plan.staging_dir.exists())
+                reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+
+    def test_start_wave_failed_thread_launch_cannot_dispatch_twice(self):
+        from runtime_capture import RecoveryStartWaves
+
+        fixture = self.wh
+        target, = fixture.rows["auth"]
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        fixture.stopped.add(target.id)
+        start = threading.Thread.start
+        denied_threads = []
+        attempted = set()
+
+        def start_then_raise(thread):
+            start(thread)
+            if not denied_threads:
+                denied_threads.append(thread)
+                raise RuntimeError("thread launched before startup failure")
+
+        with shared_lock(self.plan.shared_lock) as fd:
+            evidence = Evidence(self.state, IDENTIFIER, owner_lock_fd=fd)
+            evidence.reserve(targets)
+            waves = RecoveryStartWaves(fixture, self.plan.project, time.monotonic_ns() + 3 * NS,
+                                       attempted, evidence)
+            with patch.object(threading.Thread, "start", start_then_raise):
+                waves.launch((target,))
+                waves.launch((target,))  # duplicate grant is not new authority
+                self.assertTrue(waves.finish())
+            denied_threads[0].join(1)
+            self.assertFalse(denied_threads[0].is_alive())
+        self.assertEqual(fixture.start_calls, [{target.id}])
+        self.assertEqual(attempted, {target.id})
+        self.assertFalse(fixture.stopped)
+
+    def test_start_wave_timed_out_join_retains_lock_until_worker_exits(self):
+        from runtime_capture import RecoveryStartWaves
+
+        fixture = self.wh
+        target, = fixture.rows["auth"]
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        fixture.stopped.add(target.id)
+        entered, release = threading.Event(), threading.Event()
+        inspect = fixture.inspect
+        attempted = set()
+
+        def stalled_inspect(ids, deadline):
+            entered.set()
+            if not release.wait(3):
+                raise OSError("test never released exact inspect")
+            return inspect(ids, deadline)
+
+        docker = Docker("/bin/false", self.root / "engine.sock", self.plan.project, self.plan.database,
+                        "unused", "unused", "172.20.0.0/24", 32)
+        fixture.inspect = stalled_inspect
+        fixture.start = docker.start
+        with patch("runtime_capture.subprocess.Popen") as popen:
+            with shared_lock(self.plan.shared_lock) as fd:
+                evidence = Evidence(self.state, IDENTIFIER, owner_lock_fd=fd)
+                evidence.reserve(targets)
+                waves = RecoveryStartWaves(fixture, self.plan.project, time.monotonic_ns() + 600_000_000,
+                                           attempted, evidence)
+                waves.launch((target,))
+                self.assertTrue(entered.wait(.5))
+                self.assertFalse(waves.finish())
+                self.assertEqual(attempted, {target.id})
+            try:
+                # The caller closed its original FD. The pending wave
+                # still has an independent lease on that inode.
+                with self.assertRaisesRegex(CaptureError, "conflicts"):
+                    with shared_lock(self.plan.shared_lock):
+                        self.fail("overlapping maintenance admitted")
+            finally:
+                release.set()
+                self.assertFalse(waves.finish())
+                for thread, *_ in waves.workers:
+                    thread.join(2)
+                    self.assertFalse(thread.is_alive())
+            popen.assert_not_called()
+        self.assertEqual(Evidence(self.state, IDENTIFIER).start_state(target.id), "unsent")
+        with shared_lock(self.plan.shared_lock):
+            pass
+
     def test_external_configuration_change_after_stop_is_never_authorized(self):
         observations = iter(("before", "after"))
         def metadata(_rows, _deadline):
