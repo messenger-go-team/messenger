@@ -473,17 +473,19 @@ http {{
 
             # Exact release allowlist: exercise refusal on the running
             # isolated baseline, before migrations or a release switch.
-            future = a / "services/history/migrations/000016_unknown.up.sql"
-            future.write_text("SELECT 1;\n")
-            try:
-                assert "unsupported history migrations in release" in deploy(A, a, 1)
-                assert sql("SELECT version,dirty FROM public.history_schema_migrations") == "2|f"
-                assert running_revisions() == [HISTORY_V2_SHA] * len(SERVICES)
-                assert association()[0] == 404
-                assert not (state / "pending").exists()
-            finally:
-                future.unlink()
-            print("PASS: unknown future History migration refused before database or release changes", flush=True)
+            for service, version in (("auth", "000006"), ("history", "000016")):
+                future = a / f"services/{service}/migrations/{version}_unknown.up.sql"
+                future.write_text("SELECT 1;\n")
+                try:
+                    assert f"unsupported {service} migrations in release" in deploy(A, a, 1)
+                    assert sql("SELECT version,dirty FROM public.auth_schema_migrations") == "1|f"
+                    assert sql("SELECT version,dirty FROM public.history_schema_migrations") == "2|f"
+                    assert running_revisions() == [HISTORY_V2_SHA] * len(SERVICES)
+                    assert association()[0] == 404
+                    assert not (state / "pending").exists()
+                finally:
+                    future.unlink()
+                print(f"PASS: unknown future {service} migration refused before database or release changes", flush=True)
 
             a_log = deploy(A, a, 0)
             assert "HTTPS /.well-known/assetlinks.json -> 200 application/json" in a_log
@@ -512,7 +514,10 @@ http {{
             assert "applying migrations before switching services (1:false,2:false)" in a_log
             assert "saved DB dump" in a_log
             assert "HTTPS /chats/00000000-0000-4000-8000-000000000001/receipts -> 401" in a_log
+            assert sql("SELECT version,dirty FROM public.auth_schema_migrations") == "5|f"
             assert sql("SELECT version,dirty FROM public.history_schema_migrations;") == f"{HISTORY_CURRENT_VERSION}|f"
+            assert sql("SELECT enabled FROM auth.dm_policy_activation") == "f"
+            assert sql("SELECT history.message_frame_enabled()") == "f"
             assert sql("SELECT enabled FROM history.message_edit_gate") == "f"
             assert sql("""
                 SELECT has_function_privilege('messenger36_history',
@@ -703,11 +708,14 @@ http {{
             assert_contacts(True, token)
 
             def assert_migrated_data():
-                assert sql("SELECT version,dirty FROM public.auth_schema_migrations") == "4|f"
+                assert sql("SELECT version,dirty FROM public.auth_schema_migrations") == "5|f"
                 assert sql(f"""SELECT origin, created_at = '2026-01-02T03:04:05Z'
                     FROM auth.contacts WHERE user_id = '{probe_user}' AND contact_id = '{peer_id}'""") == "manual|t"
                 assert out(*compose, "ps", "-q", "postgres") == db_container
                 assert sql("SELECT version,dirty FROM public.history_schema_migrations") == f"{HISTORY_CURRENT_VERSION}|f"
+                assert sql("SELECT enabled FROM auth.dm_policy_activation") == "f"
+                assert sql("SELECT history.message_frame_enabled()") == "f"
+                assert sql("SELECT enabled FROM history.message_edit_gate") == "f"
                 assert sql(f"SELECT count(*) FROM history.chat_participants WHERE chat_id='{chat_id}'") == "2"
                 assert sql("""
                     SELECT has_function_privilege('messenger36_history', 'history.start_group_membership(uuid,uuid,text)', 'EXECUTE'),
@@ -788,7 +796,7 @@ os.execv(probe, [probe, *sys.argv[1:]])
             assert sql("SELECT version,dirty FROM public.history_schema_migrations") == f"{HISTORY_UPGRADE_FIXTURE_VERSION}|f"
             v5_output = deploy(A, a, 0)
             assert ("applying migrations before switching services "
-                    f"(4:false,{HISTORY_UPGRADE_FIXTURE_VERSION}:false)") in v5_output
+                    f"(5:false,{HISTORY_UPGRADE_FIXTURE_VERSION}:false)") in v5_output
             assert_migrated_data()
             assert_receipts(public_cursors)
             print(f"PASS: existing clean History v{HISTORY_UPGRADE_FIXTURE_VERSION} "
@@ -1094,6 +1102,19 @@ fi
                                                        "STAGING_CHAT_E2E_PROJECT": project,
                                                        "STAGING_CHAT_E2E_JWT_SECRET": jwt})
             print("PASS: changed backend bundle at the same SHA, idempotent retry, and rollback")
+            # The Auth v5 gate is one-way. Enable it only at the end of this
+            # isolated fixture, without any subsequent application traffic.
+            runtime_ids = out(*compose, "ps", "-q")
+            activation = (state / "current").read_text()
+            sql("UPDATE auth.dm_policy_activation SET enabled=true")
+            assert "active or unknown DM policy" in deploy(B, b, 1)
+            refused = subprocess.run([*script, "rollback"], env=env, text=True,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            assert refused.returncode == 1 and "active or unknown DM policy" in refused.stdout
+            assert (state / "current").read_text() == activation
+            assert not (state / "pending").exists()
+            assert out(*compose, "ps", "-q") == runtime_ids
+            print("PASS: ordinary deploy and rollback refuse active Auth v5 policy before switching")
             print(f"PASS: v2→v{HISTORY_CURRENT_VERSION}, authenticated HTTPS receipts, "
                   "A → B → duplicate B → failed Nginx, JS MIME and WSS → B → manual rollback A")
         finally:

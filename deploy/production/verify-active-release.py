@@ -66,6 +66,12 @@ def verify(sha, digest, release, web_root, chat_check=None):
                       "OR to_regprocedure('history.message_frame_enabled()') IS NOT NULL")
     require(installed == "f" or (installed == "t" and query("SELECT history.message_frame_enabled()") == "f"),
             "guarded or unknown message transport mode; use the cold cutover runbook")
+    policy = query("SELECT to_regclass('auth.dm_policy_activation') IS NOT NULL "
+                   "OR to_regprocedure('auth.lock_dm_contact_writer(uuid)') IS NOT NULL "
+                   "OR EXISTS (SELECT FROM public.auth_schema_migrations WHERE version >= 5)")
+    require(policy == "f" or (policy == "t" and
+            query("SELECT enabled FROM auth.dm_policy_activation WHERE singleton") == "f"),
+            "active or unknown DM policy; ordinary release and rollback are disabled")
     service_counts = {"auth": (1,), "history": (1,)}
     if chat_check is not None:
         service_counts["chat"] = CHAT_COUNTS[chat_check]
