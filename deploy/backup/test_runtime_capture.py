@@ -1250,6 +1250,137 @@ sys.exit(report.returncode)
     def test_unknown_postgres_remains_fenced_after_bounded_emergency_window(self):
         self._pg_restart_recovery_timing(None)
 
+    def test_event_loss_retains_late_complete_http_204_and_restores_all_writers(self):
+        self.assert_late_http_after_event_loss(status=204)
+
+    def test_event_loss_retains_late_complete_http_500_but_refuses_capture(self):
+        self.assert_late_http_after_event_loss(status=500)
+
+    def assert_late_http_after_event_loss(self, *, status):
+        import queue
+
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        # The real capture plan uses a 10 s STOP request window here,
+        # followed by a longer proof window. HTTPConnection socket timeouts
+        # are per I/O operation: a slowly delivered response or body can
+        # legitimately finish in the latter interval.
+        fixture = self.wh
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        delayed = targets[0]
+        ingress = fixture.rows["ingress"][0].id
+        endpoint = self.root / "engine.sock"
+        owners, deadlines, posts, wire_completed = [], [], [], []
+        seen_http, sent = threading.Event(), threading.Event()
+
+        class SlowResponse(Engine):
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                target = self.path.split("/")[3]
+                assert target in targets and self.path.endswith("/stop?t=1")
+                posts.append(target)
+                fixture.stopped.add(target)
+                submitted.wait(timeout=4)
+                if target != delayed:
+                    return self.reply(204)
+                if status == 204:
+                    self.close_connection = True
+                    head = b"HTTP/1.1 204 No Content\r\nConnection: close\r\n"
+                    pieces = (b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"\r\n")
+                else:
+                    # An error is a terminal response, not a clean STOP.
+                    # Do not settle it until all Content-Length bytes arrive.
+                    head = b"HTTP/1.1 500 Error\r\nContent-Length: 3\r\n\r\n"
+                    pieces = (b"x", b"x", b"y")
+                self.wfile.write(head)
+                self.wfile.flush()
+                for piece in pieces:
+                    time.sleep(3.55)
+                    self.wfile.write(piece)
+                    self.wfile.flush()
+                wire_completed.append(time.monotonic_ns())
+                sent.set()
+
+        with Client(str(endpoint), SlowResponse) as engine:
+            engine.chunked_events = True
+            engine.channel = queue.Queue()
+            submitted = threading.Barrier(len(targets), action=lambda: engine.channel.put(None))
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+
+            def arm(*args, **kwargs):
+                owner = docker.arm_stops(*args, **kwargs)
+                owners.append(owner)
+                stop, observe = owner.stop, owner._observe_stop
+
+                def tracked_stop(grace, request_deadline, proof_deadline):
+                    deadlines.extend((request_deadline, proof_deadline))
+                    return stop(grace, request_deadline, proof_deadline)
+
+                def tracked_observation(proof):
+                    observe(proof)
+                    if proof.target == delayed and proof.via == "http":
+                        seen_http.set()
+
+                owner.stop = tracked_stop
+                owner._observe_stop = tracked_observation
+                return owner
+
+            fixture.arm_stops = arm
+            start = fixture.start
+
+            def durable_start(rows, *, deadline, evidence=None):
+                attempts = {row.id: evidence.start_intent(row.id) for row in rows}
+                done = start(rows, deadline=deadline)
+                for row in rows:
+                    evidence.start_done(row.id, attempts[row.id])
+                return done
+
+            fixture.start = durable_start
+            error = None
+            try:
+                try:
+                    self.capture()
+                except CaptureRuntimeError as exc:
+                    error = exc
+                self.assertTrue(sent.wait(3))
+                self.assertTrue(seen_http.wait(2), "the complete late HTTP reply must be observed")
+            finally:
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+
+        self.assertCountEqual(posts, targets)
+        self.assertTrue(owners[0]._fault)
+        self.assertLessEqual(deadlines[0], wire_completed[0])
+        self.assertLess(wire_completed[0], deadlines[1])
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertEqual(fresh.stop_state(delayed), "settled")
+        self.assertEqual(fresh.get("stopped-" + delayed),
+                         {"id": delayed, "via": "http", "status": status})
+        self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets))
+        self.assertTrue(all(fresh.start_state(target) == "settled" for target in targets))
+        self.assertFalse(owners[0].evidence_fault)
+        self.assertCountEqual([target for group in fixture.start_calls for target in group], targets)
+        self.assertFalse(fixture.stopped)
+        self.assertIn("all-four-ready", fixture.events)
+        if status == 204:
+            self.assertIsNone(error)
+            self.assertEqual(self.phase(), "confirmed")
+            self.assertIn("capture", fixture.events)
+        else:
+            self.assertIsInstance(error, CaptureRuntimeError)
+            self.assertIn("STOP failed or lost its response", str(error))
+            self.assertEqual(self.phase(), "watchdog_restored")
+            self.assertNotIn("capture", fixture.events)
+        with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+            reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+
     def test_external_configuration_change_after_stop_is_never_authorized(self):
         observations = iter(("before", "after"))
         def metadata(_rows, _deadline):

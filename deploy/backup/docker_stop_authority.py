@@ -237,6 +237,7 @@ class StopAuthority:
         self._sent_at = {}
         self._events = set()
         self._observed_stops = {}
+        self._stop_workers = set()
         self._pending_stops = set()
         self._durable_stops = set()
         self._failed_stops = set()
@@ -587,16 +588,34 @@ class StopAuthority:
             if not live:
                 return self._batch_not_sent(proof_deadline)
 
-        def failed_worker(target):
-            with self._changed:
-                attempted = target in self._sent_at
-            return StopProof(target, "unresolved") if attempted else self._not_sent(target)
+        def transport_worker(target):
+            try:
+                return self._stop(target, grace, request_deadline)
+            except Exception:
+                with self._changed:
+                    attempted = target in self._sent_at
+                return StopProof(target, "unresolved") if attempted else self._not_sent(target)
+            finally:
+                # A worker may still deliver independent HTTP or positive
+                # nondispatch evidence after the group join reaches its
+                # request deadline. Announce completion after its proof.
+                with self._changed:
+                    self._stop_workers.remove(target)
+                    self._changed.notify_all()
 
+        with self._changed:
+            self._stop_workers.update(self.targets)
         results = dispatch_when_ready(
-            self.targets, lambda target: self._stop(target, grace, request_deadline),
-            on_worker_error=failed_worker, deadline=request_deadline,
+            self.targets, transport_worker,
+            on_worker_error=lambda target: StopProof(target, "unresolved"),
+            deadline=request_deadline,
         )
         if results is None:
+            # Positive group non-dispatch: the startup gate stayed closed,
+            # so none of these workers can run even if a thread was created.
+            with self._changed:
+                self._stop_workers.clear()
+                self._changed.notify_all()
             return self._batch_not_sent(proof_deadline)
         # A paused transport worker cannot participate in capture unless
         # its exact response or matching terminal event proves settlement.
@@ -612,9 +631,18 @@ class StopAuthority:
 
     def reconcile(self, results, proof_deadline):
         missing = {row.target for row in results if not row.settled}
-        if missing:
-            self._wait(lambda: missing.issubset(self._observed_stops), proof_deadline)
         with self._changed:
+            # Stream loss rules out future event evidence, not an already
+            # running HTTP worker's independent reply or proof of non-
+            # dispatch. Once no worker can settle a missing target, return
+            # to recovery promptly rather than wait for impossible events.
+            while unobserved := missing.difference(self._observed_stops):
+                if self._fault and unobserved.isdisjoint(self._stop_workers):
+                    break
+                try:
+                    self._changed.wait(remaining(proof_deadline))
+                except TimeoutError:
+                    break
             until = min(proof_deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
             while self._pending_stops:
                 try:

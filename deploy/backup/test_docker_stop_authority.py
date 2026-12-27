@@ -583,6 +583,93 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
         self.assertEqual(late[0], StopProof(target, "not-sent"))
         self.assertNotIn(target, self.owner._sent_at)
 
+    def test_event_fault_waits_for_late_positive_nondispatch_within_proof_window(self):
+        self.assert_pending_worker_after_event_loss(release_within_proof=True)
+
+    def test_event_fault_leaves_worker_pending_at_proof_deadline_unresolved(self):
+        self.assert_pending_worker_after_event_loss(release_within_proof=False)
+
+    def assert_pending_worker_after_event_loss(self, *, release_within_proof):
+        self.fixture.chunked_events = True
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        delayed, *peers = TARGETS
+        paused, peer_receipts, reconciling, release, finished, delayed_done = (
+            threading.Event() for _ in range(6))
+        published = set()
+        original_stop, original_reconcile, original_receipt = (
+            self.owner._stop, self.owner.reconcile, evidence.stop_done)
+        result = queue.Queue()
+        lock = threading.Lock()
+
+        def paused_worker(target, grace, request_deadline):
+            if target == delayed:
+                paused.set()
+                if not release.wait(6):
+                    raise AssertionError("pending worker was not released")
+            try:
+                return original_stop(target, grace, request_deadline)
+            finally:
+                if target == delayed:
+                    delayed_done.set()
+
+        def receipt(proof):
+            original_receipt(proof)
+            with lock:
+                published.add(proof.target)
+                if set(peers).issubset(published):
+                    peer_receipts.set()
+
+        def reconcile_after_join(*args):
+            reconciling.set()
+            return original_reconcile(*args)
+
+        def run():
+            now = time.monotonic_ns()
+            try:
+                result.put(self.owner.stop(3, now + 2 * NS, now + 3 * NS))
+            except Exception as exc:
+                result.put(exc)
+            finally:
+                finished.set()
+
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        with (patch.object(self.owner, "_stop", side_effect=paused_worker),
+              patch.object(self.owner, "reconcile", side_effect=reconcile_after_join),
+              patch.object(evidence, "stop_done", side_effect=receipt)):
+            worker = threading.Thread(target=run, daemon=True)
+            worker.start()
+            try:
+                self.assertTrue(paused.wait(2))
+                self.assertTrue(peer_receipts.wait(2))
+                self.fixture.channel.put(None)
+                self.owner._thread.join(2)
+                self.assertTrue(self.owner._fault)
+                self.assertTrue(reconciling.wait(3), "transport join must reach the request deadline")
+                if release_within_proof:
+                    self.assertFalse(finished.wait(.1), "EOF alone must not end possible independent evidence")
+                    release.set()
+                self.assertTrue(finished.wait(2), "the proof wait must remain bounded")
+                proofs = result.get_nowait()
+                if isinstance(proofs, Exception):
+                    raise proofs
+                expected = "not-sent" if release_within_proof else "unresolved"
+                self.assertEqual(proofs[0], StopProof(delayed, expected))
+                self.assertTrue(all(proof.clean_stop for proof in proofs[1:]))
+                self.assertCountEqual(self.fixture.calls, peers)
+                self.assertNotIn(delayed, self.owner._sent_at)
+                fresh = Evidence(self.socket.parent, attempt)
+                self.assertEqual(fresh.stop_state(delayed), "unsent" if release_within_proof else "unknown")
+                self.assertTrue(all(fresh.stop_state(target) == "settled" for target in peers))
+            finally:
+                release.set()
+                worker.join(4)
+                self.assertTrue(delayed_done.wait(2))
+        self.assertFalse(worker.is_alive())
+        self.assertCountEqual(self.fixture.calls, peers)
+
     def test_partial_thread_start_failure_dispatches_no_engine_stop(self):
         self.owner.arm(time.monotonic_ns() + 3 * NS)
         original_start = threading.Thread.start
@@ -757,6 +844,7 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
         current = threading.local()
         stop, connect, stop_done = self.owner._stop, UnixConnection.connect, evidence.stop_done
         result = queue.Queue()
+        finished = threading.Event()
 
         def watched_stop(target, grace, request_deadline):
             current.target = target
@@ -783,6 +871,8 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
                 result.put(self.owner.stop(3, now + 5 * NS, now + 6 * NS))
             except Exception as exc:
                 result.put(exc)
+            finally:
+                finished.set()
 
         self.owner.arm(time.monotonic_ns() + 3 * NS)
         with (patch.object(self.owner, "_stop", side_effect=watched_stop),
@@ -803,8 +893,10 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
             finally:
                 release_connect.set()
                 self.fixture.stop_first[via_http].set()
+                prompt = finished.wait(2)
                 worker.join(7)
 
+        self.assertTrue(prompt, "no remaining transport proof may arrive for the unknown STOP")
         self.assertFalse(worker.is_alive())
         self.assertCountEqual(self.fixture.calls, [via_event, via_http, unknown])
         self.assertEqual(set(self.owner._sent_at), {via_event, via_http, unknown})
