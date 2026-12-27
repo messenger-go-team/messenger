@@ -348,7 +348,7 @@ def crash_after_first_late_stop_return(root):
         fixture.arm_stops = arm
         start = fixture.start
 
-        def durable_start(rows, *, deadline, evidence=None):
+        def durable_start(rows, *, deadline, evidence=None, admission=None):
             ids = tuple(row.id for row in rows)
             tokens = {id_: evidence.start_intent(id_) for id_ in ids}
             done = start(rows, deadline=deadline)
