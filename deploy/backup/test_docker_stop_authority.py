@@ -91,6 +91,18 @@ class Engine(BaseHTTPRequestHandler):
         target = self.path.split("/")[3]
         assert target in TARGETS and self.path.endswith("/stop?t=3")
         self.server.calls.append(target)
+        barrier = getattr(self.server, "stop_barrier", None)
+        if barrier is not None:
+            barrier.wait()
+        raw = getattr(self.server, "raw_stop_responses", {}).get(target)
+        if raw is not None:
+            self.close_connection = True
+            if callable(raw):
+                raw(self)
+            else:
+                self.wfile.write(raw)
+                self.wfile.flush()
+            return
         mode = self.server.stop_modes.get(target, "clean")
         if mode == "hold-http":
             self.server.stop_entered[target].set()
@@ -200,6 +212,208 @@ class TestStopAuthority(unittest.TestCase):
         result = self.stop()
         self.assertEqual(result[0], StopProof(TARGETS[0], "unresolved"))
         self.assertTrue(all(row.clean_stop for row in result[1:]))
+
+    def test_complete_stop_response_framing_is_terminal(self):
+        cases = {
+            "204 without length": (b"HTTP/1.1 204 No Content\r\n\r\n", 204),
+            "204 with zero length": (b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n", 204),
+            "304 no body": (b"HTTP/1.1 304 Not Modified\r\n\r\n", 304),
+            "304 hypothetical length": (b"HTTP/1.1 304 Not Modified\r\nContent-Length: 300\r\n\r\n", 304),
+            "500 explicit zero length": (b"HTTP/1.1 500 Error\r\nContent-Length: 0\r\n\r\n", 500),
+            "500 fixed length": (b"HTTP/1.1 500 Error\r\nContent-Length: 3\r\n\r\nabc", 500),
+            "500 repeated compatible length": (
+                b"HTTP/1.1 500 Error\r\nContent-Length: 3\r\nContent-Length: 3\r\n\r\nabc", 500),
+            "500 empty close-delimited": (b"HTTP/1.1 500 Error\r\nConnection: close\r\n\r\n", 500),
+            "500 chunked": (b"HTTP/1.1 500 Error\r\nTransfer-Encoding: chunked\r\n\r\n"
+                            b"3\r\nabc\r\n0\r\n\r\n", 500),
+            "500 chunk extension": (b"HTTP/1.1 500 Error\r\nTransfer-Encoding: chunked\r\n\r\n"
+                                     b"3;note=yes\r\nabc\r\n0\r\n\r\n", 500),
+            "500 chunked with trailer": (
+                b"HTTP/1.1 500 Error\r\nTransfer-Encoding: chunked\r\n\r\n"
+                b"1\r\na\r\n2\r\nbc\r\n0\r\nX-End: yes\r\n\r\n", 500),
+        }
+        self.assert_stop_response_cases(cases)
+
+    def test_incomplete_or_conflicting_stop_framing_never_creates_receipt(self):
+        cases = {
+            "204 status only": (b"HTTP/1.1 204 No Content\r\n", None),
+            "204 header without blank": (b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n", None),
+            "204 truncated header": (b"HTTP/1.1 204 No Content\r\nX-Header: value", None),
+            "304 missing blank": (b"HTTP/1.1 304 Not Modified\r\nContent-Length: 0\r\n", None),
+            "500 body entirely absent": (b"HTTP/1.1 500 Error\r\nContent-Length: 3\r\n\r\n", None),
+            "500 partial fixed length": (b"HTTP/1.1 500 Error\r\nContent-Length: 3\r\n\r\na", None),
+            # Preserve the conservative pre-existing policy for a nonempty
+            # close-delimited body: no exact length, no completed bounded
+            # read proof. In particular do not add another read on EOF.
+            "500 nonempty close-delimited": (b"HTTP/1.1 500 Error\r\nConnection: close\r\n\r\nabc", None),
+            "500 invalid length": (b"HTTP/1.1 500 Error\r\nContent-Length: x\r\n\r\nabc", None),
+            "500 conflicting lengths": (b"HTTP/1.1 500 Error\r\nContent-Length: 2\r\n"
+                                        b"Content-Length: 3\r\n\r\nabc", None),
+            "500 malformed header": (b"HTTP/1.1 500 Error\r\nContent-Length 3\r\n\r\nabc", None),
+            "204 prohibited positive length": (b"HTTP/1.1 204 No Content\r\nContent-Length: 3\r\n\r\nabc", None),
+            "204 prohibited chunked": (b"HTTP/1.1 204 No Content\r\nTransfer-Encoding: chunked\r\n\r\n"
+                                       b"0\r\n\r\n", None),
+            "500 ambiguous transfer plus length": (b"HTTP/1.1 500 Error\r\nTransfer-Encoding: chunked\r\n"
+                                                  b"Content-Length: 3\r\n\r\n3\r\nabc\r\n0\r\n\r\n", None),
+            "500 unsupported transfer": (b"HTTP/1.1 500 Error\r\nTransfer-Encoding: gzip\r\n\r\nabc", None),
+            "500 short chunk": (b"HTTP/1.1 500 Error\r\nTransfer-Encoding: chunked\r\n\r\n3\r\na", None),
+            "500 no final chunk": (b"HTTP/1.1 500 Error\r\nTransfer-Encoding: chunked\r\n\r\n"
+                                    b"3\r\nabc\r\n", None),
+            "500 truncated trailer": (b"HTTP/1.1 500 Error\r\nTransfer-Encoding: chunked\r\n\r\n"
+                                       b"3\r\nabc\r\n0\r\nX-End: yes\r\n", None),
+            "500 missing final blank": (b"HTTP/1.1 500 Error\r\nTransfer-Encoding: chunked\r\n\r\n"
+                                        b"3\r\nabc\r\n0\r\n", None),
+            "500 signed chunk size": (b"HTTP/1.1 500 Error\r\nTransfer-Encoding: chunked\r\n\r\n"
+                                        b"+3\r\nabc\r\n0\r\n\r\n", None),
+            "500 prefixed chunk size": (b"HTTP/1.1 500 Error\r\nTransfer-Encoding: chunked\r\n\r\n"
+                                          b"0x3\r\nabc\r\n0\r\n\r\n", None),
+            "500 negative chunk size": (b"HTTP/1.1 500 Error\r\nTransfer-Encoding: chunked\r\n\r\n"
+                                           b"-1\r\nabc\r\n0\r\n\r\n", None),
+            "500 invalid chunk delimiter": (b"HTTP/1.1 500 Error\r\nTransfer-Encoding: chunked\r\n\r\n"
+                                           b"3\r\nabcXX0\r\n\r\n", None),
+            "202 not a terminal STOP": (b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\n\r\n", None),
+        }
+        self.assert_stop_response_cases(cases)
+
+    def assert_stop_response_cases(self, cases):
+        target, *other = TARGETS
+        self.fixture.chunked_events = True
+        number = 0
+        for label, (payload, status) in cases.items():
+            with self.subTest(framing=label):
+                self.fixture.calls.clear()
+                self.fixture.raw_stop_responses = {target: payload}
+                self.fixture.stop_barrier = threading.Barrier(
+                    len(TARGETS), action=lambda: self.fixture.channel.put(None), timeout=4)
+                number += 1
+                attempt = f"20261222T123456Z-{number:016x}"
+                owner = StopAuthority(self.socket, TARGETS, INGRESS)
+                evidence = Evidence(self.socket.parent, attempt)
+                evidence.reserve(TARGETS)
+                owner.evidence = evidence
+                try:
+                    owner.arm(time.monotonic_ns() + 3 * NS)
+                    now = time.monotonic_ns()
+                    proofs = owner.stop(3, now + 3 * NS, now + 4 * NS)
+                    owner._thread.join(2)
+                    self.assertFalse(owner._thread.is_alive())
+                    self.assertCountEqual(self.fixture.calls, TARGETS)
+                    self.assertTrue(all(row.clean_stop for row in proofs[1:]))
+                    fresh = Evidence(self.socket.parent, attempt)
+                    self.assertTrue(all(fresh.stop_state(t) == "settled" for t in other))
+                    if status is None:
+                        self.assertEqual(proofs[0], StopProof(target, "unresolved"))
+                        self.assertIsNone(fresh.get("stopped-" + target))
+                        self.assertEqual(fresh.stop_state(target), "unknown")
+                    else:
+                        self.assertEqual(proofs[0], StopProof(target, "http", status))
+                        self.assertEqual(fresh.get("stopped-" + target),
+                                         {"id": target, "via": "http", "status": status})
+                        self.assertEqual(fresh.stop_state(target), "settled")
+                    self.assertFalse(owner.evidence_fault)
+                finally:
+                    owner.close()
+                    self.fixture.stop_barrier = None
+
+    def test_late_keepalive_headers_with_required_body_do_not_extend_request_deadline(self):
+        self.assert_late_keepalive_stop_response(status=500, content_length=3, terminal=False)
+
+    def test_late_keepalive_304_has_complete_bodyless_proof(self):
+        self.assert_late_keepalive_stop_response(status=304, content_length=None, terminal=True)
+
+    def test_late_keepalive_zero_length_error_has_complete_terminal_proof(self):
+        self.assert_late_keepalive_stop_response(status=500, content_length=0, terminal=True)
+
+    def assert_late_keepalive_stop_response(self, *, status, content_length, terminal):
+        target, *other = TARGETS
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        completed = []
+
+        def late_headers(handler):
+            handler.wfile.write(f"HTTP/1.1 {status} Response\r\n".encode("ascii"))
+            if content_length is not None:
+                handler.wfile.write(f"Content-Length: {content_length}\r\n".encode("ascii"))
+            handler.wfile.flush()
+            body = b"abc" if content_length == 3 else b""
+            for piece in (b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"\r\n" + body):
+                time.sleep(.72)
+                handler.wfile.write(piece)
+                handler.wfile.flush()
+            completed.append(time.monotonic_ns())
+
+        self.fixture.chunked_events = True
+        self.fixture.raw_stop_responses = {target: late_headers}
+        self.fixture.stop_barrier = threading.Barrier(
+            len(TARGETS), action=lambda: self.fixture.channel.put(None), timeout=4)
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        now = time.monotonic_ns()
+        request_deadline, proof_deadline = now + 2 * NS, now + 4 * NS
+        proofs = self.owner.stop(3, request_deadline, proof_deadline)
+        self.assertCountEqual(self.fixture.calls, TARGETS)
+        self.assertEqual(len(completed), 1)
+        self.assertLessEqual(request_deadline, completed[0])
+        self.assertLess(completed[0], proof_deadline)
+        self.assertTrue(all(row.clean_stop for row in proofs[1:]))
+        fresh = Evidence(self.socket.parent, attempt)
+        if terminal:
+            self.assertEqual(proofs[0], StopProof(target, "http", status))
+            self.assertEqual(fresh.stop_state(target), "settled")
+            self.assertEqual(fresh.get("stopped-" + target),
+                             {"id": target, "via": "http", "status": status})
+        else:
+            self.assertEqual(proofs[0], StopProof(target, "unresolved"))
+            self.assertIsNone(fresh.get("stopped-" + target))
+
+    def test_keepalive_204_not_complete_by_proof_deadline_remains_unknown_for_that_pass(self):
+        target, *other = TARGETS
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        release, completed = threading.Event(), threading.Event()
+
+        def held_headers(handler):
+            handler.wfile.write(b"HTTP/1.1 204 No Content\r\n")
+            handler.wfile.flush()
+            # Keep each socket I/O within its timeout while withholding
+            # the real header terminator beyond the first proof deadline.
+            for _ in range(20):
+                if release.wait(.2):
+                    break
+                handler.wfile.write(b"X-Pad: ok\r\n")
+                handler.wfile.flush()
+            else:
+                raise AssertionError("bounded owner did not return")
+            handler.wfile.write(b"\r\n")
+            handler.wfile.flush()
+            completed.set()
+
+        self.fixture.chunked_events = True
+        self.fixture.raw_stop_responses = {target: held_headers}
+        self.fixture.stop_barrier = threading.Barrier(
+            len(TARGETS), action=lambda: self.fixture.channel.put(None), timeout=4)
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        now = time.monotonic_ns()
+        try:
+            proofs = self.owner.stop(3, now + 1500_000_000, now + 2500_000_000)
+            self.assertFalse(completed.is_set())
+            self.assertEqual(proofs[0], StopProof(target, "unresolved"))
+            self.assertTrue(all(row.clean_stop for row in proofs[1:]))
+            fresh = Evidence(self.socket.parent, attempt)
+            self.assertEqual(fresh.stop_state(target), "unknown")
+        finally:
+            release.set()
+        # A separately bounded *later* reconciliation can use the actual
+        # reply once it exists; this may not retroactively clear the first
+        # unresolved result or dispatch a second STOP.
+        self.assertTrue(completed.wait(2))
+        late = self.owner.reconcile(proofs, time.monotonic_ns() + 2 * NS)
+        self.assertTrue(all(row.clean_stop for row in late))
+        self.assertCountEqual(self.fixture.calls, TARGETS)
+        self.assertEqual(fresh.stop_state(target), "settled")
 
     def test_real_transport_writes_per_target_durable_proofs(self):
         attempt = "20261222T123456Z-1111222233334444"

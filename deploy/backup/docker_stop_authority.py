@@ -6,7 +6,7 @@ created exec marker on the independently verified ingress. Only a terminal
 Engine response, positive nondispatch, or the matching live terminal event
 can clear a STOP. Inspect alone is never clearance.
 """
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 import http.client
 import json
@@ -192,6 +192,95 @@ class UnixConnection(http.client.HTTPConnection):
             client.close()
             raise
         self.sock = client
+
+
+class _CompleteLines:
+    """Reject EOF instead of the real terminating newline of an HTTP line."""
+
+    def __init__(self, stream):
+        self.stream = stream
+
+    def readline(self, *args):
+        line = self.stream.readline(*args)
+        if not line.endswith(b"\n"):
+            raise http.client.IncompleteRead(line)
+        self.last_line = line
+        return line
+
+    def close(self):
+        self.stream.close()
+
+
+class StopResponse(http.client.HTTPResponse):
+    """Validate terminal STOP framing more strictly than HTTPConnection.
+
+    stdlib intentionally accepts EOF in place of a header/trailer blank
+    line and discards a chunk separator without checking its bytes. These
+    concessions are unsafe for a response used as a durable STOP proof.
+    Keep the stricter parser scoped to STOP requests, not the event reader.
+    """
+
+    @contextmanager
+    def _complete_lines(self):
+        original = self.fp
+        checked = _CompleteLines(original)
+        self.fp = checked
+        try:
+            yield checked
+        finally:
+            # The stdlib may have closed its own file on a parser error.
+            if self.fp is checked:
+                self.fp = original
+
+    def begin(self):
+        if self.headers is not None:
+            return
+        with self._complete_lines():
+            super().begin()
+        require(not self.headers.defects, "invalid Docker STOP response headers")
+        transfer = self.headers.get_all("Transfer-Encoding", ())
+        raw_lengths = self.headers.get_all("Content-Length", ())
+        if transfer:
+            require(len(transfer) == 1 and transfer[0].strip().lower() == "chunked"
+                    and self.chunked and not raw_lengths and self.status not in {204, 304},
+                    "invalid Docker STOP transfer framing")
+        if raw_lengths:
+            # Do not let an invalid or conflicting length silently fall
+            # back to EOF framing, including on older CPython versions.
+            lengths = [item.strip(" \t") for raw in raw_lengths for item in raw.split(",")]
+            require(all(item.isascii() and item.isdigit() for item in lengths),
+                    "invalid Docker STOP content length")
+            normalized = {item.lstrip("0") or "0" for item in lengths}
+            require(len(normalized) == 1, "conflicting Docker STOP content length")
+            length = normalized.pop()
+            if self.status == 204:
+                require(length == "0", "body forbidden for Docker STOP 204")
+            elif self.status != 304:
+                require(len(length) <= len(str(MAX_REPLY)) and int(length) <= MAX_REPLY,
+                        "oversize Docker STOP response")
+                self.length = int(length)
+
+    def _read_next_chunk_size(self):
+        with self._complete_lines() as checked:
+            size = super()._read_next_chunk_size()
+            token = checked.last_line.split(b";", 1)[0].strip(b" \t\r\n")
+            # int(..., 16) also accepts signs, prefixes and underscores.
+            # A negative size could turn the bounded read into read(-1).
+            require(token and all(byte in b"0123456789abcdefABCDEF" for byte in token),
+                    "invalid Docker STOP chunk size")
+            return size
+
+    def _get_chunk_left(self):
+        if self.chunk_left == 0:
+            # Validate the preceding chunk's delimiter, then let stdlib
+            # read the next size and the final trailer normally.
+            require(self._safe_read(2) == b"\r\n", "invalid Docker STOP chunk delimiter")
+            self.chunk_left = None
+        return super()._get_chunk_left()
+
+    def _read_and_discard_trailer(self):
+        with self._complete_lines():
+            super()._read_and_discard_trailer()
 
 
 @dataclass(frozen=True)
@@ -483,6 +572,7 @@ class StopAuthority:
         conn = None
         try:
             conn = UnixConnection(self.path, remaining(request_deadline))
+            conn.response_class = StopResponse
             conn.connect()
         except TRANSPORT_ERRORS:
             if conn is not None:
@@ -514,9 +604,16 @@ class StopAuthority:
                 with conn.getresponse() as response:
                     status = response.status
                     sock = conn.sock
-                    if sock is not None:
+                    expected = response.length
+                    # A strictly framed bodyless response is complete as
+                    # soon as its final header line arrives. Do not lose
+                    # that independent proof just because a keep-alive
+                    # socket still exists after the request deadline.
+                    if sock is not None and (expected != 0 or response.chunked):
                         sock.settimeout(remaining(request_deadline))
-                    bounded_body(response)
+                    body = bounded_body(response)
+                    require(expected is None or len(body) == expected,
+                            "truncated Docker STOP response body")
                 if status in {204, 304, 400, 401, 403, 404, 409, 500}:
                     # Even a complete 500 proves this synchronous handler
                     # returned, not that the intended container actually stopped.

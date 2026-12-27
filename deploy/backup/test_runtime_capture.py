@@ -1251,12 +1251,23 @@ sys.exit(report.returncode)
         self._pg_restart_recovery_timing(None)
 
     def test_event_loss_retains_late_complete_http_204_and_restores_all_writers(self):
-        self.assert_late_http_after_event_loss(status=204)
+        self.assert_http_after_event_loss(status=204)
+
+    def test_event_loss_retains_late_keepalive_http_204_and_restores_all_writers(self):
+        self.assert_http_after_event_loss(status=204, close_connection=False)
 
     def test_event_loss_retains_late_complete_http_500_but_refuses_capture(self):
-        self.assert_late_http_after_event_loss(status=500)
+        self.assert_http_after_event_loss(status=500)
 
-    def assert_late_http_after_event_loss(self, *, status):
+    def test_incomplete_http_204_headers_do_not_authorize_writer_start(self):
+        self.assert_http_after_event_loss(status=204, truncated=b"HTTP/1.1 204 No Content\r\n"
+                                          b"Content-Length: 0\r\n")
+
+    def test_absent_http_500_body_does_not_authorize_writer_start(self):
+        self.assert_http_after_event_loss(status=500, truncated=b"HTTP/1.1 500 Error\r\n"
+                                          b"Content-Length: 3\r\n\r\n")
+
+    def assert_http_after_event_loss(self, *, status, close_connection=True, truncated=None):
         import queue
 
         from test_docker_stop_authority import Client, Engine, EXEC_ID
@@ -1286,9 +1297,17 @@ sys.exit(report.returncode)
                 submitted.wait(timeout=4)
                 if target != delayed:
                     return self.reply(204)
-                if status == 204:
+                if truncated is not None:
                     self.close_connection = True
-                    head = b"HTTP/1.1 204 No Content\r\nConnection: close\r\n"
+                    self.wfile.write(truncated)
+                    self.wfile.flush()
+                    sent.set()
+                    return
+                if status == 204:
+                    self.close_connection = close_connection
+                    head = b"HTTP/1.1 204 No Content\r\n"
+                    if close_connection:
+                        head += b"Connection: close\r\n"
                     pieces = (b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"\r\n")
                 else:
                     # An error is a terminal response, not a clean STOP.
@@ -1349,7 +1368,8 @@ sys.exit(report.returncode)
                 except CaptureRuntimeError as exc:
                     error = exc
                 self.assertTrue(sent.wait(3))
-                self.assertTrue(seen_http.wait(2), "the complete late HTTP reply must be observed")
+                if truncated is None:
+                    self.assertTrue(seen_http.wait(2), "the complete late HTTP reply must be observed")
             finally:
                 engine.channel.put(None)
                 engine.shutdown()
@@ -1357,9 +1377,25 @@ sys.exit(report.returncode)
 
         self.assertCountEqual(posts, targets)
         self.assertTrue(owners[0]._fault)
+        fresh = Evidence(self.state, IDENTIFIER)
+        if truncated is not None:
+            self.assertEqual(fresh.stop_state(delayed), "unknown")
+            self.assertIsNone(fresh.get("stopped-" + delayed))
+            self.assertEqual(fresh.start_state(delayed), "unsent")
+            self.assertFalse(seen_http.is_set())
+            self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets[1:]))
+            self.assertTrue(all(fresh.start_state(target) == "settled" for target in targets[1:]))
+            self.assertCountEqual([target for group in fixture.start_calls for target in group], targets[1:])
+            self.assertEqual(fixture.stopped, {delayed})
+            self.assertEqual(self.phase(), "stopping")
+            self.assertNotIn("capture", fixture.events)
+            self.assertIsInstance(error, CaptureRuntimeError)
+            with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+                with self.assertRaises(CaptureError):
+                    reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+            return
         self.assertLessEqual(deadlines[0], wire_completed[0])
         self.assertLess(wire_completed[0], deadlines[1])
-        fresh = Evidence(self.state, IDENTIFIER)
         self.assertEqual(fresh.stop_state(delayed), "settled")
         self.assertEqual(fresh.get("stopped-" + delayed),
                          {"id": delayed, "via": "http", "status": status})
