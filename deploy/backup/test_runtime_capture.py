@@ -153,7 +153,7 @@ class Lifecycle:
         self.events.append("capture")
         return CaptureOutcome(self.settle_capture, self.valid_capture)
 
-    def start(self, rows, *, deadline, evidence=None):
+    def start(self, rows, *, deadline, evidence=None, admission=None):
         self.events.append("start")
         targets = {row.id for row in rows}
         self.start_calls.append(targets)
@@ -511,7 +511,7 @@ class TestStandaloneCapture(unittest.TestCase):
         def now():
             return real_clock() + (151 * NS if expired.is_set() else 0)
 
-        def bounded_start(rows, *, deadline, evidence=None):
+        def bounded_start(rows, *, deadline, evidence=None, admission=None):
             if now() >= deadline:
                 return False
             observed_started.append((now(), release.is_set()))
@@ -914,7 +914,7 @@ class TestStandaloneCapture(unittest.TestCase):
         def now():
             return real_clock() + (10 * NS if expired.is_set() else 0)
 
-        def observed_start(rows, *, deadline, evidence=None):
+        def observed_start(rows, *, deadline, evidence=None, admission=None):
             if stalled_receipt:
                 self.assertTrue(stalled.is_set())
                 self.assertFalse(release.is_set())
@@ -1373,7 +1373,7 @@ sys.exit(report.returncode)
             fixture.arm_stops = arm
             start = fixture.start
 
-            def durable_start(rows, *, deadline, evidence=None):
+            def durable_start(rows, *, deadline, evidence=None, admission=None):
                 attempts = {row.id: evidence.start_intent(row.id) for row in rows}
                 done = start(rows, deadline=deadline)
                 for row in rows:
@@ -1893,8 +1893,12 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets[1:]))
         self.assertTrue(all(fresh.start_state(target) == "settled" for target in expected))
         first_audit = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
-        self.assertEqual([row["via"] for row in first_audit["targets"]],
-                         ["unresolved", "http", "http", "event" if slow_proof else "http"])
+        unknown_via, nonclean_via, *peer_vias = [row["via"] for row in first_audit["targets"]]
+        self.assertEqual(unknown_via, "unresolved")
+        # A final HTTP 500 header can end capture before its terminal receipt
+        # reaches the collector. The durable per-ID proof is checked above.
+        self.assertIn(nonclean_via, {"http", "unresolved"} if terminal_error else {"http"})
+        self.assertEqual(peer_vias, ["http", "event" if slow_proof else "http"])
         with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
             if late_event:
                 self.assertEqual(fresh.get("stopped-" + unknown),
@@ -2492,7 +2496,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             fixture.arm_stops = arm
             start = fixture.start
 
-            def durable_start(rows, *, deadline, evidence=None):
+            def durable_start(rows, *, deadline, evidence=None, admission=None):
                 ids = tuple(row.id for row in rows)
                 waves.append((ids, time.monotonic_ns()))
                 attempts = {id_: evidence.start_intent(id_) for id_ in ids}
@@ -2629,7 +2633,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             fixture.arm_stops = arm
             start = fixture.start
 
-            def durable_start(rows, *, deadline, evidence=None):
+            def durable_start(rows, *, deadline, evidence=None, admission=None):
                 ids = tuple(row.id for row in rows)
                 waves.append((ids, time.monotonic_ns()))
                 tokens = {id_: evidence.start_intent(id_) for id_ in ids}
@@ -3370,6 +3374,131 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         self.assertEqual(self.phase(), "stopping")
         self.assertNotIn("capture", fixture.events)
 
+    def test_scope_mismatch_cancels_prepared_starts_in_overlapping_waves(self):
+        self.assert_overlapping_start_waves(mismatched_image=True)
+
+    def test_matching_scope_allows_prepared_starts_in_overlapping_waves(self):
+        self.assert_overlapping_start_waves(mismatched_image=False)
+
+    def assert_overlapping_start_waves(self, *, mismatched_image):
+        from runtime_capture import RecoveryStartWaves
+        from test_docker_stop_authority import Client, Engine
+
+        fixture = self.wh
+        fixture.settle_stop = False
+        fixture.late_stop = True
+        targets = tuple(row.id for name in ("auth", "history", "chat") for row in fixture.rows[name])
+        late, *early = targets
+        endpoint = self.root / "engine.sock"
+        starts, syncing = [], set()
+        early_syncing, release_intents = threading.Event(), threading.Event()
+        sync_lock = threading.Lock()
+        stop, reconcile, inspect = fixture.stop, fixture.reconcile, fixture.inspect
+        finish, fsync = RecoveryStartWaves.finish, os.fsync
+
+        def durable_stop(*args):
+            for target in targets:
+                fixture.evidence.stop_intent(target)
+            fixture.evidence.seal_stops(targets)
+            proofs = stop(*args)
+            for proof in proofs:
+                fixture.evidence.stop_done(proof)
+            return proofs
+
+        def grant_late_stop(proofs, deadline, *, pending_receipts_while):
+            self.assertTrue(early_syncing.wait(2), "early START intents did not overlap the late STOP")
+            self.assertTrue(pending_receipts_while())
+            result = reconcile(proofs, deadline)
+            fixture.evidence.stop_done(result[0])
+            return result
+
+        def inspect_recovery(ids, deadline):
+            rows = inspect(ids, deadline)
+            if mismatched_image and ids == (late,):
+                return (replace(rows[0], image="sha256:" + "a" * 64),)
+            return rows
+
+        def hold_intent_sync(fd):
+            name = os.readlink(f"/proc/self/fd/{fd}")
+            for target in early:
+                if name.endswith(f".start-{target}.evidence") and os.pread(fd, 1, 0) != bytes(1):
+                    with sync_lock:
+                        syncing.add(target)
+                        if len(syncing) == len(early):
+                            early_syncing.set()
+                    if not release_intents.wait(3):
+                        raise OSError("test never released early START intents")
+                    break
+            return fsync(fd)
+
+        def finish_after_late_wave(waves, **kwargs):
+            try:
+                self.assertEqual(len(waves.workers), 2)
+                late_worker, *_ = waves.workers[-1]
+                late_worker.join(2)
+                self.assertFalse(late_worker.is_alive(), "late wave waited for an early intent")
+            finally:
+                release_intents.set()
+            return finish(waves, **kwargs)
+
+        class StartEngine(Engine):
+            def do_POST(self):
+                target = self.path.split("/")[3]
+                assert self.path.endswith("/start") and target in targets
+                starts.append(target)
+                fixture.stopped.remove(target)
+                return self.reply(204)
+
+        with Client(str(endpoint), StartEngine) as engine:
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+            docker.tool = (sys.executable, "-c", """
+import http.client, socket, sys
+assert sys.argv[2] == "start" and len(sys.argv[3]) == 64
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+    sock.connect(sys.argv[1])
+    conn = http.client.HTTPConnection("localhost")
+    conn.sock = sock
+    conn.request("POST", "/v1.44/containers/" + sys.argv[3] + "/start", body=b"")
+    with conn.getresponse() as response:
+        response.read()
+        sys.exit(0 if response.status == 204 else 1)
+""", str(endpoint))
+            fixture.stop, fixture.reconcile, fixture.inspect = durable_stop, grant_late_stop, inspect_recovery
+            fixture.start = docker.start
+            try:
+                with (patch.object(RecoveryStartWaves, "finish", finish_after_late_wave),
+                      patch("recovery_evidence.os.fsync", side_effect=hold_intent_sync),
+                      patch("runtime_capture.STOP_RECEIPT_WAIT_NS", 3 * NS),
+                      self.assertRaises(CaptureRuntimeError) as abandoned):
+                    self.capture()
+            finally:
+                release_intents.set()
+                engine.shutdown()
+                server.join(1)
+
+        self.assertEqual(syncing, set(early))
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets))
+        self.assertNotIn("capture", fixture.events)
+        if mismatched_image:
+            self.assertFalse(starts, "Docker socket received START after rejection")
+            self.assertIn("exact original writers", str(abandoned.exception))
+            self.assertEqual(fixture.stopped, set(targets))
+            self.assertEqual(self.phase(), "stopping")
+            for target in early:
+                token = fresh.get("start-" + target)["token"]
+                self.assertEqual(fresh.get("started-" + target),
+                                 {"id": target, "token": token, "outcome": "not-sent"})
+            self.assertIsNone(fresh.get("start-" + late))
+        else:
+            self.assertCountEqual(starts, targets)
+            self.assertEqual(starts[0], late)
+            self.assertTrue(all(fresh.start_state(target) == "settled" for target in targets))
+            self.assertEqual(self.phase(), "watchdog_restored")
+
     def test_final_inspect_outage_after_completed_start_waves_does_not_fence_next_backup(self):
         self.assert_first_wave_inspect_recovery("completed-waves")
 
@@ -3423,7 +3552,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 raise DockerReadUnavailable("read-only recovery inspect failed")
             return inspect(ids, deadline)
 
-        def durable_start(rows, *, deadline, evidence):
+        def durable_start(rows, *, deadline, evidence, admission=None):
             token = {row.id: evidence.start_intent(row.id) for row in rows}
             result = start(rows, deadline=deadline)
             if mode == "lost-start" and set(token) == early:
@@ -3803,7 +3932,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                     disk_done.set()
             return fsync(fd)
 
-        def start(rows, *, deadline, evidence=None):
+        def start(rows, *, deadline, evidence=None, admission=None):
             result = original_start(rows, deadline=deadline)
             first_start.set()
             return result
@@ -3916,7 +4045,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
     def test_ambiguous_start_reply_still_checks_exact_writers_readiness(self):
         original_start = self.wh.start
 
-        def lost_reply(rows, *, deadline, evidence=None):
+        def lost_reply(rows, *, deadline, evidence=None, admission=None):
             self.assertTrue(original_start(rows, deadline=deadline, evidence=evidence))
             return False
 
