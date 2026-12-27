@@ -921,12 +921,12 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
         evidence.reserve(TARGETS)
         self.owner.evidence = evidence
         delayed, *peers = TARGETS
-        paused, peer_receipts, reconciling, release, finished, delayed_done = (
-            threading.Event() for _ in range(6))
+        paused, peer_receipts, reconciling, release, initial_done, finished, delayed_done = (
+            threading.Event() for _ in range(7))
         published = set()
         original_stop, original_reconcile, original_receipt = (
             self.owner._stop, self.owner.reconcile, evidence.stop_done)
-        result = queue.Queue()
+        initial_result, result = queue.Queue(), queue.Queue()
         lock = threading.Lock()
 
         def paused_worker(target, grace, request_deadline):
@@ -954,7 +954,13 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
         def run():
             now = time.monotonic_ns()
             try:
-                result.put(self.owner.stop(3, now + 2 * NS, now + 3 * NS))
+                proofs = self.owner.stop(3, now + 2 * NS, now + 3 * NS)
+                initial_result.put(proofs)
+                initial_done.set()
+                # Admission is already impossible, but the original
+                # absolute late recovery window can still collect the
+                # worker's genuine nondispatch receipt.
+                result.put(self.owner.reconcile(proofs, now + 3 * NS))
             except Exception as exc:
                 result.put(exc)
             finally:
@@ -973,8 +979,14 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
                 self.owner._thread.join(2)
                 self.assertTrue(self.owner._fault)
                 self.assertTrue(reconciling.wait(3), "transport join must reach the request deadline")
+                self.assertTrue(initial_done.wait(.5), "an unadmitted STOP cannot keep capture waiting")
+                initial = initial_result.get_nowait()
+                self.assertEqual(initial[0], StopProof(delayed, "unresolved"))
+                self.assertTrue(all(proof.clean_stop for proof in initial[1:]))
+                self.assertEqual(Evidence(self.socket.parent, attempt).stop_state(delayed), "unknown")
+                self.assertNotIn(delayed, self.owner._sent_at)
+                self.assertFalse(finished.wait(.1), "late recovery must still collect genuine nondispatch")
                 if release_within_proof:
-                    self.assertFalse(finished.wait(.1), "EOF alone must not end possible independent evidence")
                     release.set()
                 self.assertTrue(finished.wait(2), "the proof wait must remain bounded")
                 proofs = result.get_nowait()
@@ -994,6 +1006,109 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
                 self.assertTrue(delayed_done.wait(2))
         self.assertFalse(worker.is_alive())
         self.assertCountEqual(self.fixture.calls, peers)
+
+    def test_early_capture_collector_preserves_open_admission_before_request_deadline(self):
+        self.assert_early_capture_collector(release_before_deadline=True)
+
+    def test_early_capture_collector_reevaluates_at_exact_request_deadline(self):
+        self.assert_early_capture_collector(release_before_deadline=False)
+
+    def assert_early_capture_collector(self, *, release_before_deadline):
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        delayed, *peers = TARGETS
+        paused, release, entered, finished = (threading.Event() for _ in range(4))
+        peer_receipts = threading.Event()
+        peer_proofs = set()
+        lock = threading.Lock()
+        stop = self.owner._stop
+        stop_done = evidence.stop_done
+        actual, early = queue.Queue(), queue.Queue()
+
+        def paused_worker(target, grace, request_deadline):
+            if target == delayed:
+                paused.set()
+                if not release.wait(5):
+                    raise AssertionError("test never released transport")
+            return stop(target, grace, request_deadline)
+
+        def receipt(proof):
+            stop_done(proof)
+            with lock:
+                peer_proofs.add(proof.target)
+                if set(peers).issubset(peer_proofs):
+                    peer_receipts.set()
+
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        now = time.monotonic_ns()
+        request_deadline, proof_deadline = now + 2 * NS, now + 4 * NS
+        initial = (StopProof(delayed, "unresolved"), *(StopProof(t, "http", 204) for t in peers))
+
+        def run():
+            try:
+                actual.put(self.owner.stop(3, request_deadline, proof_deadline))
+            except Exception as exc:
+                actual.put(exc)
+
+        def collect():
+            entered.set()
+            try:
+                early.put(self.owner.reconcile(initial, proof_deadline, for_capture=True))
+            except Exception as exc:
+                early.put(exc)
+            finally:
+                finished.set()
+
+        with (patch.object(self.owner, "_stop", side_effect=paused_worker),
+              patch.object(evidence, "stop_done", side_effect=receipt)):
+            main = threading.Thread(target=run, daemon=True)
+            watcher = threading.Thread(target=collect, daemon=True)
+            main.start()
+            try:
+                self.assertTrue(paused.wait(1))
+                self.assertTrue(peer_receipts.wait(1))
+                self.assertLess(time.monotonic_ns(), request_deadline)
+                self.assertTrue(self.owner._armed and not self.owner._fault)
+                self.assertEqual(self.owner._stop_request_deadline, request_deadline)
+                self.assertNotIn(delayed, self.owner._sent_at)
+                watcher.start()
+                self.assertTrue(entered.wait(.5))
+                self.assertFalse(finished.wait(.1), "open admission may still produce clean HTTP")
+                if release_before_deadline:
+                    release.set()
+                self.assertTrue(finished.wait(3))
+                observed = early.get_nowait()
+                main.join(3)
+                initial_result = actual.get_nowait()
+                if release_before_deadline:
+                    clean = tuple(StopProof(t, "http", 204) for t in TARGETS)
+                    self.assertEqual(observed, clean)
+                    self.assertEqual(initial_result, clean)
+                    self.assertCountEqual(self.fixture.calls, TARGETS)
+                    self.assertIn(delayed, self.owner._sent_at)
+                else:
+                    self.assertGreaterEqual(time.monotonic_ns(), request_deadline)
+                    self.assertLess(time.monotonic_ns(), proof_deadline - NS)
+                    self.assertEqual(observed, initial)
+                    self.assertEqual(initial_result, initial)
+                    self.assertEqual(Evidence(self.socket.parent, attempt).stop_state(delayed), "unknown")
+                    self.assertCountEqual(self.fixture.calls, peers)
+                    self.assertNotIn(delayed, self.owner._sent_at)
+                    release.set()
+                    late = self.owner.reconcile(initial, time.monotonic_ns() + 2 * NS)
+                    self.assertEqual(late[0], StopProof(delayed, "not-sent"))
+                    self.assertEqual(Evidence(self.socket.parent, attempt).stop_state(delayed), "unsent")
+                    self.assertCountEqual(self.fixture.calls, peers)
+                    self.assertNotIn(delayed, self.owner._sent_at)
+                self.assertEqual(self.owner._stop_request_deadline, request_deadline)
+            finally:
+                release.set()
+                main.join(5)
+                if watcher.ident is not None:
+                    watcher.join(5)
+        self.assertFalse(main.is_alive() or watcher.is_alive())
 
     def test_late_pending_receipt_wait_is_bounded_by_start_activity_and_absolute_deadline(self):
         attempt = "20261222T123456Z-1111222233334444"

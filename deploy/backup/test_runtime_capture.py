@@ -1777,6 +1777,192 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 with self.assertRaises(CaptureError):
                     reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
 
+    def test_unadmitted_active_stop_after_eof_returns_safe_peers_at_request_deadline(self):
+        self.assert_unadmitted_transport_recovery(mode="fault")
+
+    def test_unadmitted_active_stop_after_request_deadline_returns_safe_peers_with_live_events(self):
+        self.assert_unadmitted_transport_recovery(mode="live")
+
+    def test_unadmitted_stop_released_before_deadline_still_allows_clean_capture(self):
+        self.assert_unadmitted_transport_recovery(mode="all-clean")
+
+    def assert_unadmitted_transport_recovery(self, *, mode):
+        import queue
+
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        # Actual 20/5 plan: the dispatch group is bounded at 10 s,
+        # capture cutoff is 15 s. One active worker has not crossed
+        # exact HTTP admission; its release is tied to safe recovery
+        # (or, for the positive case, before the dispatch deadline).
+        fixture = self.wh
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        delayed = targets[0]
+        ingress = fixture.rows["ingress"][0].id
+        endpoint = self.root / "engine.sock"
+        release, paused, delayed_done, halt = (threading.Event() for _ in range(4))
+        stops, starts, grants, owners, initial, deadline_samples = [], [], [], [], [], []
+        before_release = []
+        lock = threading.Lock()
+        fixture_state = self.state
+        all_clean = mode == "all-clean"
+
+        class DelayedAdmission(Engine):
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                exact = self.path.split("/")[3]
+                assert exact in targets
+                if self.path.endswith("/start"):
+                    fresh = Evidence(fixture_state, IDENTIFIER)
+                    grants.append((exact, fresh.stop_state(exact), fresh.start_state(exact)))
+                    with lock:
+                        first = not starts
+                        starts.append((exact, time.monotonic_ns()))
+                        fixture.stopped.remove(exact)
+                        if first:
+                            halt.set()
+                            with owners[0]._changed:
+                                before_release.append((
+                                    delayed in owners[0]._sent_at,
+                                    delayed in owners[0]._stop_workers,
+                                    fresh.stop_state(delayed), delayed_done.is_set(),
+                                ))
+                            release.set()
+                    return self.reply(204)
+                assert self.path.endswith("/stop?t=1")
+                with lock:
+                    stops.append(exact)
+                    fixture.stopped.add(exact)
+                    if len(stops) == 3:
+                        if mode == "fault":
+                            halt.set()
+                            self.server.channel.put(None)
+                        if all_clean:
+                            release.set()
+                return self.reply(204)
+
+        with Client(str(endpoint), DelayedAdmission) as engine:
+            engine.chunked_events = True
+            engine.channel = queue.Queue()
+
+            def heartbeat():
+                while not halt.wait(.25):
+                    engine.channel.put({"Type": "other"})
+
+            pulse = threading.Thread(target=heartbeat, daemon=True)
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            pulse.start()
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+            # Actual Docker.start/transition, token receipts and subprocess
+            # over AF_UNIX; only the Docker CLI executable is substituted.
+            docker.tool = (sys.executable, "-c", """
+import http.client, socket, sys
+assert sys.argv[1] == "--host" and sys.argv[2].startswith("unix://")
+assert sys.argv[3] == "start" and len(sys.argv[4]) == 64
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+    sock.connect(sys.argv[2][7:])
+    conn = http.client.HTTPConnection("localhost")
+    conn.sock = sock
+    conn.request("POST", "/v1.44/containers/" + sys.argv[4] + "/start", body=b"")
+    with conn.getresponse() as response:
+        response.read()
+        sys.exit(0 if response.status == 204 else 1)
+""", "--host", "unix://" + str(endpoint))
+
+            def arm(*args, **kwargs):
+                owner = docker.arm_stops(*args, **kwargs)
+                owners.append(owner)
+                stop, transport, reconcile = owner.stop, owner._stop, owner.reconcile
+
+                def tracked_stop(grace, request_deadline, proof_deadline):
+                    deadline_samples.extend((request_deadline, proof_deadline))
+                    return stop(grace, request_deadline, proof_deadline)
+
+                def hold_transport(exact, grace, request_deadline):
+                    if exact != delayed:
+                        return transport(exact, grace, request_deadline)
+                    paused.set()
+                    if not release.wait(22):
+                        raise AssertionError("test never released transport")
+                    try:
+                        return transport(exact, grace, request_deadline)
+                    finally:
+                        delayed_done.set()
+
+                def tracked_reconcile(proofs, deadline, **kwargs):
+                    if kwargs.get("for_capture"):
+                        with owner._changed:
+                            initial.append((time.monotonic_ns(), owner._fault,
+                                            delayed in owner._sent_at, delayed in owner._stop_workers))
+                    return reconcile(proofs, deadline, **kwargs)
+
+                owner.stop, owner._stop, owner.reconcile = tracked_stop, hold_transport, tracked_reconcile
+                return owner
+
+            fixture.arm_stops, fixture.start = arm, docker.start
+            error = None
+            try:
+                try:
+                    self.capture()
+                except CaptureRuntimeError as exc:
+                    error = exc
+                self.assertTrue(delayed_done.wait(2))
+            finally:
+                release.set()
+                halt.set()
+                pulse.join(1)
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+
+        self.assertTrue(paused.is_set())
+        expected = targets if all_clean else targets[1:]
+        self.assertCountEqual(stops, expected)
+        self.assertCountEqual([row[0] for row in starts], expected)
+        self.assertCountEqual(grants, [(target, "settled", "unknown") for target in expected])
+        self.assertFalse(fixture.stopped)
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertTrue(all(fresh.stop_state(t) == fresh.start_state(t) == "settled" for t in expected))
+        first_audit = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
+        record = json.loads((self.state / (IDENTIFIER + ".json")).read_text())
+        request_deadline, proof_deadline = deadline_samples
+        self.assertEqual(proof_deadline, record["capture_deadline_ns"])
+        self.assertEqual(len(initial), 1)
+        if all_clean:
+            self.assertIsNone(error)
+            self.assertTrue(initial[0][2], "delayed writer must be genuinely admitted")
+            self.assertIn("capture", fixture.events)
+            self.assertEqual(self.phase(), "confirmed")
+            self.assertEqual([row["via"] for row in first_audit["targets"]], ["http"] * 4)
+        else:
+            self.assertIsInstance(error, CaptureRuntimeError)
+            self.assertNotIn("capture", fixture.events)
+            self.assertEqual(initial[0][1:], (mode == "fault", False, True))
+            self.assertEqual(before_release, [(False, True, "unknown", False)],
+                             "capture exclusion must not invent a nondispatch receipt")
+            first_start = min(when for _, when in starts)
+            self.assertLessEqual(request_deadline, first_start)
+            self.assertLess(first_start, request_deadline + 700_000_000,
+                            "unadmitted worker delayed recovery past its dispatch deadline")
+            self.assertLess(first_start, proof_deadline)
+            self.assertEqual(fresh.stop_state(delayed), "unsent")
+            self.assertEqual(fresh.start_state(delayed), "unsent")
+            self.assertEqual(fresh.get("stopped-" + delayed),
+                             {"id": delayed, "via": "not-sent", "status": None})
+            self.assertEqual([row["via"] for row in first_audit["targets"]],
+                             ["unresolved"] + ["http"] * 3)
+            late_audit = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
+            self.assertEqual([row["via"] for row in late_audit["targets"]], ["not-sent"] + ["http"] * 3)
+            self.assertEqual(self.phase(), "watchdog_restored")
+        self.assertEqual(owners[0]._stop_request_deadline, request_deadline)
+        with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+            reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+
     def test_event_loss_and_permanent_unknown_stop_return_safe_peers_before_proof_deadline(self):
         self.assert_mixed_stop_recovery_waves(late_count=1)
 

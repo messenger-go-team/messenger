@@ -338,6 +338,7 @@ class StopAuthority:
         self._thread = None
         self._armed = False
         self._stop_batch_started = False
+        self._stop_request_deadline = None
         self.evidence = None
         self.evidence_fault = False
 
@@ -630,6 +631,9 @@ class StopAuthority:
                     and 1 <= grace <= 15 and request_deadline <= proof_deadline,
                     "invalid or repeated Docker STOP request authority")
             self._stop_batch_started = True
+            # This one batch owns an immutable dispatch cutoff. Recovery
+            # proof windows never grant new STOP admission.
+            self._stop_request_deadline = request_deadline
 
         if self.evidence is not None:
             # No STOP batch is sealed until EVERY potential terminal proof
@@ -745,12 +749,19 @@ class StopAuthority:
             # a completed worker without clean HTTP cannot do so.
             if nonclean or self.evidence_fault:
                 return True
+            admission_closed = (not self._stop_admission_open_locked()
+                                or self._stop_request_deadline is not None
+                                and time.monotonic_ns() >= self._stop_request_deadline)
             for target in missing:
                 observed = self._observed_stops.get(target)
                 if observed is not None and observed.clean_stop:
                     continue
                 if (observed is not None and observed.via in {"http", "not-sent"}
-                        or target not in self._stop_workers):
+                        or target not in self._stop_workers
+                        or admission_closed and target not in self._sent_at):
+                    # An unadmitted worker cannot send STOP after its
+                    # gate closes. Only exclude capture here; the actual
+                    # worker still owes any durable nondispatch proof.
                     return True
             return False
 
@@ -760,14 +771,22 @@ class StopAuthority:
                 # Even when every target has an observed proof, an event-
                 # only observation can still become clean HTTP before the
                 # cutoff while its exact transport worker is active.
-                while any(target not in self._observed_stops
-                          or not self._observed_stops[target].clean_stop for target in missing):
+                while awaiting_clean := {target for target in missing if target not in self._observed_stops
+                                         or not self._observed_stops[target].clean_stop}:
                     if capture_ruled_out():
                         break  # capture is impossible; restore proven peers now
+                    until = proof_deadline
+                    if (self._stop_request_deadline is not None
+                            and not awaiting_clean.issubset(self._sent_at)):
+                        # If inspected before the dispatch join finishes,
+                        # reevaluate at request expiry as well as cutoff.
+                        # Admission is checked under this same condition.
+                        until = min(until, self._stop_request_deadline)
                     try:
-                        self._changed.wait(remaining(proof_deadline))
+                        self._changed.wait(remaining(until))
                     except TimeoutError:
-                        break
+                        if time.monotonic_ns() >= proof_deadline:
+                            break
             else:
                 while unobserved := missing.difference(self._observed_stops):
                     if recovery_progress():
