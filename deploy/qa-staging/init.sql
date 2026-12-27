@@ -8,12 +8,17 @@ ALTER ROLE qa_auth PASSWORD :'auth_password';
 ALTER ROLE qa_history PASSWORD :'history_password';
 
 GRANT USAGE ON SCHEMA auth TO qa_auth;
-GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA auth TO qa_auth;
+GRANT SELECT, INSERT ON auth.users, auth.refresh_tokens, auth.contacts, auth.user_avatars TO qa_auth;
 GRANT UPDATE ON auth.refresh_tokens TO qa_auth;
 GRANT UPDATE (version, content_type, content) ON auth.user_avatars TO qa_auth;
 GRANT DELETE ON auth.user_avatars TO qa_auth;
 GRANT DELETE ON auth.contacts TO qa_auth;
 GRANT UPDATE (origin) ON auth.contacts TO qa_auth;
+GRANT UPDATE (incoming_message_mode) ON auth.users TO qa_auth;
+GRANT SELECT ON auth.dm_policy_activation TO qa_auth;
+GRANT SELECT, INSERT ON auth.contact_revisions TO qa_auth;
+GRANT UPDATE (revision) ON auth.contact_revisions TO qa_auth;
+GRANT EXECUTE ON FUNCTION auth.lock_dm_contact_writer(uuid) TO qa_auth;
 
 GRANT USAGE ON SCHEMA history TO qa_history;
 GRANT SELECT, INSERT ON history.chats, history.chat_members, history.personal_chat_pairs,
