@@ -55,10 +55,32 @@ class RuntimeRolePasswordsTest(unittest.TestCase):
         self.assertNotIn("GRANT INSERT ON auth.dm_policy_activation", sql)
         self.assertNotIn("GRANT UPDATE ON auth.dm_policy_activation", sql)
 
+    def test_history_grants_follow_latest_clean_schema(self):
+        repo = Path(__file__).resolve().parents[2]
+        versions = repo.joinpath("services/history/migrations").glob("*.up.sql")
+        latest = max(int(path.name.split("_", 1)[0]) for path in versions)
+        sql = GRANTS.grants({"AUTH_DB_PASSWORD": "a" * 64, "HISTORY_DB_PASSWORD": "b" * 64})
+        self.assertIn(f"history_schema_migrations WHERE version = {latest} AND NOT dirty", sql)
+        self.assert_link_grants(sql, "production_history")
+
+    def test_qa_runtime_uses_the_same_narrow_group_link_grants(self):
+        deploy = Path(__file__).resolve().parents[1]
+        self.assert_link_grants(deploy.joinpath("qa-staging/init.sql").read_text(), "qa_history")
+
+    def assert_link_grants(self, sql, role):
+        self.assertIn(
+            f"GRANT SELECT, INSERT ON history.group_invite_commands, history.group_join_commands TO {role};", sql
+        )
+        self.assertIn(
+            f"GRANT SELECT, INSERT, UPDATE (token, revision) ON history.group_links TO {role};", sql
+        )
+        self.assertNotRegex(sql, r"GRANT [^;]*DELETE[^;]*(group_links|group_join_commands)")
+        self.assertNotRegex(sql, r"GRANT [^;]*UPDATE[^;(]* ON history\.group_links")
+
 
     def test_message_edit_acl_is_execute_only(self):
         sql = GRANTS.grants({"AUTH_DB_PASSWORD": "a" * 64, "HISTORY_DB_PASSWORD": "b" * 64})
-        self.assertIn("history_schema_migrations WHERE version = 15 AND NOT dirty", sql)
+        self.assertIn("history_schema_migrations WHERE version = 16 AND NOT dirty", sql)
         self.assertIn("history.edit_personal_message(uuid,uuid,uuid,uuid,text,boolean) TO production_history", sql)
         self.assertNotIn("history.message_original_send_fingerprints", sql)
         self.assertNotIn("history.message_edit_gate", sql)
