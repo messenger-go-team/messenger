@@ -1658,6 +1658,9 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         endpoint = self.root / "engine.sock"
         stops, starts, grants, owners = [], [], [], []
         first_start = threading.Event()
+        clean_peers_durable, terminal_peers_durable = threading.Event(), threading.Event()
+        durable_peers = set()
+        receipt_lock = threading.Lock()
         start_lock = threading.Lock()
         fixture_state = self.state
         # A complete HTTP500 is terminal handler evidence, not proof the
@@ -1695,10 +1698,15 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                     fixture.stopped.add(exact)
                 all_stopped.wait(timeout=4)
                 if exact == unknown:
+                    # This scenario requires the other three receipts
+                    # in the initial recovery wave. Pin real durability,
+                    # not a race between HTTP response processing threads.
+                    assert terminal_peers_durable.wait(2)
                     self.close_connection = True
                     self.connection.shutdown(socket.SHUT_RDWR)
                     return  # no HTTP or live event until safe START
                 if exact == nonclean and terminal_error:
+                    assert clean_peers_durable.wait(2)
                     return self.reply(500, {"message": "definitive test response"})
                 return self.reply(204)
 
@@ -1729,6 +1737,19 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             def arm(*args, **kwargs):
                 owner = docker.arm_stops(*args, **kwargs)
                 owners.append(owner)
+                write = owner._write_stop_receipt
+
+                def persisted(proof):
+                    write(proof)
+                    with receipt_lock:
+                        if proof.target != unknown:
+                            durable_peers.add(proof.target)
+                        if set(targets[2:]).issubset(durable_peers):
+                            clean_peers_durable.set()
+                        if set(targets[1:]).issubset(durable_peers):
+                            terminal_peers_durable.set()
+
+                owner._write_stop_receipt = persisted
                 return owner
 
             fixture.arm_stops, fixture.start = arm, docker.start
@@ -1777,11 +1798,192 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 with self.assertRaises(CaptureError):
                     reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
 
-    def test_unadmitted_active_stop_after_eof_returns_safe_peers_at_request_deadline(self):
+    def test_terminal_stop_error_recovers_safe_peers_before_admitted_slow_http(self):
+        self.assert_recovery_before_transport_join(mode="late-clean")
+
+    def test_terminal_stop_error_never_starts_admitted_transport_without_proof(self):
+        self.assert_recovery_before_transport_join(mode="lost")
+
+    def test_recoverable_active_transport_still_allows_clean_capture(self):
+        self.assert_recovery_before_transport_join(mode="all-clean")
+
+    def assert_recovery_before_transport_join(self, *, mode):
+        import queue
+
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        # Actual 20/5 capture plan, request deadline 10 s. All four STOP
+        # workers crossed admission; the fourth synchronous handler is
+        # still active when its siblings have durable terminal responses.
+        fixture = self.wh
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        delayed, nonclean, *_ = targets
+        ingress = fixture.rows["ingress"][0].id
+        endpoint = self.root / "engine.sock"
+        stops, starts, grants, owners = [], [], [], []
+        response_at, terminal_at = [], []
+        safe_receipts, first_start, halt = (threading.Event() for _ in range(3))
+        all_on_wire = threading.Barrier(len(targets), timeout=4)
+        fixture_state = self.state
+        durable = set()
+        lock = threading.Lock()
+        all_clean = mode == "all-clean"
+
+        class SlowTransport(Engine):
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                exact = self.path.split("/")[3]
+                assert exact in targets
+                if self.path.endswith("/start"):
+                    fresh = Evidence(fixture_state, IDENTIFIER)
+                    grants.append((exact, fresh.stop_state(exact), fresh.start_state(exact)))
+                    starts.append((exact, time.monotonic_ns(), owners[0]._fault))
+                    fixture.stopped.remove(exact)
+                    first_start.set()
+                    return self.reply(204)
+                assert self.path.endswith("/stop?t=1")
+                stops.append(exact)
+                fixture.stopped.add(exact)
+                all_on_wire.wait()
+                if exact == delayed:
+                    # On the failure path, a real recovery START releases
+                    # the slow handler. Fall back after 2.5 s so the old
+                    # unconditional join also completes, making its delay
+                    # a non-hanging, independently falsifiable control.
+                    if all_clean:
+                        time.sleep(.5)
+                    else:
+                        first_start.wait(2.5)
+                        time.sleep(.25)
+                    response_at.append(time.monotonic_ns())
+                    if mode == "lost":
+                        self.close_connection = True
+                        self.connection.shutdown(socket.SHUT_RDWR)
+                        self.server.channel.put(None)
+                        return
+                    return self.reply(204)
+                if exact == nonclean and not all_clean:
+                    assert safe_receipts.wait(3)
+                    return self.reply(500, {"message": "definitive test response"})
+                return self.reply(204)
+
+        with Client(str(endpoint), SlowTransport) as engine:
+            engine.chunked_events = True
+            engine.channel = queue.Queue()
+
+            def heartbeat():
+                while not halt.wait(.25):
+                    engine.channel.put({"Type": "other"})
+
+            pulse = threading.Thread(target=heartbeat, daemon=True)
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            pulse.start()
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+            # Actual Docker.start/transition, token receipts and subprocess
+            # over AF_UNIX; only the Docker CLI executable is substituted.
+            docker.tool = (sys.executable, "-c", """
+import http.client, socket, sys
+assert sys.argv[1] == "--host" and sys.argv[2].startswith("unix://")
+assert sys.argv[3] == "start" and len(sys.argv[4]) == 64
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+    sock.connect(sys.argv[2][7:])
+    conn = http.client.HTTPConnection("localhost")
+    conn.sock = sock
+    conn.request("POST", "/v1.44/containers/" + sys.argv[4] + "/start", body=b"")
+    with conn.getresponse() as response:
+        response.read()
+        sys.exit(0 if response.status == 204 else 1)
+""", "--host", "unix://" + str(endpoint))
+
+            def arm(*args, **kwargs):
+                owner = docker.arm_stops(*args, **kwargs)
+                owners.append(owner)
+                write = owner._write_stop_receipt
+
+                def persisted(proof):
+                    write(proof)
+                    with lock:
+                        if proof.clean_stop:
+                            durable.add(proof.target)
+                        if set(targets[2:]).issubset(durable):
+                            safe_receipts.set()
+                        if proof.target == nonclean and not all_clean:
+                            terminal_at.append(time.monotonic_ns())
+
+                owner._write_stop_receipt = persisted
+                return owner
+
+            fixture.arm_stops, fixture.start = arm, docker.start
+            error = None
+            try:
+                try:
+                    self.capture()
+                except CaptureRuntimeError as exc:
+                    error = exc
+            finally:
+                halt.set()
+                pulse.join(1)
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+
+        self.assertCountEqual(stops, targets)
+        expected = targets[1:] if mode == "lost" else targets
+        self.assertCountEqual([row[0] for row in starts], expected)
+        self.assertCountEqual(grants, [(target, "settled", "unknown") for target in expected])
+        self.assertEqual(len(response_at), 1)
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertTrue(all(fresh.stop_state(t) == fresh.start_state(t) == "settled" for t in expected))
+        first = min(starts, key=lambda row: row[1])
+        self.assertFalse(first[2])
+        record = json.loads((self.state / (IDENTIFIER + ".json")).read_text())
+        first_audit = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
+        if all_clean:
+            self.assertIsNone(error)
+            self.assertIn("capture", fixture.events)
+            self.assertLess(response_at[0], first[1])
+            self.assertEqual(self.phase(), "confirmed")
+            self.assertFalse(getattr(owners[0], "_stop_dispatch_closed", False))
+        else:
+            self.assertIsInstance(error, CaptureRuntimeError)
+            self.assertNotIn("capture", fixture.events)
+            self.assertLess(first[1], response_at[0], "safe recovery was serialized behind slow STOP")
+            self.assertLess(first[1], record["armed_at_ns"] + NS)
+            self.assertEqual(len(terminal_at), 1)
+            self.assertTrue(owners[0]._stop_dispatch_closed)
+            self.assertEqual(first_audit["targets"][0]["via"], "unresolved")
+            self.assertEqual(fresh.get("stopped-" + nonclean),
+                             {"id": nonclean, "via": "http", "status": 500})
+            if mode == "lost":
+                self.assertEqual(fresh.stop_state(delayed), "unknown")
+                self.assertEqual(fresh.start_state(delayed), "unsent")
+                self.assertEqual(fixture.stopped, {delayed})
+                self.assertEqual(self.phase(), "stopping")
+                with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+                    with self.assertRaises(CaptureError):
+                        reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+            else:
+                self.assertLess(response_at[0], next(when for exact, when, _ in starts if exact == delayed))
+                self.assertFalse(fixture.stopped)
+                self.assertEqual(self.phase(), "watchdog_restored")
+                late = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
+                self.assertEqual([row["via"] for row in late["targets"]], ["http"] * 4)
+                with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+                    reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+
+    def test_unadmitted_active_stop_after_eof_returns_safe_peers_before_request_deadline(self):
         self.assert_unadmitted_transport_recovery(mode="fault")
 
     def test_unadmitted_active_stop_after_request_deadline_returns_safe_peers_with_live_events(self):
         self.assert_unadmitted_transport_recovery(mode="live")
+
+    def test_definitive_error_closes_new_stop_admission_before_request_deadline(self):
+        self.assert_unadmitted_transport_recovery(mode="terminal")
 
     def test_unadmitted_stop_released_before_deadline_still_allows_clean_capture(self):
         self.assert_unadmitted_transport_recovery(mode="all-clean")
@@ -1806,6 +2008,11 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         lock = threading.Lock()
         fixture_state = self.state
         all_clean = mode == "all-clean"
+        # Deliver the terminal error or EOF only after the other wire
+        # operations have genuinely persisted their independent receipts.
+        nonclean = targets[1]
+        durable_peers = set()
+        ready_for_error = threading.Event()
 
         class DelayedAdmission(Engine):
             def do_POST(self):
@@ -1836,12 +2043,11 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 with lock:
                     stops.append(exact)
                     fixture.stopped.add(exact)
-                    if len(stops) == 3:
-                        if mode == "fault":
-                            halt.set()
-                            self.server.channel.put(None)
-                        if all_clean:
-                            release.set()
+                    if len(stops) == 3 and all_clean:
+                        release.set()
+                if mode == "terminal" and exact == nonclean:
+                    assert ready_for_error.wait(3)
+                    return self.reply(500, {"message": "definitive test response"})
                 return self.reply(204)
 
         with Client(str(endpoint), DelayedAdmission) as engine:
@@ -1878,6 +2084,20 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 owner = docker.arm_stops(*args, **kwargs)
                 owners.append(owner)
                 stop, transport, reconcile = owner.stop, owner._stop, owner.reconcile
+                write_receipt = owner._write_stop_receipt
+
+                def persisted(proof):
+                    write_receipt(proof)
+                    if proof.target == delayed:
+                        return
+                    with lock:
+                        if proof.clean_stop:
+                            durable_peers.add(proof.target)
+                        if mode == "fault" and durable_peers == set(targets[1:]):
+                            halt.set()
+                            engine.channel.put(None)
+                        elif mode == "terminal" and durable_peers == set(targets[2:]):
+                            ready_for_error.set()
 
                 def tracked_stop(grace, request_deadline, proof_deadline):
                     deadline_samples.extend((request_deadline, proof_deadline))
@@ -1902,6 +2122,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                     return reconcile(proofs, deadline, **kwargs)
 
                 owner.stop, owner._stop, owner.reconcile = tracked_stop, hold_transport, tracked_reconcile
+                owner._write_stop_receipt = persisted
                 return owner
 
             fixture.arm_stops, fixture.start = arm, docker.start
@@ -1946,9 +2167,17 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             self.assertEqual(before_release, [(False, True, "unknown", False)],
                              "capture exclusion must not invent a nondispatch receipt")
             first_start = min(when for _, when in starts)
-            self.assertLessEqual(request_deadline, first_start)
-            self.assertLess(first_start, request_deadline + 700_000_000,
-                            "unadmitted worker delayed recovery past its dispatch deadline")
+            if mode == "live":
+                self.assertLessEqual(request_deadline, first_start)
+                self.assertLess(first_start, request_deadline + 700_000_000,
+                                "unadmitted worker delayed recovery past its dispatch deadline")
+            else:
+                self.assertLess(first_start, request_deadline - 5 * NS,
+                                "irrevocable capture failure delayed recovery until dispatch expiry")
+                self.assertTrue(owners[0]._stop_dispatch_closed)
+            if mode == "terminal":
+                self.assertEqual(fresh.get("stopped-" + nonclean),
+                                 {"id": nonclean, "via": "http", "status": 500})
             self.assertLess(first_start, proof_deadline)
             self.assertEqual(fresh.stop_state(delayed), "unsent")
             self.assertEqual(fresh.start_state(delayed), "unsent")
@@ -2285,12 +2514,20 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         endpoint = self.root / "engine.sock"
         late_started = threading.Event()
         receipt_entered, release_receipt = threading.Event(), threading.Event()
+        peers_durable = threading.Event()
+        persisted_peers = set()
+        receipt_lock = threading.Lock()
         stops, starts, replies, admissions, stop_receipts = [], [], [], [], []
         stop_done, fsync = Evidence.stop_done, os.fsync
 
         def record_stop(bank, proof):
             stop_done(bank, proof)
-            stop_receipts.append((proof.target, time.monotonic_ns()))
+            with receipt_lock:
+                stop_receipts.append((proof.target, time.monotonic_ns()))
+                if proof.target != delayed:
+                    persisted_peers.add(proof.target)
+                if set(targets[1:]).issubset(persisted_peers):
+                    peers_durable.set()
 
         def blocked_fsync(fd):
             name = os.readlink(f"/proc/self/fd/{fd}")
@@ -2346,6 +2583,12 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 submitted.wait(timeout=4)
                 if pending_receipt:
                     self.event(target, "stop")
+                    # All four event observations, including the blocked
+                    # fsync and three durable peers, must precede the
+                    # first transport completion. Otherwise an earlier
+                    # safe START can finish this fault before cutoff.
+                    assert receipt_entered.wait(1)
+                    assert peers_durable.wait(1)
                     self.close_connection = True
                     return
                 if target != delayed:

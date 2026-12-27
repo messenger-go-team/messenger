@@ -155,10 +155,27 @@ class TestStopAuthority(unittest.TestCase):
         self.owner = StopAuthority(self.socket, TARGETS, INGRESS)
         self.addCleanup(self.owner.close)
 
+    def after_transport(self, owner, proofs):
+        # These tests assert the final transport evidence, not the initial
+        # capture pass. An irrevocable capture failure now returns before
+        # all already admitted transports have finished. Wait for actual
+        # completion and receipt writes, then use the real late collector.
+        deadline = time.monotonic_ns() + 3 * NS
+        with owner._changed:
+            while owner._stop_workers or owner._pending_stops:
+                left = (deadline - time.monotonic_ns()) / NS
+                self.assertGreater(left, 0, "transport or receipt did not finish")
+                owner._changed.wait(left)
+        return owner.reconcile(proofs, time.monotonic_ns())
+
     def stop(self):
+        # Exercises below concern replies from all four admitted peers.
+        # Pin that wire ordering rather than relying on thread scheduling.
+        self.fixture.stop_barrier = threading.Barrier(len(TARGETS), timeout=4)
         self.owner.arm(time.monotonic_ns() + 3 * NS)
         now = time.monotonic_ns()
         results = self.owner.stop(3, now + 2 * NS, now + 3 * NS)
+        results = self.after_transport(self.owner, results)
         self.assertCountEqual(self.fixture.calls, TARGETS)
         self.assertNotIn("since=", self.fixture.event_path)
         return results
@@ -324,6 +341,7 @@ class TestStopAuthority(unittest.TestCase):
                     proofs = owner.stop(3, now + 3 * NS, now + 4 * NS)
                     owner._thread.join(2)
                     self.assertFalse(owner._thread.is_alive())
+                    proofs = self.after_transport(owner, proofs)
                     self.assertCountEqual(self.fixture.calls, TARGETS)
                     self.assertTrue(all(row.clean_stop for row in proofs[1:]))
                     fresh = Evidence(self.socket.parent, attempt)
@@ -468,6 +486,7 @@ class TestStopAuthority(unittest.TestCase):
         self.owner.evidence = Evidence(self.socket.parent, attempt)
         self.owner.evidence.reserve(TARGETS)
         self.fixture.stop_modes.update({TARGETS[0]: "drop-valid", TARGETS[1]: "drop-wrong"})
+        self.fixture.stop_barrier = threading.Barrier(len(TARGETS), timeout=4)
         seen = {target: threading.Event() for target in TARGETS[:2]}
         durable, initial_done = threading.Event(), threading.Event()
         feed_event, stop_done = self.owner.feed_event, self.owner.evidence.stop_done
@@ -556,6 +575,7 @@ class TestStopAuthority(unittest.TestCase):
                     handler.wfile.flush()
             return transmit
 
+        self.fixture.stop_barrier = threading.Barrier(len(TARGETS), timeout=4)
         self.fixture.raw_stop_responses = {
             event_first: late_http(True),
             still_waiting: late_http(False),
@@ -721,6 +741,8 @@ class TestStopAuthority(unittest.TestCase):
         delayed, *peers = TARGETS
         clock, now = threading.local(), time.monotonic_ns
         connect, worker = UnixConnection.connect, self.owner._stop
+        on_wire = threading.Event()
+        self.fixture.stop_barrier = threading.Barrier(len(peers), action=on_wire.set, timeout=4)
 
         def selected(target, grace, request_deadline):
             clock.delayed = target == delayed
@@ -729,6 +751,7 @@ class TestStopAuthority(unittest.TestCase):
         def connect_then_spend(connection):
             connect(connection)
             if getattr(clock, "delayed", False):
+                assert on_wire.wait(2), "other writers must already have been admitted"
                 clock.additional = 10 * NS
 
         self.owner.arm(now() + 3 * NS)
@@ -737,6 +760,7 @@ class TestStopAuthority(unittest.TestCase):
               patch.object(UnixConnection, "connect", autospec=True, side_effect=connect_then_spend),
               patch("docker_stop_authority.time.monotonic_ns", side_effect=lambda: now() + getattr(clock, "additional", 0))):
             result = self.owner.stop(3, t + 3 * NS, t + 4 * NS)
+            result = self.after_transport(self.owner, result)
         self.assertCountEqual(self.fixture.calls, peers)
         self.assertEqual(result[0], StopProof(delayed, "not-sent"))
         self.assertTrue(all(row.clean_stop for row in result[1:]))
@@ -927,6 +951,7 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
         original_stop, original_reconcile, original_receipt = (
             self.owner._stop, self.owner.reconcile, evidence.stop_done)
         initial_result, result = queue.Queue(), queue.Queue()
+        deadlines = []
         lock = threading.Lock()
 
         def paused_worker(target, grace, request_deadline):
@@ -953,8 +978,9 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
 
         def run():
             now = time.monotonic_ns()
+            deadlines.extend((now + 2 * NS, now + 3 * NS))
             try:
-                proofs = self.owner.stop(3, now + 2 * NS, now + 3 * NS)
+                proofs = self.owner.stop(3, *deadlines)
                 initial_result.put(proofs)
                 initial_done.set()
                 # Admission is already impossible, but the original
@@ -978,8 +1004,9 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
                 self.fixture.channel.put(None)
                 self.owner._thread.join(2)
                 self.assertTrue(self.owner._fault)
-                self.assertTrue(reconciling.wait(3), "transport join must reach the request deadline")
+                self.assertTrue(reconciling.wait(1), "EOF must release the initial transport collector")
                 self.assertTrue(initial_done.wait(.5), "an unadmitted STOP cannot keep capture waiting")
+                self.assertLess(time.monotonic_ns(), deadlines[0])
                 initial = initial_result.get_nowait()
                 self.assertEqual(initial[0], StopProof(delayed, "unresolved"))
                 self.assertTrue(all(proof.clean_stop for proof in initial[1:]))
@@ -988,7 +1015,10 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
                 self.assertFalse(finished.wait(.1), "late recovery must still collect genuine nondispatch")
                 if release_within_proof:
                     release.set()
-                self.assertTrue(finished.wait(2), "the proof wait must remain bounded")
+                self.assertTrue(finished.wait(4), "the proof wait must remain bounded")
+                self.assertLess(time.monotonic_ns(), deadlines[1] + NS)
+                if not release_within_proof:
+                    self.assertGreaterEqual(time.monotonic_ns(), deadlines[1])
                 proofs = result.get_nowait()
                 if isinstance(proofs, Exception):
                     raise proofs
@@ -1217,15 +1247,19 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
     def test_one_worker_failure_does_not_discard_peer_stop_proofs(self):
         self.owner.arm(time.monotonic_ns() + 3 * NS)
         original = self.owner._stop
+        on_wire = threading.Event()
+        self.fixture.stop_barrier = threading.Barrier(len(TARGETS) - 1, action=on_wire.set, timeout=4)
 
         def one_local_error(target, grace, request_deadline):
             if target == TARGETS[0]:
+                assert on_wire.wait(2), "other writers must already have been admitted"
                 raise RuntimeError("no local request dispatched")
             return original(target, grace, request_deadline)
 
         now = time.monotonic_ns()
         with patch.object(self.owner, "_stop", side_effect=one_local_error):
             result = self.owner.stop(3, now + 2 * NS, now + 3 * NS)
+            result = self.after_transport(self.owner, result)
         self.assertEqual(result[0], StopProof(TARGETS[0], "not-sent"))
         self.assertEqual(result[1:], tuple(StopProof(t, "http", 204) for t in TARGETS[1:]))
         self.assertCountEqual(self.fixture.calls, TARGETS[1:])
@@ -1364,6 +1398,9 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
             threading.Event() for _ in range(5))
         self.fixture.stop_entered = {via_http: http_entered}
         self.fixture.stop_modes.update({via_event: "drop-valid", via_http: "hold-http", unknown: "drop-wrong"})
+        def all_admitted():
+            assert connect_paused.wait(2), "the fourth peer must be connected, not admitted"
+        self.fixture.stop_barrier = threading.Barrier(3, action=all_admitted, timeout=4)
         current = threading.local()
         stop, connect, stop_done = self.owner._stop, UnixConnection.connect, evidence.stop_done
         result = queue.Queue()
@@ -1426,6 +1463,7 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
         proofs = result.get_nowait()
         if isinstance(proofs, Exception):
             raise proofs
+        proofs = self.after_transport(self.owner, proofs)
         self.assertEqual(proofs, (StopProof(via_event, "event"), StopProof(via_http, "http", 204),
                                   StopProof(unknown, "unresolved"), StopProof(unsent, "not-sent")))
         fresh = Evidence(self.socket.parent, attempt)

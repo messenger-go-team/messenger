@@ -339,6 +339,7 @@ class StopAuthority:
         self._armed = False
         self._stop_batch_started = False
         self._stop_request_deadline = None
+        self._stop_dispatch_closed = False
         self.evidence = None
         self.evidence_fault = False
 
@@ -560,7 +561,8 @@ class StopAuthority:
         return proof
 
     def _stop_admission_open_locked(self):
-        return self._armed and not self._fault and not self._closing
+        return (self._armed and not self._fault and not self._closing
+                and not self._stop_dispatch_closed)
 
     def _stop(self, target, grace, request_deadline):
         # Only the owning process can call this method. Do not retry even when
@@ -704,12 +706,29 @@ class StopAuthority:
                     self._stop_workers.remove(target)
                     self._changed.notify_all()
 
+        def await_transport(_results):
+            # A terminal nonclean STOP or a completed transport without
+            # clean HTTP irrevocably excludes capture. Do not join the
+            # other transports until their request deadline in that case:
+            # collect their independent proofs in late recovery instead.
+            # Close only new STOP admission, under the same condition as
+            # the admission check; keep Events and admitted workers alive.
+            with self._changed:
+                while self._stop_workers:
+                    if self._capture_ruled_out_locked(self.targets):
+                        self._stop_dispatch_closed = True
+                        break
+                    try:
+                        self._changed.wait(remaining(request_deadline))
+                    except TimeoutError:
+                        break
+
         with self._changed:
             self._stop_workers.update(self.targets)
         results = dispatch_when_ready(
             self.targets, transport_worker,
             on_worker_error=lambda target: StopProof(target, "unresolved"),
-            deadline=request_deadline,
+            deadline=request_deadline, await_results=await_transport,
         )
         if results is None:
             # Positive group non-dispatch: the startup gate stayed closed,
@@ -731,6 +750,30 @@ class StopAuthority:
         return self.reconcile(proofs, max(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS),
                               for_capture=True)
 
+    def _capture_ruled_out_locked(self, missing, *, nonclean=False):
+        # Only clean HTTP 204/304 permits capture. A terminal HTTP
+        # error or positive nondispatch cannot become clean, even
+        # while the event subscription is healthy. An event-only
+        # observation may still be upgraded by an active HTTP worker;
+        # a completed worker without clean HTTP cannot do so.
+        if nonclean or self.evidence_fault:
+            return True
+        admission_closed = (not self._stop_admission_open_locked()
+                            or self._stop_request_deadline is not None
+                            and time.monotonic_ns() >= self._stop_request_deadline)
+        for target in missing:
+            observed = self._observed_stops.get(target)
+            if observed is not None and observed.clean_stop:
+                continue
+            if (observed is not None and observed.via in {"http", "not-sent"}
+                    or target not in self._stop_workers
+                    or admission_closed and target not in self._sent_at):
+                # An unadmitted worker cannot send STOP after its
+                # gate closes. Only exclude capture here; the actual
+                # worker still owes any durable nondispatch proof.
+                return True
+        return False
+
     def reconcile(self, results, proof_deadline, *, for_capture=False, pending_receipts_while=None):
         missing = {row.target for row in results if not row.settled}
         nonclean = any(row.settled and not row.clean_stop for row in results)
@@ -741,30 +784,6 @@ class StopAuthority:
             return not for_capture and any(target in self._observed_stops
                                            and target not in self._pending_stops for target in missing)
 
-        def capture_ruled_out():
-            # Only clean HTTP 204/304 permits capture. A terminal HTTP
-            # error or positive nondispatch cannot become clean, even
-            # while the event subscription is healthy. An event-only
-            # observation may still be upgraded by an active HTTP worker;
-            # a completed worker without clean HTTP cannot do so.
-            if nonclean or self.evidence_fault:
-                return True
-            admission_closed = (not self._stop_admission_open_locked()
-                                or self._stop_request_deadline is not None
-                                and time.monotonic_ns() >= self._stop_request_deadline)
-            for target in missing:
-                observed = self._observed_stops.get(target)
-                if observed is not None and observed.clean_stop:
-                    continue
-                if (observed is not None and observed.via in {"http", "not-sent"}
-                        or target not in self._stop_workers
-                        or admission_closed and target not in self._sent_at):
-                    # An unadmitted worker cannot send STOP after its
-                    # gate closes. Only exclude capture here; the actual
-                    # worker still owes any durable nondispatch proof.
-                    return True
-            return False
-
         with self._changed:
             if for_capture:
                 # A live event is sufficient for recovery, not for capture.
@@ -773,7 +792,7 @@ class StopAuthority:
                 # cutoff while its exact transport worker is active.
                 while awaiting_clean := {target for target in missing if target not in self._observed_stops
                                          or not self._observed_stops[target].clean_stop}:
-                    if capture_ruled_out():
+                    if self._capture_ruled_out_locked(missing, nonclean=nonclean):
                         break  # capture is impossible; restore proven peers now
                     until = proof_deadline
                     if (self._stop_request_deadline is not None
