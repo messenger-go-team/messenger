@@ -1417,6 +1417,147 @@ sys.exit(report.returncode)
         with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
             reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
 
+    def test_definitive_stop_error_returns_safe_peers_while_events_still_live(self):
+        self.assert_live_event_recovery_after_nonclean_stop(late_event=True)
+
+    def test_definitive_stop_error_never_returns_unknown_writer_without_proof(self):
+        self.assert_live_event_recovery_after_nonclean_stop(late_event=False)
+
+    def assert_live_event_recovery_after_nonclean_stop(self, *, late_event):
+        import queue
+
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        # Actual short capture plan: the initial cutoff is 3 s. There is
+        # no viable snapshot after a definitive HTTP500, even when the
+        # event stream is still open and another STOP lacks its outcome.
+        self.plan = replace(self.plan, budget_ns=7 * NS, restart_reserve_ns=4 * NS)
+        fixture = self.wh
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        unknown, nonclean, *_ = targets
+        ingress = fixture.rows["ingress"][0].id
+        endpoint = self.root / "engine.sock"
+        stops, starts, grants, owners = [], [], [], []
+        first_start = threading.Event()
+        start_lock = threading.Lock()
+        fixture_state = self.state
+        # A complete HTTP500 is terminal handler evidence, not proof the
+        # writer is stopped. Cover both actual stopped and still running.
+        error_stopped = late_event
+
+        class LiveEvents(Engine):
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                exact = self.path.split("/")[3]
+                assert exact in targets
+                if self.path.endswith("/start"):
+                    fresh = Evidence(fixture_state, IDENTIFIER)
+                    grants.append((exact, fresh.stop_state(exact), fresh.start_state(exact)))
+                    starts.append((exact, time.monotonic_ns(), owners[0]._fault))
+                    fixture.stopped.remove(exact)
+                    with start_lock:
+                        if not first_start.is_set():
+                            first_start.set()
+                            if late_event:
+                                # Keep Events alive to prove the unknown
+                                # STOP only AFTER safe recovery has begun.
+                                self.event(unknown, "stop")
+                            else:
+                                # A later EOF makes the absent proof
+                                # permanently unavailable for this owner.
+                                self.server.channel.put(None)
+                    return self.reply(204)
+                assert self.path.endswith("/stop?t=1")
+                stops.append(exact)
+                if exact != nonclean or error_stopped:
+                    fixture.stopped.add(exact)
+                all_stopped.wait(timeout=4)
+                if exact == unknown:
+                    self.close_connection = True
+                    self.connection.shutdown(socket.SHUT_RDWR)
+                    return  # no HTTP or live event until safe START
+                if exact == nonclean:
+                    return self.reply(500, {"message": "definitive test response"})
+                return self.reply(204)
+
+        with Client(str(endpoint), LiveEvents) as engine:
+            engine.chunked_events = True
+            engine.channel = queue.Queue()
+            all_stopped = threading.Barrier(len(targets))
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+            # Actual Docker.start/transition, token receipts and subprocess
+            # over AF_UNIX; only the Docker CLI executable is substituted.
+            docker.tool = (sys.executable, "-c", """
+import http.client, socket, sys
+assert sys.argv[1] == "--host" and sys.argv[2].startswith("unix://")
+assert sys.argv[3] == "start" and len(sys.argv[4]) == 64
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+    sock.connect(sys.argv[2][7:])
+    conn = http.client.HTTPConnection("localhost")
+    conn.sock = sock
+    conn.request("POST", "/v1.44/containers/" + sys.argv[4] + "/start", body=b"")
+    with conn.getresponse() as response:
+        response.read()
+        sys.exit(0 if response.status == 204 else 1)
+""", "--host", "unix://" + str(endpoint))
+
+            def arm(*args, **kwargs):
+                owner = docker.arm_stops(*args, **kwargs)
+                owners.append(owner)
+                return owner
+
+            fixture.arm_stops, fixture.start = arm, docker.start
+            try:
+                with self.assertRaisesRegex(CaptureRuntimeError, "unconfirmed daemon STOP"):
+                    self.capture()
+            finally:
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+
+        self.assertCountEqual(stops, targets)
+        first = min(starts, key=lambda row: row[1])
+        record = json.loads((self.state / (IDENTIFIER + ".json")).read_text())
+        self.assertFalse(first[2], "safe START depended on loss of the live Events channel")
+        self.assertLess(first[1], record["capture_deadline_ns"] - NS,
+                        "safe START waited until cutoff although capture was already impossible")
+        expected = targets if late_event else targets[2:]
+        self.assertCountEqual([row[0] for row in starts], expected)
+        self.assertCountEqual(grants, [(target, "settled", "unknown") for target in expected])
+        self.assertNotIn("capture", fixture.events)
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertEqual(fresh.get("stopped-" + nonclean),
+                         {"id": nonclean, "via": "http", "status": 500})
+        self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets[1:]))
+        self.assertTrue(all(fresh.start_state(target) == "settled" for target in expected))
+        first_audit = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
+        self.assertEqual([row["via"] for row in first_audit["targets"]],
+                         ["unresolved", "http", "http", "http"])
+        with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+            if late_event:
+                self.assertEqual(fresh.get("stopped-" + unknown),
+                                 {"id": unknown, "via": "event", "status": None})
+                late_audit = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
+                self.assertEqual([row["via"] for row in late_audit["targets"]],
+                                 ["event", "http", "http", "http"])
+                self.assertFalse(fixture.stopped)
+                self.assertEqual(self.phase(), "watchdog_restored")
+                reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+            else:
+                self.assertEqual(fresh.stop_state(unknown), "unknown")
+                self.assertEqual(fresh.start_state(unknown), "unsent")
+                self.assertEqual(fresh.start_state(nonclean), "unsent")
+                self.assertEqual(fixture.stopped, {unknown})
+                self.assertEqual(self.phase(), "stopping")
+                with self.assertRaises(CaptureError):
+                    reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+
     def test_event_loss_and_permanent_unknown_stop_return_safe_peers_before_proof_deadline(self):
         self.assert_mixed_stop_recovery_waves(late_count=1)
 

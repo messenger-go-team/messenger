@@ -737,6 +737,19 @@ class StopAuthority:
             return not for_capture and any(target in self._observed_stops
                                            and target not in self._pending_stops for target in missing)
 
+        def terminal_nonclean():
+            # A complete nonclean HTTP response or positive nondispatch
+            # is irrevocable, even while Events is live. An event-only
+            # observation is different: an active transport may still
+            # upgrade it to clean HTTP, and recovery may still need the
+            # event before the initial pass returns.
+            def terminal(proof):
+                return proof.via in {"http", "not-sent"} and not proof.clean_stop
+
+            return (any(terminal(row) for row in results)
+                    or any(terminal(self._observed_stops[target])
+                           for target in missing if target in self._observed_stops))
+
         def capture_ruled_out():
             # Only used after observed event-channel loss. An unfinished
             # worker may still produce an independent clean HTTP result.
@@ -751,8 +764,9 @@ class StopAuthority:
             while unobserved := missing.difference(self._observed_stops):
                 if recovery_progress():
                     break  # return newly safe peers before waiting on their siblings
-                if self._fault and (unobserved.isdisjoint(self._stop_workers)
-                                    or for_capture and capture_ruled_out()):
+                if (for_capture and terminal_nonclean()
+                        or self._fault and (unobserved.isdisjoint(self._stop_workers)
+                                            or for_capture and capture_ruled_out())):
                     # The initial capture cannot succeed, but later HTTP
                     # proof may still return independently. Let recovery
                     # START the proven peers now and collect further waves.

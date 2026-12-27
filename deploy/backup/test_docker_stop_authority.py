@@ -472,6 +472,68 @@ class TestStopAuthority(unittest.TestCase):
         self.assertEqual(result.get_nowait()[:2],
                          (StopProof(TARGETS[0], "event"), StopProof(TARGETS[1], "unresolved")))
 
+    def test_live_event_before_late_clean_http_is_not_irrevocable_capture_failure(self):
+        self.assert_live_event_before_late_http(terminal_error=False)
+
+    def test_live_late_terminal_http_error_does_not_wait_for_other_active_transport(self):
+        self.assert_live_event_before_late_http(terminal_error=True)
+
+    def assert_live_event_before_late_http(self, *, terminal_error):
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        event_first, still_waiting = TARGETS[:2]
+        complete = []
+        self.fixture.chunked_events = True
+
+        def late_http(send_event):
+            def transmit(handler):
+                if send_event:
+                    handler.event(event_first, "stop")
+                status = (b"HTTP/1.1 500 Error\r\nContent-Length: 0\r\n"
+                          if send_event and terminal_error else b"HTTP/1.1 204 No Content\r\n")
+                handler.wfile.write(status + b"Connection: close\r\n")
+                handler.wfile.flush()
+                # Both exact HTTP transports remain active after the 2 s
+                # dispatch window. One has an event-only observation; the
+                # other stays unobserved, so initial reconcile is waiting.
+                # Neither lost its opportunity to return clean HTTP.
+                for part in (b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"\r\n"):
+                    time.sleep(.65 if send_event else (.95 if terminal_error else .7))
+                    if part == b"\r\n":
+                        complete.append((send_event, time.monotonic_ns()))
+                    handler.wfile.write(part)
+                    handler.wfile.flush()
+            return transmit
+
+        self.fixture.raw_stop_responses = {
+            event_first: late_http(True),
+            still_waiting: late_http(False),
+        }
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        now = time.monotonic_ns()
+        request_deadline = now + 2 * NS
+        proof_deadline = now + (4_500_000_000 if terminal_error else 4 * NS)
+        proofs = self.owner.stop(3, request_deadline, proof_deadline)
+        expected = tuple(StopProof(target, "http", 500 if terminal_error and target == event_first else 204)
+                         for target in TARGETS)
+        if terminal_error:
+            self.assertEqual(proofs[0], expected[0])
+            self.assertEqual(proofs[1], StopProof(still_waiting, "unresolved"))
+            self.assertLess(time.monotonic_ns() - now, 3_400_000_000,
+                            "observed terminal HTTP error held the first recovery pass")
+            # A later clean HTTP response is still evidence for independent
+            # recovery, not authority to change the terminal error or retry.
+            proofs = self.owner.reconcile(proofs, proof_deadline)
+        self.assertEqual(len(complete), 2)
+        self.assertTrue(all(request_deadline < when < proof_deadline for _, when in complete))
+        self.assertFalse(self.owner._fault)
+        self.assertEqual(proofs, expected)
+        self.assertEqual(evidence.get("stopped-" + event_first)["via"], "event")
+        self.assertEqual(evidence.get("stopped-" + still_waiting)["via"], "http")
+        self.assertCountEqual(self.fixture.calls, TARGETS)
+
     def test_event_and_http_race_use_one_immutable_proof_without_losing_clean_reply(self):
         attempt = "20261222T123456Z-1111222233334444"
         evidence = Evidence(self.socket.parent, attempt)
