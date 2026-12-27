@@ -97,6 +97,7 @@ func TestPersonalMessageEditRealGRPCAndHTTP(t *testing.T) {
 	groupExec(t, db, `INSERT INTO history.messages(id,chat_id,sender_id,client_msg_id,seq,body)
  VALUES($1,$2,$3,gen_random_uuid(),1,'group text')`, groupMessage, group.ID, userA)
 	applyHistoryMigration(t, db, "000015_personal_message_edit")
+	applyHistoryMigration(t, db, groupLinksMigration)
 	store, repo := editRuntimeFixture(t, db)
 	if err := repo.MessageEditsReady(t.Context()); err != nil {
 		t.Fatal(err)
@@ -352,14 +353,45 @@ func TestPersonalMessageEditRealGRPCAndHTTP(t *testing.T) {
 		out *historyv1.MutateMessageResponse
 		err error
 	}
+	// Exercise group link and personal edit operations at once on the same
+	// upgraded database. They may share the same service replicas/users, but
+	// must not serialize or misclassify the other chat's event positions.
+	linkA, linkB := newGroupLinkReplica(t, db), newGroupLinkReplica(t, db)
+	openGroup := linkA.create(t, userA, `{"type":"open","title":"Concurrent with personal edit"}`)
+	linkPath, joinPath := "/groups/"+openGroup.ID+"/link", "/groups/"+openGroup.ID+"/join"
+	initialToken, initialRevision := currentGroupLink(t, linkA.action(t, "POST", linkPath, userA, `{"expected_revision":null}`, "", 200, ""))
+	joinKey := messageKey(t)
+	joinReq := linkB.request(t, "POST", joinPath, userB, "", joinKey, initialToken)
+	rotateReq := linkA.request(t, "POST", linkPath, userA, revisionBody(initialRevision), "")
+	start := make(chan struct{})
+	joins, rotations := make(chan groupLinkReply, 1), make(chan groupLinkReply, 1)
+	go func() { <-start; joins <- linkB.send(joinReq) }()
+	go func() { <-start; rotations <- linkA.send(rotateReq) }()
 	calls := make(chan outcome, 2)
 	for range 2 {
 		go func() {
+			<-start
 			out, err := rpc.MutateMessage(serviceCtx, lastEdit)
 			calls <- outcome{out, err}
 		}()
 	}
+	close(start)
 	a, b := <-calls, <-calls
+	joined, rotated := <-joins, <-rotations
+	currentToken, _ := currentGroupLink(t, checkGroupLinkResponse(t, rotated, 200, ""))
+	if currentToken == initialToken {
+		t.Fatal("rotation did not invalidate the original token")
+	}
+	linkB.action(t, "POST", joinPath, userB, "", joinKey, 404, "group_not_found", initialToken)
+	switch joined.status {
+	case 201:
+		period := checkGroupJoin(t, checkGroupLinkResponse(t, joined, 201, ""), openGroup, "")
+		checkGroupJoin(t, linkB.action(t, "POST", joinPath, userB, "", joinKey, 200, "", currentToken), openGroup, period)
+	default:
+		checkGroupLinkResponse(t, joined, 404, "group_not_found")
+		period := checkGroupJoin(t, linkB.action(t, "POST", joinPath, userB, "", joinKey, 201, "", currentToken), openGroup, "")
+		checkGroupJoin(t, linkB.action(t, "POST", joinPath, userB, "", joinKey, 200, "", currentToken), openGroup, period)
+	}
 	if a.err != nil || b.err != nil || a.out.GetDuplicate() == b.out.GetDuplicate() ||
 		a.out.GetEvent().GetSeq() != 56 || b.out.GetEvent().GetSeq() != 56 {
 		t.Fatal(a, b)

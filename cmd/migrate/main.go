@@ -305,6 +305,11 @@ func (d *checkedDownDriver) check() error {
 				return errors.New("messages without text prevent rollback")
 			}
 		}
+		if d.service == "auth" && version == 5 {
+			if err := d.checkAuthPolicyDowngrade(); err != nil {
+				return err
+			}
+		}
 		if d.service == "auth" && version == 4 {
 			if err := d.checkAuthContactDowngrade(); err != nil {
 				return err
@@ -386,6 +391,11 @@ func (d *checkedDownDriver) check() error {
 				return err
 			}
 		}
+		if d.service == "history" && version == 16 {
+			if err := d.checkGroupLinksDowngrade(); err != nil {
+				return err
+			}
+		}
 		body, _, err := d.source.ReadDown(uint(version))
 		if err != nil {
 			return fmt.Errorf("read rollback migration %d: %w", version, err)
@@ -455,6 +465,52 @@ func (d *checkedDownDriver) checkAuthContactDowngrade() error {
 	return nil
 }
 
+func (d *checkedDownDriver) checkAuthPolicyDowngrade() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	tx, err := d.database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return fmt.Errorf("start Auth v5 rollback preflight: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `LOCK TABLE auth.users, auth.contacts, auth.dm_policy_activation,
+	        auth.contact_revisions IN ACCESS SHARE MODE NOWAIT`); err != nil {
+		return fmt.Errorf("lock Auth v5 rollback preflight: %w", err)
+	}
+	var retained bool
+	if err := tx.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT FROM auth.dm_policy_activation WHERE singleton AND NOT enabled)
+	      OR EXISTS (SELECT FROM auth.users WHERE incoming_message_mode <> 'all')
+	      OR EXISTS (SELECT FROM auth.contact_revisions)`).Scan(&retained); err != nil {
+		return fmt.Errorf("check retained DM policy data before rollback: %w", err)
+	}
+	if retained {
+		return errors.New("active or retained DM policy data prevents Auth v5 downgrade")
+	}
+	return nil
+}
+
+func (d *checkedDownDriver) checkGroupLinksDowngrade() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	tx, err := d.database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return fmt.Errorf("start History group link rollback preflight: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `LOCK TABLE history.group_links, history.group_join_commands IN ACCESS SHARE MODE NOWAIT`); err != nil {
+		return fmt.Errorf("lock group link tables for rollback preflight: %w", err)
+	}
+	var exists bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM history.group_links)
+		OR EXISTS (SELECT FROM history.group_join_commands)`).Scan(&exists); err != nil {
+		return fmt.Errorf("check persisted group links and join keys before rollback: %w", err)
+	}
+	if exists {
+		return errors.New("issued group links or accepted join commands prevent schema downgrade")
+	}
+	return nil
+}
+
 // Known lock refusals occur before any DDL. golang-migrate already
 // marked the target version dirty; restore the known previous clean version.
 type checkedUpDriver struct {
@@ -465,6 +521,9 @@ type checkedUpDriver struct {
 func (d *checkedUpDriver) Run(body io.Reader) error {
 	err := d.Driver.Run(body)
 	code := migrationSQLState(err)
+	if d.service == "auth" && code == "P0274" {
+		return restoreVetoedVersion(d.Driver, err, 5, 4)
+	}
 	if d.service == "auth" && code == "P0271" {
 		return restoreVetoedVersion(d.Driver, err, 4, 3)
 	}
@@ -486,6 +545,8 @@ func (d *checkedUpDriver) Run(body io.Reader) error {
 		return restoreVetoedVersion(d.Driver, err, 14, 13)
 	case "P0271":
 		return restoreVetoedVersion(d.Driver, err, 15, 14)
+	case "P0280":
+		return restoreVetoedVersion(d.Driver, err, 16, 15)
 	}
 	return err
 }
@@ -496,6 +557,9 @@ func (d *checkedUpDriver) Run(body io.Reader) error {
 func (d *checkedDownDriver) Run(body io.Reader) error {
 	err := d.Driver.Run(body)
 	code := migrationSQLState(err)
+	if d.service == "auth" && (code == "P0275" || code == "P0276") {
+		return restoreVetoedVersion(d.Driver, err, 4, 5)
+	}
 	if d.service == "auth" && (code == "P0272" || code == "P0273") {
 		return restoreVetoedVersion(d.Driver, err, 3, 4)
 	}
@@ -522,6 +586,8 @@ func (d *checkedDownDriver) Run(body io.Reader) error {
 		vetoedVersion = 14
 	case "P0272", "P0273":
 		vetoedVersion = 15
+	case "P0281", "P0282":
+		vetoedVersion = 16
 	default:
 		return err
 	}

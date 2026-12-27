@@ -156,6 +156,8 @@ http {{
     def test_public_routes_preserve_method_uri_and_authorization(self):
         routes = [
             ("POST", "/auth/login", "auth"), ("GET", "/me", "auth"),
+            ("GET", "/auth/privacy/incoming-messages", "auth"),
+            ("PUT", "/auth/privacy/incoming-messages", "auth"),
             ("GET", "/users/search?prefix=alice", "auth"), ("GET", "/contacts", "auth"),
             ("GET", "/users/id/avatar", "auth"),
             ("GET", "/users/x%2Fy/avatar", "auth"),
@@ -216,6 +218,15 @@ http {{
             ):
                 with self.subTest(edge=edge, uri=uri):
                     self.assertEqual(self.request(edge, "GET", uri, "routing-test-token")[0], 404)
+
+    def test_dm_policy_internal_post_is_closed(self):
+        for edge in self.edges.values():
+            if edge == self.edges[("staging.conf.example", 80)]:
+                continue
+            for uri in ("/internal/dm-policy/check", "/internal%2Fdm-policy%2Fcheck",
+                        "/auth/%2e%2e/internal/dm-policy/check"):
+                with self.subTest(edge=edge, uri=uri):
+                    self.assertEqual(self.request(edge, "POST", uri, "routing-test-token")[0], 404)
 
     def test_acme_and_https_redirect(self):
         for config in ("acme.conf", "staging.conf.example"):
