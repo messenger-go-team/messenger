@@ -1389,6 +1389,8 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
         require(not peer_lost(peer), "backup source disconnected while reserving recovery capacity")
         authority = docker.arm_stops(authors, ingress, prepared_by, postgres=postgres)
         cleanup.callback(authority.close)
+        if peer is not None:
+            authority.capture_cancelled = lambda: peer_lost(peer)
         authority.watch_postgres_generation()
         postgres_generation = docker.postgres_generation(postgres, prepared_by)
         docker.verify_postgres_timeout(postgres, prepared_by)

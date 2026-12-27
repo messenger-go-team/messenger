@@ -340,6 +340,7 @@ class StopAuthority:
         self._stop_batch_started = False
         self._stop_request_deadline = None
         self._stop_dispatch_closed = False
+        self.capture_cancelled = None
         self.evidence = None
         self.evidence_fault = False
 
@@ -568,6 +569,9 @@ class StopAuthority:
         return proof
 
     def _stop_admission_open_locked(self):
+        if not self._stop_dispatch_closed and self.capture_cancelled is not None and self.capture_cancelled():
+            self._stop_dispatch_closed = True
+            self._changed.notify_all()
         return (self._armed and not self._fault and not self._closing
                 and not self._stop_dispatch_closed)
 
@@ -613,6 +617,13 @@ class StopAuthority:
                 conn.sock.settimeout(remaining(request_deadline))
                 with conn.getresponse() as response:
                     status = response.status
+                    if status not in {204, 304}:
+                        # Strictly parsed final headers already exclude capture.
+                        # They are not a terminal STOP receipt: keep reading
+                        # the body and leave this ID fenced until real proof.
+                        with self._changed:
+                            self._stop_dispatch_closed = True
+                            self._changed.notify_all()
                     sock = conn.sock
                     expected = response.length
                     # A strictly framed bodyless response is complete as
@@ -732,7 +743,7 @@ class StopAuthority:
                         self._stop_dispatch_closed = True
                         break
                     try:
-                        self._changed.wait(remaining(request_deadline))
+                        self._wait_capture_locked(request_deadline)
                     except TimeoutError:
                         break
 
@@ -769,11 +780,11 @@ class StopAuthority:
         # while the event subscription is healthy. An event-only
         # observation may still be upgraded by an active HTTP worker;
         # a completed worker without clean HTTP cannot do so.
-        if nonclean or self.evidence_fault:
-            return True
         admission_closed = (not self._stop_admission_open_locked()
                             or self._stop_request_deadline is not None
                             and time.monotonic_ns() >= self._stop_request_deadline)
+        if nonclean or self.evidence_fault or self._stop_dispatch_closed:
+            return True
         for target in missing:
             observed = self._observed_stops.get(target)
             if observed is not None and observed.clean_stop:
@@ -786,6 +797,10 @@ class StopAuthority:
                 # worker still owes any durable nondispatch proof.
                 return True
         return False
+
+    def _wait_capture_locked(self, deadline):
+        seconds = remaining(deadline)
+        self._changed.wait(min(seconds, .05) if self.capture_cancelled is not None else seconds)
 
     def reconcile(self, results, proof_deadline, *, for_capture=False, pending_receipts_while=None):
         missing = {row.target for row in results if not row.settled}
@@ -815,7 +830,7 @@ class StopAuthority:
                         # Admission is checked under this same condition.
                         until = min(until, self._stop_request_deadline)
                     try:
-                        self._changed.wait(remaining(until))
+                        self._wait_capture_locked(until)
                     except TimeoutError:
                         if time.monotonic_ns() >= proof_deadline:
                             break

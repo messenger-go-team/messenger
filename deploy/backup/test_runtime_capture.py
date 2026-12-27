@@ -1431,7 +1431,13 @@ sys.exit(report.returncode)
             self.assertIn("capture", fixture.events)
         else:
             self.assertIsInstance(error, CaptureRuntimeError)
-            self.assertIn("STOP failed or lost its response", str(error))
+            # Final 500 headers exclude capture while its body is
+            # still pending. Recovery must retain the later full proof.
+            self.assertIn("unconfirmed daemon STOP", str(error))
+            initial = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
+            late = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
+            self.assertEqual(initial["targets"][0], {"id": delayed, "via": "unresolved", "status": None})
+            self.assertEqual(late["targets"][0], {"id": delayed, "via": "http", "status": 500})
             self.assertEqual(self.phase(), "watchdog_restored")
             self.assertNotIn("capture", fixture.events)
         with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
@@ -1455,6 +1461,12 @@ sys.exit(report.returncode)
     def test_event_and_completed_lost_http_still_recover_without_waiting_for_cutoff(self):
         self.assert_live_event_and_http_window(mode="lost-reply")
 
+    def test_source_disconnect_returns_all_proven_stops_before_clean_http(self):
+        self.assert_live_event_and_http_window(mode="source-lost")
+
+    def test_source_disconnect_returns_only_proven_peers_until_late_http(self):
+        self.assert_live_event_and_http_window(mode="source-lost-unknown")
+
     def assert_live_event_and_http_window(self, *, mode):
         import queue
 
@@ -1476,6 +1488,15 @@ sys.exit(report.returncode)
         event_lock = threading.Lock()
         on_wire = threading.Barrier(len(targets), timeout=4)
         immediate_durable = threading.Event()
+        source_lost = mode.startswith("source-lost")
+        source_unknown = mode == "source-lost-unknown"
+        peer = requester = None
+        disconnected_at = []
+        source_receipts = set()
+        if source_lost:
+            peer, requester = socket.socketpair()
+            self.addCleanup(peer.close)
+            self.addCleanup(requester.close)
         peer_receipts = set()
         receipt_lock = threading.Lock()
         fixture_state = self.state
@@ -1518,7 +1539,7 @@ sys.exit(report.returncode)
                 on_wire.wait()
                 if exact != delayed:
                     return self.reply(204)
-                if mode != "late-event":
+                if mode != "late-event" and not source_unknown:
                     self.delayed_event()
                 if mode == "lost-reply":
                     assert immediate_durable.wait(2)
@@ -1533,7 +1554,7 @@ sys.exit(report.returncode)
                     pieces, delay = (b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"\r\n"), 3.55
                 else:
                     pieces = (b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"\r\n")
-                    delay = 4 if mode == "early-after-cutoff" else 1
+                    delay = .25 if source_lost else 4 if mode == "early-after-cutoff" else 1
                 for piece in pieces:
                     time.sleep(delay)
                     if piece == b"\r\n":
@@ -1580,6 +1601,12 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 def persisted(proof):
                     write(proof)
                     with receipt_lock:
+                        if source_lost:
+                            source_receipts.add(proof.target)
+                            expected = targets[1:] if source_unknown else targets
+                            if not disconnected_at and set(expected).issubset(source_receipts):
+                                disconnected_at.append(time.monotonic_ns())
+                                requester.close()
                         if proof.target != delayed:
                             peer_receipts.add(proof.target)
                         if set(targets[1:]).issubset(peer_receipts):
@@ -1599,7 +1626,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             error = None
             try:
                 try:
-                    self.capture()
+                    self.capture(peer=peer)
                 except CaptureRuntimeError as exc:
                     error = exc
                 # The owner has returned and closed Events; finish the
@@ -1620,7 +1647,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         self.assertCountEqual([row[0] for row in starts], targets)
         self.assertCountEqual(grants, [(target, "settled", "unknown") for target in targets])
         self.assertTrue(all(not fault for _, _, fault in starts))
-        self.assertEqual(len(event_at), 1)
+        self.assertEqual(len(event_at), 0 if source_unknown else 1)
         record = json.loads((self.state / (IDENTIFIER + ".json")).read_text())
         cutoff, budget = record["capture_deadline_ns"], record["recovery_deadline_ns"]
         self.assertEqual(deadlines[1], cutoff)
@@ -1628,7 +1655,9 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         last_start = max(when for _, when, _ in starts)
         fresh = Evidence(self.state, IDENTIFIER)
         self.assertTrue(all(fresh.stop_state(t) == fresh.start_state(t) == "settled" for t in targets))
-        self.assertEqual(fresh.get("stopped-" + delayed), {"id": delayed, "via": "event", "status": None})
+        self.assertEqual(fresh.get("stopped-" + delayed),
+                         {"id": delayed, "via": "http" if source_unknown else "event",
+                          "status": 204 if source_unknown else None})
         self.assertFalse(fixture.stopped)
         first_audit = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
         self.assertLess(last_start, budget)
@@ -1647,7 +1676,23 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             self.assertIsInstance(error, CaptureRuntimeError)
             self.assertFalse(captures)
             self.assertEqual(self.phase(), "watchdog_restored")
-            if mode == "lost-reply":
+            if source_lost:
+                self.assertEqual(len(disconnected_at), 1)
+                self.assertEqual(len(response_at), 1)
+                self.assertLessEqual(disconnected_at[0], first_start)
+                self.assertLess(first_start, response_at[0], "source loss must not wait for clean HTTP")
+                self.assertLess(first_start - disconnected_at[0], 500_000_000)
+                by_id = {target: when for target, when, _ in starts}
+                if source_unknown:
+                    self.assertLessEqual(response_at[0], by_id[delayed],
+                                         "unknown STOP cannot authorize START before its proof")
+                    self.assertEqual([row["via"] for row in first_audit["targets"]],
+                                     ["unresolved"] + ["http"] * 3)
+                else:
+                    self.assertLess(last_start, response_at[0])
+                    self.assertEqual([row["via"] for row in first_audit["targets"]],
+                                     ["event"] + ["http"] * 3)
+            elif mode == "lost-reply":
                 self.assertFalse(response_at)
                 self.assertLess(last_start, record["armed_at_ns"] + 2 * NS,
                                 "irrecoverable lost HTTP must not delay safe recovery")

@@ -588,7 +588,10 @@ class TestStopAuthority(unittest.TestCase):
         expected = tuple(StopProof(target, "http", 500 if terminal_error and target == event_first else 204)
                          for target in TARGETS)
         if terminal_error:
-            self.assertEqual(proofs[0], expected[0])
+            # Final error headers can end capture before the complete
+            # 500 is observed. The earlier real durable event already
+            # authorizes recovery for this exact ID.
+            self.assertIn(proofs[0], (expected[0], StopProof(event_first, "event")))
             self.assertEqual(proofs[1], StopProof(still_waiting, "unresolved"))
             self.assertLess(time.monotonic_ns() - now, 3_400_000_000,
                             "observed terminal HTTP error held the first recovery pass")
@@ -598,7 +601,13 @@ class TestStopAuthority(unittest.TestCase):
         self.assertEqual(len(complete), 2)
         self.assertTrue(all(request_deadline < when < proof_deadline for _, when in complete))
         self.assertFalse(self.owner._fault)
-        self.assertEqual(proofs, expected)
+        if terminal_error:
+            self.assertIn(proofs[0], (expected[0], StopProof(event_first, "event")))
+            self.assertEqual(proofs[1:], expected[1:])
+            with self.owner._changed:
+                self.assertEqual(self.owner._observed_stops[event_first], expected[0])
+        else:
+            self.assertEqual(proofs, expected)
         self.assertEqual(evidence.get("stopped-" + event_first)["via"], "event")
         self.assertEqual(evidence.get("stopped-" + still_waiting)["via"], "http")
         self.assertCountEqual(self.fixture.calls, TARGETS)
@@ -1244,6 +1253,12 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
     def test_positive_local_nondispatch_closes_connected_stop_gate_before_collector(self):
         self.assert_gate_before_collector(mode="not-sent")
 
+    def test_final_error_headers_close_gate_before_body_and_collector(self):
+        self.assert_gate_before_collector(mode="headers")
+
+    def test_truncated_error_body_remains_unknown_after_headers_close_gate(self):
+        self.assert_gate_before_collector(mode="headers-truncated")
+
     def assert_gate_before_collector(self, *, mode):
         import docker_stop_authority as transport_module
 
@@ -1258,6 +1273,29 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
         stop, connect, stop_done = self.owner._stop, UnixConnection.connect, evidence.stop_done
         dispatch = transport_module.dispatch_when_ready
         observed_gate = []
+        header_seen, release_body = threading.Event(), threading.Event()
+        headers_mode = mode.startswith("headers")
+        read_body = transport_module.bounded_body
+
+        def held_error(handler):
+            handler.wfile.write(b"HTTP/1.1 500 Error\r\nContent-Length: 3\r\nConnection: close\r\n\r\n")
+            handler.wfile.flush()
+            assert release_body.wait(4)
+            if mode != "headers-truncated":
+                handler.wfile.write(b"abc")
+                handler.wfile.flush()
+
+        def watched_body(response):
+            if headers_mode and response.status == 500:
+                # The real strict parser has consumed final headers.
+                # No body/receipt is available yet.
+                with self.owner._changed:
+                    header_seen.set()
+                    self.owner._changed.notify_all()
+            return read_body(response)
+
+        if headers_mode:
+            self.fixture.raw_stop_responses = {trigger: held_error}
 
         def initial_wire():
             assert connected.wait(2), "the final peer must be connected before admission"
@@ -1308,6 +1346,8 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
                     until = time.monotonic_ns() + 3 * NS
                     with self.owner._changed:
                         def decisive():
+                            if headers_mode:
+                                return header_seen.is_set()
                             if mode == "receipt-failed":
                                 return trigger in self.owner._failed_stops
                             if mode == "lost":
@@ -1327,10 +1367,16 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
                             self.assertIn(trigger, self.owner._stop_workers)
                             self.assertEqual(self.owner._observed_stops[trigger], StopProof(trigger, "event"))
                         self.assertFalse(self.owner._fault)
+                        if headers_mode:
+                            self.assertNotIn(trigger, self.owner._observed_stops)
+                            self.assertIn(trigger, self.owner._stop_workers)
                         observed_gate.append(self.owner._stop_admission_open_locked())
                     self.assertEqual(Evidence(self.socket.parent, attempt).stop_state(delayed), "unknown")
                     release.set()
                     self.assertTrue(completed.wait(2))
+                    if headers_mode:
+                        self.assertEqual(Evidence(self.socket.parent, attempt).stop_state(trigger), "unknown")
+                        release_body.set()
                     if mode == "event-active":
                         self.fixture.stop_first[trigger].set()
                     return collect(results)
@@ -1343,11 +1389,13 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
             with (patch.object(self.owner, "_stop", side_effect=watched_stop),
                   patch.object(UnixConnection, "connect", held_connect),
                   patch.object(evidence, "stop_done", side_effect=persisted),
+                  patch.object(transport_module, "bounded_body", side_effect=watched_body),
                   patch.object(transport_module, "dispatch_when_ready", side_effect=descheduled)):
                 proofs = self.owner.stop(3, now + 5 * NS, now + 6 * NS)
                 proofs = self.after_transport(self.owner, proofs)
         finally:
             release.set()
+            release_body.set()
             self.fixture.stop_first[trigger].set()
         fresh = Evidence(self.socket.parent, attempt)
         self.assertEqual(observed_gate, [expect_open])
@@ -1366,13 +1414,13 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
             expected.remove(trigger)
             self.assertEqual(proofs[1], StopProof(trigger, "not-sent"))
             self.assertEqual(fresh.stop_state(trigger), "unsent")
-        elif mode == "lost":
+        elif mode in {"lost", "headers-truncated"}:
             self.assertEqual(proofs[1], StopProof(trigger, "unresolved"))
             self.assertEqual(fresh.stop_state(trigger), "unknown")
         elif mode == "lost-with-event":
             self.assertEqual(proofs[1], StopProof(trigger, "event"))
             self.assertEqual(fresh.stop_state(trigger), "settled")
-        elif mode == "terminal":
+        elif mode in {"terminal", "headers"}:
             self.assertEqual(proofs[1], StopProof(trigger, "http", 500))
             self.assertEqual(fresh.stop_state(trigger), "settled")
         else:
