@@ -25,6 +25,23 @@ async function paste(field: Locator, text: string) {
   await field.press('ControlOrMeta+v')
 }
 
+async function drop(field: Locator, text: string) {
+  const page = field.page()
+  await page.evaluate((dropped) => {
+    document.getElementById('qa-drop-src')?.remove()
+    const source = document.createElement('div')
+    source.id = 'qa-drop-src'
+    source.draggable = true
+    source.textContent = dropped
+    source.style.cssText = 'position:fixed;top:8px;right:8px;z-index:9999;background:#fff;padding:8px'
+    source.addEventListener('dragstart', (event) => {
+      event.dataTransfer?.setData('text/plain', dropped)
+    })
+    document.body.appendChild(source)
+  }, text)
+  await page.locator('#qa-drop-src').dragTo(field)
+}
+
 for (const target of ['message', 'photo caption']) {
   test(`code point limit preserves text and selection in the ${target}`, async ({
     page, request,
@@ -48,6 +65,30 @@ for (const target of ['message', 'photo caption']) {
       send = dialog.getByRole('button', { name: 'Отправить вложения', exact: true })
     }
 
+    // Drive Chromium's IME so that the browser performs real, non-cancelable edits.
+    const cdp = await page.context().newCDPSession(page)
+    const compose = (text: string) => cdp.send('Input.imeSetComposition', {
+      text, selectionStart: text.length, selectionEnd: text.length,
+    })
+
+    await test.step('undo and redo a clipped initial IME commit as one native edit', async () => {
+      for (const text of ['x'.repeat(4096), full, almostFull + '🚀']) {
+        await expect(field).toHaveValue('')
+        await field.click()
+        await compose(text + '!')
+        await page.keyboard.insertText(text + '!')
+        await expect(field).toHaveValue(text)
+        await expect(field).toHaveJSProperty('maxLength', -1)
+        await field.press('ControlOrMeta+z')
+        await expect(field).toHaveValue('')
+        await field.press('ControlOrMeta+Shift+z')
+        await expect(field).toHaveValue(text)
+        // Leave the field empty through Undo so the next IME starts cleanly.
+        await field.press('ControlOrMeta+z')
+        await expect(field).toHaveValue('')
+      }
+    })
+
     await placeCaret(field)
     await field.press('X')
     await expect(field).toHaveValue(full)
@@ -67,6 +108,33 @@ for (const target of ['message', 'photo caption']) {
         await field.press('ControlOrMeta+Shift+z')
         await expect(field).toHaveValue(text)
       }
+    })
+
+    await test.step('undo and redo a clipped initial drop as one native edit', async () => {
+      for (const text of ['x'.repeat(4096), full, almostFull + '🚀']) {
+        await field.fill('')
+        await drop(field, text + '!')
+        await expect(field).toHaveValue(text)
+        await expect(field).toHaveJSProperty('maxLength', -1)
+        await field.press('ControlOrMeta+z')
+        await expect(field).toHaveValue('')
+        await field.press('ControlOrMeta+Shift+z')
+        await expect(field).toHaveValue(text)
+      }
+    })
+
+    await test.step('a rejected drop keeps the preceding edit undoable', async () => {
+      await placeCaret(field, almostFull)
+      await field.press('x')
+      await expect(field).toHaveValue(prefix + 'Ax' + suffix)
+      const caretAfterType = await selection(field)
+      await drop(field, 'YZ')
+      await expect(field).toHaveValue(prefix + 'Ax' + suffix)
+      expect(await selection(field)).toEqual(caretAfterType)
+      await field.press('ControlOrMeta+z')
+      await expect(field).toHaveValue(almostFull)
+      await field.press('ControlOrMeta+Shift+z')
+      await expect(field).toHaveValue(prefix + 'Ax' + suffix)
     })
 
     await placeCaret(field)
@@ -124,12 +192,6 @@ for (const target of ['message', 'photo caption']) {
       await expect(field).toHaveValue(prefix + 'Ax' + suffix)
       await field.press('ControlOrMeta+z')
       await expect(field).toHaveValue(almostFull)
-    })
-
-    // Drive Chromium's IME so that the browser performs real, non-cancelable edits.
-    const cdp = await page.context().newCDPSession(page)
-    const compose = (text: string) => cdp.send('Input.imeSetComposition', {
-      text, selectionStart: text.length, selectionEnd: text.length,
     })
 
     for (const { original, offset, replace, cancel } of [
