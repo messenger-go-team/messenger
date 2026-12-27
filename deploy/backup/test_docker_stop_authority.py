@@ -884,6 +884,89 @@ with patch.object(owner.evidence, "stop_intent", side_effect=prepare):
         self.assertFalse(worker.is_alive())
         self.assertCountEqual(self.fixture.calls, peers)
 
+    def test_late_pending_receipt_wait_is_bounded_by_start_activity_and_absolute_deadline(self):
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        delayed, *peers = TARGETS
+        waiting, release, recorded = (threading.Event() for _ in range(3))
+        original_receipt = evidence.stop_done
+
+        def hold_receipt(proof):
+            if proof.target == delayed:
+                waiting.set()
+                if not release.wait(5):
+                    raise OSError("test never released receipt")
+            original_receipt(proof)
+            if proof.target == delayed:
+                recorded.set()
+
+        self.owner.arm(time.monotonic_ns() + 3 * NS)
+        with patch.object(evidence, "stop_done", side_effect=hold_receipt):
+            try:
+                now = time.monotonic_ns()
+                proofs = self.owner.stop(3, now + 2 * NS, now + 3 * NS)
+                self.assertTrue(waiting.is_set())
+                self.assertFalse(recorded.is_set())
+                self.assertEqual(proofs[0], StopProof(delayed, "unresolved"))
+                self.assertTrue(all(proof.clean_stop for proof in proofs[1:]))
+                self.assertCountEqual(self.fixture.calls, TARGETS)
+                # Scale only the per-pass local receipt interval. The
+                # monotonic clock and the absolute final deadline are real.
+                with patch("docker_stop_authority.STOP_RECEIPT_WAIT_NS", 50_000_000):
+                    counts = []
+
+                    def active():
+                        counts.append(time.monotonic_ns())
+                        self.assertLess(len(counts), 20, "receipt wait is busy-spinning")
+                        return True
+
+                    began = time.monotonic_ns()
+                    deadline = began + 240_000_000
+                    self.assertEqual(self.owner.reconcile(
+                        proofs, deadline, pending_receipts_while=active,
+                    ), proofs)
+                    elapsed = time.monotonic_ns() - began
+                    self.assertGreaterEqual(elapsed, 230_000_000)
+                    self.assertLess(elapsed, 600_000_000)
+                    self.assertGreaterEqual(len(counts), 3)
+                    self.assertFalse(recorded.is_set())
+
+                    # No active wave: preserve the old short disk bound
+                    # even though the absolute deadline is much later.
+                    began = time.monotonic_ns()
+                    self.assertEqual(self.owner.reconcile(
+                        proofs, began + 2 * NS, pending_receipts_while=lambda: False,
+                    ), proofs)
+                    self.assertLess(time.monotonic_ns() - began, 400_000_000)
+                    self.assertFalse(recorded.is_set())
+
+                    # A wave observed active during the first interval
+                    # settles at its next check; the final short pass
+                    # admits receipt completion, not a new long deadline.
+                    first_active = True
+
+                    def settled_wave():
+                        nonlocal first_active
+                        old = first_active
+                        first_active = False
+                        if not old:
+                            release.set()
+                        return old
+
+                    late = self.owner.reconcile(
+                        proofs, time.monotonic_ns() + NS, pending_receipts_while=settled_wave,
+                    )
+                    self.assertTrue(recorded.is_set())
+                    self.assertTrue(all(proof.clean_stop for proof in late))
+                    self.assertCountEqual(self.fixture.calls, TARGETS)
+            finally:
+                release.set()
+                self.assertTrue(recorded.wait(2))
+        fresh = Evidence(self.socket.parent, attempt)
+        self.assertTrue(all(fresh.stop_state(target) == "settled" for target in TARGETS))
+
     def test_partial_thread_start_failure_dispatches_no_engine_stop(self):
         self.owner.arm(time.monotonic_ns() + 3 * NS)
         original_start = threading.Thread.start

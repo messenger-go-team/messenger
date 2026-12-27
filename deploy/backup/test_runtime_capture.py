@@ -137,7 +137,7 @@ class Lifecycle:
             for i, target in enumerate(self.original)
         )
 
-    def reconcile(self, proofs, deadline):
+    def reconcile(self, proofs, deadline, *, pending_receipts_while=None):
         if self.late_stop:
             return tuple(StopProof(row.target, "event") if not row.settled else row for row in proofs)
         return proofs
@@ -1721,7 +1721,10 @@ sys.exit(report.returncode)
     def test_late_stop_return_does_not_wait_for_prior_lost_start_reply(self):
         self.assert_independent_start_waves(lost_start_reply=True)
 
-    def assert_independent_start_waves(self, *, lost_start_reply):
+    def test_late_event_stop_receipt_after_slow_early_start_reply_is_recovered(self):
+        self.assert_independent_start_waves(lost_start_reply=False, pending_receipt=True)
+
+    def assert_independent_start_waves(self, *, lost_start_reply, pending_receipt=False):
         import queue
 
         from test_docker_stop_authority import Client, Engine, EXEC_ID
@@ -1735,12 +1738,22 @@ sys.exit(report.returncode)
         ingress = fixture.rows["ingress"][0].id
         endpoint = self.root / "engine.sock"
         late_started = threading.Event()
+        receipt_entered, release_receipt = threading.Event(), threading.Event()
         stops, starts, replies, admissions, stop_receipts = [], [], [], [], []
-        stop_done = Evidence.stop_done
+        stop_done, fsync = Evidence.stop_done, os.fsync
 
         def record_stop(bank, proof):
             stop_done(bank, proof)
             stop_receipts.append((proof.target, time.monotonic_ns()))
+
+        def blocked_fsync(fd):
+            name = os.readlink(f"/proc/self/fd/{fd}")
+            if (pending_receipt and name.endswith(f".stopped-{delayed}.evidence")
+                    and os.pread(fd, 1, 0) != b"\0"):
+                receipt_entered.set()
+                if not release_receipt.wait(5):
+                    raise OSError("test never released STOP evidence fsync")
+            return fsync(fd)
 
         class MixedReplies(Engine):
             def do_POST(self):
@@ -1757,6 +1770,17 @@ sys.exit(report.returncode)
                     fixture.stopped.remove(target)
                     if target == delayed:
                         late_started.set()
+                    if target == slow and pending_receipt:
+                        # The fourth STOP is already observed, yet its
+                        # actual receipt fsync remains blocked. Only release
+                        # it after a slow genuine START response (>1 s
+                        # receipt wait) of a different exact writer.
+                        assert receipt_entered.wait(1)
+                        time.sleep(1.4)
+                        replies.append((target, time.monotonic_ns()))
+                        self.reply(204)
+                        release_receipt.set()
+                        return
                     if target == slow:
                         # Give the old serial collector time to miss the
                         # nominal recovery budget, but eventually reply
@@ -1774,6 +1798,10 @@ sys.exit(report.returncode)
                 stops.append(target)
                 fixture.stopped.add(target)
                 submitted.wait(timeout=4)
+                if pending_receipt:
+                    self.event(target, "stop")
+                    self.close_connection = True
+                    return
                 if target != delayed:
                     return self.reply(204)
                 self.wfile.write(b"HTTP/1.1 204 No Content\r\n")
@@ -1787,7 +1815,8 @@ sys.exit(report.returncode)
         with Client(str(endpoint), MixedReplies) as engine:
             engine.chunked_events = True
             engine.channel = queue.Queue()
-            submitted = threading.Barrier(len(targets), action=lambda: engine.channel.put(None))
+            submitted = threading.Barrier(len(targets),
+                                          action=None if pending_receipt else lambda: engine.channel.put(None))
             server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
             server.start()
             docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
@@ -1811,10 +1840,12 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             fixture.start = docker.start
             try:
                 with (patch.object(Evidence, "stop_done", record_stop),
+                      patch("recovery_evidence.os.fsync", side_effect=blocked_fsync),
                       self.assertRaises(CaptureError) as abandoned):
                     self.capture()
             finally:
                 late_started.set()
+                release_receipt.set()
                 engine.channel.put(None)
                 engine.shutdown()
                 server.join(1)
@@ -1828,8 +1859,13 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         self.assertLess(record["capture_deadline_ns"], by_stop[delayed])
         self.assertLessEqual(by_stop[delayed], by_start[delayed])
         self.assertLess(by_start[slow], by_start[delayed])
-        self.assertLess(by_start[delayed], by_reply[slow],
-                        "newly proven peer was held behind another START reply")
+        if pending_receipt:
+            self.assertTrue(receipt_entered.is_set())
+            self.assertLess(by_start[slow], by_stop[delayed], "safe START waited for blocked receipt")
+            self.assertLessEqual(by_reply[slow], by_stop[delayed])
+        else:
+            self.assertLess(by_start[delayed], by_reply[slow],
+                            "newly proven peer was held behind another START reply")
         self.assertLess(by_start[delayed], record["recovery_deadline_ns"])
         self.assertFalse(fixture.stopped)
         self.assertNotIn("capture", fixture.events)
@@ -1838,8 +1874,9 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         self.assertTrue(all(fresh.start_state(target) == "settled" for target in targets if target != slow))
         initial = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
         terminal = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
-        self.assertEqual([row["via"] for row in initial["targets"]], ["unresolved"] + ["http"] * 3)
-        self.assertEqual([row["via"] for row in terminal["targets"]], ["http"] * 4)
+        via = "event" if pending_receipt else "http"
+        self.assertEqual([row["via"] for row in initial["targets"]], ["unresolved"] + [via] * 3)
+        self.assertEqual([row["via"] for row in terminal["targets"]], [via] * 4)
         with shared_lock(self.plan.shared_lock) as fd, private_directory(self.state) as journal:
             if lost_start_reply:
                 from manual_reconcile import reconcile_locked

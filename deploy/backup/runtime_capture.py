@@ -1229,6 +1229,11 @@ class RecoveryStartWaves:
                 os.close(fd)
         return allowed
 
+    def active(self):
+        # A nonblocking observation for StopAuthority's condition wait.
+        # These workers do not use that condition themselves.
+        return any(thread.is_alive() for thread, *_ in self.workers)
+
     def finish(self):
         ok = self.fallback_ok
         for thread, result, attempted, targets in self.workers:
@@ -1410,7 +1415,8 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                         late_by = max(proof_until, settle_deadline - 5 * NS)
                         progressed = False
                         while len(proven) < len(authors):
-                            late = authority.reconcile(proofs, late_by)
+                            late = authority.reconcile(proofs, late_by,
+                                                       pending_receipts_while=starts.active)
                             require(tuple(proof.target for proof in late) == tuple(row.id for row in authors),
                                     "late Docker STOP proof scope differs")
                             late_proven = {proof.target for proof in late if proof.settled}

@@ -727,7 +727,7 @@ class StopAuthority:
         return self.reconcile(proofs, max(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS),
                               for_capture=True)
 
-    def reconcile(self, results, proof_deadline, *, for_capture=False):
+    def reconcile(self, results, proof_deadline, *, for_capture=False, pending_receipts_while=None):
         missing = {row.target for row in results if not row.settled}
         nonclean = any(row.settled and not row.clean_stop for row in results)
 
@@ -762,11 +762,30 @@ class StopAuthority:
                 except TimeoutError:
                     break
             until = min(proof_deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
+            # During late recovery a slow independent START may still be
+            # returning while another exact STOP receipt is pending. A
+            # receipt timeout is only a provisional lack of progress while
+            # these already scheduled waves are active. Never extend the
+            # absolute recovery deadline or wait indefinitely on a stalled
+            # disk after those waves have completed.
+            active = (not for_capture and pending_receipts_while is not None
+                      and pending_receipts_while())
             while self._pending_stops and not recovery_progress():
                 try:
                     self._changed.wait(remaining(until))
                 except TimeoutError:
-                    break
+                    if (for_capture or pending_receipts_while is None
+                            or time.monotonic_ns() >= proof_deadline):
+                        break
+                    still_active = pending_receipts_while()
+                    if not active and not still_active:
+                        break
+                    # If a previously active wave just completed, allow
+                    # one final short receipt pass. Condition notification
+                    # returns immediately on new durable proof, even while
+                    # START replies are still outstanding.
+                    active = still_active
+                    until = min(proof_deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
             # A still-pending receipt is unresolved for THIS pass. A
             # completed I/O error retains the pre-existing live-only proof,
             # while evidence_fault forbids any resulting capture.
