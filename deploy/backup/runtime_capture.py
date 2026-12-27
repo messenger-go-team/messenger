@@ -1154,51 +1154,94 @@ class RecoveryStartWaves:
     """Recover disjoint proven STOP targets without joining earlier STARTs.
 
     A slow CLI reply (or intent/receipt sync) for one wave must not consume
-    the dispatch budget of a later settled STOP. Only the owner schedules
-    IDs; workers retain the maintenance lock until their own bounded work
-    and any independently pinned receipt work conclude.
+    the dispatch budget of a later settled STOP. Reserve one coordinator per
+    possible distinct wave before admitting any STOP; a resource failure at
+    recovery time must not force the owner into a synchronous START wait.
+    Only the owner schedules IDs; submitted workers retain their independent
+    maintenance lock until their bounded work and nested receipt work conclude.
     """
 
     def __init__(self, docker, project, deadline, attempted, evidence):
         self.docker, self.project, self.deadline = docker, project, deadline
         self.attempted, self.evidence = attempted, evidence
         self.scheduled = set(attempted)
+        self.spares = []
+        self.prepared = False
         self.workers = []
-        self.fallback_ok = True
+        self.launch_ok = True
+
+    def prepare(self, capacity, preflight_deadline):
+        # At most four nonempty, disjoint waves can exist. Allow two
+        # positively local failures across the entire reservation, *before*
+        # stopping any writer. A depleted reserve refuses capture safely.
+        require(not self.prepared and not self.spares
+                and 0 < capacity <= sum(WRITERS.values()), "invalid START coordinator reserve")
+        try:
+            for _ in range(capacity + 2):
+                if time.monotonic_ns() >= preflight_deadline:
+                    break
+                spare = self._prepare_worker()
+                if spare is None:
+                    continue
+                try:
+                    self.spares.append(spare)
+                except BaseException:
+                    self._cancel_spare(spare)
+                    raise
+                if len(self.spares) == capacity:
+                    self.prepared = time.monotonic_ns() < preflight_deadline
+                    break
+            return self.prepared
+        finally:
+            if not self.prepared:
+                self.cancel_unused()
+
+    def bind_deadline(self, deadline):
+        require(self.prepared and self.deadline is None, "invalid START coordinator deadline")
+        self.deadline = deadline
 
     def launch(self, rows):
         rows = tuple(row for row in rows if row.id not in self.scheduled)
         if not rows:
             return
+        require(self.prepared and self.deadline is not None, "START coordinator reserve not prepared")
         # Reserve all IDs before scheduling. Even an ambiguous START must
         # never be retried by a subsequent wave or the final recovery pass.
-        self.scheduled.update(row.id for row in rows)
-        # One retry of a known local worker startup failure.
-        for _ in range(2):
-            if time.monotonic_ns() >= self.deadline:
-                self.fallback_ok = False
-                return
-            if self._launch_worker(rows):
-                return
-        # Positive local non-dispatch. Preserve the existing synchronous
-        # recovery fallback if a worker cannot be created at all.
-        self.fallback_ok &= start_missing(self.docker, rows, self.project,
-                                          self.deadline, self.attempted, evidence=self.evidence)
+        targets = tuple(row.id for row in rows)
+        self.scheduled.update(targets)
+        if time.monotonic_ns() >= self.deadline or not self.spares:
+            self.launch_ok = False
+            return
+        spare = self.spares.pop()
+        thread, gate, task, result, attempted, _fd = spare
+        assigned = False
+        try:
+            self.workers.append((thread, result, attempted, targets))
+            # The worker does not own the FD or access the evidence until
+            # this task is published through its one-use gate.
+            task[0] = rows
+            assigned = True
+        finally:
+            if assigned:
+                gate.set()
+            else:
+                self._cancel_spare(spare)
 
-    def _launch_worker(self, rows):
+    def _prepare_worker(self):
         gate = threading.Event()
-        allowed = False
+        task = [None]
         result = [False]
         attempted = set()
         try:
             fd = self.evidence.pin_owner()
         except OSError:
-            return False
+            return None
 
         def run():
             gate.wait()
-            if not allowed:
-                return
+            rows = task[0]
+            if rows is None:
+                return  # the owner closed the unused FD
             try:
                 # The original owner FD may have been closed after a
                 # bounded join. Nested START workers can pin only this
@@ -1214,28 +1257,55 @@ class RecoveryStartWaves:
             finally:
                 os.close(fd)
 
+        armed = False
         try:
             thread = threading.Thread(target=run, daemon=True)
             thread.start()
-            self.workers.append((thread, result, attempted, tuple(row.id for row in rows)))
-            allowed = True
+            spare = (thread, gate, task, result, attempted, fd)
+            armed = True
+            return spare
         except (RuntimeError, OSError):
-            pass
+            return None
         finally:
             # Even a start() that spawned a thread and then raised cannot
             # launch Docker, write a token, or use a closed lock FD.
+            if not armed:
+                try:
+                    os.close(fd)
+                finally:
+                    gate.set()
+
+    @staticmethod
+    def _cancel_spare(spare):
+        _thread, gate, task, _result, _attempted, fd = spare
+        task[0] = None
+        try:
+            os.close(fd)
+        finally:
             gate.set()
-            if not allowed:
-                os.close(fd)
-        return allowed
+
+    def cancel_unused(self):
+        # No worker owns an idle FD. Close it synchronously before opening
+        # its cancellation gate; no leaked maintenance lease or later task.
+        error = None
+        while self.spares:
+            try:
+                self._cancel_spare(self.spares.pop())
+            except OSError as exc:
+                # Do not retry close on a potentially recycled descriptor
+                # or leave a different idle worker's gate unopened.
+                error = exc
+        if error is not None:
+            raise error
 
     def active(self):
-        # A nonblocking observation for StopAuthority's condition wait.
-        # These workers do not use that condition themselves.
+        # Ignore idle reserve threads. Only submitted waves can make
+        # progress that justifies extending the bounded receipt sub-wait.
         return any(thread.is_alive() for thread, *_ in self.workers)
 
     def finish(self):
-        ok = self.fallback_ok
+        self.cancel_unused()
+        ok = self.launch_ok
         for thread, result, attempted, targets in self.workers:
             thread.join(max(0, self.deadline - time.monotonic_ns()) / NS)
             if thread.is_alive():
@@ -1308,6 +1378,15 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
         verify_capture_space(plan.staging_dir.parent, plan.state_dir, min_free, docker.max_capture_bytes)
         docker.prove_ready(authors, ingress, prepared_by)
         require(not peer_lost(peer), "backup source disconnected before stop")
+        # Reserve recovery coordinator capacity while every writer still
+        # runs, even if the eventual snapshot would need no late waves.
+        # Fail before stage/journal creation or daemon STOP on exhaustion.
+        evidence = Evidence(plan.state_dir, plan.backup_id, owner_lock_fd=owner_lock_fd)
+        attempted_starts = set()
+        starts = RecoveryStartWaves(docker, plan.project, None, attempted_starts, evidence)
+        cleanup.callback(starts.cancel_unused)
+        require(starts.prepare(len(authors), prepared_by), "START coordinator reserve unavailable before STOP")
+        require(not peer_lost(peer), "backup source disconnected while reserving recovery capacity")
         authority = docker.arm_stops(authors, ingress, prepared_by, postgres=postgres)
         cleanup.callback(authority.close)
         authority.watch_postgres_generation()
@@ -1334,7 +1413,6 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
         proofs = ()
         durable_stop_proof = True
         start_replies_ok = True
-        attempted_starts = set()
         stop_settled = False
         entered_stop_dispatch = False
         readers_settled = True
@@ -1342,8 +1420,8 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
         pair_ok = False
         authorized = False
         alarm = None
-        evidence = Evidence(plan.state_dir, plan.backup_id, owner_lock_fd=owner_lock_fd)
         try:
+            starts.bind_deadline(settle_deadline)
             # Fsync both the exact scope and phase before the first daemon mutation.
             evidence.scope(record, plan, authors, ingress, postgres, postgres_gate)
             authority.evidence = evidence
@@ -1370,6 +1448,9 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
             proofs = observed_proofs
             stop_settled = all(proof.settled for proof in proofs)
             if stop_settled:
+                # No late STOP can grant another wave. Release all idle
+                # coordinator capacity before readers or ordinary START.
+                starts.cancel_unused()
                 audit_by = (max(budget, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
                             if all(proof.via == "not-sent" for proof in proofs) else budget)
                 durable_stop_proof = bounded_stop_audit(journal, plan.backup_id, proofs, audit_by)
@@ -1405,8 +1486,6 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                     # the unknown ID merely because inspect calls it exited.
                     proven = {proof.target for proof in proofs if proof.settled}
                     returnable = {proof.target for proof in proofs if proof.settled and proof.via != "not-sent"}
-                    starts = RecoveryStartWaves(docker, plan.project, settle_deadline,
-                                                attempted_starts, evidence)
                     try:
                         starts.launch(row for row in authors if row.id in returnable)
                         # No duplicate aggregate write can gate the first wave

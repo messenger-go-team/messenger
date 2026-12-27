@@ -2612,7 +2612,14 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
     def test_late_event_stop_receipt_after_slow_early_start_reply_is_recovered(self):
         self.assert_independent_start_waves(lost_start_reply=False, pending_receipt=True)
 
-    def assert_independent_start_waves(self, *, lost_start_reply, pending_receipt=False):
+    def test_late_stop_return_after_one_local_coordinator_start_failure(self):
+        self.assert_independent_start_waves(lost_start_reply=False, coordinator_failures=1)
+
+    def test_late_stop_return_after_two_local_coordinator_start_failures(self):
+        self.assert_independent_start_waves(lost_start_reply=False, coordinator_failures=2)
+
+    def assert_independent_start_waves(self, *, lost_start_reply, pending_receipt=False,
+                                       coordinator_failures=0):
         import queue
 
         from test_docker_stop_authority import Client, Engine, EXEC_ID
@@ -2632,6 +2639,18 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         receipt_lock = threading.Lock()
         stops, starts, replies, admissions, stop_receipts = [], [], [], [], []
         stop_done, fsync = Evidence.stop_done, os.fsync
+        thread_start = threading.Thread.start
+        coordinator_attempts, rejected_coordinators = [], []
+
+        def start_coordinator(thread):
+            name = getattr(thread._target, "__qualname__", "")
+            if name in {"RecoveryStartWaves._launch_worker.<locals>.run",
+                        "RecoveryStartWaves._prepare_worker.<locals>.run"}:
+                coordinator_attempts.append(thread)
+                if len(rejected_coordinators) < coordinator_failures:
+                    rejected_coordinators.append(thread)
+                    raise RuntimeError("positively local transient coordinator startup failure")
+            return thread_start(thread)
 
         def record_stop(bank, proof):
             stop_done(bank, proof)
@@ -2742,6 +2761,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             fixture.start = docker.start
             try:
                 with (patch.object(Evidence, "stop_done", record_stop),
+                      patch.object(threading.Thread, "start", start_coordinator),
                       patch("recovery_evidence.os.fsync", side_effect=blocked_fsync),
                       self.assertRaises(CaptureError) as abandoned):
                     self.capture()
@@ -2752,6 +2772,8 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 engine.shutdown()
                 server.join(1)
 
+        self.assertEqual(len(rejected_coordinators), coordinator_failures)
+        self.assertGreater(len(coordinator_attempts), coordinator_failures)
         self.assertCountEqual(stops, targets)
         self.assertCountEqual([target for target, _ in starts], targets)
         self.assertCountEqual(admissions, [(target, "settled", "unknown") for target in targets])
@@ -2803,6 +2825,181 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 self.assertFalse(self.plan.staging_dir.exists())
                 reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
 
+    def coordinator_lock_fds(self):
+        found = []
+        for fd in os.listdir("/proc/self/fd"):
+            try:
+                if os.readlink(f"/proc/self/fd/{fd}") == str(self.plan.shared_lock):
+                    found.append(fd)
+            except FileNotFoundError:
+                pass  # the descriptor used to list /proc/self/fd
+        return found
+
+    def assert_coordinator_reserve_released(self, threads):
+        for thread in threads:
+            if thread.ident is not None:
+                thread.join(2)
+                self.assertFalse(thread.is_alive(), "unused or failed reserve worker leaked")
+        self.assertFalse(self.coordinator_lock_fds())
+        with shared_lock(self.plan.shared_lock):
+            pass  # no unused duplicate retains the maintenance lease
+
+    def test_start_coordinator_reserve_is_prearmed_and_released_on_complete_capture(self):
+        start = threading.Thread.start
+        stop = self.wh.stop
+        coordinators = []
+
+        def track(thread):
+            if getattr(thread._target, "__qualname__", "") == "RecoveryStartWaves._prepare_worker.<locals>.run":
+                coordinators.append(thread)
+            start(thread)
+
+        def stop_with_reserve(*args):
+            self.assertEqual(len(coordinators), 4, "every coordinator must be prearmed before STOP")
+            self.assertTrue(all(thread.is_alive() for thread in coordinators))
+            self.assertEqual(len(self.coordinator_lock_fds()), 5)  # owner + four unused slots
+            self.assertFalse(self.wh.start_calls)
+            return stop(*args)
+
+        with (patch.object(threading.Thread, "start", track),
+              patch.object(self.wh, "stop", side_effect=stop_with_reserve)):
+            self.capture()
+        self.assertEqual(self.phase(), "confirmed")
+        self.assertEqual(len(coordinators), 4, "no recovery-time coordinator creation")
+        self.assertEqual(self.wh.start_calls, [set(self.wh.original)])
+        self.assert_coordinator_reserve_released(coordinators)
+
+    def test_start_coordinator_reserve_persistent_failure_refuses_before_stop(self):
+        self.assert_failed_coordinator_reserve(partial_start=False)
+
+    def test_start_coordinator_reserve_partial_start_failure_releases_every_idle_slot(self):
+        self.assert_failed_coordinator_reserve(partial_start=True)
+
+    def assert_failed_coordinator_reserve(self, *, partial_start):
+        start = threading.Thread.start
+        coordinators = []
+        def fail(thread):
+            if getattr(thread._target, "__qualname__", "") != "RecoveryStartWaves._prepare_worker.<locals>.run":
+                return start(thread)
+            coordinators.append(thread)
+            if partial_start:
+                # Two real successes, then four failures *after* actual
+                # startup. None of the rejected threads may touch Docker
+                # or a recycled duplicate FD, and both idle successes must
+                # also be canceled when the reserve cannot be completed.
+                start(thread)
+                if len(coordinators) <= 2:
+                    return
+            raise RuntimeError("local coordinator capacity unavailable")
+
+        with (patch.object(threading.Thread, "start", fail),
+              self.assertRaisesRegex(CaptureRuntimeError, "START coordinator reserve unavailable before STOP")):
+            self.capture()
+        self.assertEqual(len(coordinators), 6, "bounded four-slot reserve with two retry attempts")
+        self.assertNotIn("stop", self.wh.events)
+        self.assertNotIn("capture", self.wh.events)
+        self.assertNotIn("open-pg-gate", self.wh.events)
+        self.assertFalse(self.wh.start_calls)
+        self.assertFalse(self.wh.stopped)
+        self.assertFalse(self.plan.staging_dir.exists())
+        self.assertEqual(list(self.state.iterdir()), [])
+        self.assert_coordinator_reserve_released(coordinators)
+
+    def test_start_coordinator_reserve_released_after_preflight_exception(self):
+        start = threading.Thread.start
+        coordinators = []
+
+        def track(thread):
+            if getattr(thread._target, "__qualname__", "") == "RecoveryStartWaves._prepare_worker.<locals>.run":
+                coordinators.append(thread)
+            start(thread)
+
+        with (patch.object(threading.Thread, "start", track),
+              patch.object(self.wh, "arm_stops", side_effect=CaptureRuntimeError("test preflight fault")),
+              self.assertRaisesRegex(CaptureRuntimeError, "test preflight fault")):
+            self.capture()
+        self.assertEqual(len(coordinators), 4)
+        self.assertNotIn("stop", self.wh.events)
+        self.assertFalse(self.plan.staging_dir.exists())
+        self.assertEqual(list(self.state.iterdir()), [])
+        self.assert_coordinator_reserve_released(coordinators)
+
+    def test_start_coordinator_reserve_released_when_source_disconnects_before_stop(self):
+        start = threading.Thread.start
+        coordinators = []
+        peer, requester = socket.socketpair()
+        with peer, requester:
+            def track(thread):
+                if getattr(thread._target, "__qualname__", "") == "RecoveryStartWaves._prepare_worker.<locals>.run":
+                    coordinators.append(thread)
+                start(thread)
+                if len(coordinators) == 4:
+                    requester.close()
+
+            with (patch.object(threading.Thread, "start", track),
+                  self.assertRaisesRegex(CaptureRuntimeError, "source disconnected while reserving recovery capacity")):
+                self.capture(peer=peer)
+        self.assertEqual(len(coordinators), 4)
+        self.assertNotIn("stop", self.wh.events)
+        self.assertNotIn("open-pg-gate", self.wh.events)
+        self.assertFalse(self.plan.staging_dir.exists())
+        self.assertEqual(list(self.state.iterdir()), [])
+        self.assert_coordinator_reserve_released(coordinators)
+
+    def test_start_coordinator_reserve_preflight_expiry_cancels_all_slots(self):
+        from runtime_capture import RecoveryStartWaves
+
+        start = threading.Thread.start
+        real_clock = time.monotonic_ns
+        coordinators = []
+
+        def track(thread):
+            if getattr(thread._target, "__qualname__", "") == "RecoveryStartWaves._prepare_worker.<locals>.run":
+                coordinators.append(thread)
+            start(thread)
+
+        def clock():
+            return real_clock() + (10 * NS if len(coordinators) == 4 else 0)
+
+        with shared_lock(self.plan.shared_lock) as fd:
+            evidence = Evidence(self.state, IDENTIFIER, owner_lock_fd=fd)
+            waves = RecoveryStartWaves(self.wh, self.plan.project, None, set(), evidence)
+            with (patch.object(threading.Thread, "start", track),
+                  patch("runtime_capture.time.monotonic_ns", side_effect=clock)):
+                self.assertFalse(waves.prepare(4, real_clock() + 5 * NS))
+            self.assertFalse(waves.active())
+            self.assertEqual(waves.spares, [])
+            self.assertEqual(len(self.coordinator_lock_fds()), 1)
+        self.assertEqual(len(coordinators), 4)
+        self.assertFalse(self.wh.start_calls)
+        self.assert_coordinator_reserve_released(coordinators)
+
+    def test_start_coordinator_four_distinct_slots_do_not_dispatch_duplicate(self):
+        from runtime_capture import RecoveryStartWaves
+
+        fixture = self.wh
+        rows = tuple(row for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        targets = tuple(row.id for row in rows)
+        fixture.stopped.update(targets)
+        attempted = set()
+        with shared_lock(self.plan.shared_lock) as fd:
+            evidence = Evidence(self.state, IDENTIFIER, owner_lock_fd=fd)
+            evidence.reserve(targets)
+            waves = RecoveryStartWaves(fixture, self.plan.project, time.monotonic_ns() + 3 * NS,
+                                       attempted, evidence)
+            self.assertTrue(waves.prepare(4, waves.deadline))
+            self.assertFalse(waves.active())  # unused slots are not in-flight work
+            for row in rows:
+                waves.launch((row,))
+                waves.launch((row,))
+            self.assertTrue(waves.finish())
+            self.assertEqual(len(waves.workers), 4)
+            self.assertFalse(waves.active())
+        self.assertEqual(attempted, set(targets))
+        self.assertCountEqual(fixture.start_calls, [{target} for target in targets])
+        self.assertFalse(fixture.stopped)
+        self.assert_coordinator_reserve_released([thread for thread, *_ in waves.workers])
+
     def test_start_wave_failed_thread_launch_cannot_dispatch_twice(self):
         from runtime_capture import RecoveryStartWaves
 
@@ -2826,6 +3023,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             waves = RecoveryStartWaves(fixture, self.plan.project, time.monotonic_ns() + 3 * NS,
                                        attempted, evidence)
             with patch.object(threading.Thread, "start", start_then_raise):
+                self.assertTrue(waves.prepare(1, waves.deadline))
                 waves.launch((target,))
                 waves.launch((target,))  # duplicate grant is not new authority
                 self.assertTrue(waves.finish())
@@ -2862,6 +3060,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 evidence.reserve(targets)
                 waves = RecoveryStartWaves(fixture, self.plan.project, time.monotonic_ns() + 600_000_000,
                                            attempted, evidence)
+                self.assertTrue(waves.prepare(1, waves.deadline))
                 waves.launch((target,))
                 self.assertTrue(entered.wait(.5))
                 self.assertFalse(waves.finish())
