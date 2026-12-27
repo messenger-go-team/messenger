@@ -133,6 +133,23 @@ for (const target of ['message', 'photo caption']) {
       await expect(field).toHaveValue('')
     })
 
+    await test.step('keep a fitting IME commit after Chromium folds CRLF into one space', async () => {
+      const committed = 'x'.repeat(4094) + ' 🚀'
+      for (const candidate of ['x'.repeat(4094) + '\r\n🚀', 'x'.repeat(4094) + '\n🚀']) {
+        await expect(field).toHaveValue('')
+        await field.click()
+        await compose('a')
+        await page.keyboard.insertText(candidate)
+        await expect(field).toHaveValue(committed)
+        await field.press('ControlOrMeta+z')
+        await expect(field).toHaveValue('')
+        await field.press('ControlOrMeta+Shift+z')
+        await expect(field).toHaveValue(committed)
+        await field.press('ControlOrMeta+z')
+        await expect(field).toHaveValue('')
+      }
+    })
+
     await placeCaret(field)
     await field.press('X')
     await expect(field).toHaveValue(full)

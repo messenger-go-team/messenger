@@ -117,7 +117,7 @@ export function useCodePointLimit(
       const capComposition = (event: Event) => {
         const start = origin.current
         if (!start) return
-        const data = event instanceof CompositionEvent ? event.data : ''
+        const data = singleLineInsertion(event instanceof CompositionEvent ? event.data : '')
         const next = start.value.slice(0, start.start) + data + start.value.slice(start.end)
         const accepted = limitTextEdit(start.value, next, max)
         // Use the current candidate, not the previous preedit. Composition can
