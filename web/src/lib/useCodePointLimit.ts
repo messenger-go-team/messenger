@@ -114,6 +114,19 @@ export function useCodePointLimit(
         } else if (accepted !== next) clipNextInsertion(input, accepted.length)
         if (event.inputType === 'insertFromDrop') forgetDropSelection()
       }
+      const drop = (event: DragEvent) => {
+        const text = event.dataTransfer?.getData('text/plain')
+        if (!text) return
+        const range = selectionBeforeDrop ?? selection(input, false)
+        const next =
+          input.value.slice(0, range.start) +
+          singleLineInsertion(text) +
+          input.value.slice(range.end)
+        if (next.length <= max) return
+        // Cancel the drop itself. Preventing only beforeinput still lets a move
+        // delete the selected text in the source field.
+        if (limitTextEdit(input.value, next, max) === null) event.preventDefault()
+      }
       const capComposition = (event: Event) => {
         const start = origin.current
         if (!start) return
@@ -128,12 +141,14 @@ export function useCodePointLimit(
       input.addEventListener('beforeinput', beforeInput)
       input.addEventListener('compositionupdate', capComposition)
       input.addEventListener('dragenter', rememberDropSelection)
+      input.addEventListener('drop', drop)
       // External drags fire dragend on the source, not on this field.
       document.addEventListener('dragend', forgetDropSelection)
       return () => {
         input.removeEventListener('beforeinput', beforeInput)
         input.removeEventListener('compositionupdate', capComposition)
         input.removeEventListener('dragenter', rememberDropSelection)
+        input.removeEventListener('drop', drop)
         document.removeEventListener('dragend', forgetDropSelection)
         before.current = null
         origin.current = null

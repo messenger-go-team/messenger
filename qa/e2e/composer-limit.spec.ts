@@ -42,6 +42,18 @@ async function drop(field: Locator, text: string) {
   await page.locator('#qa-drop-src').dragTo(field)
 }
 
+async function dragSelectedText(source: Locator, target: Locator) {
+  const page = source.page()
+  const from = await source.boundingBox()
+  const to = await target.boundingBox()
+  if (!from || !to) throw new Error('missing drag box')
+  await page.mouse.move(from.x + 16, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(300)
+  await page.mouse.move(to.x + 40, to.y + to.height / 2, { steps: 15 })
+  await page.mouse.up()
+}
+
 async function cancelDragOver(field: Locator) {
   const page = field.page()
   await page.evaluate(() => {
@@ -181,6 +193,36 @@ for (const target of ['message', 'photo caption']) {
         await expect(field).toHaveValue('')
         await field.press('ControlOrMeta+Shift+z')
         await expect(field).toHaveValue(text)
+      }
+    })
+
+    await test.step('a rejected drop keeps the source field text', async () => {
+      const sourceText = 'hello world'
+      let source = page.getByRole('textbox', { name: 'Поиск по сообщениям', exact: true })
+      if (target === 'message') {
+        await chat.getByRole('button', { name: 'Поиск по сообщениям', exact: true }).click()
+      } else {
+        await page.evaluate((value) => {
+          document.getElementById('qa-drag-source')?.remove()
+          const input = document.createElement('input')
+          input.id = 'qa-drag-source'
+          input.value = value
+          input.style.cssText = 'position:fixed;top:8px;left:8px;z-index:9999;width:160px'
+          document.body.appendChild(input)
+        }, sourceText)
+        source = page.locator('#qa-drag-source')
+      }
+      await source.fill(sourceText)
+      await source.click()
+      await source.evaluate((input: HTMLInputElement) => input.setSelectionRange(0, 5))
+      await placeCaret(field)
+      await dragSelectedText(source, field)
+      await expect(field).toHaveValue(full)
+      await expect(source).toHaveValue(sourceText)
+      if (target === 'message') {
+        await page.getByTestId('chat-search-panel').getByRole('button', { name: 'Закрыть поиск' }).click()
+      } else {
+        await page.evaluate(() => document.getElementById('qa-drag-source')?.remove())
       }
     })
 
