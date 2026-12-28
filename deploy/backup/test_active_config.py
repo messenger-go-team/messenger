@@ -4,8 +4,10 @@ import json
 import os
 from pathlib import Path
 import socket
+import subprocess
 import tempfile
 import time
+import shutil
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -207,6 +209,54 @@ class TestEffectiveConfig(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.deadline = time.monotonic_ns() + 20 * ac.NS
+
+    def test_compose_uses_an_empty_config_in_the_same_clean_environment(self):
+        clean = self.root / "docker-cli"
+        clean.mkdir()
+        # Real subprocess: the fixture rejects the old /dev/null value and
+        # can never access the operator's Docker daemon.
+        docker = self.root / "docker"
+        docker.write_text(
+            "#!/usr/bin/python3\nimport os, sys\n"
+            f"assert os.environ == {ac.ENV | {'DOCKER_CONFIG': str(clean)}!r}\n"
+            "assert sys.argv[1:] == ['--host', 'unix:///not-connected', 'compose', 'version', '--short']\n"
+            "print('2.40.3')\n"
+        )
+        docker.chmod(0o700)
+        argv = (str(docker), "--host", "unix:///not-connected", "compose", "version", "--short")
+        with patch.object(ac, "DOCKER_CLI_CONFIG", clean), patch.object(ac, "protected") as protected:
+            self.assertEqual(ac.subprocess_read(argv, self.deadline), b"2.40.3\n")
+            protected.assert_called_once_with(clean, owners={0}, directory=True)
+            (clean / "config.json").touch()
+            with patch.object(ac.subprocess, "Popen") as process:
+                with self.assertRaisesRegex(ac.ConfigError, "must be empty"):
+                    ac.subprocess_read(argv, self.deadline)
+                process.assert_not_called()
+
+    def test_compose_rejects_untrusted_config_path_before_cli(self):
+        clean = self.root / "docker-cli"
+        clean.symlink_to(self.root, target_is_directory=True)
+        argv = ("docker", "--host", "unix:///not-connected", "compose", "version", "--short")
+        with patch.object(ac, "DOCKER_CLI_CONFIG", clean), patch.object(ac.subprocess, "Popen") as process:
+            with self.assertRaisesRegex(ac.ConfigError, "ownership or mode"):
+                ac.subprocess_read(argv, self.deadline)
+            process.assert_not_called()
+
+    def test_real_system_compose_plugin_runs_from_the_clean_environment(self):
+        docker = os.getenv("TIDING_TEST_DOCKER_CLI") or shutil.which("docker")
+        if not docker:
+            self.skipTest("Docker CLI unavailable")
+        clean = self.root / "docker-cli"
+        clean.mkdir()
+        argv = (docker, "--host", "unix:///not-connected", "compose", "version", "--short")
+        discovery = subprocess.run(argv, env=ac.ENV | {"DOCKER_CONFIG": str(clean)}, cwd="/",
+                                   capture_output=True, timeout=5, check=False)
+        if os.getenv("TIDING_TEST_DOCKER_CLI") is None and discovery.returncode:
+            self.skipTest("system Compose plugin unavailable")
+        self.assertEqual(discovery.returncode, 0)
+        # Production directory trust and denial are verified separately.
+        with patch.object(ac, "DOCKER_CLI_CONFIG", clean), patch.object(ac, "protected"):
+            self.assertRegex(ac.subprocess_read(argv, self.deadline).decode().strip(), ac.VERSION)
 
     def test_running_compose_labels_select_ordered_overrides_and_own_model_hash(self):
         fx = ComposeFixture(self.root)

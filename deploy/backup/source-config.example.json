@@ -3,6 +3,7 @@
   "uid": 1001,
   "machine_id": "00000000000000000000000000000000",
   "runtime_dir": "/var/lib/tiding-backup/source",
+  "capture_luks_uuid": "REPLACE_WITH_APPROVED_LUKS2_UUID",
   "capture_socket": "/run/tiding-backup/capture.sock",
   "project": "messenger-production",
   "database": "messenger_production",

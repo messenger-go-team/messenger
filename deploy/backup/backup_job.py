@@ -22,7 +22,7 @@ import secrets
 import shutil
 import stat
 from tempfile import TemporaryDirectory
-from typing import Callable, Literal, Protocol
+from typing import BinaryIO, Callable, ContextManager, Literal, Protocol
 
 
 PENDING_FILE = "backup-pending.json"
@@ -77,8 +77,8 @@ class JobHooks:
     capture: Callable[[], Pair]
     metadata: Callable[[Pair], dict]
     verify_release: Callable[[str, str], bool]
-    build: Callable[[Path, Path, Path, Path], dict]
-    encrypt: Callable[[Path, Path, str], Sealed]
+    prepare: Callable[[Path, Path, Path], ContextManager[Callable[[BinaryIO], dict]]]
+    encrypt: Callable[[Callable[[BinaryIO], None], Path, str], Sealed]
     reopen: Callable[[Path, str, int, str], Sealed]
     transmit: Callable[[Sealed], bytes]
     publish_usable: Callable[..., bool]
@@ -286,15 +286,19 @@ def _package_capture(paths, hooks, pair, *, after, pre_migration):
     with TemporaryDirectory(prefix="backup-job-", dir=paths.staging) as stage:
         root = Path(stage)
         metadata_path = root / "metadata.json"
-        bundle_path = root / "bundle.tar"
         fd = os.open(metadata_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as file:
             json.dump(data, file, ensure_ascii=False, allow_nan=False)
-        built = hooks.build(metadata_path, pair.dump, pair.attachments, bundle_path)
-        require(type(built) is dict and built.get("backup_id") == pair.backup_id
-                and built.get("snapshot_at") == pair.snapshot_at
-                and built.get("release") == release, "packaged manifest does not match capture metadata")
-        ciphertext = hooks.encrypt(bundle_path, paths.outbox, pair.backup_id)
+        with hooks.prepare(metadata_path, pair.dump, pair.attachments) as build:
+            def write(target):
+                built = build(target)
+                require(type(built) is dict and built.get("backup_id") == pair.backup_id
+                        and built.get("snapshot_at") == pair.snapshot_at
+                        and built.get("release") == release, "packaged manifest does not match capture metadata")
+
+            # The encryptor must finish this callback before publishing the
+            # ciphertext. A failed manifest check leaves only an unlinked part.
+            ciphertext = hooks.encrypt(write, paths.outbox, pair.backup_id)
     item = validate_pending(Pending(pair.backup_id, pair.snapshot_at, ciphertext.size_bytes,
                                     ciphertext.sha256, release_id, manifest, pre_migration=pre_migration))
     verify_sealed(item, output_path(paths.outbox, item.backup_id), ciphertext)
