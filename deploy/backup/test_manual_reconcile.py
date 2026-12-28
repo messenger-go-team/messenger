@@ -1872,6 +1872,7 @@ else:
 ''', encoding="utf-8")
         binary.chmod(0o700)
         cfg = json.loads(fixture.read_text())
+        cfg.pop("capture_luks_uuid")  # production-only storage pin
         cfg.update({
             "uid": os.geteuid(), "machine_id": Path("/etc/machine-id").read_text().strip(),
             "runtime_dir": str(root), "capture_socket": str(root / "capture.sock"),

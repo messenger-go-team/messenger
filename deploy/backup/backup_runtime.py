@@ -24,7 +24,7 @@ import subprocess
 import sys
 import time
 
-from capture_staging import BEGIN, END, MAX_FRAME, TYPES, StageWriter
+from capture_staging import BEGIN, END, MAX_FRAME, TYPES, StageWriter, require_luks_uuid
 from backup_job import JobHooks, JobPaths, run_job, utc_now
 from capture_coordinator import CaptureError, CapturePlan, private_directory, reject_unresolved_journals, shared_lock, valid_backup_id
 import freshness
@@ -260,7 +260,10 @@ def load_source(path, *, lab, allow_unenrolled=False):
         "archive_timeout_seconds", "transfer_timeout_seconds", "control_timeout_seconds", "availability_seconds",
         "restart_reserve_seconds", "stop_grace_seconds", "retry_max_age_seconds", "maintenance_policy",
     )
-    exact(cfg, fields + (("config_files",) if lab else ()), "source configuration fields differ from the documented schema")
+    exact(cfg, fields + (("config_files",) if lab else ("capture_luks_uuid",)),
+          "source configuration fields differ from the documented schema")
+    if not lab:
+        require_luks_uuid(cfg["capture_luks_uuid"])
     require(type(cfg["version"]) is int and cfg["version"] == PROTOCOL and type(cfg["uid"]) is int
             and cfg["uid"] == uid and cfg["machine_id"] ==
             Path("/etc/machine-id").read_text(encoding="ascii").strip(), "source identity pin differs")
@@ -410,7 +413,8 @@ def relay_capture(peer, source, recovery_path):
                 if packet[:1] == BEGIN:
                     require(writer is None, "duplicate capture stage declaration")
                     writer = StageWriter(source.paths.captures, packet[1:].decode("ascii"),
-                                         source.cfg["max_capture_bytes"], fault, protected=not source.lab)
+                                         source.cfg["max_capture_bytes"], fault,
+                                         protected_uuid=None if source.lab else source.cfg["capture_luks_uuid"])
                 elif packet[:1] in TYPES:
                     require(writer is not None, "capture data arrived without pinned stage")
                     writer.data(packet)
@@ -459,7 +463,8 @@ def handle(peer, source):
             source.docker, plan, source.local_metadata, source.cfg["images"],
             min_free=source.cfg["reserve_free_bytes"], grace=source.cfg["stop_grace_seconds"],
             peer=peer, fault=req["fault"], restore_tool=source.restore_tool, stage_remote=True,
-            job_paths=source.paths.job, attempts_dir=source.paths.attempts, protected_stage=not source.lab,
+            job_paths=source.paths.job, attempts_dir=source.paths.attempts,
+            protected_stage_uuid=None if source.lab else source.cfg["capture_luks_uuid"],
             preflight_release=lambda: source.verify_release(source.release["id"], source.release["manifest_sha256"]),
             deadline_notice=lambda: source.mirror_attempt("failed", started_at, utc_now()),
         )

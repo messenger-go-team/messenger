@@ -37,6 +37,7 @@ from runtime_capture import (
 
 
 IDENTIFIER = "20261221T140000Z-0123456789abcdef"
+CAPTURE_UUID = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 BOOT = "12345678-0000-0000-0000-123456789abc"
 APP = "b" * 40
 IMAGE = "sha256:" + "f" * 64
@@ -258,7 +259,7 @@ class TestStandaloneCapture(unittest.TestCase):
         self.assertEqual((bounded.returncode, bounded.stderr), (79, SETTLED))
 
     def test_journal_inode_floor_before_stop_even_with_room_for_capture(self):
-        def stats(path):
+        def stats(path, *, protected_uuid=None):
             return 1, SimpleNamespace(f_bavail=100_000, f_frsize=4096,
                                       f_favail=JOURNAL_MIN_INODES - 1 if path == self.state else 10_000)
 
@@ -273,7 +274,7 @@ class TestStandaloneCapture(unittest.TestCase):
         available = {self.snap: CAPTURE_MIN_INODES, self.state: JOURNAL_MIN_INODES}
         devices = {self.snap: 1, self.state: 2}
 
-        def stats(path):
+        def stats(path, *, protected_uuid=None):
             return devices[path], SimpleNamespace(f_bavail=100_000, f_frsize=4096, f_favail=available[path])
 
         with patch("runtime_capture.filesystem_space", side_effect=stats):
@@ -299,7 +300,7 @@ class TestStandaloneCapture(unittest.TestCase):
         mb = 1024 * 1024
         self.wh.max_capture_bytes = 16 * mb
 
-        def stats(path):
+        def stats(path, *, protected_uuid=None):
             capture = path == self.snap
             return int(capture), SimpleNamespace(f_bavail=(256 if capture else 3) * mb,
                                                  f_frsize=1, f_favail=100_000)
@@ -335,7 +336,7 @@ class TestStandaloneCapture(unittest.TestCase):
                     for device in set(layout)
                 }
 
-                def stats(path):
+                def stats(path, *, protected_uuid=None):
                     device = devices[path]
                     size, inodes = available[device]
                     return device, SimpleNamespace(f_bavail=size, f_frsize=1, f_favail=inodes)
@@ -3840,7 +3841,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         self.assertEqual("capturing", self.phase())
         self.assertNotIn("start", self.wh.events)
 
-    def assert_terminal_stage_mount_guard(self, *, protected):
+    def assert_terminal_stage_mount_guard(self, *, protected, configure_storage=lambda _job: None):
         from backup_runtime import handle, read_packet, send_packet
         from unittest.mock import Mock
 
@@ -3861,27 +3862,42 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         attempts = self.root / "freshness"
         for path in (*vars(job).values(), attempts):
             path.mkdir(mode=0o700)
+        restore = self.root / "pg_restore-version"
+        restore.write_text("#!/bin/sh\nprintf '%s\\n' 'pg_restore (PostgreSQL) 18.7'\n")
+        restore.chmod(0o700)
         source = SimpleNamespace(
-            lab=False, docker=self.wh, plan=lambda _id: self.plan, restore_tool=Path("/bin/false"),
-            local_metadata=Mock(), verify_release=Mock(return_value=False), mirror_attempt=Mock(),
+            lab=False, docker=self.wh, plan=lambda _id: self.plan, restore_tool=restore,
+            local_metadata=lambda *_: ({"app_sha": APP}, self.expected_schemas),
+            verify_release=Mock(return_value=True), mirror_attempt=Mock(),
             cfg={"images": {name: IMAGE for name in INVENTORY},
-                 "reserve_free_bytes": 1, "stop_grace_seconds": 1},
+                 "reserve_free_bytes": 1, "stop_grace_seconds": 1, "capture_luks_uuid": CAPTURE_UUID},
             paths=SimpleNamespace(captures=self.snap, job=job, attempts=attempts),
             release={"id": "test-stage", "manifest_sha256": "a" * 64},
         )
+        configure_storage(job)
         client, owner = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         with client, owner:
             send_packet(client, {"version": 1, "operation": "capture", "fault": None,
                                  "started_at": "2026-12-21T14:00:00Z"})
-            self.assertFalse(handle(owner, source))
-            self.assertEqual(read_packet(client), {"ok": False})
-        self.assertEqual(self.wh.events, [])
-        self.assertFalse(self.plan.staging_dir.exists())
-        source.mirror_attempt.assert_called_once()
+            result = handle(owner, source)
+            response = read_packet(client)
         if protected:
+            self.assertTrue(result, response)
+            self.assertTrue(response["ok"])
             self.assertFalse(old_stage.exists())
             source.verify_release.assert_called_once_with("test-stage", "a" * 64)
+            source.mirror_attempt.assert_not_called()
+            self.assertEqual(self.wh.events.count("stop"), 1)
+            self.assertEqual(self.wh.start_calls, [set(self.wh.original)])
+            self.assertEqual(len(self.wh.original), 4)
+            self.assertEqual(self.wh.events.count("all-four-ready"), 2)
+            self.assertEqual(self.phase(), "confirmed")
         else:
+            self.assertFalse(result, response)
+            self.assertEqual(response, {"ok": False})
+            self.assertEqual(self.wh.events, [])
+            self.assertFalse(self.plan.staging_dir.exists())
+            source.mirror_attempt.assert_called_once()
             source.verify_release.assert_not_called()
             self.assertEqual({path.name: path.read_bytes() for path in old_stage.iterdir()}, payloads)
             self.assertTrue(all(path.stat().st_mode & 0o777 == 0o600 for path in old_stage.iterdir()))
@@ -3897,27 +3913,65 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         self.plan = replace(self.plan, staging_dir=self.snap / IDENTIFIER)
         self.assert_terminal_stage_mount_guard(protected=False)
 
+    def fixture_luks_device(self, value):
+        devices = self.root / "device-fixture"
+        device = self.snap.stat().st_dev
+        uuid = devices / f"{os.major(device)}:{os.minor(device)}" / "dm" / "uuid"
+        uuid.parent.mkdir(parents=True)
+        uuid.write_text("CRYPT-LUKS2-" + value.replace("-", "") + "-synthetic-stage\n")
+        return patch("capture_staging.BLOCK_DEVICES", devices)
+
+    def test_unapproved_luks_volume_preserves_terminal_stage_before_any_prune(self):
+        with self.fixture_luks_device("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"):
+            self.assert_terminal_stage_mount_guard(protected=False)
+
     def test_protected_mount_allows_terminal_stage_prune_under_maintenance_lock(self):
         from capture_staging import require_protected_storage
 
         # Only the device identity is simulated. The actual handle, lock,
         # socket and filesystem cleanup are all exercised by the fixture.
-        devices = self.root / "device-fixture"
-        device = self.snap.stat().st_dev
-        uuid = devices / f"{os.major(device)}:{os.minor(device)}" / "dm" / "uuid"
-        uuid.parent.mkdir(parents=True)
-        uuid.write_text("CRYPT-LUKS2-" + "f" * 32 + "-synthetic-stage\n")
-
-        def verify(directory):
+        def verify(directory, expected_uuid):
             with self.assertRaisesRegex(CaptureError, "conflicts"):
                 with shared_lock(self.plan.shared_lock):
                     self.fail("another maintenance owner entered")
-            require_protected_storage(directory)
+            require_protected_storage(directory, expected_uuid)
 
-        with (patch("capture_staging.BLOCK_DEVICES", devices),
+        with (self.fixture_luks_device(CAPTURE_UUID),
               patch("runtime_capture.require_protected_storage", side_effect=verify) as guard):
             self.assert_terminal_stage_mount_guard(protected=True)
-            guard.assert_called_once()
+            self.assertEqual(guard.call_count, 2)
+
+    def test_readonly_same_device_outbox_refuses_before_cleanup_and_stop(self):
+        real_statvfs = os.fstatvfs
+
+        def configure(job):
+            self.assertEqual(job.outbox.stat().st_dev, self.state.stat().st_dev)
+            outbox = job.outbox.stat().st_ino
+
+            def statvfs(fd):
+                stats = real_statvfs(fd)
+                if os.fstat(fd).st_ino == outbox:
+                    fields = list(stats)
+                    fields[8] |= os.ST_RDONLY
+                    return os.statvfs_result(fields)
+                return stats
+
+            mocked = patch("runtime_capture.os.fstatvfs", side_effect=statvfs)
+            mocked.start()
+            self.addCleanup(mocked.stop)
+
+        with self.fixture_luks_device(CAPTURE_UUID):
+            self.assert_terminal_stage_mount_guard(protected=False, configure_storage=configure)
+
+    @unittest.skipIf(os.geteuid() == 0, "source requires a dedicated non-root user")
+    def test_nonwritable_outbox_refuses_before_cleanup_and_stop(self):
+        def configure(job):
+            job.outbox.chmod(0o500)
+            self.addCleanup(job.outbox.chmod, 0o700)
+            self.assertFalse(os.access(job.outbox, os.W_OK))
+
+        with self.fixture_luks_device(CAPTURE_UUID):
+            self.assert_terminal_stage_mount_guard(protected=False, configure_storage=configure)
 
     def test_empty_orphan_stage_does_not_block_next_backup(self):
         self.plan.staging_dir.mkdir(mode=0o700)
