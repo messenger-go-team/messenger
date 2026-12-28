@@ -74,9 +74,12 @@
   в очищенном окружении `PATH=/usr/bin:/bin LC_ALL=C LANG=C DOCKER_CONFIG=/etc/tiding-backup/docker-cli`
   штатным Docker CLI, из-под source UID. Compose должен быть системным
   плагином; версия должна совпасть с метками работающих контейнеров.
-- **Обновление и ручное восстановление.** Устанавливать весь комплект
-  Python-модулей и unit-файлов источника из `deploy/backup` одним согласованным
-  комплектом одной ревизии. Подготовить все файлы до переключения; оно
+- **Обновление и ручное восстановление.** Устанавливать
+  `backup_runtime.py`, `capture_coordinator.py`, `runtime_capture.py`, `docker_stop_authority.py`,
+  `postgres_reader.py`, `archive_reader.py`, `manual_reconcile.py`, `recovery_evidence.py`,
+  `active_config.py`, `backup_job.py`, `capture_staging.py`, `source_bundle.py` и `source_delivery.py`
+  одним согласованным комплектом одной ревизии. Остальные модули и
+  unit-файлы источника также брать из этой же ревизии. Подготовить все файлы до переключения; оно
   выполняется при приостановленном таймере, без активной/незавершённой
   попытки, под общей блокировкой `lock` на всё время замены. Не запускать
   промежуточную смесь версий: в частности, новый код использует
