@@ -24,7 +24,7 @@ import subprocess
 import sys
 import time
 
-from capture_staging import BEGIN, END, MAX_FRAME, TYPES, StageWriter
+from capture_staging import BEGIN, END, MAX_FRAME, TYPES, StageWriter, require_protected_storage
 from backup_job import JobHooks, JobPaths, run_job, utc_now
 from capture_coordinator import CaptureError, CapturePlan, private_directory, reject_unresolved_journals, shared_lock, valid_backup_id
 import freshness
@@ -34,8 +34,8 @@ from receiver_state import decode_release_manifest
 from runtime_capture import (
     CaptureRuntimeError, Docker, INVENTORY, NS, clear_recovered_stage, require, take_snapshot,
 )
-from source_bundle import build
-from source_delivery import AGE_RECIPIENT, encrypt_bundle
+from source_bundle import prepare_bundle
+from source_delivery import AGE_RECIPIENT, encrypt_stream
 from ssh_delivery import control, deliver, load_retained_ciphertext
 
 LIMIT = 32768
@@ -410,7 +410,7 @@ def relay_capture(peer, source, recovery_path):
                 if packet[:1] == BEGIN:
                     require(writer is None, "duplicate capture stage declaration")
                     writer = StageWriter(source.paths.captures, packet[1:].decode("ascii"),
-                                         source.cfg["max_capture_bytes"], fault)
+                                         source.cfg["max_capture_bytes"], fault, protected=not source.lab)
                 elif packet[:1] in TYPES:
                     require(writer is not None, "capture data arrived without pinned stage")
                     writer.data(packet)
@@ -454,11 +454,18 @@ def handle(peer, source):
         require(req["fault"] in (LAB_FAULTS if source.lab else (None,)), "lab fault not authorized")
         identifier = sender_id()
         plan = source.plan(identifier)
+
+        def preflight_release():
+            if not source.lab:
+                with private_directory(source.paths.captures) as directory:
+                    require_protected_storage(directory)
+            return source.verify_release(source.release["id"], source.release["manifest_sha256"])
+
         snapshot = take_snapshot(
             source.docker, plan, source.local_metadata, source.cfg["images"],
             min_free=source.cfg["reserve_free_bytes"], grace=source.cfg["stop_grace_seconds"],
             peer=peer, fault=req["fault"], restore_tool=source.restore_tool, stage_remote=True,
-            preflight_release=lambda: source.verify_release(source.release["id"], source.release["manifest_sha256"]),
+            preflight_release=preflight_release,
             deadline_notice=lambda: source.mirror_attempt("failed", started_at, utc_now()),
         )
         send_packet(peer, {"ok": True, **snapshot.wire()})
@@ -544,14 +551,14 @@ def run_source(source, pre_migration, fault):
         return control("tiding-backup-is-superseded-v1", fields,
                        **(source.ssh_opts | {"timeout_seconds": source.cfg["control_timeout_seconds"]}))
 
-    def seal(tar, outbox, identifier):
-        return encrypt_bundle(tar, outbox, backup_id=identifier, recipients=source.cfg["recipients"],
+    def seal(write, outbox, identifier):
+        return encrypt_stream(write, outbox, backup_id=identifier, recipients=source.cfg["recipients"],
                               max_plaintext_bytes=max_tar, max_ciphertext_bytes=max_tar + 1024 * 1024,
                               timeout_seconds=crypto_timeout, executable=str(source.age_cli))
 
     hooks = JobHooks(
         capture.request, capture.metadata, source.verify_release,
-        partial(build, pg_restore=str(source.restore_tool), validation_timeout_seconds=crypto_timeout),
+        partial(prepare_bundle, pg_restore=str(source.restore_tool), validation_timeout_seconds=crypto_timeout),
         seal,
         lambda path, identifier, size, digest: load_retained_ciphertext(
             path, backup_id=identifier, size_bytes=size, sha256=digest, max_bytes=max_tar + 1024 * 1024,

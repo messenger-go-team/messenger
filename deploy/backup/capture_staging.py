@@ -7,6 +7,7 @@ cgroup.
 """
 import os
 from pathlib import Path
+import re
 import select
 import socket
 import threading
@@ -23,6 +24,20 @@ ACK = b"Y"
 REJECT = b"N"
 TYPES = {b"P": "postgres.dump", b"A": "attachments.tar.gz"}
 BY_NAME = {name: kind for kind, name in TYPES.items()}
+LUKS2_DEVICE = re.compile(r"CRYPT-LUKS2-[0-9a-f]{32}-.+")
+BLOCK_DEVICES = Path("/sys/dev/block")
+
+
+def require_protected_storage(directory):
+    """Check the device backing the pinned directory, not just its pathname."""
+    device = os.fstat(directory).st_dev
+    identifier = BLOCK_DEVICES / f"{os.major(device)}:{os.minor(device)}" / "dm" / "uuid"
+    try:
+        uuid = identifier.read_text(encoding="ascii").strip()
+    except (OSError, UnicodeError):
+        uuid = ""
+    require(LUKS2_DEVICE.fullmatch(uuid) is not None,
+            "production plaintext staging must reside directly on an approved LUKS2 volume")
 
 
 def wait_for(sock, deadline, *, write=False):
@@ -83,7 +98,7 @@ class RemoteOutput:
 
 class StageWriter:
     """Capture@ owns the actual output writes and the final durable ACK."""
-    def __init__(self, root, identifier, cap, fault=None):
+    def __init__(self, root, identifier, cap, fault=None, *, protected=False):
         require(valid_backup_id(identifier), "invalid capture stage identity")
         self.path = Path(root) / identifier
         self.limit = cap
@@ -95,6 +110,10 @@ class StageWriter:
         self.held = False
         try:
             with private_directory(self.path) as directory:
+                if protected:
+                    # An unmounted scratch path must not silently become
+                    # ordinary disk; validate the same FD used to create files.
+                    require_protected_storage(directory)
                 for kind, name in TYPES.items():
                     if fault == "write-failure" and kind == b"P":
                         fd = os.open("/dev/full", os.O_WRONLY)

@@ -1717,6 +1717,119 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
             reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
 
+    def test_confirmed_four_stops_recover_after_1_25_second_docker_read_outage(self):
+        import queue
+
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        # Drive the normal all-stops-settled path, not overlapping late waves.
+        # The Engine fixture speaks HTTP over a private Unix socket, and
+        # start/inspect both launch a CLI subprocess. The CLI stand-in makes
+        # the ordinary errors/receipts deterministic without a shared Docker.
+        fixture = self.wh
+        targets = {row.id: row for name in ("auth", "history", "chat") for row in fixture.rows[name]}
+        endpoint = self.root / "engine.sock"
+        stops, starts, unavailable = [], [], []
+        outage = []
+        guard = threading.Lock()
+        ingress = fixture.rows["ingress"][0].id
+        state = self.state
+        project = self.plan.project
+
+        class Outage(Engine):
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                exact = self.path.split("/")[3]
+                assert exact in targets
+                with guard:
+                    if self.path.endswith("/stop?t=1"):
+                        assert exact not in fixture.stopped
+                        fixture.stopped.add(exact)
+                        stops.append(exact)
+                        if len(stops) == len(targets):
+                            outage.append(time.monotonic() + 1.25)
+                    else:
+                        assert self.path.endswith("/start") and outage and time.monotonic() >= outage[0]
+                        evidence = Evidence(state, IDENTIFIER)
+                        assert evidence.stop_state(exact) == "settled" and evidence.start_state(exact) == "unknown"
+                        fixture.stopped.remove(exact)
+                        starts.append(exact)
+                return self.reply(204)
+
+            def do_GET(self):
+                if not self.path.endswith("/json"):
+                    return super().do_GET()
+                exact = self.path.split("/")[3]
+                with guard:
+                    if outage and time.monotonic() < outage[0]:
+                        unavailable.append(exact)
+                        return self.reply(503)
+                    status = "exited" if exact in fixture.stopped else "running"
+                return self.reply(200, [exact, project, targets[exact].service, IMAGE, status, None])
+
+        cli = self.root / "fixture-docker"
+        cli.write_text("""#!/usr/bin/python3
+import http.client, json, socket, sys
+assert sys.argv[1] == "--host" and sys.argv[2].startswith("unix://")
+inspect = sys.argv[3:5] == ["container", "inspect"]
+ids = sys.argv[7:] if inspect else sys.argv[4:]
+assert (inspect or sys.argv[3] == "start") and ids
+for target in ids:
+    assert len(target) == 64
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        sock.connect(sys.argv[2][7:])
+        conn = http.client.HTTPConnection("localhost")
+        conn.sock = sock
+        conn.request("GET" if inspect else "POST",
+                     "/v1.44/containers/" + target + ("/json" if inspect else "/start"), body=b"")
+        with conn.getresponse() as response:
+            raw = response.read()
+            if response.status != (200 if inspect else 204):
+                sys.exit(1)
+            if inspect:
+                print(" ".join(json.dumps(value) for value in json.loads(raw)))
+""")
+        cli.chmod(0o700)
+        restore_tool = self.root / "pg_restore"
+        restore_tool.write_text("#!/bin/sh\necho 'pg_restore (PostgreSQL) 18.7'\n")
+        restore_tool.chmod(0o700)
+
+        with Client(str(endpoint), Outage) as engine:
+            engine.chunked_events = True
+            engine.channel = queue.Queue()
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            server.start()
+            docker = Docker(cli, endpoint, project, self.plan.database, "unused", "unused", "172.20.0.0/24", 32)
+            fixture.arm_stops, fixture.start, fixture.inspect = docker.arm_stops, docker.start, docker.inspect
+            try:
+                # The first failed read refuses the point; recovery-only
+                # repeats exact read until it is safe to start all four.
+                with self.assertRaisesRegex(DockerReadUnavailable, "pinned Docker read"):
+                    take_snapshot(
+                        fixture, self.plan, lambda _rows, _deadline: ({"app_sha": APP}, self.expected_schemas),
+                        {name: IMAGE for name in INVENTORY},
+                        min_free=1, grace=1, peer=None, preflight_release=lambda: True,
+                        deadline_notice=lambda: None, restore_tool=restore_tool,
+                    )
+            finally:
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+        self.assertGreaterEqual(len(unavailable), 2)
+        self.assertCountEqual(stops, targets.keys())
+        self.assertCountEqual(starts, targets.keys())
+        self.assertFalse(fixture.stopped)
+        evidence = Evidence(self.state, IDENTIFIER)
+        self.assertTrue(all(evidence.start_state(target) == evidence.stop_state(target) == "settled"
+                            for target in targets))
+        self.assertNotIn("capture", fixture.events)
+        self.assertEqual(self.phase(), "watchdog_restored")
+        self.assertEqual(fixture.events.count("all-four-ready"), 2)
+        self.assertFalse(self.plan.staging_dir.exists())
+
     def test_completed_lost_stop_transport_returns_safe_peers_while_events_live(self):
         self.assert_live_event_recovery_after_nonclean_stop(late_event=True, terminal_error=False)
 

@@ -1,8 +1,10 @@
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
 import fcntl
 import hashlib
+import io
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -62,7 +64,7 @@ class BackupJobTest(unittest.TestCase):
         self.lose_receipt = False
         self.acceptance_ok = True
         self.attempt_result_ok = True
-        self.hooks = JobHooks(self.capture, self.metadata, self.verify_release, self.build,
+        self.hooks = JobHooks(self.capture, self.metadata, self.verify_release, self.prepare,
                              self.encrypt, self.reopen, self.transmit, self.publish, self.superseded, self.attempt)
 
     def capture(self):
@@ -79,18 +81,26 @@ class BackupJobTest(unittest.TestCase):
         self.events.append("release")
         return self.release
 
-    def build(self, metadata_path, dump, attachments, bundle):
+    @contextmanager
+    def prepare(self, metadata_path, dump, attachments):
         self.events.append("build")
         self.assertEqual(metadata_path.stat().st_mode & 0o777, 0o600)
-        self.assertEqual(bundle.parent.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(metadata_path.parent.stat().st_mode & 0o777, 0o700)
         self.assertEqual(dump.name, "postgres.dump")
         self.assertEqual(attachments.name, "attachments.tar.gz")
-        bundle.write_bytes(b"synthetic bundle")
-        return json.loads(metadata_path.read_text())
 
-    def encrypt(self, bundle, outbox, backup_id):
+        def write(bundle):
+            self.assertEqual(list(metadata_path.parent.iterdir()), [metadata_path])
+            bundle.write(b"synthetic bundle")
+            return json.loads(metadata_path.read_text())
+
+        yield write
+
+    def encrypt(self, write, outbox, backup_id):
+        bundle = io.BytesIO()
+        write(bundle)
         self.events.append("encrypt")
-        self.assertEqual(bundle.read_bytes(), b"synthetic bundle")
+        self.assertEqual(bundle.getvalue(), b"synthetic bundle")
         path = outbox / (backup_id + ".tar.age")
         self.assertFalse(path.exists())
         path.write_bytes(AGE_BYTES)
@@ -481,14 +491,18 @@ class BackupJobTest(unittest.TestCase):
         self.assertEqual(self.accepted[0], self.accepted[1])
         self.assertFalse(self.pending.exists())
 
-    def test_wrong_manifest_or_snapshot_never_encrypts(self):
+    def test_wrong_manifest_or_snapshot_never_publishes(self):
         with self.subTest("closed manifest changed ID"):
+            @contextmanager
             def wrong(*args):
-                return self.build(*args) | {"backup_id": "unrelated"}
+                with self.prepare(*args) as write:
+                    yield lambda target: write(target) | {"backup_id": "unrelated"}
 
             with self.assertRaisesRegex(JobError, "packaged manifest"):
-                self.run_it(replace(self.hooks, build=wrong))
-            self.assertNotIn("encrypt", self.events)
+                self.run_it(replace(self.hooks, prepare=wrong))
+            self.assertNotIn("transmit", self.events)
+            self.assertFalse(self.pending.exists())
+            self.assertEqual(list(self.paths.outbox.iterdir()), [])
             self.assertEqual(list(self.paths.staging.iterdir()), [])
         with self.subTest("capture ID UTC mismatch"):
             def wrong_capture():

@@ -1198,9 +1198,10 @@ def start_missing(docker, authors, project, deadline, attempted, *,
                 admission.reject()
             raise
         except RETRYABLE_DOCKER_READ_ERRORS:
-            if inspect_scope is None:
-                raise
-            alternate = inspect_scope() if probe is authors else ()
+            # Even without a broader wave scope, a temporary read failure
+            # after settled STOP must not strand the exact original writers.
+            # Only repeat inspection, before any admission to START.
+            alternate = inspect_scope() if inspect_scope is not None and probe is authors else ()
             if alternate and alternate != authors:
                 probe = alternate
             else:

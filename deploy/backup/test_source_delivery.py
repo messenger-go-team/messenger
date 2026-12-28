@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import shutil
 from pathlib import Path
 import stat
 import subprocess
@@ -9,7 +10,8 @@ import tarfile
 import tempfile
 import unittest
 
-from source_delivery import AGE_PREFIX, Ciphertext, DeliveryError, encrypt_bundle, frame_header, validate_receipt
+from source_delivery import (AGE_PREFIX, Ciphertext, DeliveryError, encrypt_bundle, encrypt_stream,
+                             frame_header, validate_receipt)
 
 
 BACKUP_ID = "20261221T140000Z-0000000000000001"
@@ -130,6 +132,64 @@ class SourceDeliveryTest(unittest.TestCase):
         with self.assertRaisesRegex(DeliveryError, "no binary archive"):
             self.encrypt()
         self.assertEqual(list(self.output.iterdir()), [])
+
+    def stream(self, producer, **overrides):
+        limits = {
+            "backup_id": BACKUP_ID,
+            "recipients": RECIPIENTS,
+            "max_plaintext_bytes": 1_000_000,
+            "max_ciphertext_bytes": 1_000_000,
+            "timeout_seconds": 5,
+            "executable": str(self.age),
+        } | overrides
+        return encrypt_stream(producer, self.output, **limits)
+
+    def test_pipe_drains_ciphertext_while_accepting_large_plaintext(self):
+        data = b"x" * 650_000
+        def producer(pipe):
+            self.assertFalse((self.output / (BACKUP_ID + ".tar.age")).exists())
+            self.assertEqual(pipe.write(data), len(data))
+
+        archive = self.stream(producer)
+        self.assertEqual(archive.path.read_bytes(), AGE_PREFIX + data)
+        self.assertEqual(list(self.output.iterdir()), [archive.path])
+
+    def test_incomplete_stream_ciphertext_never_publishes(self):
+        def partial(pipe):
+            pipe.write(b"x" * 100_000)
+            raise DeliveryError("producer failed")
+
+        for producer, limits, diagnostic in (
+            (partial, {}, "producer failed"),
+            (lambda pipe: pipe.write(b"x" * 300), {"max_plaintext_bytes": 200}, "plaintext size"),
+            (lambda pipe: pipe.write(b"x" * 200_000), {"max_ciphertext_bytes": 100}, "ciphertext exceeds"),
+        ):
+            with self.subTest(diagnostic=diagnostic), self.assertRaisesRegex(DeliveryError, diagnostic):
+                self.stream(producer, **limits)
+            self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_stream_deadline_and_early_age_exit_leave_no_part(self):
+        self.age.write_text("#!/usr/bin/env python3\nimport time\ntime.sleep(10)\n")
+        with self.assertRaisesRegex(DeliveryError, "age deadline exceeded"):
+            self.stream(lambda pipe: pipe.write(b"x" * 100_000), timeout_seconds=.2)
+        self.assertEqual(list(self.output.iterdir()), [])
+        self.age.write_text("#!/usr/bin/env python3\nraise SystemExit(1)\n")
+        with self.assertRaisesRegex(DeliveryError, "age closed before receiving"):
+            self.stream(lambda pipe: pipe.write(b"x" * 100_000))
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    @unittest.skipUnless(shutil.which("age") and shutil.which("age-keygen"), "native age CLI unavailable")
+    def test_stream_with_native_age_and_two_ephemeral_recipients(self):
+        identities = [self.root / name for name in ("identity-a", "identity-b")]
+        for identity in identities:
+            subprocess.run(["age-keygen", "-o", identity], check=True, capture_output=True, timeout=5)
+        recipients = tuple(subprocess.check_output(["age-keygen", "-y", identity],
+                                                   text=True, timeout=5).strip() for identity in identities)
+        data = self.input.read_bytes() * 40  # more than pipe capacity
+        archive = self.stream(lambda pipe: pipe.write(data), recipients=recipients, executable="age")
+        for identity in identities:
+            plain = subprocess.check_output(["age", "-d", "-i", identity, archive.path], timeout=5)
+            self.assertEqual(plain, data)
 
     def test_wrong_truncated_or_additional_receipt_fields_are_rejected(self):
         expected = {"version": 1, "state": "stored", "backup_id": BACKUP_ID, "size_bytes": 1, "sha256": "0" * 64}

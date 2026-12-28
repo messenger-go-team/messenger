@@ -188,63 +188,109 @@ class Ciphertext:
         validate_receipt(receipt, self.backup_id, self.size_bytes, self.sha256)
 
 
-def _encrypt(source, destination, recipients, executable, max_ciphertext_bytes, timeout_seconds):
+class _AgeStream:
+    """Pump both pipe directions without a producer thread or plaintext file."""
+    def __init__(self, process, selector, target, deadline, max_ciphertext, max_plaintext):
+        self.input, self.output = process.stdin, process.stdout
+        self.selector, self.target, self.deadline = selector, target, deadline
+        self.max_ciphertext, self.max_plaintext = max_ciphertext, max_plaintext
+        self.total, self.plaintext, self.prefix = 0, 0, b""
+        self.digest = hashlib.sha256()
+        self.selector.register(self.output, selectors.EVENT_READ)
+        self.eof = False
+
+    def _step(self):
+        remaining = self.deadline - time.monotonic()
+        events = self.selector.select(remaining) if remaining > 0 else ()
+        if not events:
+            raise DeliveryError("age deadline exceeded")
+        writable = False
+        for key, _ in events:
+            if key.fileobj is self.input:
+                writable = True
+                continue
+            data = os.read(self.output.fileno(), BLOCK)
+            if not data:
+                self.selector.unregister(self.output)
+                self.eof = True
+                continue
+            self.total += len(data)
+            if self.total > self.max_ciphertext:
+                raise DeliveryError("ciphertext exceeds configured limit")
+            if len(self.prefix) < len(AGE_PREFIX):
+                self.prefix += data[: len(AGE_PREFIX) - len(self.prefix)]
+            self.target.write(data)
+            self.digest.update(data)
+        return writable
+
+    def write(self, data):
+        """tarfile's synchronous fileobj.write, with bounded pipe backpressure."""
+        self.plaintext += len(data)
+        if self.plaintext > self.max_plaintext:
+            raise DeliveryError("plaintext size outside configured bounds")
+        pending = memoryview(data)
+        self.selector.register(self.input, selectors.EVENT_WRITE)
+        try:
+            while pending:
+                writable = self._step()
+                if self.eof:
+                    raise DeliveryError("age closed before receiving the input")
+                if writable:
+                    try:
+                        pending = pending[os.write(self.input.fileno(), pending):]
+                    except BlockingIOError:
+                        continue
+                    except BrokenPipeError:
+                        raise DeliveryError("age closed before receiving the input") from None
+        finally:
+            self.selector.unregister(self.input)
+        return len(data)
+
+    def finish(self, process):
+        while not self.eof:
+            self._step()
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise DeliveryError("age deadline exceeded")
+        try:
+            status = process.wait(timeout=remaining)
+        except subprocess.TimeoutExpired:
+            raise DeliveryError("age deadline exceeded") from None
+        if status != 0:
+            raise DeliveryError("age failed")
+        if self.prefix != AGE_PREFIX or self.total <= len(AGE_PREFIX):
+            raise DeliveryError("age returned no binary archive")
+        return self.total, self.digest.hexdigest()
+
+
+def _encrypt(source, destination, recipients, executable, max_ciphertext_bytes, timeout_seconds,
+             *, producer=None, max_plaintext_bytes=None):
     deadline = time.monotonic() + timeout_seconds
-    digest = hashlib.sha256()
-    total = 0
-    prefix = b""
     with subprocess.Popen(
         [executable, "-e", "-r", recipients[0], "-r", recipients[1]],
-        stdin=source,
+        stdin=source if producer is None else subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
+        bufsize=0,
     ) as process:
         try:
             with selectors.DefaultSelector() as selector:
-                selector.register(process.stdout, selectors.EVENT_READ)
-                while True:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0 or not selector.select(remaining):
-                        raise DeliveryError("age deadline exceeded")
-                    data = os.read(process.stdout.fileno(), BLOCK)
-                    if not data:
-                        break
-                    total += len(data)
-                    if total > max_ciphertext_bytes:
-                        raise DeliveryError("ciphertext exceeds configured limit")
-                    if len(prefix) < len(AGE_PREFIX):
-                        prefix += data[: len(AGE_PREFIX) - len(prefix)]
-                    destination.write(data)
-                    digest.update(data)
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise DeliveryError("age deadline exceeded")
-            try:
-                status = process.wait(timeout=remaining)
-            except subprocess.TimeoutExpired:
-                raise DeliveryError("age deadline exceeded") from None
-            if status != 0:
-                raise DeliveryError("age failed")
-            if prefix != AGE_PREFIX or total <= len(AGE_PREFIX):
-                raise DeliveryError("age returned no binary archive")
+                pipe = _AgeStream(process, selector, destination, deadline, max_ciphertext_bytes,
+                                  max_plaintext_bytes)
+                if producer is not None:
+                    os.set_blocking(process.stdin.fileno(), False)
+                    producer(pipe)
+                    if not pipe.plaintext:
+                        raise DeliveryError("plaintext size outside configured bounds")
+                    process.stdin.close()
+                return pipe.finish(process)
         finally:
             if process.poll() is None:
                 process.kill()
-    return total, digest.hexdigest()
 
 
-def encrypt_bundle(
-    bundle: Path,
-    output_dir: Path,
-    *,
-    backup_id: str,
-    recipients: tuple[str, str],
-    max_plaintext_bytes: int,
-    max_ciphertext_bytes: int,
-    timeout_seconds: float,
-    executable: str = "age",
-) -> Ciphertext:
-    """Encrypt an already validated source_bundle tar as-is with the age CLI."""
+def _seal(output_dir, *, backup_id, recipients, max_plaintext_bytes, max_ciphertext_bytes,
+          timeout_seconds, write_ciphertext):
     checked_header(backup_id, 1, "0" * 64)
     if type(recipients) not in (tuple, list) or len(recipients) != 2 or not all(
         isinstance(value, str) and AGE_RECIPIENT.fullmatch(value) for value in recipients
@@ -274,6 +320,30 @@ def encrypt_bundle(
         else:
             raise DeliveryError("backup ID already has ciphertext; replay the existing artifact")
 
+        part = ".delivery-" + secrets.token_hex(16) + ".part"
+        fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=directory)
+        try:
+            with os.fdopen(fd, "wb") as target:
+                size, sha256 = write_ciphertext(target)
+                target.flush()
+                os.fsync(target.fileno())
+            try:
+                os.link(part, final, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
+            except FileExistsError:
+                raise DeliveryError("backup ID already has ciphertext; replay the existing artifact") from None
+            os.fsync(directory)
+        finally:
+            os.unlink(part, dir_fd=directory)
+        return Ciphertext(output_dir / final, backup_id, size, sha256)
+    finally:
+        os.close(directory)
+
+
+def encrypt_bundle(bundle: Path, output_dir: Path, *, backup_id: str, recipients: tuple[str, str],
+                   max_plaintext_bytes: int, max_ciphertext_bytes: int, timeout_seconds: float,
+                   executable: str = "age") -> Ciphertext:
+    """Encrypt an already validated offline source_bundle tar as-is."""
+    def write(target):
         with _open_private_file(bundle) as source:
             before = _fingerprint(source)
             if not 1 <= before[0] <= max_plaintext_bytes:
@@ -281,26 +351,28 @@ def encrypt_bundle(
             _check_tar_identity(source, before[0], backup_id)
             if _fingerprint(source) != before:
                 raise DeliveryError("validated bundle changed during manifest check")
-            part = ".delivery-" + secrets.token_hex(16) + ".part"
-            fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=directory)
-            try:
-                with os.fdopen(fd, "wb") as target:
-                    size, sha256 = _encrypt(source, target, recipients, executable, max_ciphertext_bytes, timeout_seconds)
-                    if _fingerprint(source) != before:
-                        raise DeliveryError("validated bundle changed during encryption")
-                    target.flush()
-                    os.fsync(target.fileno())
-                try:
-                    os.link(part, final, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
-                except FileExistsError:
-                    raise DeliveryError("backup ID already has ciphertext; replay the existing artifact") from None
-                os.fsync(directory)
-            finally:
-                os.unlink(part, dir_fd=directory)
-        return Ciphertext(output_dir / final, backup_id, size, sha256)
-    finally:
-        os.close(directory)
+            result = _encrypt(source, target, recipients, executable, max_ciphertext_bytes, timeout_seconds)
+            if _fingerprint(source) != before:
+                raise DeliveryError("validated bundle changed during encryption")
+            return result
+    return _seal(output_dir, backup_id=backup_id, recipients=recipients,
+                 max_plaintext_bytes=max_plaintext_bytes, max_ciphertext_bytes=max_ciphertext_bytes,
+                 timeout_seconds=timeout_seconds, write_ciphertext=write)
 
+
+def encrypt_stream(producer, output_dir: Path, *, backup_id: str, recipients: tuple[str, str],
+                   max_plaintext_bytes: int, max_ciphertext_bytes: int, timeout_seconds: float,
+                   executable: str = "age") -> Ciphertext:
+    """Stream a prepared source bundle directly into age; publish only on success."""
+    return _seal(
+        output_dir, backup_id=backup_id, recipients=recipients,
+        max_plaintext_bytes=max_plaintext_bytes, max_ciphertext_bytes=max_ciphertext_bytes,
+        timeout_seconds=timeout_seconds,
+        write_ciphertext=lambda target: _encrypt(
+            None, target, recipients, executable, max_ciphertext_bytes, timeout_seconds,
+            producer=producer, max_plaintext_bytes=max_plaintext_bytes,
+        ),
+    )
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
