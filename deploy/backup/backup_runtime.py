@@ -24,7 +24,7 @@ import subprocess
 import sys
 import time
 
-from capture_staging import BEGIN, END, MAX_FRAME, TYPES, StageWriter, require_protected_storage
+from capture_staging import BEGIN, END, MAX_FRAME, TYPES, StageWriter
 from backup_job import JobHooks, JobPaths, run_job, utc_now
 from capture_coordinator import CaptureError, CapturePlan, private_directory, reject_unresolved_journals, shared_lock, valid_backup_id
 import freshness
@@ -455,18 +455,12 @@ def handle(peer, source):
         identifier = sender_id()
         plan = source.plan(identifier)
 
-        def preflight_release():
-            if not source.lab:
-                with private_directory(source.paths.captures) as directory:
-                    require_protected_storage(directory)
-            return source.verify_release(source.release["id"], source.release["manifest_sha256"])
-
         snapshot = take_snapshot(
             source.docker, plan, source.local_metadata, source.cfg["images"],
             min_free=source.cfg["reserve_free_bytes"], grace=source.cfg["stop_grace_seconds"],
             peer=peer, fault=req["fault"], restore_tool=source.restore_tool, stage_remote=True,
-            job_paths=source.paths.job, attempts_dir=source.paths.attempts,
-            preflight_release=preflight_release,
+            job_paths=source.paths.job, attempts_dir=source.paths.attempts, protected_stage=not source.lab,
+            preflight_release=lambda: source.verify_release(source.release["id"], source.release["manifest_sha256"]),
             deadline_notice=lambda: source.mirror_attempt("failed", started_at, utc_now()),
         )
         send_packet(peer, {"ok": True, **snapshot.wire()})

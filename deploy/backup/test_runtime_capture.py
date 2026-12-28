@@ -3840,6 +3840,85 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         self.assertEqual("capturing", self.phase())
         self.assertNotIn("start", self.wh.events)
 
+    def assert_terminal_stage_mount_guard(self, *, protected):
+        from backup_runtime import handle, read_packet, send_packet
+        from unittest.mock import Mock
+
+        # Create a genuine terminal capture record using the normal owner
+        # and place two synthetic old plaintext files at its stage.
+        self.capture()
+        old_stage = self.plan.staging_dir
+        payloads = {"postgres.dump": b"synthetic old DB", "attachments.tar.gz": b"synthetic old attachments"}
+        for name, payload in payloads.items():
+            path = old_stage / name
+            path.write_bytes(payload)
+            path.chmod(0o600)
+        old_state = {path.name: path.read_bytes() for path in self.state.iterdir() if path.is_file()}
+        identifier = "20261221T140001Z-fedcba9876543210"
+        self.plan = replace(self.plan, backup_id=identifier, staging_dir=self.snap / identifier)
+        self.wh = Lifecycle()
+        job = JobPaths(self.root / "job", self.root / "packaging", self.root / "outbox")
+        attempts = self.root / "freshness"
+        for path in (*vars(job).values(), attempts):
+            path.mkdir(mode=0o700)
+        source = SimpleNamespace(
+            lab=False, docker=self.wh, plan=lambda _id: self.plan, restore_tool=Path("/bin/false"),
+            local_metadata=Mock(), verify_release=Mock(return_value=False), mirror_attempt=Mock(),
+            cfg={"images": {name: IMAGE for name in INVENTORY},
+                 "reserve_free_bytes": 1, "stop_grace_seconds": 1},
+            paths=SimpleNamespace(captures=self.snap, job=job, attempts=attempts),
+            release={"id": "test-stage", "manifest_sha256": "a" * 64},
+        )
+        client, owner = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        with client, owner:
+            send_packet(client, {"version": 1, "operation": "capture", "fault": None,
+                                 "started_at": "2026-12-21T14:00:00Z"})
+            self.assertFalse(handle(owner, source))
+            self.assertEqual(read_packet(client), {"ok": False})
+        self.assertEqual(self.wh.events, [])
+        self.assertFalse(self.plan.staging_dir.exists())
+        source.mirror_attempt.assert_called_once()
+        if protected:
+            self.assertFalse(old_stage.exists())
+            source.verify_release.assert_called_once_with("test-stage", "a" * 64)
+        else:
+            source.verify_release.assert_not_called()
+            self.assertEqual({path.name: path.read_bytes() for path in old_stage.iterdir()}, payloads)
+            self.assertTrue(all(path.stat().st_mode & 0o777 == 0o600 for path in old_stage.iterdir()))
+            self.assertEqual({path.name: path.read_bytes() for path in self.state.iterdir() if path.is_file()},
+                             old_state)
+
+    def test_missing_protected_mount_preserves_terminal_stage_before_any_prune(self):
+        # Linux tmpfs is not a LUKS2 dm-crypt device, regardless of the
+        # device backing the test runner's ordinary temporary directory.
+        root = tempfile.TemporaryDirectory(dir="/dev/shm")
+        self.addCleanup(root.cleanup)
+        self.snap = Path(root.name)
+        self.plan = replace(self.plan, staging_dir=self.snap / IDENTIFIER)
+        self.assert_terminal_stage_mount_guard(protected=False)
+
+    def test_protected_mount_allows_terminal_stage_prune_under_maintenance_lock(self):
+        from capture_staging import require_protected_storage
+
+        # Only the device identity is simulated. The actual handle, lock,
+        # socket and filesystem cleanup are all exercised by the fixture.
+        devices = self.root / "device-fixture"
+        device = self.snap.stat().st_dev
+        uuid = devices / f"{os.major(device)}:{os.minor(device)}" / "dm" / "uuid"
+        uuid.parent.mkdir(parents=True)
+        uuid.write_text("CRYPT-LUKS2-" + "f" * 32 + "-synthetic-stage\n")
+
+        def verify(directory):
+            with self.assertRaisesRegex(CaptureError, "conflicts"):
+                with shared_lock(self.plan.shared_lock):
+                    self.fail("another maintenance owner entered")
+            require_protected_storage(directory)
+
+        with (patch("capture_staging.BLOCK_DEVICES", devices),
+              patch("runtime_capture.require_protected_storage", side_effect=verify) as guard):
+            self.assert_terminal_stage_mount_guard(protected=True)
+            guard.assert_called_once()
+
     def test_empty_orphan_stage_does_not_block_next_backup(self):
         self.plan.staging_dir.mkdir(mode=0o700)
         prune_recovered_stages(self.snap, self.state)

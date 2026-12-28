@@ -28,7 +28,7 @@ from capture_coordinator import (
     mark_phase, private_directory, read_journal_entry, reject_unresolved_journals,
     shared_lock, validate_plan, valid_backup_id,
 )
-from capture_staging import StageChannel
+from capture_staging import StageChannel, require_protected_storage
 from docker_stop_authority import (
     ReceiptWriter, STOP_RECEIPT_WAIT_NS, StopAuthority, StopAuthorityError, dispatch_when_ready,
 )
@@ -1467,7 +1467,7 @@ def verify_capture_space(capture_root, state_dir, min_free, max_capture_bytes, *
 
 def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, min_free, grace, peer,
                   preflight_release, deadline_notice, restore_tool, fault=None, stage_remote=False,
-                  job_paths=None, attempts_dir=None):
+                  job_paths=None, attempts_dir=None, protected_stage=False):
     """Run in the independent capture service, which owns mutations and the lock."""
     validate_plan(plan)
     require(not stage_remote or (job_paths is not None and attempts_dir is not None),
@@ -1476,6 +1476,11 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
     with shared_lock(plan.shared_lock) as owner_lock_fd, private_directory(plan.state_dir) as journal, ExitStack() as cleanup:
         reject_unresolved_journals(plan, journal, time.monotonic_ns)
         require(plan.staging_dir.parent.is_dir(), "capture stage root is missing")
+        if protected_stage:
+            # When the private encrypted mount is missing, its underlying
+            # directory may contain old files. Refuse before any cleanup.
+            with private_directory(plan.staging_dir.parent) as directory:
+                require_protected_storage(directory)
         prune_recovered_stages(plan.staging_dir.parent, plan.state_dir)
         prune_terminal_evidence(plan)
         require(not peer_lost(peer), "backup source disconnected before preflight")
