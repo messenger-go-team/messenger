@@ -38,7 +38,10 @@ from postgres_generation import (
 )
 from postgres_reader import PostgresReader, SETTLED
 from recovery_evidence import Evidence, RECOVERY_SLOTS
-from production_adapter import CONTAINER_FORMAT, VOLUME_FORMAT, FULL_ID, IMAGE_ID, parse_container_inspect, parse_volume_inspect
+from production_adapter import (
+    AdapterError, CONTAINER_FORMAT, VOLUME_FORMAT, FULL_ID, IMAGE_ID,
+    parse_container_inspect, parse_volume_inspect,
+)
 
 
 NS = 1_000_000_000
@@ -133,6 +136,34 @@ LOCALLY_UNDISPATCHED_EXEC_ERRNOS = frozenset((errno.ENOENT, errno.EACCES, errno.
 
 class CaptureRuntimeError(CaptureError):
     pass
+
+
+class DockerReadUnavailable(CaptureRuntimeError):
+    """A read-only CLI command failed without returning a verifiable result."""
+
+
+class RecoveryScopeMismatch(CaptureRuntimeError):
+    def __init__(self):
+        super().__init__("Docker recovery scope differs from the exact original writers")
+
+
+RETRYABLE_DOCKER_READ_ERRORS = (DockerReadUnavailable, subprocess.TimeoutExpired, ConnectionError)
+
+
+class RecoveryStartAdmission:
+    """Share a permanent scope rejection across the START waves of one capture."""
+
+    def __init__(self):
+        self.launch_lock = threading.Lock()
+        self._rejected = threading.Event()
+
+    @property
+    def rejected(self):
+        return self._rejected.is_set()
+
+    def reject(self):
+        with self.launch_lock:
+            self._rejected.set()
 
 
 def require(condition, message):
@@ -369,8 +400,9 @@ class Docker:
                 time.sleep(min(backoff, left(deadline)))
                 backoff = min(.5, backoff * 2)
                 continue
-            require(result.returncode == 0 and len(result.stdout) <= 128 * 1024,
-                    "pinned Docker read could not be verified")
+            require(len(result.stdout) <= 128 * 1024, "pinned Docker read could not be verified")
+            if result.returncode:
+                raise DockerReadUnavailable("pinned Docker read could not be verified")
             return result.stdout.decode("utf-8").strip()
 
     def inspect(self, ids, deadline):
@@ -572,7 +604,7 @@ class Docker:
         require(set(by_id) == set(ids), "incomplete writer generation proof")
         return by_id
 
-    def transition(self, argv_rows, deadline, *, evidence=None):
+    def transition(self, argv_rows, deadline, *, evidence=None, admission=None):
         """One process per exact target. On timeout, report ambiguous, never retry."""
         # Duplicate the existing maintenance lock while the calling
         # owner is still live. The group collector may return while a
@@ -625,10 +657,16 @@ class Docker:
             backoff = .05
             while time.monotonic_ns() < retry_until:
                 try:
-                    proc = subprocess.Popen(
-                        (*self.tool, *argv), cwd="/", env=ENV, stdin=subprocess.DEVNULL,
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                    )
+                    # Serialise the final check and CLI launch with scope rejection.
+                    # Intents are already durable, and receipt I/O and process waits
+                    # stay outside the lock so other waves can still make progress.
+                    with (admission.launch_lock if admission is not None else nullcontext()):
+                        if time.monotonic_ns() >= retry_until or (admission is not None and admission.rejected):
+                            break
+                        proc = subprocess.Popen(
+                            (*self.tool, *argv), cwd="/", env=ENV, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        )
                 except OSError as exc:
                     # Only retry a transient local fork/pipe failure. A
                     # recognised execve failure also proves non-dispatch,
@@ -654,8 +692,8 @@ class Docker:
                         proc.wait()
                         return False
             # Only proven local non-dispatch paths reach here: retry
-            # exhaustion, recognised execve failure, or expiry before
-            # Popen. A later owner may safely create a new attempt token.
+            # exhaustion, recognised execve failure, expiry or scope rejection
+            # before Popen. A later owner may safely create a new attempt token.
             if intent is not None:
                 intent.finish(False, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
             return False
@@ -688,12 +726,12 @@ class Docker:
             raise CaptureRuntimeError("Docker STOP proof channel failed preflight") from exc
         return owner
 
-    def start(self, rows, *, deadline, evidence=None):
+    def start(self, rows, *, deadline, evidence=None, admission=None):
         """True only if every exact START succeeds and, with evidence, its
         token-bound positive receipt was synced by the completed worker.
         No inference from observed running state or pending writes.
         """
-        return self.transition([("start", row.id) for row in rows], deadline, evidence=evidence)
+        return self.transition([("start", row.id) for row in rows], deadline, evidence=evidence, admission=admission)
 
     def capture(self, postgres, stage, plan, cutoff, settle_deadline, peer, fault=None, *, remote=False, stop_authority=None,
                 postgres_gate, postgres_generation, evidence=None):
@@ -1075,11 +1113,17 @@ def prune_terminal_evidence(plan):
 
 def exact_original(docker, authors, project, deadline):
     original = {row.id: row for row in authors}
-    rows = {row.id: row for row in docker.inspect(tuple(original), deadline)}
-    require(set(rows) == set(original) and all(
-        (row.project, row.service, row.image) == (project, original[id_].service, original[id_].image)
+    try:
+        inspected = docker.inspect(tuple(original), deadline)
+    except AdapterError as exc:
+        # Docker.inspect rejects unexpected IDs and malformed identity evidence.
+        raise RecoveryScopeMismatch() from exc
+    rows = {row.id: row for row in inspected}
+    if set(rows) != set(original) or any(
+        (row.project, row.service, row.image) != (project, original[id_].service, original[id_].image)
         for id_, row in rows.items()
-    ), "Docker recovery scope differs from the exact original writers")
+    ):
+        raise RecoveryScopeMismatch()
     return rows
 
 
@@ -1135,19 +1179,235 @@ def bounded_stop_audit(directory, identifier, proofs, deadline, *, late=False):
                          until, release=lambda: os.close(fd))
 
 
-def start_missing(docker, authors, project, deadline, attempted, *, evidence=None):
+def start_missing(docker, authors, project, deadline, attempted, *,
+                  evidence=None, inspect_scope=None, admission=None):
     if not authors:
         return True
-    current = exact_original(docker, authors, project, deadline)
-    require(all(row.status in {"running", "exited", "created"} for row in current.values()),
+    # Broaden only the *read* when every STOP is proven. This lets a wave
+    # retry independently of slow STARTs for other IDs; mutation scope below
+    # stays exactly its own. Never retry a scope mismatch or an admitted START.
+    probe, backoff = authors, .05
+    while True:
+        if admission is not None and admission.rejected:
+            return False
+        try:
+            current = exact_original(docker, probe, project, deadline)
+            break
+        except RecoveryScopeMismatch:
+            if admission is not None:
+                admission.reject()
+            raise
+        except RETRYABLE_DOCKER_READ_ERRORS:
+            if inspect_scope is None:
+                raise
+            alternate = inspect_scope() if probe is authors else ()
+            if alternate and alternate != authors:
+                probe = alternate
+            else:
+                if deadline - time.monotonic_ns() <= backoff * NS:
+                    raise
+                time.sleep(backoff)
+                backoff = min(.5, backoff * 2)
+                probe = authors
+            if time.monotonic_ns() >= deadline:
+                raise
+    require(all(current[row.id].status in {"running", "exited", "created"} for row in authors),
             "unexpected original writer state during recovery")
     missing = tuple(row for row in authors if current[row.id].status != "running" and row.id not in attempted)
     if not missing:
         return True
+    if admission is not None and admission.rejected:
+        return False
     # Do not retry an admitted START on a later pass if it is still
     # applying in Docker, even if an inspect still reports it as stopped.
     attempted.update(row.id for row in missing)
-    return docker.start(missing, deadline=deadline, evidence=evidence)
+    return docker.start(missing, deadline=deadline, evidence=evidence, admission=admission)
+
+
+class RecoveryStartWaves:
+    """Recover disjoint proven STOP targets without joining earlier STARTs.
+
+    A slow CLI reply (or intent/receipt sync) for one wave must not consume
+    the dispatch budget of a later settled STOP. Reserve one coordinator per
+    possible distinct wave before admitting any STOP; a resource failure at
+    recovery time must not force the owner into a synchronous START wait.
+    Only the owner schedules IDs; submitted workers retain their independent
+    maintenance lock until their bounded work and nested receipt work conclude.
+    """
+
+    def __init__(self, docker, project, deadline, attempted, evidence):
+        self.docker, self.project, self.deadline = docker, project, deadline
+        self.attempted, self.evidence = attempted, evidence
+        self.scheduled = set(attempted)
+        self.full_scope_ready = threading.Event()
+        self.full_scope = ()
+        self.admission = RecoveryStartAdmission()
+        self.spares = []
+        self.prepared = False
+        self.workers = []
+        self.launch_ok = True
+
+    def prepare(self, capacity, preflight_deadline):
+        # At most four nonempty, disjoint waves can exist. Allow two
+        # positively local failures across the entire reservation, *before*
+        # stopping any writer. A depleted reserve refuses capture safely.
+        require(not self.prepared and not self.spares
+                and 0 < capacity <= sum(WRITERS.values()), "invalid START coordinator reserve")
+        try:
+            for _ in range(capacity + 2):
+                if time.monotonic_ns() >= preflight_deadline:
+                    break
+                spare = self._prepare_worker()
+                if spare is None:
+                    continue
+                try:
+                    self.spares.append(spare)
+                except BaseException:
+                    self._cancel_spare(spare)
+                    raise
+                if len(self.spares) == capacity:
+                    self.prepared = time.monotonic_ns() < preflight_deadline
+                    break
+            return self.prepared
+        finally:
+            if not self.prepared:
+                self.cancel_unused()
+
+    def bind_deadline(self, deadline):
+        require(self.prepared and self.deadline is None, "invalid START coordinator deadline")
+        self.deadline = deadline
+
+    def launch(self, rows):
+        if self.admission.rejected:
+            return
+        rows = tuple(row for row in rows if row.id not in self.scheduled)
+        if not rows:
+            return
+        require(self.prepared and self.deadline is not None, "START coordinator reserve not prepared")
+        # Reserve all IDs before scheduling. Even an ambiguous START must
+        # never be retried by a subsequent wave or the final recovery pass.
+        targets = tuple(row.id for row in rows)
+        self.scheduled.update(targets)
+        if time.monotonic_ns() >= self.deadline or not self.spares:
+            self.launch_ok = False
+            return
+        spare = self.spares.pop()
+        thread, gate, task, result, attempted, _fd = spare
+        assigned = False
+        try:
+            self.workers.append((thread, result, attempted, targets))
+            # The worker does not own the FD or access the evidence until
+            # this task is published through its one-use gate.
+            task[0] = rows
+            assigned = True
+        finally:
+            if assigned:
+                gate.set()
+            else:
+                self._cancel_spare(spare)
+
+    def _prepare_worker(self):
+        gate = threading.Event()
+        task = [None]
+        result = [False]
+        attempted = set()
+        try:
+            fd = self.evidence.pin_owner()
+        except OSError:
+            return None
+
+        def run():
+            gate.wait()
+            rows = task[0]
+            if rows is None:
+                return  # the owner closed the unused FD
+            try:
+                # The original owner FD may have been closed after a
+                # bounded join. Nested START workers can pin only this
+                # wave's still-live duplicate, never a recycled owner FD.
+                pinned = Evidence(self.evidence.path, self.evidence.attempt, owner_lock_fd=fd)
+                if time.monotonic_ns() < self.deadline:
+                    result[0] = start_missing(
+                        self.docker, rows, self.project, self.deadline, attempted, evidence=pinned,
+                        inspect_scope=self.inspect_scope, admission=self.admission,
+                    )
+            except RETRYABLE_DOCKER_READ_ERRORS:
+                # A transient inspect failure before dispatch permits the final exact-scope pass.
+                result[0] = not attempted
+            except Exception:
+                # Preserve the failed result and any admitted STARTs for the owner.
+                result[0] = False
+            finally:
+                os.close(fd)
+
+        armed = False
+        try:
+            thread = threading.Thread(target=run, daemon=True)
+            thread.start()
+            spare = (thread, gate, task, result, attempted, fd)
+            armed = True
+            return spare
+        except (RuntimeError, OSError):
+            return None
+        finally:
+            # Even a start() that spawned a thread and then raised cannot
+            # launch Docker, write a token, or use a closed lock FD.
+            if not armed:
+                try:
+                    os.close(fd)
+                finally:
+                    gate.set()
+
+    @staticmethod
+    def _cancel_spare(spare):
+        _thread, gate, task, _result, _attempted, fd = spare
+        task[0] = None
+        try:
+            os.close(fd)
+        finally:
+            gate.set()
+
+    def cancel_unused(self):
+        # No worker owns an idle FD. Close it synchronously before opening
+        # its cancellation gate; no leaked maintenance lease or later task.
+        error = None
+        while self.spares:
+            try:
+                self._cancel_spare(self.spares.pop())
+            except OSError as exc:
+                # Do not retry close on a potentially recycled descriptor
+                # or leave a different idle worker's gate unopened.
+                error = exc
+        if error is not None:
+            raise error
+
+    def active(self):
+        # Ignore idle reserve threads. Only submitted waves can make
+        # progress that justifies extending the bounded receipt sub-wait.
+        return any(thread.is_alive() for thread, *_ in self.workers)
+
+    def inspect_scope(self):
+        return self.full_scope if self.full_scope_ready.is_set() else ()
+
+    def finish(self, *, full_scope=()):
+        if full_scope:
+            self.full_scope = full_scope
+            self.full_scope_ready.set()
+        self.cancel_unused()
+        ok = self.launch_ok
+        for thread, result, attempted, targets in self.workers:
+            thread.join(max(0, self.deadline - time.monotonic_ns()) / NS)
+            if thread.is_alive():
+                # Do not read a live worker's mutable attempt set. Fence
+                # every scheduled target against a subsequent START.
+                self.attempted.update(targets)
+                ok = False
+            else:
+                self.attempted.update(attempted)
+                ok &= result[0]
+        if self.admission.rejected:
+            raise RecoveryScopeMismatch()
+        return ok
 
 
 CAPTURE_MIN_INODES = 8
@@ -1209,8 +1469,19 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
         verify_capture_space(plan.staging_dir.parent, plan.state_dir, min_free, docker.max_capture_bytes)
         docker.prove_ready(authors, ingress, prepared_by)
         require(not peer_lost(peer), "backup source disconnected before stop")
+        # Reserve recovery coordinator capacity while every writer still
+        # runs, even if the eventual snapshot would need no late waves.
+        # Fail before stage/journal creation or daemon STOP on exhaustion.
+        evidence = Evidence(plan.state_dir, plan.backup_id, owner_lock_fd=owner_lock_fd)
+        attempted_starts = set()
+        starts = RecoveryStartWaves(docker, plan.project, None, attempted_starts, evidence)
+        cleanup.callback(starts.cancel_unused)
+        require(starts.prepare(len(authors), prepared_by), "START coordinator reserve unavailable before STOP")
+        require(not peer_lost(peer), "backup source disconnected while reserving recovery capacity")
         authority = docker.arm_stops(authors, ingress, prepared_by, postgres=postgres)
         cleanup.callback(authority.close)
+        if peer is not None:
+            authority.capture_cancelled = lambda: peer_lost(peer)
         authority.watch_postgres_generation()
         postgres_generation = docker.postgres_generation(postgres, prepared_by)
         docker.verify_postgres_timeout(postgres, prepared_by)
@@ -1235,7 +1506,6 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
         proofs = ()
         durable_stop_proof = True
         start_replies_ok = True
-        attempted_starts = set()
         stop_settled = False
         entered_stop_dispatch = False
         readers_settled = True
@@ -1243,8 +1513,8 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
         pair_ok = False
         authorized = False
         alarm = None
-        evidence = Evidence(plan.state_dir, plan.backup_id, owner_lock_fd=owner_lock_fd)
         try:
+            starts.bind_deadline(settle_deadline)
             # Fsync both the exact scope and phase before the first daemon mutation.
             evidence.scope(record, plan, authors, ingress, postgres, postgres_gate)
             authority.evidence = evidence
@@ -1260,12 +1530,20 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
             # already proves the service never reached mutation dispatch.
             mark_phase(journal, record, "stopping")
             entered_stop_dispatch = True
-            observed_proofs = authority.stop(grace, min(request_until, proof_until), proof_until)
+            # The capture cannot start after cutoff. Preserve the longer
+            # proof/recovery budget for late settlement, but do not spend
+            # it delaying the first safe writer returns for an impossible
+            # snapshot.
+            observed_proofs = authority.stop(grace, min(request_until, proof_until),
+                                             min(cutoff, proof_until))
             require(tuple(proof.target for proof in observed_proofs) == tuple(row.id for row in authors),
                     "Docker STOP proof scope differs from the original writers")
             proofs = observed_proofs
             stop_settled = all(proof.settled for proof in proofs)
             if stop_settled:
+                # No late STOP can grant another wave. Release all idle
+                # coordinator capacity before readers or ordinary START.
+                starts.cancel_unused()
                 audit_by = (max(budget, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
                             if all(proof.via == "not-sent" for proof in proofs) else budget)
                 durable_stop_proof = bounded_stop_audit(journal, plan.backup_id, proofs, audit_by)
@@ -1274,7 +1552,11 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
             require(stop_settled, "unconfirmed daemon STOP; capture refused")
             require(all(proof.clean_stop for proof in proofs),
                     "Docker STOP failed or lost its response; recovery only")
-            observed = exact_original(docker, authors, plan.project, budget)
+            try:
+                observed = exact_original(docker, authors, plan.project, budget)
+            except RecoveryScopeMismatch:
+                starts.admission.reject()
+                raise
             require(all(row.status == "exited" for row in observed.values()),
                     "original writers not proven stopped")
             require(time.monotonic_ns() < cutoff and not peer_lost(peer), "source lost during STOP")
@@ -1301,41 +1583,59 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                     # the unknown ID merely because inspect calls it exited.
                     proven = {proof.target for proof in proofs if proof.settled}
                     returnable = {proof.target for proof in proofs if proof.settled and proof.via != "not-sent"}
-                    start_replies_ok &= start_missing(
-                        docker, tuple(row for row in authors if row.id in returnable),
-                        plan.project, settle_deadline, attempted_starts, evidence=evidence,
-                    )
-                    # No duplicate aggregate write can gate the first wave
-                    # of safe returns when an individual receipt is pending.
-                    durable_stop_proof = bounded_stop_audit(journal, plan.backup_id, proofs, settle_deadline)
-                    late = authority.reconcile(proofs, max(proof_until, settle_deadline - 5 * NS))
-                    require(tuple(proof.target for proof in late) == tuple(row.id for row in authors),
-                            "late Docker STOP proof scope differs")
-                    late_proven = {proof.target for proof in late if proof.settled}
-                    require(proven.issubset(late_proven), "late Docker STOP proof regressed")
-                    if late_proven != proven:
-                        returnable = {proof.target for proof in late if proof.via != "not-sent"}
-                        start_replies_ok &= start_missing(
-                            docker, tuple(row for row in authors if row.id in (late_proven - proven) & returnable),
-                            plan.project, settle_deadline, attempted_starts, evidence=evidence,
-                        )
-                        durable_stop_proof &= bounded_stop_audit(
-                            journal, plan.backup_id, late, settle_deadline, late=True,
-                        )
-                    proofs = late
-                    stop_settled = len(late_proven) == len(authors)
+                    try:
+                        starts.launch(row for row in authors if row.id in returnable)
+                        # No duplicate aggregate write can gate the first wave
+                        # of safe returns when an individual receipt is pending.
+                        durable_stop_proof = bounded_stop_audit(journal, plan.backup_id, proofs, settle_deadline)
+                        late_by = max(proof_until, settle_deadline - 5 * NS)
+                        progressed = False
+                        while len(proven) < len(authors):
+                            late = authority.reconcile(proofs, late_by,
+                                                       pending_receipts_while=starts.active)
+                            require(tuple(proof.target for proof in late) == tuple(row.id for row in authors),
+                                    "late Docker STOP proof scope differs")
+                            late_proven = {proof.target for proof in late if proof.settled}
+                            require(proven.issubset(late_proven), "late Docker STOP proof regressed")
+                            newly_proven = late_proven - proven
+                            proofs = late
+                            if not newly_proven:
+                                break  # no new bounded proof, retain the unresolved fence
+                            returnable = {proof.target for proof in late if proof.via != "not-sent"}
+                            starts.launch(row for row in authors if row.id in newly_proven & returnable)
+                            proven = late_proven
+                            progressed = True
+                        if progressed:
+                            # Per-ID STOP/START receipts are independently durable
+                            # between waves. Write the immutable aggregate audit
+                            # once, after all bounded recovery progress.
+                            durable_stop_proof &= bounded_stop_audit(
+                                journal, plan.backup_id, proofs, settle_deadline, late=True,
+                            )
+                        stop_settled = len(proven) == len(authors)
+                    finally:
+                        # Only after all possible STOP grants were scheduled
+                        # may the owner join START work, within the original
+                        # absolute deadline. An unresolved START never
+                        # authorizes a terminal journal or later capture.
+                        start_replies_ok &= starts.finish(full_scope=authors if stop_settled else ())
                     # Preserve the nonterminal phase if any ID remains fenced.
                 if stop_settled and all(proof.via == "not-sent" for proof in proofs):
                     # An intent can overrun the nominal budget before any
                     # wire attempt. Never START a writer we did not STOP.
                     mark_untouched_when_ready(docker, journal, record, authors, ingress)
                     gate_can_discard = True
-                elif stop_settled and readers_settled:
+                elif stop_settled and readers_settled and not starts.admission.rejected:
                     returnable = {proof.target for proof in proofs if proof.via != "not-sent"}
-                    start_replies_ok &= start_missing(
-                        docker, tuple(row for row in authors if row.id in returnable),
-                        plan.project, settle_deadline, attempted_starts, evidence=evidence,
-                    )
+                    # This inspection only authorizes START for previously unattempted IDs.
+                    # Readiness below still verifies the full original scope.
+                    if returnable - attempted_starts:
+                        start_replies_ok &= start_missing(
+                            docker, tuple(row for row in authors if row.id in returnable),
+                            plan.project, settle_deadline, attempted_starts, evidence=evidence,
+                            inspect_scope=starts.inspect_scope if starts.workers else None,
+                            admission=starts.admission,
+                        )
                     # Readiness is still useful for an incident, but it does
                     # not settle a lost START. A delayed START could otherwise
                     # affect a later capture after our lock was released.

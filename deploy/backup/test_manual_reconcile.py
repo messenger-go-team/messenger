@@ -96,6 +96,20 @@ def crash_after_live_stop_receipt_fault(root):
     uncertain = writers[0]
     ingress = fixture.rows["ingress"][0].id
     sock = root / "engine.sock"
+    admitted = threading.Barrier(len(writers), timeout=4)
+    peers_durable = threading.Event()
+    persisted = set()
+    receipt_lock = threading.Lock()
+    stop_done = Evidence.stop_done
+
+    def observe_receipt(bank, proof):
+        stop_done(bank, proof)
+        with receipt_lock:
+            if proof.target != uncertain:
+                persisted.add(proof.target)
+            if set(writers[1:]).issubset(persisted):
+                peers_durable.set()
+
     plan = CapturePlan(ID, BOOT, PROJECT, "tiding_lab_review", PROJECT + "_attachments_data",
                        root / "state", root / "maintenance.lock", root / "captures" / ID,
                        2, 120 * NS, 30 * NS)
@@ -111,6 +125,12 @@ def crash_after_live_stop_receipt_fault(root):
             assert target in writers and self.path.endswith("/stop?t=3")
             fixture.stopped.add(target)
             (root / ("stopped-" + target)).touch(mode=0o600)
+            admitted.wait()
+            if target == uncertain:
+                # The crash scenario kills the first START after all
+                # writers were admitted and the other three receipts
+                # persisted. Do not rely on transport collector timing.
+                assert peers_durable.wait(3)
             return self.reply(204)
 
     server = Client(str(sock), LocalEngine)
@@ -139,6 +159,7 @@ def crash_after_live_stop_receipt_fault(root):
     # death follows exactly one intention; the fake daemon is a local Unix
     # socket and the START CLI is killed before spawning any process.
     with (patch("recovery_evidence.os.pwrite", side_effect=stop_receipt_eio),
+          patch.object(Evidence, "stop_done", observe_receipt),
           patch("runtime_capture.dispatch_when_ready", return_value=None),
           patch("runtime_capture.subprocess.Popen", side_effect=killed_before_exec),
           patch("runtime_capture.subprocess.run", return_value=subprocess.CompletedProcess(
@@ -148,6 +169,214 @@ def crash_after_live_stop_receipt_fault(root):
                       preflight_release=lambda: True, deadline_notice=lambda: None,
                       restore_tool=Path("/bin/false"))
     raise AssertionError("owner must die at the first START intent")
+
+
+def crash_after_event_loss_during_stop_prepare(root):
+    """Real capture owner exits at the post-prepare decision, before any POST."""
+    import queue
+
+    from docker_stop_authority import StopAuthority
+    from runtime_capture import INVENTORY, take_snapshot
+    from test_docker_stop_authority import Client, Engine, EXEC_ID
+    from test_runtime_capture import APP, IMAGE
+
+    fixture = Lifecycle()
+    writers = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+    ingress = fixture.rows["ingress"][0].id
+    sock = root / "engine.sock"
+    plan = CapturePlan(ID, BOOT, PROJECT, "tiding_lab_review", PROJECT + "_attachments_data",
+                       root / "state", root / "maintenance.lock", root / "captures" / ID,
+                       2, 120 * NS, 30 * NS)
+
+    class LocalEngine(Engine):
+        def do_POST(self):
+            if self.path.endswith("/exec"):
+                assert self.path.split("/")[3] == ingress
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                self.event(ingress, "exec_create: " + " ".join(body["Cmd"]), {"execID": EXEC_ID})
+                return self.reply(201, {"Id": EXEC_ID})
+            target = self.path.split("/")[3]
+            assert target in writers and self.path.endswith("/stop?t=3")
+            (root / ("stopped-" + target)).touch(mode=0o600)
+            fixture.stopped.add(target)
+            return self.reply(204)
+
+    with Client(str(sock), LocalEngine) as engine:
+        engine.channel = queue.Queue()
+        engine.chunked_events = True
+        thread = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+        thread.start()
+        cli = Docker("/bin/false", sock, PROJECT, plan.database, "unused", "unused", "172.20.0.0/24", 32)
+        owners = []
+
+        def real_arm(*args, **kwargs):
+            owner = cli.arm_stops(*args, **kwargs)
+            owners.append(owner)
+            return owner
+
+        fixture.arm_stops = real_arm
+        intent, seal = Evidence.stop_intent, Evidence.seal_stops
+
+        def lose_stream():
+            engine.channel.put(None)
+            owner = owners[0]
+            owner._thread.join(2)
+            assert not owner._thread.is_alive() and owner._fault and not owner._open
+            (root / "events-ended").touch(mode=0o600)
+
+        barrier = threading.Barrier(len(writers), action=lose_stream, timeout=5)
+
+        def prepare(bank, target):
+            intent(bank, target)
+            barrier.wait()
+
+        def sealed_then_die(bank, targets):
+            assert owners[0]._fault
+            seal(bank, targets)
+            # Negative control: old code durably seals an already dead
+            # batch. Death before the first POST falsely fences all peers.
+            os._exit(73)
+
+        def non_dispatch_then_die(owner, deadline):
+            assert owner is owners[0] and owner._fault
+            assert not owner._sent_at
+            assert all(owner.evidence.get("stop-" + target) == {"id": target}
+                       for target in writers)
+            # Death before nondispatch receipts exercises only durable
+            # pre-seal evidence. Manual reconciliation must clear it.
+            os._exit(74)
+
+        try:
+            with (patch.object(Evidence, "stop_intent", prepare),
+                  patch.object(Evidence, "seal_stops", sealed_then_die),
+                  patch.object(StopAuthority, "_batch_not_sent", non_dispatch_then_die),
+                  patch("runtime_capture.subprocess.run", return_value=subprocess.CompletedProcess(
+                      [], 0, stdout=b"pg_restore (PostgreSQL) 18.7\n"))):
+                take_snapshot(fixture, plan, lambda *_: ({"app_sha": APP}, {"auth": 3, "history": 12}),
+                              {name: IMAGE for name in INVENTORY}, min_free=1, grace=3, peer=None,
+                              preflight_release=lambda: True, deadline_notice=lambda: None,
+                              restore_tool=Path("/bin/false"))
+        finally:
+            engine.channel.put(None)
+            engine.shutdown()
+            thread.join(1)
+    raise AssertionError("owner must die at the durable STOP batch decision")
+
+
+def crash_after_first_late_stop_return(root):
+    """Kill a capture owner between two real late STOP recovery waves."""
+    import queue
+
+    from runtime_capture import INVENTORY, take_snapshot
+    from test_docker_stop_authority import Client, Engine, EXEC_ID
+    from test_runtime_capture import APP, IMAGE
+
+    fixture = Lifecycle()
+    writers = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+    unknown, first_late, second_late, immediate = writers
+    ingress = fixture.rows["ingress"][0].id
+    sock = root / "engine.sock"
+    plan = CapturePlan(ID, BOOT, PROJECT, "tiding_lab_review", PROJECT + "_attachments_data",
+                       root / "state", root / "maintenance.lock", root / "captures" / ID,
+                       2, 120 * NS, 30 * NS)
+    release = threading.Event()
+
+    class MixedEngine(Engine):
+        def do_POST(self):
+            if self.path.endswith("/exec"):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                self.event(ingress, "exec_create: " + " ".join(body["Cmd"]), {"execID": EXEC_ID})
+                return self.reply(201, {"Id": EXEC_ID})
+            target = self.path.split("/")[3]
+            assert target in writers and self.path.endswith("/stop?t=3")
+            fixture.stopped.add(target)
+            (root / ("stopped-" + target)).touch(mode=0o600)
+            ready.wait(timeout=4)
+            if target == unknown:
+                self.close_connection = True
+                self.connection.shutdown(socket.SHUT_RDWR)
+                return
+            if target == immediate:
+                return self.reply(204)
+            self.wfile.write(b"HTTP/1.1 204 No Content\r\n")
+            self.wfile.flush()
+            # second_late never delivers a complete response before the
+            # process dies, while first_late is released by immediate START.
+            for _ in range(50):
+                if target == first_late and release.wait(.1):
+                    self.wfile.write(b"\r\n")
+                    self.wfile.flush()
+                    return
+                if target == second_late:
+                    time.sleep(.1)
+                self.wfile.write(b"X-Pad: ok\r\n")
+                self.wfile.flush()
+            raise AssertionError("owner must die between recovery waves")
+
+    with Client(str(sock), MixedEngine) as engine:
+        engine.channel = queue.Queue()
+        engine.chunked_events = True
+        ready = threading.Barrier(len(writers), action=lambda: engine.channel.put(None))
+        thread = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+        thread.start()
+        cli = Docker("/bin/false", sock, PROJECT, plan.database, "unused", "unused", "172.20.0.0/24", 32)
+        late_by = None
+        in_stop = False
+
+        def arm(*args, **kwargs):
+            owner = cli.arm_stops(*args, **kwargs)
+            stop, reconcile = owner.stop, owner.reconcile
+
+            def short_stop(grace, request_deadline, proof_deadline):
+                nonlocal late_by, in_stop
+                now = time.monotonic_ns()
+                late_by = now + 4 * NS
+                in_stop = True
+                try:
+                    return stop(grace, min(request_deadline, now + 800_000_000),
+                                min(proof_deadline, now + 1700_000_000))
+                finally:
+                    in_stop = False
+
+            def bounded_reconcile(proofs, deadline, **kwargs):
+                return reconcile(proofs, deadline if in_stop else min(deadline, late_by), **kwargs)
+
+            owner.stop = short_stop
+            owner.reconcile = bounded_reconcile
+            return owner
+
+        fixture.arm_stops = arm
+        start = fixture.start
+
+        def durable_start(rows, *, deadline, evidence=None, admission=None):
+            ids = tuple(row.id for row in rows)
+            tokens = {id_: evidence.start_intent(id_) for id_ in ids}
+            done = start(rows, deadline=deadline)
+            for id_ in ids:
+                evidence.start_done(id_, tokens[id_])
+                (root / ("started-" + id_)).touch(mode=0o600)
+            if ids == (immediate,):
+                release.set()
+            elif ids == (first_late,):
+                # If aggregate audit is not yet published, these exact
+                # receipts must be sufficient for the next manual owner.
+                os._exit(79)
+            return done
+
+        fixture.start = durable_start
+        try:
+            with patch("runtime_capture.subprocess.run", return_value=subprocess.CompletedProcess(
+                    [], 0, stdout=b"pg_restore (PostgreSQL) 18.7\n")):
+                take_snapshot(fixture, plan, lambda *_: ({"app_sha": APP}, {"auth": 3, "history": 12}),
+                              {name: IMAGE for name in INVENTORY}, min_free=1, grace=3, peer=None,
+                              preflight_release=lambda: True, deadline_notice=lambda: None,
+                              restore_tool=Path("/bin/false"))
+        finally:
+            release.set()
+            engine.channel.put(None)
+            engine.shutdown()
+            thread.join(1)
+    raise AssertionError("capture must die after the first late receipt and START")
 
 
 class TestManualReconcile(unittest.TestCase):
@@ -708,6 +937,79 @@ class TestManualReconcile(unittest.TestCase):
         self.assertNotIn("all-four-ready", self.docker.events)
         self.assertEqual(self.docker.stopped, {uncertain_stop, unknown_start})
         self.assertEqual(self.state()["phase"], "recovering")
+
+    def test_crash_after_post_arm_event_loss_can_reconcile_unsealed_intents(self):
+        self.partial.unlink()
+        self.plan.staging_dir.rmdir()
+        child = ("import sys; from pathlib import Path; "
+                 "from test_manual_reconcile import crash_after_event_loss_during_stop_prepare; "
+                 "crash_after_event_loss_during_stop_prepare(Path(sys.argv[1]))")
+        result = subprocess.run((sys.executable, "-B", "-c", child, str(self.root)),
+                                cwd=Path(__file__).parent, check=False, timeout=12)
+        self.assertIn(result.returncode, (73, 74))
+        self.assertTrue((self.root / "events-ended").exists(), "real event stream must terminate")
+        self.assertEqual(self.state()["phase"], "stopping")
+        ids = tuple(row.id for row in self.authors)
+        for id_ in ids:
+            self.assertFalse((self.root / ("stopped-" + id_)).exists())
+            self.assertEqual(self.evidence.get("stop-" + id_), {"id": id_})
+            self.assertEqual(self.evidence.stop_state(id_), "unknown")
+            self.assertEqual(self.evidence.start_state(id_), "unsent")
+        self.assertTrue(all(self.evidence.reader_state(reader) == ("unsent", None)
+                            for reader in ("postgres", "archive")))
+        sealed = self.evidence.stops_admitted(ids)
+        # Reproduce the actual operator entry point, not just a local
+        # assertion about an in-memory authority's returned StopProof.
+        outcome = reconcile(self.source, ID)
+        self.assertEqual(result.returncode, 74)
+        self.assertFalse(sealed)
+        self.assertEqual(outcome["phase"], "watchdog_untouched")
+        self.assertEqual(self.state()["phase"], "watchdog_untouched")
+        self.assertFalse(self.docker.start_calls)
+        self.assertIn("all-four-ready", self.docker.events)
+        self.ordinary_fence()
+        self.assertEqual(self.last.read_bytes(), b"previous-good-point\n")
+        self.assertFalse(tuple(self.paths.job.outbox.iterdir()))
+
+    def test_crash_between_late_stop_recovery_waves_retains_individual_durable_proofs(self):
+        self.partial.unlink()
+        self.plan.staging_dir.rmdir()
+        child = ("import sys; from pathlib import Path; "
+                 "from test_manual_reconcile import crash_after_first_late_stop_return; "
+                 "crash_after_first_late_stop_return(Path(sys.argv[1]))")
+        result = subprocess.run((sys.executable, "-B", "-c", child, str(self.root)),
+                                cwd=Path(__file__).parent, check=False, timeout=12)
+        self.assertEqual(result.returncode, 79)
+        unknown, first_late, second_late, immediate = (row.id for row in self.authors)
+        untouched = {unknown, second_late}
+        for row in self.authors:
+            self.assertTrue((self.root / ("stopped-" + row.id)).exists())
+            if row.id in untouched:
+                self.docker.stopped.add(row.id)
+                self.assertFalse((self.root / ("started-" + row.id)).exists())
+                self.assertEqual(self.evidence.stop_state(row.id), "unknown")
+                self.assertEqual(self.evidence.start_state(row.id), "unsent")
+            else:
+                self.assertTrue((self.root / ("started-" + row.id)).exists())
+                self.assertEqual(self.evidence.stop_state(row.id), "settled")
+                self.assertEqual(self.evidence.start_state(row.id), "settled")
+        self.assertTrue((self.plan.state_dir / (ID + ".stops")).is_file())
+        self.assertFalse((self.plan.state_dir / (ID + ".late.stops")).exists())
+        self.assertEqual(self.state()["phase"], "stopping")
+        self.assertTrue(all(self.evidence.reader_state(reader) == ("unsent", None)
+                            for reader in ("postgres", "archive")))
+        # The independent recovery owner must respect each exact receipt
+        # without the final aggregate audit. No late/unknown writer can
+        # be started, and neither already restored peer can be repeated.
+        with self.assertRaisesRegex(CaptureError, "STOP requests are unresolved"):
+            reconcile(self.source, ID)
+        self.assertFalse(self.docker.start_calls)
+        self.assertEqual(self.docker.stopped, untouched)
+        with self.assertRaises(CaptureError):
+            self.ordinary_fence()
+        self.assertEqual(self.state()["phase"], "stopping")
+        self.assertEqual(self.last.read_bytes(), b"previous-good-point\n")
+        self.assertFalse(tuple(self.paths.job.outbox.iterdir()))
 
     def test_live_stop_receipt_eio_and_crashed_start_keep_only_that_exact_id_fenced(self):
         self.partial.unlink()
