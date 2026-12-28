@@ -29,15 +29,17 @@ func (w groupLinkResponseWriter) Write(data []byte) (int, error) {
 }
 func (w groupLinkResponseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-func groupLinkRoutes(routes *historyHTTPRoutes, repo groups.LinkRepository, verifier *jwtauth.Verifier) {
-	handle := func(pattern string, withChat bool, action func(context.Context, http.ResponseWriter, *http.Request, string, string)) {
+type groupLinkAction func(context.Context, http.ResponseWriter, *http.Request, string, string)
+
+func groupLinkHandler(routes *historyHTTPRoutes, verifier *jwtauth.Verifier, invalidChat func(http.ResponseWriter)) func(string, bool, groupLinkAction) {
+	return func(pattern string, withChat bool, action groupLinkAction) {
 		protected := verifier.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			chat := ""
 			if withChat {
 				var err error
 				chat, err = chats.NormalizeID(r.PathValue("chat_id"))
 				if err != nil {
-					writeGroupError(w, 422, "invalid_group_id", "Передайте корректный идентификатор группы.")
+					invalidChat(w)
 					return
 				}
 			}
@@ -51,6 +53,12 @@ func groupLinkRoutes(routes *historyHTTPRoutes, repo groups.LinkRepository, veri
 			protected.ServeHTTP(groupLinkResponseWriter{w}, r)
 		}))
 	}
+}
+
+func groupLinkRoutes(routes *historyHTTPRoutes, repo groups.LinkRepository, verifier *jwtauth.Verifier) {
+	handle := groupLinkHandler(routes, verifier, func(w http.ResponseWriter) {
+		writeGroupError(w, 422, "invalid_group_id", "Передайте корректный идентификатор группы.")
+	})
 	handle("GET /groups/link", false, func(ctx context.Context, w http.ResponseWriter, r *http.Request, user, _ string) {
 		token, ok := groupLinkToken(r)
 		if !ok {

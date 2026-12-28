@@ -108,7 +108,7 @@ func (r *LaterRepository) ListRecords(ctx context.Context, user string) (later.L
  JOIN history.messages m ON m.id=e.message_id
  JOIN history.chats c ON c.id=m.chat_id
  JOIN history.chat_members cm ON cm.chat_id=c.id AND cm.user_id=e.user_id
- WHERE e.user_id=$1 AND e.state='active'
+ WHERE e.user_id=$1 AND e.state='active' AND c.group_kind IS NULL
  ORDER BY CASE WHEN e.due_at IS NULL THEN 2 WHEN e.due_at<=$2 THEN 0 ELSE 1 END,
  e.due_at ASC NULLS LAST,e.created_at ASC,e.id ASC`, ids[0], out.ServerTime)
 	if err != nil {

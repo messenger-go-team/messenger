@@ -118,6 +118,7 @@ location ~ ^/groups(?:/|$) {
     return 404;
 }
 """
+proxy_reads = proxy.replace(b"^/groups/(?:link|[^/]+/(?:link|join))$", b"^/groups/(?:link|[^/]+/(?:link|join|messages(?:/search)?))$", 1)
 deny = b"""# #354 privacy floor for pre-link History images (also used on recovery).
 location = /groups {
     access_log off;
@@ -137,7 +138,7 @@ try:
     raw = Path(sys.argv[1]).read_bytes()
     if not raw:
         raise ValueError()
-    known = [block for block in (proxy, deny) if block in raw]
+    known = [block for block in (proxy, proxy_reads, deny) if block in raw]
     if len(known) > 1 or (known and raw.count(known[0]) != 1):
         raise ValueError()
     rest = raw.replace(known[0], b"", 1) if known else raw
@@ -148,15 +149,19 @@ try:
     # by nginx -t as well.
     if re.search(rb"(?i)\blocation\s+(?:(?:=|\^~|~\*?)\s+)?['\"]?\^?/groups(?=[/\s($'\"?])", rest):
         raise ValueError()
-    # A v16 release must actually carry the canonical proxy routes. A
-    # fallback is valid for a recovery snapshot, not a forward deployment.
+    # Both canonical proxy blocks can serve matching snapshots: v16 did
+    # not route group reads. Old deny-only snapshots remain rollbackable,
+    # never forward deploys. A new candidate must route group reads.
     mode = sys.argv[2:] or ["effective"]
-    if mode == ["require-routing"]:
-        if known != [proxy]:
+    if mode == ["require-group-reads"]:
+        if known != [proxy_reads]:
+            raise ValueError()
+    elif mode == ["require-routing"]:
+        if known not in ([proxy], [proxy_reads]):
             raise ValueError()
     elif mode == ["deny-routing"]:
-        if known == [proxy]:
-            raw = raw.replace(proxy, deny, 1)
+        if known in ([proxy], [proxy_reads]):
+            raw = raw.replace(known[0], deny, 1)
     elif mode != ["effective"]:
         raise ValueError()
     sys.stdout.buffer.write(raw if known else raw + b"\n" + deny)
@@ -967,7 +972,7 @@ install -m 0600 "$candidate" "$run/next/public-locations.conf"
 # Refuse ambiguous group policy before migrations or container switches.
 render_public_snippet "$run/previous/public-locations.conf" >/dev/null ||
     die 'cannot prepare a privacy-safe rollback snapshot'
-render_public_snippet "$run/next/public-locations.conf" require-routing >/dev/null ||
+render_public_snippet "$run/next/public-locations.conf" require-group-reads >/dev/null ||
     die 'cannot prepare a privacy-safe release snapshot'
 previous_revision=unknown
 previous_replicas=1

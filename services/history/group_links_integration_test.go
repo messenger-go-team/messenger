@@ -76,6 +76,7 @@ func newGroupLinkReplica(t *testing.T, db *sql.DB) groupLinkReplica {
 	groupRoutes(routes, groups.Service{Repo: repo}, verifier)
 	groupMembershipRoutes(routes, groups.MembershipService{Repo: repo, Users: users}, verifier)
 	groupLinkRoutes(routes, repo, verifier)
+	groupReadRoutes(routes, repo, verifier)
 	var ready atomic.Bool
 	ready.Store(true)
 	log := new(groupLinkLog)

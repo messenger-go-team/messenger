@@ -26,7 +26,7 @@ func lockLaterSource(ctx context.Context, tx *sql.Tx, user, chat, message string
  SELECT 1 FROM history.messages m
  JOIN history.chats c ON c.id=m.chat_id
  JOIN history.chat_members cm ON cm.chat_id=c.id AND cm.user_id=$1
- WHERE c.id=$2 AND m.id=$3)`, user, chat, message).Scan(&accessible)
+ WHERE c.id=$2 AND m.id=$3 AND c.group_kind IS NULL)`, user, chat, message).Scan(&accessible)
 	if err != nil {
 		return err
 	}
