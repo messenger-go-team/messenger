@@ -10,8 +10,9 @@ import tarfile
 import tempfile
 import unittest
 
-from source_delivery import (AGE_PREFIX, Ciphertext, DeliveryError, encrypt_bundle, encrypt_stream,
-                             frame_header, validate_receipt)
+from source_delivery import (AGE_PREFIX, AGE_HEADER_BOUND, AGE_NONCE_BYTES, AGE_PAYLOAD_CHUNK, AGE_TAG_BYTES,
+                             Ciphertext, DeliveryError, age_ciphertext_bound, archive_limits, encrypt_bundle,
+                             encrypt_stream, frame_header, validate_receipt)
 
 
 BACKUP_ID = "20261221T140000Z-0000000000000001"
@@ -144,6 +145,35 @@ class SourceDeliveryTest(unittest.TestCase):
         } | overrides
         return encrypt_stream(producer, self.output, **limits)
 
+    def test_age_ciphertext_ceiling_covers_the_last_chunk_and_old_replay_allowance(self):
+        chunk = AGE_PAYLOAD_CHUNK
+        fixed = AGE_HEADER_BOUND + AGE_NONCE_BYTES
+        for size, chunks in ((0, 1), (1, 1), (chunk - 1, 1), (chunk, 1),
+                             (chunk + 1, 2), (2 * chunk, 2), (2 * chunk + 1, 3)):
+            with self.subTest(size=size):
+                self.assertEqual(age_ciphertext_bound(size), size + fixed + chunks * AGE_TAG_BYTES)
+        # Regression at realistic sizes, using integer arithmetic only.
+        mb = 1024 * 1024
+        max_tar, new_cap = archive_limits(4 * 1024**3)
+        self.assertEqual(max_tar, 8 * 1024**3 + mb)
+        # Measured 8-GiB tar encrypted with two native X25519 recipients.
+        measured_ciphertext = 8_592_044_330
+        self.assertGreater(measured_ciphertext, max_tar + mb)  # old fixed ceiling
+        self.assertLessEqual(measured_ciphertext, new_cap)
+        for capture_cap in (1, 3 * 1024**3, 4 * 1024**3, 2**40):
+            with self.subTest(capture_cap=capture_cap):
+                plain, cipher = archive_limits(capture_cap)
+                self.assertGreaterEqual(cipher, plain + mb)  # existing retained archive still admissible
+                self.assertGreaterEqual(cipher, age_ciphertext_bound(plain))
+
+    def test_enlarged_ciphertext_bound_uses_the_existing_receiver_wire_format(self):
+        from receive_backup import ReceiveError, read_header
+        _, cipher = archive_limits(4 * 1024**3)
+        header = frame_header(BACKUP_ID, cipher, "0" * 64)
+        self.assertEqual(read_header(io.BytesIO(header), cipher), (BACKUP_ID, cipher, "0" * 64))
+        with self.assertRaisesRegex(ReceiveError, "archive size outside configured bounds"):
+            read_header(io.BytesIO(header), cipher - 1)
+
     def test_pipe_drains_ciphertext_while_accepting_large_plaintext(self):
         data = b"x" * 650_000
         def producer(pipe):
@@ -177,6 +207,28 @@ class SourceDeliveryTest(unittest.TestCase):
         with self.assertRaisesRegex(DeliveryError, "age closed before receiving"):
             self.stream(lambda pipe: pipe.write(b"x" * 100_000))
         self.assertEqual(list(self.output.iterdir()), [])
+
+    @unittest.skipUnless(shutil.which("age") and shutil.which("age-keygen"), "native age CLI unavailable")
+    def test_native_age_size_bound_at_empty_and_exact_chunk_boundaries(self):
+        identities = [self.root / name for name in ("boundary-a", "boundary-b")]
+        for identity in identities:
+            subprocess.run(["age-keygen", "-o", identity], check=True, capture_output=True, timeout=5)
+        recipients = [subprocess.check_output(["age-keygen", "-y", identity],
+                                              text=True, timeout=5).strip() for identity in identities]
+        chunk = AGE_PAYLOAD_CHUNK
+        for size, chunks in ((0, 1), (1, 1), (chunk - 1, 1), (chunk, 1),
+                             (chunk + 1, 2), (2 * chunk, 2), (2 * chunk + 1, 3)):
+            with self.subTest(size=size):
+                raw = b"x" * size
+                completed = subprocess.run(["age", "-e", "-r", recipients[0], "-r", recipients[1]],
+                                           input=raw, capture_output=True, check=True, timeout=5)
+                envelope = len(completed.stdout) - size - chunks * AGE_TAG_BYTES - AGE_NONCE_BYTES
+                self.assertGreater(envelope, 0)
+                self.assertLessEqual(envelope, AGE_HEADER_BOUND)
+                self.assertLessEqual(len(completed.stdout), age_ciphertext_bound(size))
+                self.assertEqual(raw, subprocess.run(["age", "-d", "-i", identities[0]],
+                                                      input=completed.stdout, capture_output=True,
+                                                      check=True, timeout=5).stdout)
 
     @unittest.skipUnless(shutil.which("age") and shutil.which("age-keygen"), "native age CLI unavailable")
     def test_stream_with_native_age_and_two_ephemeral_recipients(self):

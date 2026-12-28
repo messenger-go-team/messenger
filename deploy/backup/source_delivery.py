@@ -34,10 +34,28 @@ DIGEST = re.compile(r"[0-9a-f]{64}")
 AGE_RECIPIENT = re.compile(r"age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}")
 
 
+# https://age-encryption.org/v1 (binary payload; native X25519 recipient type).
+# Two native X25519 stanzas, each with a 32-byte share and wrapped key, produce
+# a 266-byte header in the supported CLI. Allow up to 4 KiB for the header,
+# independently of the 16-byte payload nonce and tags per 64 KiB chunk.
+# This bound is for the two native recipients required below, not plugins.
+AGE_HEADER_BOUND = 4096
+AGE_NONCE_BYTES = 16
+AGE_PAYLOAD_CHUNK = 64 * 1024
+AGE_TAG_BYTES = 16
+
+
+def age_ciphertext_bound(plaintext_bytes):
+    chunks = max(1, (plaintext_bytes + AGE_PAYLOAD_CHUNK - 1) // AGE_PAYLOAD_CHUNK)
+    return plaintext_bytes + AGE_HEADER_BOUND + AGE_NONCE_BYTES + chunks * AGE_TAG_BYTES
+
+
 def archive_limits(max_capture_bytes):
     """The same per-capture tar/ciphertext cap for sealing and disk preflight."""
     max_tar = 2 * max_capture_bytes + BLOCK
-    return max_tar, max_tar + BLOCK
+    # Keep the old allowance as a floor so retained ciphertext remains
+    # replayable; the old fixed MiB ceiling fails for sufficiently large tar.
+    return max_tar, max(max_tar + BLOCK, age_ciphertext_bound(max_tar))
 
 
 class DeliveryError(Exception):

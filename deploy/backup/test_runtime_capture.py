@@ -1830,8 +1830,6 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                         assert exact not in fixture.stopped
                         fixture.stopped.add(exact)
                         stops.append(exact)
-                        if len(stops) == len(targets):
-                            outage.append(time.monotonic() + 1.25)
                     else:
                         assert self.path.endswith("/start") and outage and time.monotonic() >= outage[0]
                         evidence = Evidence(state, IDENTIFIER)
@@ -1845,7 +1843,19 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                     return super().do_GET()
                 exact = self.path.split("/")[3]
                 with guard:
-                    if outage and time.monotonic() < outage[0]:
+                    if len(stops) == len(targets) and not outage:
+                        # Inject only after all four HTTP 204 receipts have
+                        # durably settled, at the first recovery inspect.
+                        # Scheduling/fsync latency cannot consume the fault.
+                        evidence = Evidence(state, IDENTIFIER)
+                        for target in targets:
+                            assert evidence.get("stopped-" + target) == {
+                                "id": target, "via": "http", "status": 204}
+                            assert evidence.start_state(target) == "unsent"
+                        outage.append(time.monotonic() + 1.25)
+                    # Hold at least 1.25 s and fail at least two observed
+                    # reads even if the host deschedules a retry that long.
+                    if outage and (time.monotonic() < outage[0] or len(unavailable) < 2):
                         unavailable.append(exact)
                         return self.reply(503)
                     status = "exited" if exact in fixture.stopped else "running"
@@ -1878,13 +1888,32 @@ for target in ids:
         restore_tool.write_text("#!/bin/sh\necho 'pg_restore (PostgreSQL) 18.7'\n")
         restore_tool.chmod(0o700)
 
+        # The generic Engine fixture has a 5 s idle event timeout. A
+        # deliberately slow inspect or durable receipt can exceed it; keep
+        # Events live for this plan's preflight + recovery and close explicitly.
+        event_budget = self.plan.budget_ns / NS + 65  # 30s preflight, 30s emergency, 5s fixture slack
+
+        class LiveEvents(queue.Queue):
+            def get(self, block=True, timeout=None):
+                return super().get(block, timeout=event_budget if timeout is not None else None)
+
         with Client(str(endpoint), Outage) as engine:
             engine.chunked_events = True
-            engine.channel = queue.Queue()
+            engine.channel = LiveEvents()
             server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
             server.start()
             docker = Docker(cli, endpoint, project, self.plan.database, "unused", "unused", "172.20.0.0/24", 32)
-            fixture.arm_stops, fixture.start, fixture.inspect = docker.arm_stops, docker.start, docker.inspect
+            delayed = []
+
+            def inspect(ids, deadline):
+                if not delayed and fixture.stopped == set(targets):
+                    delayed.append(True)
+                    # Reproduce legal host latency greater than the outage.
+                    # The next GET must still see the injected failure.
+                    time.sleep(1.45)
+                return docker.inspect(ids, deadline)
+
+            fixture.arm_stops, fixture.start, fixture.inspect = docker.arm_stops, docker.start, inspect
             try:
                 # The first failed read refuses the point; recovery-only
                 # repeats exact read until it is safe to start all four.
@@ -1899,6 +1928,7 @@ for target in ids:
                 engine.channel.put(None)
                 engine.shutdown()
                 server.join(1)
+        self.assertEqual(delayed, [True])
         self.assertGreaterEqual(len(unavailable), 2)
         self.assertCountEqual(stops, targets.keys())
         self.assertCountEqual(starts, targets.keys())
