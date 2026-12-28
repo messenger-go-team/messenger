@@ -1,4 +1,5 @@
 from hashlib import sha256
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -27,6 +28,24 @@ class SourceRuntimeWiring(unittest.TestCase):
                 runtime.source_peer(self.peer(0))
             with self.assertRaises(CaptureError):
                 runtime.source_peer(self.peer(1002), client_to_systemd=True)
+
+    def test_production_source_config_requires_the_explicit_volume_uuid(self):
+        template = json.loads(Path(__file__).with_name("source-config.example.json").read_text())
+        self.assertIn("capture_luks_uuid", template)
+        without_pin = {key: value for key, value in template.items() if key != "capture_luks_uuid"}
+        with (patch("backup_runtime.os.geteuid", return_value=1001),
+              patch("backup_runtime.pwd.getpwuid", return_value=SimpleNamespace(pw_name=runtime.USER)),
+              patch("backup_runtime.trusted_path")):
+            for cfg, message in ((without_pin, "configuration fields differ"),
+                                 (template, "canonical LUKS2 UUID"),
+                                 (template | {"capture_luks_uuid": None}, "canonical LUKS2 UUID"),
+                                 (template | {"capture_luks_uuid": "ffffffff-ffff-ffff-ffff-ffffffffffff",
+                                              "uid": 0}, "source identity pin differs")):
+                with self.subTest(message=message):
+                    with (patch("backup_runtime.private_file",
+                                return_value=io.BytesIO(json.dumps(cfg).encode())),
+                          self.assertRaisesRegex(CaptureError, message)):
+                        runtime.load_source(runtime.DEFAULT_CONFIG, lab=False)
 
     def test_watchdog_request_uses_exact_authoritative_attempt_start(self):
         started = "2026-12-21T17:20:01Z"

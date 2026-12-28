@@ -33,7 +33,9 @@ EDGE_MAIN = Path("/root/messenger36-nginx/rootless-edge/config/nginx.conf")
 NGINX_MAIN = "/etc/nginx/nginx.conf"
 NGINX_SNIPPETS = "/etc/nginx/messenger/snippets"
 SERVICES = {"auth", "history", "chat", "ingress", "postgres", "redis"}
-CONFIG_KEY = "nginx/{}-effective"
+CONFIG_KEY = "nginx/{}-effective.conf"
+EDGE_IMAGE_KEY = "nginx/edge-image.json"
+DOCKER_CLI_CONFIG = Path("/etc/tiding-backup/docker-cli")
 MAX_FILE = 4 * 1024 * 1024
 MAX_REPLY = 16384
 ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "LANG": "C", "DOCKER_CONFIG": "/dev/null"}
@@ -142,7 +144,17 @@ def remaining(deadline):
 
 def subprocess_read(argv, deadline, limit=MAX_REPLY):
     """Bound even malformed read-only output, and never print subprocess data."""
-    with subprocess.Popen(argv, cwd="/", env=ENV, stdin=subprocess.DEVNULL,
+    env = ENV
+    if len(argv) >= 4 and argv[1] == "--host" and argv[3] == "compose":
+        # Docker 29.10 rejects /dev/null as a *directory* before it can
+        # discover the system plugin. Do not fall back to a user's config.
+        try:
+            protected(DOCKER_CLI_CONFIG, owners={0}, directory=True)
+            require(not any(DOCKER_CLI_CONFIG.iterdir()), "Docker CLI config must be empty")
+        except OSError:
+            raise ConfigError("protected empty Docker CLI config directory is not provisioned") from None
+        env = ENV | {"DOCKER_CONFIG": str(DOCKER_CLI_CONFIG)}
+    with subprocess.Popen(argv, cwd="/", env=env, stdin=subprocess.DEVNULL,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
         raw = bytearray()
         try:
@@ -556,7 +568,7 @@ def active_checksums(docker, rows, state, deadline, *, run=subprocess_read, edge
     anchor = rows["ingress"][0].id
     inner = lambda: nginx_instance(docker.tool, anchor, deadline, root=root, run=run)
     sums[CONFIG_KEY.format("inner")] = verify_nginx(docker.tool, inner, state, deadline, run=run)
-    sums[CONFIG_KEY.format("edge")], sums["nginx/edge-image"] = edge(deadline)
+    sums[CONFIG_KEY.format("edge")], sums[EDGE_IMAGE_KEY] = edge(deadline)
     return sums
 
 

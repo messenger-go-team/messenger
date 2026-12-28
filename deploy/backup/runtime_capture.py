@@ -28,7 +28,7 @@ from capture_coordinator import (
     mark_phase, private_directory, read_journal_entry, reject_unresolved_journals,
     shared_lock, validate_plan, valid_backup_id,
 )
-from capture_staging import StageChannel
+from capture_staging import StageChannel, require_protected_storage
 from docker_stop_authority import (
     ReceiptWriter, STOP_RECEIPT_WAIT_NS, StopAuthority, StopAuthorityError, dispatch_when_ready,
 )
@@ -38,6 +38,7 @@ from postgres_generation import (
 )
 from postgres_reader import PostgresReader, SETTLED
 from recovery_evidence import Evidence, RECOVERY_SLOTS
+from source_delivery import archive_limits
 from production_adapter import (
     AdapterError, CONTAINER_FORMAT, VOLUME_FORMAT, FULL_ID, IMAGE_ID,
     parse_container_inspect, parse_volume_inspect,
@@ -1198,9 +1199,10 @@ def start_missing(docker, authors, project, deadline, attempted, *,
                 admission.reject()
             raise
         except RETRYABLE_DOCKER_READ_ERRORS:
-            if inspect_scope is None:
-                raise
-            alternate = inspect_scope() if probe is authors else ()
+            # Even without a broader wave scope, a temporary read failure
+            # after settled STOP must not strand the exact original writers.
+            # Only repeat inspection, before any admission to START.
+            alternate = inspect_scope() if inspect_scope is not None and probe is authors else ()
             if alternate and alternate != authors:
                 probe = alternate
             else:
@@ -1413,28 +1415,88 @@ class RecoveryStartWaves:
 CAPTURE_MIN_INODES = 8
 JOURNAL_MIN_INODES = RECOVERY_SLOTS + 4  # phase replacement and parallel STOP receipts
 JOURNAL_MIN_BYTES = 2 * 1024 * 1024
+# Small metadata files and temporary journal replacements still need space
+# after streaming removes the full plaintext bundle. Leave independent room
+# for a job/attempt journal, and for the private metadata.json stage.
+JOB_METADATA_MIN_BYTES = 128 * 1024
+JOB_STATE_MIN_INODES = 4
+JOB_STAGE_MIN_INODES = 2
+FRESHNESS_MIN_INODES = 4
+OUTBOX_MIN_INODES = 1  # the temporary and final ciphertext share one inode
 
 
-def verify_capture_space(capture_root, state_dir, min_free, max_capture_bytes):
-    capture = os.statvfs(capture_root)
-    journal = os.statvfs(state_dir)
-    same_device = os.stat(capture_root).st_dev == os.stat(state_dir).st_dev
-    require(journal.f_bavail * journal.f_frsize >= JOURNAL_MIN_BYTES
-            and journal.f_favail >= JOURNAL_MIN_INODES, "recovery journal free-space check failed")
-    require(capture.f_bavail * capture.f_frsize >= min_free + 6 * max_capture_bytes + 2 * 1024 * 1024
-            + (JOURNAL_MIN_BYTES if same_device else 0)
-            and capture.f_favail >= CAPTURE_MIN_INODES + (JOURNAL_MIN_INODES if same_device else 0),
-            "capture free-space check failed")
+def filesystem_space(path, *, protected_uuid=None):
+    # Measure capacity and device from the same private directory descriptor,
+    # including the real outbox mount, not the parent's backing filesystem.
+    with private_directory(path) as directory:
+        if protected_uuid is not None:
+            require_protected_storage(directory, protected_uuid)
+        space = os.fstatvfs(directory)
+        # Read-only bind mounts may share st_dev with a writable mount. Check
+        # every opened directory before grouping by filesystem for capacity.
+        require(not space.f_flag & os.ST_RDONLY,
+                f"backup storage is read-only: {path.name}")
+        require(os.access(".", os.W_OK | os.X_OK, dir_fd=directory, effective_ids=True),
+                f"backup storage is not writable by the source: {path.name}")
+        return os.fstat(directory).st_dev, space
+
+
+def capture_storage_needs(capture_root, state_dir, max_capture_bytes, job_paths, attempts_dir):
+    needs = [
+        ("capture", capture_root, (max_capture_bytes, max_capture_bytes), CAPTURE_MIN_INODES),
+        ("recovery journal", state_dir, (JOURNAL_MIN_BYTES,), JOURNAL_MIN_INODES),
+    ]
+    if job_paths is not None:
+        _, max_ciphertext = archive_limits(max_capture_bytes)
+        needs.extend((
+            ("outbox", job_paths.outbox, (max_ciphertext,), OUTBOX_MIN_INODES),
+            ("packaging", job_paths.staging, (JOB_METADATA_MIN_BYTES,), JOB_STAGE_MIN_INODES),
+            ("job state", job_paths.state, (JOB_METADATA_MIN_BYTES,), JOB_STATE_MIN_INODES),
+        ))
+    if attempts_dir is not None:
+        needs.append(("freshness", attempts_dir, (JOB_METADATA_MIN_BYTES,), FRESHNESS_MIN_INODES))
+    return needs
+
+
+def verify_capture_space(capture_root, state_dir, min_free, max_capture_bytes, *,
+                         job_paths=None, attempts_dir=None, protected_stage_uuid=None):
+    """Check all simultaneous new writes; apply the reserve once per filesystem."""
+    groups = {}
+    for name, path, files, inodes in capture_storage_needs(
+            capture_root, state_dir, max_capture_bytes, job_paths, attempts_dir):
+        device, space = filesystem_space(
+            path, protected_uuid=protected_stage_uuid if name == "capture" else None,
+        )
+        # Account for block rounding of independent files. Current retained
+        # archives already consume free space, so don't add their sizes again.
+        block = space.f_frsize
+        available = space.f_bavail * block
+        demand = sum((size + block - 1) // block * block for size in files)
+        names, by, nod, free, free_nodes = groups.get(device, ([], 0, 0, available, space.f_favail))
+        groups[device] = (names + [name], by + demand, nod + inodes,
+                          min(free, available), min(free_nodes, space.f_favail))
+    for names, by, nod, free, free_nodes in groups.values():
+        require(free >= min_free + by and free_nodes >= nod,
+                "free-space check failed for " + ", ".join(names))
 
 
 def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, min_free, grace, peer,
-                  preflight_release, deadline_notice, restore_tool, fault=None, stage_remote=False):
+                  preflight_release, deadline_notice, restore_tool, fault=None, stage_remote=False,
+                  job_paths=None, attempts_dir=None, protected_stage_uuid=None):
     """Run in the independent capture service, which owns mutations and the lock."""
     validate_plan(plan)
+    require(not stage_remote or (job_paths is not None and attempts_dir is not None),
+            "source job capacity paths are missing")
     from contextlib import ExitStack
     with shared_lock(plan.shared_lock) as owner_lock_fd, private_directory(plan.state_dir) as journal, ExitStack() as cleanup:
         reject_unresolved_journals(plan, journal, time.monotonic_ns)
         require(plan.staging_dir.parent.is_dir(), "capture stage root is missing")
+        # Refuse a missing or wrong encrypted mount before any cleanup.
+        # Check mount flags and effective UID access for all required paths;
+        # repeat these checks with capacity after release verification.
+        for name, path, _files, _inodes in capture_storage_needs(
+                plan.staging_dir.parent, plan.state_dir, docker.max_capture_bytes, job_paths, attempts_dir):
+            filesystem_space(path, protected_uuid=protected_stage_uuid if name == "capture" else None)
         prune_recovered_stages(plan.staging_dir.parent, plan.state_dir)
         prune_terminal_evidence(plan)
         require(not peer_lost(peer), "backup source disconnected before preflight")
@@ -1466,7 +1528,8 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
         match = re.search(r"pg_restore \(PostgreSQL\) ([0-9]+)", version)
         require(match is not None and match[1] == db[1].split(".")[0],
                 "pg_restore is not the pinned PostgreSQL major version")
-        verify_capture_space(plan.staging_dir.parent, plan.state_dir, min_free, docker.max_capture_bytes)
+        verify_capture_space(plan.staging_dir.parent, plan.state_dir, min_free, docker.max_capture_bytes,
+                             job_paths=job_paths, attempts_dir=attempts_dir, protected_stage_uuid=protected_stage_uuid)
         docker.prove_ready(authors, ingress, prepared_by)
         require(not peer_lost(peer), "backup source disconnected before stop")
         # Reserve recovery coordinator capacity while every writer still

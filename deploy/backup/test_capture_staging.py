@@ -1,16 +1,19 @@
 from multiprocessing import get_context
+import os
 from pathlib import Path
 import socket
 import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 from capture_coordinator import CaptureError
-from capture_staging import BEGIN, END, MAX_FRAME, NS, StageChannel, StageWriter
+from capture_staging import BEGIN, END, MAX_FRAME, NS, StageChannel, StageWriter, require_luks_uuid
 
 
 ID = "20261221T140000Z-0123456789abcdef"
+CAPTURE_UUID = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 
 
 def writer_process(socket_, opposite, root, wrote=None):
@@ -56,6 +59,34 @@ class StageStream(unittest.TestCase):
         self.assertEqual((self.path / "postgres.dump").read_bytes(), b"PGDMP")
         self.assertEqual((self.path / "attachments.tar.gz").read_bytes(), b"paired")
         self.assertEqual((self.path / "postgres.dump").stat().st_mode & 0o777, 0o600)
+
+    def test_production_plaintext_refuses_unprotected_device_before_creating_files(self):
+        devices = self.root / "simulated-sysfs"
+        device = self.path.stat().st_dev
+        uuid = devices / f"{os.major(device)}:{os.minor(device)}" / "dm" / "uuid"
+        uuid.parent.mkdir(parents=True)
+        with patch("capture_staging.BLOCK_DEVICES", devices):
+            for identifier in ("LVM-" + "0" * 60, "",
+                               "CRYPT-LUKS2-" + "e" * 32 + "-another-encrypted-volume"):
+                with self.subTest(identifier=identifier):
+                    uuid.write_text(identifier + "\n")
+                    with self.assertRaisesRegex(CaptureError, "approved LUKS2 volume"):
+                        StageWriter(self.root, ID, 1024, protected_uuid=CAPTURE_UUID)
+                    self.assertEqual(list(self.path.iterdir()), [])
+            uuid.write_text("CRYPT-LUKS2-" + "f" * 32 + "-synthetic-stage\n")
+            writer = StageWriter(self.root, ID, 1024, protected_uuid=CAPTURE_UUID)
+            writer.data(b"Pfixture dump")
+            writer.data(b"Afixture attachments")
+            self.assertEqual(writer.finish(), b"Y")
+        self.assertEqual((self.path / "postgres.dump").read_bytes(), b"fixture dump")
+
+    def test_production_pin_is_canonical_luks_uuid_not_device_name(self):
+        require_luks_uuid(CAPTURE_UUID)
+        for pin in (None, 42, "", CAPTURE_UUID.upper(), "f" * 32,
+                    CAPTURE_UUID + " ", "CRYPT-LUKS2-" + "f" * 32 + "-stage"):
+            with self.subTest(pin=pin):
+                with self.assertRaisesRegex(CaptureError, "canonical LUKS2 UUID"):
+                    require_luks_uuid(pin)
 
     def test_sigkill_capturer_with_nonempty_file_never_authorizes_stage(self):
         context = get_context("fork")

@@ -10,6 +10,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import source_bundle
 
@@ -83,6 +84,38 @@ class SourceBundleTest(unittest.TestCase):
     def build(self, output=None):
         return source_bundle.build(self.meta, self.dump, self.attachments, output or self.out,
                                    pg_restore=self.pg_restore)
+
+    def test_effective_config_producer_feeds_strict_bundle_packaging(self):
+        import active_config
+        from types import SimpleNamespace
+        from test_active_config import ComposeFixture
+
+        # Test the actual producer and consumer together. Only the unrelated
+        # Nginx attestation and Docker calls are synthetic.
+        fixture_home = tempfile.TemporaryDirectory(dir=Path.home())
+        self.addCleanup(fixture_home.cleanup)
+        compose = ComposeFixture(Path(fixture_home.name))
+        with patch.object(active_config, "verify_nginx", return_value="b" * 64):
+            sums = active_config.active_checksums(
+                SimpleNamespace(tool=("docker",)), compose.rows, None, 0,
+                run=compose.run, edge=lambda _deadline: ("c" * 64, "d" * 64),
+            )
+        self.assertEqual(set(sums), {"compose/01.yaml", "compose/02.yaml", "compose/effective-settings.json",
+                                     "nginx/inner-effective.conf", "nginx/edge-effective.conf",
+                                     "nginx/edge-image.json"})
+        self.metadata["config_checksums"] = sums
+        self.write_meta()
+        raw = io.BytesIO()
+        with source_bundle.prepare_bundle(self.meta, self.dump, self.attachments,
+                                          pg_restore=self.pg_restore) as write:
+            self.assertEqual(write(raw)["config_checksums"], sums)
+        self.build()
+        self.assertEqual(raw.getvalue(), self.out.read_bytes())
+        self.metadata["config_checksums"] = {name.removesuffix(".conf").removesuffix(".json"): val
+                                            for name, val in sums.items() if name.startswith("nginx/")}
+        self.write_meta()
+        with self.assertRaisesRegex(source_bundle.BundleError, "invalid configuration hash reference"):
+            self.build(self.root / "old-names.tar")
 
     def test_exact_manifest_contents_hashes_permissions_and_determinism(self):
         m = self.build()
