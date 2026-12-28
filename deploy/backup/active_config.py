@@ -5,6 +5,7 @@ The only root RPC is a digest of a fixed, already activated edge. No caller
 arguments, files, raw configuration, rendered environment or keys cross it.
 """
 import argparse
+from contextlib import contextmanager
 from dataclasses import dataclass
 import fcntl
 import hashlib
@@ -13,14 +14,15 @@ import os
 from pathlib import Path
 import pwd
 import re
+import secrets
 import select
 import socket
 import stat
 import struct
 import subprocess
 import sys
-import tempfile
 import time
+from typing import Callable
 
 UID_NAME = "messenger-production"
 PROJECT = "messenger-production"
@@ -38,6 +40,9 @@ EDGE_IMAGE_KEY = "nginx/edge-image.json"
 DOCKER_CLI_CONFIG = Path("/etc/tiding-backup/docker-cli")
 MAX_FILE = 4 * 1024 * 1024
 MAX_REPLY = 16384
+# Canonical JSON can expand the bounded raw inspect and worker output
+# (escaped mounts plus accepting and retiring workers).
+ACTIVATION_BYTES = 8 * MAX_REPLY
 ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "LANG": "C", "DOCKER_CONFIG": "/dev/null"}
 CID = re.compile(r"[0-9a-f]{64}")
 SHA = re.compile(r"[0-9a-f]{64}")
@@ -419,7 +424,7 @@ def identity(instance, digest, generation):
 
 def read_activation(path, *, missing=False):
     try:
-        record = json.loads(private_bytes(path, owners={0, os.geteuid()}, limit=MAX_REPLY, private=True))
+        record = json.loads(private_bytes(path, owners={0, os.geteuid()}, limit=ACTIVATION_BYTES, private=True))
     except FileNotFoundError:
         if missing:
             return None
@@ -460,7 +465,13 @@ def observe_nginx(tool, locate, deadline, *, run):
     return instance, digest, after
 
 
+def reload_intent_path(state):
+    return state.with_name(state.name + ".reload-intent")
+
+
 def verify_nginx(tool, locate, state, deadline, *, run=subprocess_read, include_image=False):
+    require(read_activation(reload_intent_path(state), missing=True) is None,
+            "Nginx reload outcome is unresolved; verify it without another HUP")
     instance, digest, now = observe_nginx(tool, locate, deadline, run=run)
     activation = read_activation(state)
     if is_pending(activation):
@@ -474,29 +485,323 @@ def verify_nginx(tool, locate, state, deadline, *, run=subprocess_read, include_
     # drain; systemd's privileged verification socket never needs to write.
     return (digest, instance.image.removeprefix("sha256:")) if include_image else digest
 
-def write_activation(path, data):
-    protected(path.parent, owners={0, os.geteuid()}, directory=True, private=True)
-    fd, temporary = tempfile.mkstemp(prefix=".activation-", dir=path.parent)
+
+def inode_identity(st):
+    return [st.st_dev, st.st_ino]
+
+
+def private_state_inode(st, *, mode=0o600):
+    return (stat.S_ISREG(st.st_mode) and st.st_uid in {0, os.geteuid()}
+            and stat.S_IMODE(st.st_mode) == mode)
+
+
+def create_state_entry(directory, name, temporary, content, *, mode=0o600):
+    """Make complete bytes visible under an absent name, before any HUP."""
+    fd = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600, dir_fd=directory)
     try:
-        with os.fdopen(fd, "wb") as target:
-            target.write(json.dumps(data, sort_keys=True, separators=(",", ":")).encode("ascii") + b"\n")
-            target.flush()
-            os.fsync(target.fileno())
-        os.replace(temporary, path)
-        directory = os.open(path.parent, os.O_DIRECTORY | os.O_NOFOLLOW)
+        os.fchmod(fd, mode)
+        require(os.write(fd, content) == len(content), "short reserved state write")
+        os.fsync(fd)
+        os.link(temporary, name, src_dir_fd=directory, dst_dir_fd=directory, follow_symlinks=False)
+        os.fsync(directory)
+        return os.fstat(fd)
+    finally:
         try:
+            os.unlink(temporary, dir_fd=directory)
             os.fsync(directory)
         finally:
-            os.close(directory)
+            os.close(fd)
+
+
+@dataclass(frozen=True)
+class ReservedReplacement:
+    publish: Callable[[bytes], None]
+    receipt: dict
+
+    def __call__(self, data):
+        return self.publish(data)
+
+
+@contextmanager
+def reserve_replace(path, capacity, *, mode=0o600, private_parent=True, placeholder=None, slot_name=None,
+                    preserve_while=None):
+    """Prepare a bounded same-directory replacement before a side effect.
+
+    On the approved non-CoW local filesystem the slot already owns its
+    inode, data blocks and directory entry. Also reserve the destination
+    name when missing: rename must not allocate a new directory entry.
+    The caller must exclusively own its mutation lock, and any placeholder
+    must be unambiguously non-authorizing. Keep an unpublished slot if the
+    same-directory admission marker is present or its absence is unknown.
+    This cannot guarantee recovery from device errors, unsupported
+    filesystems or an out-of-lock writer.
+    """
+    require(type(capacity) is int and 0 < capacity <= MAX_FILE and mode in (0o600, 0o644),
+            "invalid reserved replacement")
+    temp = slot_name or ".tiding-reserve-" + secrets.token_hex(16)
+    require(re.fullmatch(r"\.tiding-reserve-[0-9a-f]{32}", temp), "invalid reservation filename")
+    protected(path.parent, owners={0, os.geteuid()}, directory=True, private=private_parent)
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW
+    slot = destination = None
+    created = published = False
+
+    def entry(name):
+        return os.stat(name, dir_fd=directory, follow_symlinks=False)
+
+    try:
+        try:
+            destination = entry(path.name)
+        except FileNotFoundError:
+            require(type(placeholder) is bytes and 0 < len(placeholder) <= capacity,
+                    "reserved replacement destination is missing")
+        else:
+            require(private_state_inode(destination, mode=mode) and destination.st_nlink == 1,
+                    "unsafe reserved replacement destination")
+        slot = os.open(temp, flags, 0o600, dir_fd=directory)
+        os.posix_fallocate(slot, 0, capacity)
+        # Materialize written extents before the side effect, not merely
+        # sparse length or unwritten extents that need conversion later.
+        require(os.pwrite(slot, bytes(capacity), 0) == capacity, "short replacement reservation")
+        os.fchmod(slot, mode)
+        os.fsync(slot)
+        if destination is None:
+            destination = create_state_entry(directory, path.name, temp + ".placeholder", placeholder, mode=mode)
+            created = True
+        os.fsync(directory)
+        receipt = {"name": temp, "slot": inode_identity(os.fstat(slot)), "destination": inode_identity(destination)}
+
+        def publish(data):
+            nonlocal published
+            require(not published and type(data) is bytes and 0 < len(data) <= capacity,
+                    "reserved replacement size or invocation is invalid")
+            require(inode_identity(entry(temp)) == receipt["slot"]
+                    and inode_identity(entry(path.name)) == receipt["destination"]
+                    and inode_identity(path.parent.lstat()) == inode_identity(os.fstat(directory)),
+                    "reserved replacement changed before publication")
+            # Write into existing extents before shortening the file. Do
+            # not truncate first or create a later temporary inode.
+            require(os.pwrite(slot, data, 0) == len(data), "short reserved replacement write")
+            os.ftruncate(slot, len(data))
+            os.fsync(slot)
+            os.replace(temp, path.name, src_dir_fd=directory, dst_dir_fd=directory)
+            published = True
+            os.fsync(directory)
+
+        yield ReservedReplacement(publish, receipt)
     finally:
-        Path(temporary).unlink(missing_ok=True)
+        try:
+            cleanup = not published
+            if cleanup and preserve_while is not None:
+                try:
+                    entry(preserve_while)
+                except FileNotFoundError:
+                    pass
+                except OSError:
+                    cleanup = False
+                else:
+                    cleanup = False
+            if slot is not None:
+                try:
+                    if cleanup and inode_identity(entry(temp)) == inode_identity(os.fstat(slot)):
+                        os.unlink(temp, dir_fd=directory)
+                except FileNotFoundError:
+                    pass
+                finally:
+                    os.close(slot)
+            if created and cleanup and destination is not None:
+                try:
+                    if inode_identity(entry(path.name)) == inode_identity(destination):
+                        os.unlink(path.name, dir_fd=directory)
+                except FileNotFoundError:
+                    pass
+        finally:
+            os.close(directory)
+
+
+def activation_payload(data):
+    return json.dumps(data, sort_keys=True, separators=(",", ":")).encode("ascii") + b"\n"
+
+
+def write_activation(path, data):
+    slot, intent_stage = reload_slots(path)
+    discard_unadmitted_slots(path, reload_intent_path(path), slot, intent_stage)
+    with reserve_replace(path, ACTIVATION_BYTES, placeholder=b"{}\n", slot_name=slot) as publish:
+        publish(activation_payload(data))
+
+
+def clear_reload_intent(path):
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.unlink(path.name, dir_fd=directory)
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def reload_slots(state):
+    key = hashlib.sha256(state.name.encode("ascii")).hexdigest()[:32]
+    return ".tiding-reserve-" + key, ".tiding-admit-" + key
+
+
+def discard_unadmitted_slots(state, intent_path, slot_name, intent_stage):
+    """Reclaim only these deterministic files while admission is absent."""
+    protected(state.parent, owners={0, os.geteuid()}, directory=True, private=True)
+    directory = os.open(state.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        require(read_activation(intent_path, missing=True) is None,
+                "cannot clean reservations of an unresolved reload")
+        for name in (slot_name, slot_name + ".placeholder", intent_stage):
+            try:
+                st = os.stat(name, dir_fd=directory, follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            # A completed placeholder may have been linked immediately
+            # before a crash. Its second link must be the exact destination.
+            linked = (name == slot_name + ".placeholder" and st.st_nlink == 2
+                      and inode_identity(st) == inode_identity(state.lstat()))
+            require(private_state_inode(st) and (st.st_nlink == 1 or linked),
+                    "unsafe unadmitted reload reservation")
+            os.unlink(name, dir_fd=directory)
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def admit_reload(path, temporary, intent):
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        # No empty/placeholder intent is ever visible. If an admitted name
+        # is visible after a crash, its outcome is conservatively unknown.
+        create_state_entry(directory, path.name, temporary, activation_payload(intent))
+    finally:
+        os.close(directory)
+
+
+@contextmanager
+def open_completed_activation(state, receipt):
+    """Resume only the exact reserved inode containing an already-written proof."""
+    name, _ = reload_slots(state)
+    require(type(receipt) is dict and set(receipt) == {"name", "slot", "destination"}
+            and receipt["name"] == name
+            and all(type(value) is list and len(value) == 2
+                    and all(type(item) is int and item > 0 for item in value)
+                    for value in (receipt["slot"], receipt["destination"])),
+            "invalid Nginx reload reservation identity")
+    protected(state.parent, owners={0, os.geteuid()}, directory=True, private=True)
+    directory = os.open(state.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        def entry(candidate):
+            return os.stat(candidate, dir_fd=directory, follow_symlinks=False)
+
+        try:
+            destination = entry(state.name)
+        except FileNotFoundError as exc:
+            raise ConfigError("Nginx reload outcome is unresolved; no completed activation proof") from exc
+        published = inode_identity(destination) == receipt["slot"]
+        require(private_state_inode(destination) and
+                (published or inode_identity(destination) == receipt["destination"]),
+                "Nginx activation destination changed after reload")
+        source = state.name if published else name
+        try:
+            fd = os.open(source, os.O_RDWR | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=directory)
+        except FileNotFoundError as exc:
+            raise ConfigError("Nginx reload outcome is unresolved; no completed activation proof") from exc
+        try:
+            original = os.fstat(fd)
+            require(inode_identity(original) == receipt["slot"] and private_state_inode(original)
+                    and original.st_nlink == 1 and 0 < original.st_size <= ACTIVATION_BYTES,
+                    "Nginx activation reservation changed after reload")
+            raw = os.pread(fd, ACTIVATION_BYTES + 1, 0).rstrip(b"\0")
+            try:
+                activation = json.loads(raw)
+            except (ValueError, UnicodeError) as exc:
+                raise ConfigError("Nginx reload outcome is unresolved; no completed activation proof") from exc
+            require(type(activation) is dict and raw == activation_payload(activation),
+                    "invalid completed Nginx activation proof")
+
+            def commit():
+                actual = os.fstat(fd)
+                check = (actual.st_size, actual.st_mtime_ns, actual.st_ctime_ns)
+                require(check == (original.st_size, original.st_mtime_ns, original.st_ctime_ns)
+                        and inode_identity(entry(source)) == receipt["slot"]
+                        and inode_identity(entry(state.name)) == inode_identity(destination)
+                        and inode_identity(state.parent.lstat()) == inode_identity(os.fstat(directory)),
+                        "Nginx activation reservation changed before finish")
+                if actual.st_size != len(raw):
+                    os.ftruncate(fd, len(raw))
+                os.fsync(fd)
+                if not published:
+                    os.replace(source, state.name, src_dir_fd=directory, dst_dir_fd=directory)
+                os.fsync(directory)
+
+            yield activation, commit
+        finally:
+            os.close(fd)
+    finally:
+        os.close(directory)
+
+
+def reload_intent_proof(intent, instance, digest, generation):
+    require(set(intent) == {"version", "attempt", "before", "retiring", "reservation"} and intent["version"] == 1
+            and type(intent["attempt"]) is str and re.fullmatch(r"[0-9a-f]{32}", intent["attempt"])
+            and type(intent["before"]) is dict,
+            "invalid Nginx reload intent; do not send another HUP")
+    before = intent["before"]
+    workers, retiring = before.get("workers"), intent["retiring"]
+    require(type(workers) is list and workers and type(retiring) is list
+            and all(type(item) is str and re.fullmatch(r"[0-9]{1,12} [0-9]{1,24}", item)
+                    for item in workers + retiring)
+            and len(set(workers + retiring)) == len(workers + retiring),
+            "invalid Nginx reload intent workers")
+    proof = identity(instance, digest, generation)
+    old = set(workers + retiring)
+    require(before == (proof | {"workers": workers}) and set(generation[1]).isdisjoint(old)
+            and set(generation[2]).issubset(old),
+            "Nginx reload outcome is unresolved; no matching new generation")
+    return proof
+
+
+def commit_reload(publish, proof, generation, intent_path):
+    record = ({"version": 2, "phase": "pending-drain", "activation": proof, "retiring": list(generation[2])}
+              if generation[2] else proof)
+    publish(activation_payload(record))
+    clear_reload_intent(intent_path)
+    if generation[2]:
+        raise ConfigError("Nginx accepted the reload; waiting for old sessions to drain before backup")
 
 
 def finish_nginx_activation(tool, locate, state, deadline, *, run=subprocess_read, health=lambda: None):
-    """Promote an unchanged, verified pending generation without another HUP."""
+    """Prove a known generation after an interrupted reload or drain, without HUP."""
+    intent_path = reload_intent_path(state)
+    intent = read_activation(intent_path, missing=True)
+    instance, digest, generation = observe_nginx(tool, locate, deadline, run=run)
+    if intent is not None:
+        proof = reload_intent_proof(intent, instance, digest, generation)
+        # The disk dump describes proposed config, not what an arbitrary
+        # new worker loaded. Do not synthesize proof for intent-only HUP.
+        # The original owner must have written the completed activation.
+        with open_completed_activation(state, intent["reservation"]) as (activation, commit):
+            pending = is_pending(activation)
+            if pending:
+                pending_proof(activation, instance, digest, generation)
+            else:
+                require(activation == proof and not generation[2],
+                        "completed Nginx activation does not match the live workers")
+            health()
+            observed, check, settled = observe_nginx(tool, locate, deadline, run=run)
+            require(observed == instance and check == digest and same_generation_or_drain(generation, settled),
+                    "Nginx configuration or accepting workers changed during readiness")
+            commit()
+        clear_reload_intent(intent_path)
+        require(not settled[2], "previous Nginx workers still serve existing sessions; retry finish after drain")
+        # A recovered pending stamp is not yet a clean operator activation.
+        # Its reserved inode was enough to recover the proof at ENOSPC; do
+        # not allocate here or tell a caller to edit the live config yet.
+        require(not pending, "Nginx reload proof recovered; rerun finish without another HUP to clear pending-drain")
+        return digest
     activation = read_activation(state)
     require(is_pending(activation), "no pending Nginx activation to finish")
-    instance, digest, generation = observe_nginx(tool, locate, deadline, run=run)
     proof = pending_proof(activation, instance, digest, generation)
     require(not generation[2], "previous Nginx workers still serve existing sessions; retry finish after drain")
     health()
@@ -509,40 +814,59 @@ def finish_nginx_activation(tool, locate, state, deadline, *, run=subprocess_rea
 def reload_and_attest(tool, locate, state, deadline, *, run=subprocess_read, sleep=time.sleep,
                       health=lambda: None, supersede_pending=False):
     """Explicit approved activation only; never called from a snapshot preflight."""
+    intent_path = reload_intent_path(state)
+    require(read_activation(intent_path, missing=True) is None,
+            "Nginx reload outcome is unresolved; use finish without another HUP")
     if not supersede_pending and is_pending(read_activation(state, missing=True)):
         # A retry cannot perpetuate an existing drain by issuing another HUP.
         return finish_nginx_activation(tool, locate, state, deadline, run=run, health=health)
+    slot_name, intent_stage = reload_slots(state)
+    discard_unadmitted_slots(state, intent_path, slot_name, intent_stage)
     instance, digest, before = observe_nginx(tool, locate, deadline, run=run)
-    # A failed signal request does not give us an attested new generation.
-    run((*tool, "exec", instance.ident, "nginx", "-s", "reload"), deadline)
-    old_workers = set(before[1]) | set(before[2])
-    while True:
-        now = nginx_generation(tool, instance, deadline, run=run)
-        require(now[0] == before[0] and instance == locate(),
-                "Nginx master was replaced during reload")
-        require(set(now[2]).issubset(old_workers),
-                "unexpected Nginx worker retired during controlled reload")
-        if set(now[1]).isdisjoint(old_workers):
-            break
-        sleep(min(.2, remaining(deadline)))
+    # Reserve the exact activation inode and destination before HUP.
+    # Publish a complete intent without an intermediate visible placeholder.
+    with reserve_replace(state, ACTIVATION_BYTES, placeholder=b"{}\n", slot_name=slot_name,
+                         preserve_while=intent_path.name) as publish:
+        observed, check, reserved = observe_nginx(tool, locate, deadline, run=run)
+        require(observed == instance and check == digest and same_generation_or_drain(before, reserved),
+                "Nginx configuration or workers changed during activation reservation")
+        before = reserved
+        intent = {"version": 1, "attempt": secrets.token_hex(16),
+                  "before": identity(instance, digest, before), "retiring": list(before[2]),
+                  "reservation": publish.receipt}
+        admit_reload(intent_path, intent_stage, intent)
+        try:
+            observed, check, ready = observe_nginx(tool, locate, deadline, run=run)
+            require(observed == instance and check == digest and same_generation_or_drain(before, ready),
+                    "Nginx configuration or workers changed before HUP")
+            remaining(deadline)
+        except (ConfigError, OSError, ValueError, subprocess.SubprocessError):
+            clear_reload_intent(intent_path)  # positively no invocation
+            raise
+        # After invocation even a lost error/reply must leave the intent.
+        run((*tool, "exec", instance.ident, "nginx", "-s", "reload"), deadline)
+        old_workers = set(before[1]) | set(before[2])
+        while True:
+            now = nginx_generation(tool, instance, deadline, run=run)
+            require(now[0] == before[0] and instance == locate(),
+                    "Nginx master was replaced during reload")
+            require(set(now[2]).issubset(old_workers),
+                    "unexpected Nginx worker retired during controlled reload")
+            if set(now[1]).isdisjoint(old_workers):
+                break
+            sleep(min(.2, remaining(deadline)))
 
-    # Record proof only AFTER observing the exact, distinct accepting set,
-    # confirming unchanged config/container, and probing readiness. Old
-    # workers may continue serving established WebSockets for a long time.
-    observed, check, fresh = observe_nginx(tool, locate, deadline, run=run)
-    require(observed == instance and check == digest and same_generation_or_drain(now, fresh),
-            "Nginx did not load a stable new generation")
-    health()
-    observed, check, settled = observe_nginx(tool, locate, deadline, run=run)
-    require(observed == instance and check == digest and same_generation_or_drain(fresh, settled),
-            "Nginx configuration or accepting workers changed during readiness")
-    proof = identity(instance, digest, settled)
-    if settled[2]:
-        write_activation(state, {"version": 2, "phase": "pending-drain",
-                                 "activation": proof, "retiring": list(settled[2])})
-        raise ConfigError("Nginx accepted the reload; waiting for old sessions to drain before backup")
-    write_activation(state, proof)
-    return digest
+        observed, check, fresh = observe_nginx(tool, locate, deadline, run=run)
+        require(observed == instance and check == digest and same_generation_or_drain(now, fresh),
+                "Nginx did not load a stable new generation")
+        health()
+        observed, check, settled = observe_nginx(tool, locate, deadline, run=run)
+        require(observed == instance and check == digest and same_generation_or_drain(fresh, settled),
+                "Nginx configuration or accepting workers changed during readiness")
+        proof = reload_intent_proof(intent, observed, check, settled)
+        commit_reload(publish, proof, settled, intent_path)
+        return digest
+
 
 def edge_reader(deadline):
     uid = os.geteuid()

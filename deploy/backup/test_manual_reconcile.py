@@ -6,11 +6,13 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import textwrap
 import threading
 import time
 from types import SimpleNamespace
@@ -24,7 +26,7 @@ from capture_coordinator import (
     read_journal_entry, reject_unresolved_journals, shared_lock,
 )
 from docker_stop_authority import ROOT, StopProof
-from manual_reconcile import decide_writer, reconcile, writer_permission
+from manual_reconcile import clean_stop_supplements, decide_writer, reconcile, writer_permission
 from recovery_evidence import Evidence, RECOVERY_SLOTS
 from runtime_capture import CaptureRuntimeError, Docker, NS, clear_recovered_stage, prune_terminal_evidence
 from test_runtime_capture import Lifecycle, PG_GATE
@@ -55,13 +57,17 @@ class ManagedDocker(Lifecycle):
         return {service: tuple(replace(row, status="exited") if row.id in self.stopped else row for row in group)
                 for service, group in rows.items()}
 
-    def start(self, rows, *, deadline, evidence=None):
+    def start(self, rows, *, deadline, evidence=None, admission=None):
         attempts = {row.id: evidence.start_intent(row.id) for row in rows}
-        super().start(rows, deadline=deadline)
+        allowed = tuple(row for row in rows if admission is None or admission.check_generation(row.id, deadline))
+        if allowed:
+            super().start(allowed, deadline=deadline)
         for row in rows:
-            if row.id != self.fail_start:
+            if row not in allowed:
+                evidence.start_denied(row.id, attempts[row.id])
+            elif row.id != self.fail_start:
                 evidence.start_done(row.id, attempts[row.id])
-        return self.fail_start is None
+        return len(allowed) == len(rows) and self.fail_start is None
 
     def postgres_reader_settled(self, postgres, gate, deadline):
         assert postgres.id == self.rows["postgres"][0].id and gate == PG_GATE
@@ -409,9 +415,11 @@ class TestManualReconcile(unittest.TestCase):
         self.partial = self.plan.staging_dir / "postgres.dump"
         self.partial.write_bytes(b"not-a-complete-point")
 
-    def initialize(self, phase="armed", *, legacy=False):
+    def initialize(self, phase="armed", *, legacy=False, pinned=False):
         if not legacy:
-            self.evidence.scope(self.record, self.plan, self.authors, self.ingress, self.postgres, PG_GATE)
+            starts = self.docker.writer_start_times(self.authors, None) if pinned else None
+            self.evidence.scope(self.record, self.plan, self.authors, self.ingress, self.postgres, PG_GATE,
+                                writer_starts=starts)
         with private_directory(self.plan.state_dir) as directory:
             fields = {"snapshot_at": "2026-12-22T11:30:10Z"} if phase == "capturing" else {}
             mark_phase(directory, self.record, phase, initial=True, **fields)
@@ -454,6 +462,8 @@ class TestManualReconcile(unittest.TestCase):
             ("settled", "unsent"): ("running", "start", "unexpected-state"),
             ("settled", "settled"): ("running", "not-running", "not-running"),
             ("settled", "unknown"): ("unknown-start",) * 3,
+            ("settled", "denied"): ("running", "denied-start", "denied-start"),
+            ("unknown", "denied"): ("unknown-stop",) * 3,
             ("unknown", "unsent"): ("unknown-stop",) * 3,
             ("unknown", "settled"): ("unknown-stop",) * 3,
             ("unknown", "unknown"): ("unknown-stop",) * 3,
@@ -467,6 +477,282 @@ class TestManualReconcile(unittest.TestCase):
                 for status in statuses:
                     with self.subTest(stop=stop, start=start, status=status):
                         self.assertEqual(decide_writer(writer_permission(stop, start), status), action)
+
+    def test_rejected_http_stop_does_not_grant_manual_start(self):
+        self.assert_manual_observe_only(StopProof(self.authors[0].id, "http", 304))
+
+    def test_event_first_receipt_cannot_regrant_start_after_lost_owner(self):
+        # The old live owner may have seen a conflicting terminal HTTP
+        # reply after the event slot was committed and then disappeared.
+        self.assert_manual_observe_only(StopProof(self.authors[0].id, "event"))
+
+    def test_durable_denial_cannot_be_retried_with_an_earlier_clean_stop(self):
+        self.assert_manual_observe_only(StopProof(self.authors[0].id, "http", 204), denied=True)
+
+    def assert_manual_observe_only(self, proof, *, denied=False):
+        self.initialize("stopping")
+        self.admit_stops()
+        affected = self.authors[0].id
+        for row in self.authors:
+            self.evidence.stop_done(proof if row.id == affected else StopProof(row.id, "http", 204))
+            self.docker.stopped.add(row.id)
+        if denied:
+            token = self.evidence.start_intent(affected)
+            self.evidence.start_denied(affected, token)
+        self.expect_fenced("START authority was revoked" if denied else "writer not running despite prior recovery proof")
+        self.assertEqual(self.docker.stopped, {affected})
+        self.assertEqual(self.evidence.start_state(affected), "denied" if denied else "unsent")
+        self.assertTrue(all(self.evidence.start_state(row.id) == "settled" for row in self.authors[1:]))
+
+    def test_operator_restored_denied_writer_resolves_without_another_start(self):
+        self.initialize("stopping", pinned=True)
+        self.stops()
+        affected = self.authors[0].id
+        self.evidence.start_denied(affected, self.evidence.start_intent(affected))
+        self.expect_fenced("START authority was revoked")
+        peers = {row.id for row in self.authors[1:]}
+        self.assertEqual(self.docker.start_calls, [peers])
+
+        # Outside the reconciliation, an operator restores the same ID in
+        # a new generation. The original captured pin remains unchanged.
+        self.docker.stopped.remove(affected)
+        self.docker.writer_times[affected] = "2026-12-28T00:00:01.100000001Z"
+        self.docker.events.clear()
+        with patch.object(self.docker, "prove_ready", side_effect=CaptureRuntimeError("not ready")):
+            self.expect_fenced("not ready")
+        self.docker.generation_calls, self.docker.rollover = 0, True
+        self.expect_fenced("writer generation changed during readiness")
+        self.docker.rollover = False
+        result = reconcile(self.source, ID)
+        self.assertEqual(result["phase"], "watchdog_restored")
+        self.assertFalse(self.state()["capture_ok"])
+        self.assertEqual(self.docker.start_calls, [peers])
+        self.assertNotIn("revoke-postgres-gate", self.docker.events)
+        self.assertEqual(self.evidence.start_state(affected), "denied")
+        self.assertEqual(reconcile(self.source, ID)["outcome"], "already-terminal")
+        self.ordinary_fence()
+
+    def test_denial_observation_does_not_resolve_uncertain_reader(self):
+        self.initialize("capturing", pinned=True)
+        self.stops()
+        denied, *peers = (row.id for row in self.authors)
+        self.evidence.start_denied(denied, self.evidence.start_intent(denied))
+        for id_ in peers:
+            self.evidence.start_done(id_, self.evidence.start_intent(id_))
+        self.docker.stopped.clear()
+        self.evidence.reader_intent("postgres", EXEC)
+        self.expect_fenced("backup readers did not both settle")
+        self.assertNotIn("revoke-postgres-gate", self.docker.events)
+        self.assertFalse(self.docker.start_calls)
+        self.assertEqual(self.state()["phase"], "capturing")
+
+    def test_denial_observation_does_not_resolve_uncertain_other_start(self):
+        self.initialize("stopping", pinned=True)
+        self.stops()
+        denied, unknown, *peers = (row.id for row in self.authors)
+        self.evidence.start_denied(denied, self.evidence.start_intent(denied))
+        self.evidence.start_intent(unknown)  # still ambiguous despite running
+        for id_ in peers:
+            self.evidence.start_done(id_, self.evidence.start_intent(id_))
+        self.docker.stopped.clear()
+        self.expect_fenced("daemon START requests are unresolved")
+        self.assertFalse(self.docker.start_calls)
+        self.assertEqual(self.state()["phase"], "stopping")
+
+    def test_new_capturing_owner_loss_event_first_recovers_with_separate_clean_http_receipts(self):
+        self.initialize("capturing", pinned=True)
+        self.admit_stops()
+        ids = tuple(row.id for row in self.authors)
+        for id_ in ids:
+            self.evidence.stop_done(StopProof(id_, "event"))
+            self.docker.stopped.add(id_)
+        for id_ in ids:
+            self.evidence.record_clean_stop(StopProof(id_, "http", 204))
+        self.evidence.reader_intent("archive", ARCHIVE)
+        self.evidence.reader_done("archive", ARCHIVE)
+        self.assertEqual(reconcile(self.source, ID)["phase"], "watchdog_restored")
+        self.assertEqual(self.docker.start_calls, [set(ids)])
+        self.assertTrue(all(self.evidence.start_state(id_) == "settled" for id_ in ids))
+
+    def test_already_started_event_receipt_cannot_shift_original_sla(self):
+        # Original outage age is already 119 s: any synchronous optional
+        # fsync on the independently recovered writer would push peers late.
+        now = time.monotonic_ns()
+        armed = now - 119 * NS
+        self.record = replace(self.record, armed_at_ns=armed,
+                              capture_deadline_ns=armed + self.plan.budget_ns - self.plan.restart_reserve_ns,
+                              recovery_deadline_ns=armed + self.plan.budget_ns)
+        self.initialize("stopping", pinned=True)
+        self.admit_stops()
+        previous = self.authors[-1].id
+        for row in self.authors:
+            self.evidence.stop_done(StopProof(row.id, "event" if row.id == previous else "http",
+                                              None if row.id == previous else 204))
+        self.evidence.start_done(previous, self.evidence.start_intent(previous))
+        peers = {row.id for row in self.authors} - {previous}
+        self.docker.stopped.update(peers)
+        clock = [now]
+        sync = os.fsync
+        delayed = []
+
+        def expensive_optional(fd):
+            if os.readlink(f"/proc/self/fd/{fd}").endswith(f".clean-stop-{previous}.evidence"):
+                delayed.append(True)
+                clock[0] += 1_350_000_000
+            return sync(fd)
+
+        with (patch.object(time, "monotonic_ns", side_effect=lambda: clock[0]),
+              patch.object(os, "fsync", side_effect=expensive_optional)):
+            outcome = reconcile(self.source, ID)
+        self.assertEqual(delayed, [])
+        self.assertFalse(outcome["sla_exceeded"])
+        self.assertEqual(outcome["ready_ms"], 119_000)
+        self.assertEqual(self.docker.start_calls, [peers])
+
+    def test_late_optional_receipt_keeps_maintenance_lease_but_cannot_grant_start(self):
+        self.initialize("stopping", pinned=True)
+        self.admit_stops()
+        target = self.authors[0].id
+        self.evidence.stop_done(StopProof(target, "event"))
+        self.evidence.record_clean_stop(StopProof(target, "http", 204))
+        entered, release = threading.Event(), threading.Event()
+        get = Evidence.has_clean_stop
+
+        def delayed(evidence, id_):
+            entered.set()
+            release.wait(5)
+            return get(evidence, id_)
+
+        try:
+            with (shared_lock(self.plan.shared_lock) as fd,
+                  patch.object(Evidence, "has_clean_stop", delayed),
+                  patch("manual_reconcile.STOP_RECEIPT_WAIT_NS", 200_000_000)):
+                evidence = Evidence(self.plan.state_dir, ID, owner_lock_fd=fd)
+                verified = clean_stop_supplements(evidence, (target,), time.monotonic_ns() + 2 * NS)
+                self.assertEqual(verified, set())
+                self.assertTrue(entered.is_set())
+            with self.assertRaisesRegex(CaptureError, "conflicts"):
+                with shared_lock(self.plan.shared_lock):
+                    self.fail("late optional reader lost the shared lease")
+        finally:
+            release.set()
+        until = time.monotonic() + 3
+        while True:
+            try:
+                with shared_lock(self.plan.shared_lock):
+                    break
+            except CaptureError:
+                if time.monotonic() >= until:
+                    raise
+                time.sleep(.01)
+        self.assertEqual(verified, set())
+        self.assertEqual(self.evidence.start_state(target), "unsent")
+
+    def test_clean_optional_wave_keeps_original_deadline_after_known_group(self):
+        target, peers = self.prepare_optional_wave()
+        observed_deadlines = []
+        start = self.docker.start
+
+        def observe(rows, *, deadline, evidence, admission=None):
+            observed_deadlines.append(deadline)
+            return start(rows, deadline=deadline, evidence=evidence, admission=admission)
+
+        with patch.object(self.docker, "start", side_effect=observe):
+            self.assertEqual(reconcile(self.source, ID)["phase"], "watchdog_restored")
+        self.assertCountEqual(self.docker.start_calls, [peers, {target}])
+        self.assertEqual(len(observed_deadlines), 2)
+        self.assertEqual(len(set(observed_deadlines)), 1)
+        self.assertTrue(all(self.evidence.start_state(row.id) == "settled" for row in self.authors))
+
+    def test_optional_wave_capacity_failure_preserves_ordinary_clean_peers(self):
+        target, peers = self.prepare_optional_wave()
+        with (patch("manual_reconcile.RecoveryStartWaves.prepare", return_value=False),
+              patch.object(Evidence, "has_clean_stop", side_effect=AssertionError("unnecessary optional read"))):
+            self.expect_fenced("writer not running despite prior recovery proof")
+        self.assertEqual(self.docker.start_calls, [peers])
+        self.assertEqual(self.docker.stopped, {target})
+        self.assertEqual(self.evidence.start_state(target), "unsent")
+
+    def prepare_optional_wave(self):
+        self.initialize("stopping", pinned=True)
+        self.admit_stops()
+        target = self.authors[0].id
+        for row in self.authors:
+            self.evidence.stop_done(StopProof(row.id, "event" if row.id == target else "http",
+                                              None if row.id == target else 204))
+        self.evidence.record_clean_stop(StopProof(target, "http", 204))
+        self.docker.stopped.update(row.id for row in self.authors)
+        return target, {row.id for row in self.authors} - {target}
+
+    def test_manual_mixed_http304_returns_all_three_independently_proven_event_first_peers(self):
+        self.assert_mixed_event_first_recovery(corrupt=False)
+
+    def test_manual_corrupt_supplement_does_not_veto_other_exact_event_first_peers(self):
+        self.assert_mixed_event_first_recovery(corrupt=True)
+
+    def assert_mixed_event_first_recovery(self, *, corrupt):
+        self.initialize("stopping", pinned=True)
+        self.admit_stops()
+        ids = tuple(row.id for row in self.authors)
+        for id_ in ids[:3]:
+            self.evidence.stop_done(StopProof(id_, "event"))
+            self.evidence.record_clean_stop(StopProof(id_, "http", 204))
+        self.evidence.stop_done(StopProof(ids[3], "http", 304))
+        self.docker.stopped.update(ids)
+        if corrupt:
+            broken = self.plan.state_dir / f"{ID}.clean-stop-{ids[0]}.evidence"
+            with broken.open("r+b") as out:
+                out.write(b"BAD")  # same inode, wrong frame checksum
+        self.expect_fenced("writer not running despite prior recovery proof")
+        expected = set(ids[1:3] if corrupt else ids[:3])
+        self.assertEqual(self.docker.start_calls, [expected])
+        self.assertEqual(self.docker.stopped, set(ids) - expected)
+        self.assertTrue(all(self.evidence.start_state(id_) == "settled" for id_ in expected))
+        self.assertTrue(all(self.evidence.start_state(id_) == "unsent" for id_ in set(ids) - expected))
+
+    def test_crash_before_start_intent_after_restart_cannot_start_changed_generation(self):
+        self.initialize("stopping", pinned=True)
+        self.stops()
+        affected = self.authors[0].id
+        self.docker.writer_times[affected] = "2026-12-28T00:00:01.100000001Z"
+        self.expect_fenced("START result did not settle or START did not dispatch")
+        self.assertEqual(self.docker.stopped, {affected})
+        self.assertEqual(self.evidence.start_state(affected), "denied")
+        self.assertTrue(all(self.evidence.start_state(row.id) == "settled" for row in self.authors[1:]))
+
+    def test_diagnostic_clean_stop_audit_alone_cannot_upgrade_old_event(self):
+        from runtime_capture import record_stop_proofs
+
+        self.initialize("capturing", pinned=True)
+        self.admit_stops()
+        ids = tuple(row.id for row in self.authors)
+        for row in self.authors:
+            self.evidence.stop_done(StopProof(row.id, "event" if row.id == ids[0] else "http",
+                                              None if row.id == ids[0] else 204))
+            self.docker.stopped.add(row.id)
+        with private_directory(self.plan.state_dir) as journal:
+            record_stop_proofs(journal, ID, tuple(StopProof(id_, "http", 204) for id_ in ids))
+        self.expect_fenced("writer not running despite prior recovery proof")
+        self.assertEqual(self.docker.stopped, {ids[0]})
+        self.assertEqual(self.docker.start_calls, [set(ids[1:])])
+
+    def test_legacy_capturing_304_settles_readers_before_returning_only_clean_peers(self):
+        self.initialize("capturing")
+        # A previous release did not allocate the new slot at all.
+        for row in self.authors:
+            (self.plan.state_dir / f"{ID}.clean-stop-{row.id}.evidence").unlink()
+        self.admit_stops()
+        ids = tuple(row.id for row in self.authors)
+        for id_ in ids:
+            self.evidence.stop_done(StopProof(id_, "http", 304 if id_ == ids[0] else 204))
+            self.docker.stopped.add(id_)
+        self.evidence.reader_intent("postgres", EXEC)
+        self.docker.pg_settled = True
+        self.expect_fenced("writer not running despite prior recovery proof")
+        self.assertIn("check-postgres-reader", self.docker.events)
+        self.assertEqual(self.evidence.reader_state("postgres"), ("settled", EXEC))
+        self.assertEqual(self.docker.start_calls, [set(ids[1:])])
+        self.assertEqual(self.docker.stopped, {ids[0]})
 
     def test_unexpected_peer_runtime_state_does_not_veto_other_exact_starts(self):
         self.initialize("recovering")
@@ -525,8 +811,8 @@ class TestManualReconcile(unittest.TestCase):
         inventory = self.docker.inventory
         checked = []
 
-        def slow_scope(bank, record, plan):
-            rows = scope(bank, record, plan)
+        def slow_scope(bank, record, plan, **options):
+            rows = scope(bank, record, plan, **options)
             clock.monotonic_ns = lambda: before + 31 * NS
             return rows
 
@@ -1661,6 +1947,12 @@ class TestManualReconcile(unittest.TestCase):
                 self.assert_private_cli_recovery(blocked=False, intent_stall=(after_write,))
 
     @unittest.skipIf(os.geteuid() == 0, "source CLI deliberately requires nonroot")
+    def test_real_cli_stalled_optional_receipt_cannot_delay_three_clean_peers(self):
+        for already_started in (True, False):
+            with self.subTest(already_started=already_started):
+                self.assert_private_cli_recovery(blocked=False, supplement_stall=already_started)
+
+    @unittest.skipIf(os.geteuid() == 0, "source CLI deliberately requires nonroot")
     def test_real_cli_durable_start_proof_does_not_repeat_sync_before_readiness(self):
         self.assert_private_cli_recovery(blocked=False, post_start_sync=True)
 
@@ -1761,7 +2053,7 @@ class TestManualReconcile(unittest.TestCase):
         for filename in files:
             shutil.copyfile(source / filename, installed / filename)
         self.assert_private_cli_recovery(blocked=False, archive_revoke=True,
-                                         installation=installed, previous_install=previous)
+                                         installation=installed, previous_install=previous, runbook_cleanup=True)
         self.assertCountEqual(files, required)
 
     def test_batch_scope_mismatch_or_missing_slot_do_not_clear_fence(self):
@@ -1811,7 +2103,8 @@ class TestManualReconcile(unittest.TestCase):
                                     start_fault=None, receipt_fault=None, intent_stall=None,
                                     post_start_sync=False, pg_receipt_shortage=False,
                                     lost_start_response=False, prior_start_unresolved=False,
-                                    incomplete_diagnostic_inspect=False, incomplete_before_start=None):
+                                    incomplete_diagnostic_inspect=False, incomplete_before_start=None,
+                                    runbook_cleanup=False, supplement_stall=None):
         # No Docker daemon, system daemon, credentials or application services.
         root = Path(tempfile.mkdtemp(prefix="cli-", dir=self.root))
         paths = Paths(root)
@@ -1840,7 +2133,10 @@ elif args[0:3] == ["container", "inspect", "--format"]:
     for cid in targets:
         project, service, image, ip = rows[cid]
         if "StartedAt" in args[3]:
-            print(cid, "2026-12-22T11:30:10Z", 301 + int(cid, 16))
+            fields = [cid, "2026-12-22T11:30:10Z"]
+            if "Pid" in args[3]:
+                fields.append(str(301 + int(cid, 16)))
+            print(*fields)
         else:
             status = "exited" if (root / cid).exists() else "running"
             print(" ".join(json.dumps(value) for value in (cid, project, service, image, status, ip)))
@@ -1899,7 +2195,10 @@ else:
                              capture_deadline_ns=armed + plan.budget_ns - plan.restart_reserve_ns,
                              recovery_deadline_ns=armed + plan.budget_ns)
         evidence = Evidence(plan.state_dir, ID)
-        evidence.scope(record, plan, self.authors, self.ingress, self.postgres, PG_GATE)
+        writer_times = ({row.id: "2026-12-22T11:30:10Z" for row in self.authors}
+                        if supplement_stall is not None else None)
+        evidence.scope(record, plan, self.authors, self.ingress, self.postgres, PG_GATE,
+                       writer_starts=writer_times)
         with private_directory(plan.state_dir) as journal:
             capturing = pg_revoke_crash or archive_revoke
             phase = "stopping" if pre_batch_crash else "capturing" if capturing else "recovering"
@@ -1913,9 +2212,13 @@ else:
                 evidence.stop_intent(row.id)
             evidence.seal_stops(tuple(row.id for row in self.authors))
             for row in self.authors:
-                evidence.stop_done(StopProof(row.id, "http", 204))
+                is_optional = supplement_stall is not None and row == previous
+                evidence.stop_done(StopProof(row.id, "event" if is_optional else "http",
+                                              None if is_optional else 204))
+            if supplement_stall is False:
+                evidence.record_clean_stop(StopProof(previous.id, "http", 204))
             missing = self.authors if (pg_revoke_crash or archive_revoke or start_fault or intent_stall
-                                       or post_start_sync) else self.authors[:-1]
+                                       or post_start_sync or supplement_stall is False) else self.authors[:-1]
             if pg_revoke_crash:
                 from runtime_capture import PG_CREATE_GATE
                 subprocess.run(("/bin/sh", "-ec", PG_CREATE_GATE, "gate", str(gate)),
@@ -1925,7 +2228,8 @@ else:
                 evidence.reader_intent("postgres", EXEC)
                 evidence.reader_done("postgres", EXEC)
                 evidence.reader_intent("archive", ARCHIVE)
-            elif start_fault is None and intent_stall is None and not post_start_sync:
+            elif (start_fault is None and intent_stall is None and not post_start_sync
+                  and supplement_stall is not False):
                 attempt = evidence.start_intent(previous.id)
                 if not prior_start_unresolved:
                     evidence.start_done(previous.id, attempt)
@@ -2286,6 +2590,77 @@ with (patch("runtime_capture.dispatch_when_ready", side_effect=serial_fallback),
                     self.assertIn("START requests are unresolved", again.stderr)
                     self.assertCountEqual(calls.read_text().splitlines(), peers)
                     return
+            if supplement_stall is not None:
+                child = """\
+import os
+from pathlib import Path
+import sys
+import threading
+import time
+from contextlib import ExitStack
+from unittest.mock import patch
+from backup_runtime import error_kind, main
+import manual_reconcile as mr
+from runtime_capture import Docker
+root, failed, settled = Path(sys.argv[1]), sys.argv[2], bool(int(sys.argv[3]))
+sys.argv = ["backup_runtime.py", *sys.argv[4:]]
+sync, start = os.fsync, Docker.start
+def stalled_optional(fd):
+    if os.readlink(f"/proc/self/fd/{fd}").endswith(f".clean-stop-{failed}.evidence"):
+        (root / "optional-sync-entered").touch()
+        if settled:
+            time.sleep(5)
+        else:
+            threading.Event().wait()  # a genuinely nonreturning optional read
+    return sync(fd)
+def observed_start(driver, rows, *, deadline, evidence, admission=None):
+    assert all(row.id != failed for row in rows)
+    if (root / "optional-collector-finished").exists():
+        (root / "known-start-waited-for-optional").touch()
+    return start(driver, rows, deadline=deadline, evidence=evidence, admission=admission)
+with ExitStack() as stack:
+    if hasattr(mr, "clean_stop_supplements"):
+        collect = mr.clean_stop_supplements
+        def observed_collect(*args):
+            result = collect(*args)
+            (root / "optional-collector-finished").touch()
+            return result
+        stack.enter_context(patch.object(mr, "clean_stop_supplements", observed_collect))
+    stack.enter_context(patch.object(Docker, "start", autospec=True, side_effect=observed_start))
+    stack.enter_context(patch.object(os, "fsync", side_effect=stalled_optional))
+    stack.enter_context(patch.object(mr, "MANUAL_BUDGET_NS", 3_000_000_000))
+    os.umask(0o077)
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        print("backup source failed:", error_kind(exc), file=sys.stderr)
+        raise SystemExit(1) from None
+"""
+                begun = time.monotonic()
+                result = subprocess.run((sys.executable, "-B", "-c", child, str(root), previous.id,
+                                         str(int(supplement_stall)), *command[3:]),
+                                        cwd=Path(__file__).parent, capture_output=True, text=True, timeout=7)
+                peers = {row.id for row in self.authors[:-1]}
+                self.assertLess(time.monotonic() - begun, 4.5, result.stderr)
+                self.assertCountEqual((root / "start-calls").read_text().splitlines(), peers)
+                self.assertTrue(all(not (root / id_).exists() for id_ in peers))
+                self.assertTrue(all(evidence.start_state(id_) == "settled" for id_ in peers))
+                self.assertFalse((root / "known-start-waited-for-optional").exists())
+                self.assertEqual((root / "optional-sync-entered").exists(), not supplement_stall)
+                if supplement_stall:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout)["phase"], "watchdog_restored")
+                    self.assertEqual(evidence.start_state(previous.id), "settled")
+                    subprocess.run(maintenance, capture_output=True, timeout=8, check=True)
+                else:
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("writer not running despite prior recovery proof", result.stderr)
+                    self.assertTrue((root / previous.id).exists())
+                    self.assertEqual(evidence.start_state(previous.id), "unsent")
+                    self.assertEqual(subprocess.run(maintenance, capture_output=True, timeout=8).returncode, 1)
+                self.assertEqual(last.read_bytes(), b"previous-good-point\n")
+                self.assertFalse(tuple(paths.job.outbox.iterdir()))
+                return
             fault_result = None
             if receipt_fault is not None:
                 persistent, created = receipt_fault
@@ -2437,6 +2812,43 @@ with (patch.object(Docker, "start", autospec=True, side_effect=observe_real_star
         with private_directory(plan.state_dir) as journal:
             entry = read_journal_entry(journal, record.state_file)
             self.assertFalse(entry.get("capture_ok", False))
+        if runbook_cleanup:
+            self.assert_documented_terminal_cleanup(config, plan, installation, command, rollback)
+
+    def assert_documented_terminal_cleanup(self, config, plan, installation, reconcile_cli, rollback):
+        runbook = Path(__file__).with_name("operations.md").read_text(encoding="utf-8")
+        program = next(block for block in re.findall(r"```bash\n(.*?)```", runbook, re.S)
+                       if "prune_terminal_evidence" in block)
+        args = shlex.split(textwrap.dedent(program).replace(chr(92) + "\n", ""))
+        args = [arg.replace("/usr/bin/python3", sys.executable)
+                .replace("/opt/tiding-backup", str(installation))
+                .replace("/etc/tiding-backup/source.json", str(config)) for arg in args]
+        args.insert(args.index("--"), "--lab")
+        args[-1] = args[-1].replace("load_source(DEFAULT_CONFIG, lab=False)",
+                                    "load_source(" + repr(str(config)) + ", lab=True)")
+        evidence_paths = tuple(plan.state_dir.glob(f"{ID}.*.evidence"))
+        self.assertEqual(len(evidence_paths), RECOVERY_SLOTS)
+        sock = config.with_name("docker.sock")
+        sock.unlink(missing_ok=True)  # replace the closed socket of this local fixture
+        with self.private_cli_daemon(sock, False):
+            sock.chmod(0o600)
+            with shared_lock(plan.shared_lock):
+                denied = subprocess.run(args, capture_output=True, timeout=8)
+                self.assertNotEqual(denied.returncode, 0)
+                self.assertEqual(set(plan.state_dir.glob(f"{ID}.*.evidence")), set(evidence_paths))
+            orphan = plan.state_dir / f"{ID[:-1]}0.clean-stop-{self.authors[0].id}.evidence"
+            orphan.write_bytes(b"not authorized for cleanup")
+            fenced = subprocess.run(args, capture_output=True, timeout=8)
+            self.assertNotEqual(fenced.returncode, 0)
+            self.assertIn(b"new recovery receipts remain; do not downgrade", fenced.stderr)
+            self.assertEqual(orphan.read_bytes(), b"not authorized for cleanup")
+            self.assertFalse(tuple(plan.state_dir.glob(f"{ID}.*.evidence")))
+            orphan.unlink()  # synthetic negative control, never a runbook step
+            subprocess.run(args, capture_output=True, timeout=8, check=True)
+            if rollback is not None:
+                subprocess.run(rollback, capture_output=True, timeout=8, check=True)
+            observed = subprocess.run(reconcile_cli, capture_output=True, timeout=8, check=True)
+            self.assertEqual(json.loads(observed.stdout)["outcome"], "already-terminal")
 
     def test_prune_reclaims_terminal_bank_even_after_staging_gone(self):
         self.initialize("recovering")

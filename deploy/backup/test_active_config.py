@@ -1,7 +1,9 @@
+import errno
 import fcntl
 import hashlib
 import json
 import os
+import signal
 from pathlib import Path
 import socket
 import subprocess
@@ -342,14 +344,84 @@ class TestEffectiveConfig(unittest.TestCase):
         with self.assertRaisesRegex(ac.ConfigError, "outside the approved"):
             fx.activate(self.deadline)
 
+    def test_edge_activation_needs_real_reservation_before_hup(self):
+        for number in (errno.ENOSPC, errno.EDQUOT):
+            with self.subTest(errno=number):
+                fx = NginxFixture(self.root, edge=True)
+                fx.target.write_bytes(b"{}\n")
+                fx.target.chmod(0o600)
+                before = fx.target.stat().st_ino
+                with (patch.object(ac.os, "posix_fallocate", side_effect=OSError(number, "fixture full")),
+                      self.assertRaises(OSError) as exc):
+                    fx.activate(self.deadline)
+                self.assertEqual(exc.exception.errno, number)
+                self.assertFalse(any(cmd[-1] == "reload" for cmd in fx.commands))
+                self.assertEqual(fx.target.stat().st_ino, before)
+                self.assertEqual(fx.target.read_bytes(), b"{}\n")
+                self.assertEqual(list(self.root.glob(".tiding-reserve-*")), [])
+
+    def test_edge_attestation_uses_no_new_inode_or_allocation_after_hup(self):
+        for drain in (False, True):
+            with self.subTest(drain=drain):
+                state = self.root / str(drain)
+                state.mkdir(mode=0o700)
+                fx = NginxFixture(state, edge=True)
+                full = False
+                real_open, allocate, run = ac.os.open, ac.os.posix_fallocate, fx.run
+
+                def no_new_file(path, flags, *args, **kwargs):
+                    if full and flags & os.O_CREAT:
+                        raise OSError(errno.ENOSPC, "fixture inode table full")
+                    return real_open(path, flags, *args, **kwargs)
+
+                def no_new_blocks(*args):
+                    if full:
+                        raise OSError(errno.ENOSPC, "fixture block allocation full")
+                    return allocate(*args)
+
+                def signal(args, deadline, limit=ac.MAX_REPLY):
+                    nonlocal full
+                    if args[-1] == "reload":
+                        files = list(state.glob(".tiding-reserve-*"))
+                        self.assertEqual(len(files), 1)
+                        self.assertEqual(fx.target.read_bytes(), b"{}\n")
+                        info = files[0].stat()
+                        self.assertGreaterEqual(info.st_blocks * 512, info.st_size)
+                        self.assertEqual(info.st_dev, fx.target.stat().st_dev)
+                        full = True
+                        fx.long_drain = drain
+                    return run(args, deadline, limit)
+
+                with (patch.object(ac.os, "open", side_effect=no_new_file),
+                      patch.object(ac.os, "posix_fallocate", side_effect=no_new_blocks),
+                      patch.object(fx, "run", side_effect=signal)):
+                    if drain:
+                        with self.assertRaisesRegex(ac.ConfigError, "accepted the reload; waiting"):
+                            fx.activate(self.deadline)
+                    else:
+                        fx.activate(self.deadline)
+                self.assertTrue(full)
+                stamp = json.loads(fx.target.read_bytes())
+                self.assertEqual(stamp.get("phase"), "pending-drain" if drain else None)
+                self.assertEqual((stamp["activation"] if drain else stamp)["workers"], ["29 4052", "30 4052"])
+                self.assertEqual(list(state.glob(".tiding-reserve-*")), [])
+
     def test_no_fresh_attestation_if_old_nginx_workers_or_health_failure(self):
         fx = NginxFixture(self.root)
         with patch.object(fx, "ready_probes", []):
             with self.assertRaisesRegex(ac.ConfigError, "failed probe"):
                 ac.reload_and_attest(("docker",), lambda: fx.locate(self.deadline), fx.target, self.deadline,
                                      run=fx.run, health=lambda: (_ for _ in ()).throw(ac.ConfigError("failed probe")))
-        self.assertFalse(fx.target.exists())
-        fx.generation = b"m 4050\nw 26 4051\nw 27 4051\n"
+        self.assertEqual(fx.target.read_bytes(), b"{}\n")
+        with self.assertRaisesRegex(ac.ConfigError, "use finish"):
+            fx.activate(self.deadline)
+        with self.assertRaisesRegex(ac.ConfigError, "no completed activation proof"):
+            ac.finish_nginx_activation(
+                ("docker",), lambda: fx.locate(self.deadline), fx.target, self.deadline, run=fx.run)
+        self.assertEqual(sum(cmd[-1] == "reload" for cmd in fx.commands), 1)
+        later = self.root / "later"
+        later.mkdir(mode=0o700)
+        fx = NginxFixture(later)
         # After the reload one read still sees a draining generation. Do not
         # attest until the old worker has left and the new workers are ready.
         real = fx.run
@@ -433,20 +505,49 @@ class TestEffectiveConfig(unittest.TestCase):
         self.assertEqual(fx.target.read_bytes(), committed)
         self.assertFalse(any(cmd[-1] == "reload" for cmd in fx.commands))
 
-    def test_failed_or_ambiguous_reload_creates_no_pending_proof(self):
+    def test_failed_or_ambiguous_reload_keeps_non_authorizing_intent(self):
+        for did_reload in (False, True):
+            with self.subTest(did_reload=did_reload):
+                root = self.root / str(did_reload)
+                root.mkdir(mode=0o700)
+                fx = NginxFixture(root)
+                real = fx.run
+
+                def failed_signal(args, deadline, limit=ac.MAX_REPLY):
+                    if args[-1] == "reload":
+                        if did_reload:
+                            real(args, deadline, limit)
+                        else:
+                            fx.commands.append(args)
+                        raise ac.ConfigError("reload command failed")
+                    return real(args, deadline, limit)
+
+                with patch.object(fx, "run", failed_signal):
+                    with self.assertRaisesRegex(ac.ConfigError, "reload command failed"):
+                        fx.activate(self.deadline)
+                self.assertEqual(fx.target.read_bytes(), b"{}\n")
+                path = ac.reload_intent_path(fx.target)
+                saved = path.read_bytes()
+                intent = json.loads(saved)
+                self.assertEqual(intent["before"]["workers"], ["26 4051", "27 4051"])
+                with self.assertRaisesRegex(ac.ConfigError, "reload outcome is unresolved"):
+                    fx.check(self.deadline)
+                for supersede in (False, True):
+                    with self.assertRaisesRegex(ac.ConfigError, "reload outcome is unresolved"):
+                        ac.reload_and_attest(("docker",), lambda: fx.locate(self.deadline), fx.target,
+                                             self.deadline, run=fx.run, supersede_pending=supersede)
+                finish = lambda: ac.finish_nginx_activation(
+                    ("docker",), lambda: fx.locate(self.deadline), fx.target, self.deadline, run=fx.run)
+                with self.assertRaisesRegex(ac.ConfigError,
+                                            "no completed activation proof" if did_reload else "no matching new generation"):
+                    finish()
+                self.assertEqual(path.read_bytes(), saved)
+                self.assertEqual(fx.target.read_bytes(), b"{}\n")
+                self.assertEqual(sum(cmd[-1] == "reload" for cmd in fx.commands), 1)
+
+    def test_unexpected_retiring_worker_is_not_attested_or_reloaded(self):
         fx = NginxFixture(self.root)
         real = fx.run
-        def failed_signal(args, deadline, limit=ac.MAX_REPLY):
-            output = real(args, deadline, limit)
-            if args[-1] == "reload":
-                raise ac.ConfigError("reload command failed")
-            return output
-        with patch.object(fx, "run", failed_signal):
-            with self.assertRaisesRegex(ac.ConfigError, "reload command failed"):
-                fx.activate(self.deadline)
-        self.assertFalse(fx.target.exists())
-        with self.assertRaises(FileNotFoundError):
-            fx.check(self.deadline)
 
         def concurrent_reload(args, deadline, limit=ac.MAX_REPLY):
             output = real(args, deadline, limit)
@@ -454,11 +555,246 @@ class TestEffectiveConfig(unittest.TestCase):
                 fx.long_drain = True
                 fx.retiring = b"d 99 4999\n"  # not a worker of the starting generation
             return output
-        fx.generation = b"m 4050\nw 26 4051\nw 27 4051\n"
+
         with patch.object(fx, "run", concurrent_reload):
             with self.assertRaisesRegex(ac.ConfigError, "unexpected Nginx worker retired"):
                 fx.activate(self.deadline)
+        self.assertEqual(fx.target.read_bytes(), b"{}\n")
+        self.assertTrue(ac.reload_intent_path(fx.target).exists())
+        with self.assertRaisesRegex(ac.ConfigError, "no matching new generation"):
+            ac.finish_nginx_activation(("docker",), lambda: fx.locate(self.deadline), fx.target,
+                                       self.deadline, run=fx.run)
+        self.assertEqual(sum(cmd[-1] == "reload" for cmd in fx.commands), 1)
+
+    def test_owner_crash_after_hup_without_activation_receipt_remains_fenced(self):
+        fx = NginxFixture(self.root, edge=True)
+        hup = self.root / "hup-worker-generation"
+        real = fx.run
+
+        def kill_after_signal(args, deadline, limit=ac.MAX_REPLY):
+            result = real(args, deadline, limit)
+            if args[-1] == "reload":
+                hup.write_bytes(fx.generation)
+                os._exit(79)  # bypass all context-manager cleanup
+            return result
+
+        child = os.fork()
+        if child == 0:
+            try:
+                ac.reload_and_attest(("docker",), lambda: fx.locate(self.deadline), fx.target,
+                                     self.deadline, run=kill_after_signal)
+            finally:
+                os._exit(81)
+        self.assertEqual(os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]), 79)
+        fx.generation = hup.read_bytes()
+        path = ac.reload_intent_path(fx.target)
+        self.assertTrue(path.is_file())
+        orphans = tuple(self.root.glob(".tiding-reserve-*"))
+        self.assertEqual(len(orphans), 1)
+        for _ in range(3):
+            with self.assertRaisesRegex(ac.ConfigError, "use finish"):
+                fx.activate(self.deadline)
+        self.assertEqual(tuple(self.root.glob(".tiding-reserve-*")), orphans)
+        with self.assertRaisesRegex(ac.ConfigError, "reload outcome is unresolved"):
+            fx.check(self.deadline)
+        with self.assertRaisesRegex(ac.ConfigError, "no completed activation proof"):
+            ac.finish_nginx_activation(("docker",), lambda: fx.locate(self.deadline), fx.target,
+                                       self.deadline, run=fx.run)
+        self.assertTrue(path.exists())
+        self.assertFalse(any(cmd[-1] == "reload" for cmd in fx.commands))
+
+    def test_owner_crash_before_admit_reclaims_only_deterministic_prepared_slots(self):
+        for before_placeholder_link in (False, True):
+            with self.subTest(before_placeholder_link=before_placeholder_link):
+                root = self.root / str(before_placeholder_link)
+                root.mkdir(mode=0o700)
+                fx = NginxFixture(root, edge=True)
+                def exit_before_admit(*_args, **_kwargs):
+                    os._exit(79)
+                child = os.fork()
+                if child == 0:
+                    try:
+                        # Both points are before any HUP admission: either
+                        # precreated names, or a not-yet-linked placeholder.
+                        obj, method = (ac.os, "link") if before_placeholder_link else (ac, "admit_reload")
+                        with patch.object(obj, method, side_effect=exit_before_admit):
+                            ac.reload_and_attest(("docker",), lambda: fx.locate(self.deadline), fx.target,
+                                                 self.deadline, run=fx.run)
+                    finally:
+                        os._exit(81)
+                self.assertEqual(os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]), 79)
+                self.assertFalse(ac.reload_intent_path(fx.target).exists())
+                orphan = root / ac.reload_slots(fx.target)[0]
+                self.assertTrue(orphan.exists())
+                unrelated = root / (".tiding-reserve-" + "0" * 32)
+                unrelated.write_bytes(b"not this reload")
+                self.assertEqual(fx.activate(self.deadline), hashlib.sha256(BASE).hexdigest())
+                self.assertEqual(sum(cmd[-1] == "reload" for cmd in fx.commands), 1)
+                self.assertFalse(orphan.exists())
+                self.assertFalse(orphan.with_name(orphan.name + ".placeholder").exists())
+                self.assertEqual(unrelated.read_bytes(), b"not this reload")
+
+    def test_owner_crash_after_verified_write_finishes_from_same_reserved_inode(self):
+        for already_published in (False, True):
+            with self.subTest(already_published=already_published):
+                root = self.root / str(already_published)
+                root.mkdir(mode=0o700)
+                fx = NginxFixture(root, edge=True)
+                hup = root / "observed-worker-generation"
+                real = fx.run
+                def run(args, deadline, limit=ac.MAX_REPLY):
+                    result = real(args, deadline, limit)
+                    if args[-1] == "reload":
+                        hup.write_bytes(fx.generation)
+                    return result
+
+                child = os.fork()
+                if child == 0:
+                    try:
+                        def exit_before_replace(*_args, **_kwargs):
+                            os._exit(79)  # full payload exists and was fsynced
+                        obj, method = (ac, "clear_reload_intent") if already_published else (ac.os, "replace")
+                        with patch.object(obj, method, side_effect=exit_before_replace):
+                            ac.reload_and_attest(("docker",), lambda: fx.locate(self.deadline), fx.target,
+                                                 self.deadline, run=run)
+                    finally:
+                        os._exit(81)
+                self.assertEqual(os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]), 79)
+                fx.generation = hup.read_bytes()
+                intent_path = ac.reload_intent_path(fx.target)
+                witness = ac.read_activation(intent_path)["reservation"]
+                actual = fx.target if already_published else root / witness["name"]
+                original_inode = actual.stat().st_ino
+                self.assertEqual(original_inode, witness["slot"][1])
+                real_open = ac.os.open
+
+                def full_open(path, flags, *args, **kwargs):
+                    if flags & os.O_CREAT:
+                        raise OSError(errno.ENOSPC, "fixture inode table full")
+                    return real_open(path, flags, *args, **kwargs)
+
+                with (patch.object(ac.os, "open", side_effect=full_open),
+                      patch.object(ac.os, "posix_fallocate", side_effect=OSError(errno.ENOSPC, "fixture full"))):
+                    self.assertEqual(ac.finish_nginx_activation(
+                        ("docker",), lambda: fx.locate(self.deadline), fx.target, self.deadline, run=fx.run),
+                        hashlib.sha256(BASE).hexdigest())
+                self.assertEqual(fx.target.stat().st_ino, original_inode)
+                self.assertFalse(intent_path.exists())
+                self.assertFalse((root / witness["name"]).exists())
+                self.assertFalse(any(cmd[-1] == "reload" for cmd in fx.commands))
+
+    def test_known_no_hup_releases_exact_admitted_reservation(self):
+        fx = NginxFixture(self.root, edge=True)
+        admit = ac.admit_reload
+
+        def drift(path, temporary, proof):
+            admit(path, temporary, proof)
+            fx.dump = BASE.replace(b"10m", b"16m")
+
+        with (patch.object(ac, "admit_reload", side_effect=drift),
+              self.assertRaisesRegex(ac.ConfigError, "changed before HUP")):
+            fx.activate(self.deadline)
+        self.assertFalse(ac.reload_intent_path(fx.target).exists())
         self.assertFalse(fx.target.exists())
+        self.assertEqual(list(self.root.glob(".tiding-reserve-*")), [])
+        self.assertFalse(any(cmd[-1] == "reload" for cmd in fx.commands))
+
+    def test_sigint_preserves_completed_activation_in_exact_reserved_inode(self):
+        for drain in (False, True):
+            with self.subTest(drain=drain):
+                root = self.root / str(drain)
+                root.mkdir(mode=0o700)
+                fx = NginxFixture(root, edge=True)
+                run = fx.run
+
+                def begin_drain(args, deadline, limit=ac.MAX_REPLY):
+                    result = run(args, deadline, limit)
+                    if args[-1] == "reload":
+                        fx.long_drain = drain
+                    return result
+
+                def interrupt(*_args, **_kwargs):
+                    os.kill(os.getpid(), signal.SIGINT)
+
+                with (patch.object(ac.os, "replace", side_effect=interrupt),
+                      patch.object(fx, "run", side_effect=begin_drain),
+                      self.assertRaises(KeyboardInterrupt)):
+                    fx.activate(self.deadline)
+                intent = ac.reload_intent_path(fx.target)
+                receipt = ac.read_activation(intent)["reservation"]
+                slot = root / receipt["name"]
+                self.assertEqual(slot.stat().st_ino, receipt["slot"][1])
+                self.assertEqual(fx.target.stat().st_ino, receipt["destination"][1])
+                self.assertEqual(ac.read_activation(slot).get("phase"), "pending-drain" if drain else None)
+                fx.long_drain = False  # old sessions ended before finish starts
+
+                def finish():
+                    return ac.finish_nginx_activation(
+                        ("docker",), lambda: fx.locate(self.deadline), fx.target, self.deadline, run=fx.run)
+
+                real_open = ac.os.open
+
+                def full_open(path, flags, *args, **kwargs):
+                    if flags & os.O_CREAT:
+                        raise OSError(errno.ENOSPC, "fixture inode table full")
+                    return real_open(path, flags, *args, **kwargs)
+
+                expected = hashlib.sha256(BASE).hexdigest()
+                with (patch.object(ac.os, "open", side_effect=full_open),
+                      patch.object(ac.os, "posix_fallocate", side_effect=OSError(errno.ENOSPC, "fixture full"))):
+                    if drain:
+                        with self.assertRaisesRegex(ac.ConfigError, "rerun finish without another HUP"):
+                            finish()
+                    else:
+                        self.assertEqual(finish(), expected)
+                self.assertEqual(fx.target.stat().st_ino, receipt["slot"][1])
+                self.assertFalse(intent.exists())
+                self.assertFalse(slot.exists())
+                if drain:
+                    self.assertTrue(ac.is_pending(ac.read_activation(fx.target)))
+                    self.assertEqual(finish(), expected)
+                self.assertFalse(ac.is_pending(ac.read_activation(fx.target)))
+                self.assertEqual(fx.check(self.deadline), expected)
+                self.assertEqual(sum(cmd[-1] == "reload" for cmd in fx.commands), 1)
+
+    def test_repeated_finish_interruption_reclaims_one_fixed_slot_without_hup(self):
+        fx = NginxFixture(self.root, edge=True)
+        run = fx.run
+
+        def begin_drain(args, deadline, limit=ac.MAX_REPLY):
+            result = run(args, deadline, limit)
+            if args[-1] == "reload":
+                fx.long_drain = True
+            return result
+
+        with (patch.object(fx, "run", side_effect=begin_drain),
+              self.assertRaisesRegex(ac.ConfigError, "accepted the reload; waiting")):
+            fx.activate(self.deadline)
+        fx.long_drain = False
+        intended = self.root / ac.reload_slots(fx.target)[0]
+        unrelated = self.root / (".tiding-reserve-" + "0" * 32)
+        unrelated.write_bytes(b"not this reload")
+
+        def finish():
+            return ac.finish_nginx_activation(
+                ("docker",), lambda: fx.locate(self.deadline), fx.target, self.deadline, run=fx.run)
+
+        for _ in range(3):
+            child = os.fork()
+            if child == 0:
+                try:
+                    with patch.object(ac.os, "replace", side_effect=lambda *a, **k: os._exit(79)):
+                        finish()
+                finally:
+                    os._exit(81)
+            self.assertEqual(os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]), 79)
+            self.assertTrue(ac.is_pending(ac.read_activation(fx.target)))
+            self.assertEqual(set(self.root.glob(".tiding-reserve-*")), {intended, unrelated})
+        self.assertEqual(finish(), hashlib.sha256(BASE).hexdigest())
+        self.assertFalse(ac.is_pending(ac.read_activation(fx.target)))
+        self.assertEqual(tuple(self.root.glob(".tiding-reserve-*")), (unrelated,))
+        self.assertEqual(unrelated.read_bytes(), b"not this reload")
+        self.assertEqual(sum(cmd[-1] == "reload" for cmd in fx.commands), 1)
 
     def test_outer_digest_socket_checks_uid_and_ignores_all_client_bytes(self):
         first, second = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)

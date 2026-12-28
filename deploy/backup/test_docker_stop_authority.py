@@ -612,6 +612,34 @@ class TestStopAuthority(unittest.TestCase):
         self.assertEqual(evidence.get("stopped-" + still_waiting)["via"], "http")
         self.assertCountEqual(self.fixture.calls, TARGETS)
 
+    def test_three_event_first_clean_http_receipts_survive_rejected_sibling(self):
+        attempt = "20261222T123456Z-1111222233334444"
+        evidence = Evidence(self.socket.parent, attempt)
+        evidence.reserve(TARGETS)
+        self.owner.evidence = evidence
+        peers, rejected = TARGETS[:3], TARGETS[3]
+        self.fixture.stop_barrier = threading.Barrier(len(TARGETS), timeout=4)
+        self.fixture.stop_modes = dict.fromkeys(peers, "event-before-http")
+        self.fixture.raw_stop_responses = {rejected: b"HTTP/1.1 304 Not Modified\r\n\r\n"}
+        stop_done = evidence.stop_done
+
+        def primary(proof):
+            stop_done(proof)
+            if proof.via == "event":
+                self.fixture.stop_first[proof.target].set()
+
+        with patch.object(evidence, "stop_done", side_effect=primary):
+            self.owner.arm(time.monotonic_ns() + 3 * NS)
+            now = time.monotonic_ns()
+            proofs = self.owner.stop(3, now + 3 * NS, now + 4 * NS)
+            proofs = self.after_transport(self.owner, proofs)
+            self.assertTrue(self.owner.confirm_clean_stops(now + 4 * NS))
+        self.assertEqual(proofs[-1], StopProof(rejected, "http", 304))
+        reopened = Evidence(self.socket.parent, attempt)
+        self.assertTrue(all(reopened.stop_state(t, retain_authority=True) == "event-only" for t in peers))
+        self.assertTrue(all(reopened.has_clean_stop(t) for t in peers))
+        self.assertFalse(reopened.has_clean_stop(rejected))
+
     def test_event_and_http_race_use_one_immutable_proof_without_losing_clean_reply(self):
         attempt = "20261222T123456Z-1111222233334444"
         evidence = Evidence(self.socket.parent, attempt)
