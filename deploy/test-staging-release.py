@@ -13,6 +13,7 @@ import re
 import os
 from pathlib import Path
 import secrets
+import runpy
 import shutil
 import socket
 import ssl
@@ -29,7 +30,11 @@ REPO = Path.cwd()
 SERVICES = ("auth", "chat", "history")
 # Pre-v3 staging release (deployment 8012113499), including the old Nginx routes.
 HISTORY_V2_SHA = "bf1c63770832eff9f8a6fa561957ecc4596af78b"
-HISTORY_CURRENT_VERSION = 15
+# Derive the fixture's target independently of the deploy script's strict allowlist.
+# A new migration without a corresponding CD update must fail this regression.
+HISTORY_CURRENT_VERSION = max(
+    int(path.name.split("_", 1)[0]) for path in (REPO / "services/history/migrations").glob("*.up.sql")
+)
 HISTORY_UPGRADE_FIXTURE_VERSION = 5
 A, B, C, D = (char * 40 for char in "abcd")
 RELEASES = (HISTORY_V2_SHA, A, B, C, D)
@@ -128,6 +133,9 @@ def test_assetlinks_smoke():
 def main():
     os.umask(0o077)
     test_assetlinks_smoke()
+    privacy_fixture = runpy.run_path(str(REPO / "deploy/test-staging-group-privacy.py"))
+    privacy_fixture["main"]()
+    legacy_group_deny = privacy_fixture["DENY"].decode()
     project = "messenger36-stage-test" + secrets.token_hex(4)
     edge, outer = project + "-inner", project + "-public"
     go = os.environ.get("GO_BIN", "go")
@@ -245,6 +253,7 @@ def main():
         a = release(A, original)
         shutil.copy2(work / "migrate", baseline / "migrate")
         baseline_snippet = (baseline / "deploy/nginx/snippets/public-locations.conf").read_text()
+        protected_baseline_snippet = baseline_snippet + "\n" + legacy_group_deny
         (snippets / "public-locations.conf").write_text(baseline_snippet)
         b = release(B, original + "\n# release B\n")
         prepare_backend(a, A)
@@ -325,6 +334,11 @@ def main():
                 "-keyout", str(key), "-out", str(cert), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             proxy = (REPO / "deploy/staging-rootless/outer-location.conf.example").read_text()
             proxy = proxy.replace("http://127.0.0.1:18080", f"http://{edge}:8080")
+            # The actual administrator-owned TLS server can set HSTS. Model
+            # that policy and mirror it explicitly in the new group location.
+            proxy = proxy.replace("    add_header Cache-Control 'private, no-store' always;",
+                                  "    add_header Strict-Transport-Security 'max-age=300' always;\n"
+                                  "    add_header Cache-Control 'private, no-store' always;")
             spa = (REPO / "deploy/staging-rootless/outer-web-app.conf.example").read_text()
             (work / "outer.conf").write_text(f"""events {{}}
 http {{
@@ -335,6 +349,7 @@ http {{
         absolute_redirect off;
         ssl_certificate /lab/cert.pem;
         ssl_certificate_key /lab/key.pem;
+        add_header Strict-Transport-Security 'max-age=300' always;
         {proxy}
         {spa}
         location = /app/assets/broken.js {{
@@ -377,6 +392,43 @@ http {{
             env.pop("HISTORY_WEBPUSH_SUBJECT", None)
             script = ("bash", str(REPO / "deploy/staging-release.sh"))
             state = work / ".release-state"
+
+            def assert_group_privacy(expected):
+                token = secrets.token_urlsafe(32)
+                ordinary = "ordinary-" + secrets.token_hex(8)
+                for path, want in (
+                    ("/groups/link?marker=" + token, expected),
+                    ("/groups/invalid-" + token + "/unknown", 404),
+                    ("/groups?marker=" + token, 404),
+                ):
+                    request = urllib.request.Request(origin + path, headers={"X-Group-Link": token})
+                    try:
+                        response = urllib.request.urlopen(request, context=context, timeout=5)
+                    except urllib.error.HTTPError as error:
+                        response = error
+                    with response:
+                        assert response.status == want, (response.status, want)
+                        assert response.headers.get_all("Cache-Control") == ["private, no-store"]
+                        assert response.headers.get_all("Strict-Transport-Security") == ["max-age=300"]
+                try:
+                    urllib.request.urlopen(origin + "/" + ordinary, context=context, timeout=5)
+                    raise AssertionError("ordinary fixture path must not exist")
+                except urllib.error.HTTPError as error:
+                    with error:
+                        assert error.code == 404
+                # Docker's log capture includes stdout and stderr. Ordinary
+                # URI is the positive control that both logs were captured.
+                for container in (edge, outer):
+                    for attempt in range(20):
+                        logs = run("docker", "logs", container, capture_output=True)
+                        captured = logs.stdout + logs.stderr
+                        assert token not in captured, "group token reached an Nginx log"
+                        if ordinary in captured:
+                            break
+                        time.sleep(.1)
+                    else:
+                        raise AssertionError("ordinary request missing from captured Nginx logs")
+                print(f"PASS: real TLS /groups privacy and no-store for {expected}, ordinary logs retained", flush=True)
 
             def deploy(sha, path, expect, *, probe=None, extra_env=None):
                 prepared_probe = path / "staging-wss-probe"
@@ -473,7 +525,7 @@ http {{
 
             # Exact release allowlist: exercise refusal on the running
             # isolated baseline, before migrations or a release switch.
-            for service, version in (("auth", "000006"), ("history", "000016")):
+            for service, version in (("auth", "000006"), ("history", f"{HISTORY_CURRENT_VERSION + 1:06d}")):
                 future = a / f"services/{service}/migrations/{version}_unknown.up.sql"
                 future.write_text("SELECT 1;\n")
                 try:
@@ -518,6 +570,21 @@ http {{
             assert sql("SELECT version,dirty FROM public.history_schema_migrations;") == f"{HISTORY_CURRENT_VERSION}|f"
             assert sql("SELECT enabled FROM auth.dm_policy_activation") == "f"
             assert sql("SELECT history.message_frame_enabled()") == "f"
+            assert_group_privacy(401)
+            # These synthetic metadata changes are in the private fixture DB.
+            # None may reach a migration, binary switch or web activation.
+            runtime_ids = out(*compose, "ps", "-q")
+            for version, dirty in ((HISTORY_CURRENT_VERSION + 1, False), (HISTORY_CURRENT_VERSION, True)):
+                sql(f"UPDATE public.history_schema_migrations SET version={version}, dirty={str(dirty).lower()}")
+                try:
+                    refused = deploy(B, b, 1)
+                    assert "unexpected DB schema" in refused
+                    assert (state / "current").read_text().strip() == a_activation
+                    assert not (state / "pending").exists()
+                    assert out(*compose, "ps", "-q") == runtime_ids
+                finally:
+                    sql(f"UPDATE public.history_schema_migrations SET version={HISTORY_CURRENT_VERSION}, dirty=false")
+            print("PASS: unknown and dirty History schema refused before deploy", flush=True)
             assert sql("SELECT enabled FROM history.message_edit_gate") == "f"
             assert sql("""
                 SELECT has_function_privilege('messenger36_history',
@@ -726,13 +793,59 @@ http {{
                     FROM history.chat_members WHERE chat_id='{chat_id}' ORDER BY user_id='{probe_user}' DESC
                 """).splitlines() == ["3|5|2|6", "2|4|1|4"]
 
-            run(*script, "rollback", env=env)
+            # Exercise the actual pre-legacy-start boundary. The outer
+            # TLS edge must already deny group requests while the new
+            # History is still running; checking the final rollback alone
+            # misses the old logger's intermediate exposure.
+            old_marker = out("docker", "exec", edge, "wget", "-qO-", "http://127.0.0.1:8081/")
+            worker_pids = [
+                match.group(1)
+                for line in out("docker", "exec", edge, "ps", "-o", "pid,args").splitlines()
+                if (match := re.match(r"^\s*([0-9]+)\s+nginx: worker process(?:\s|$)", line))
+            ]
+            assert worker_pids and all(int(pid) > 1 for pid in worker_pids), worker_pids
+            history_before_rollback = out(*compose, "ps", "-q", "history")
+            guarded_bin = work / "privacy-rollback-bin"
+            guarded_bin.mkdir()
+            guarded_docker = guarded_bin / "docker"
+            guarded_docker.write_text("""#!/usr/bin/env bash
+set -euo pipefail
+if [[ $1 == compose && " $* " == *" up "* && " $* " == *" history "* ]]; then
+    [[ $("$REAL_DOCKER" inspect --format '{{.State.Running}}' "$HISTORY_BEFORE_ROLLBACK") == true ]]
+    for path in /groups/link /groups/00000000-0000-4000-8000-000000000001/link; do
+        headers=$(curl --silent --show-error --proto '=https' --max-time 5 \
+            --dump-header - --output /dev/null "$STAGING_URL$path" | tr -d '\r')
+        grep -Eiq '^HTTP/[^ ]+ 404( |$)' <<< "$headers"
+        grep -Fxiq 'Cache-Control: private, no-store' <<< "$headers"
+    done
+    loaded=$("$REAL_DOCKER" exec "$STAGING_INGRESS" wget -T 2 -qO- http://127.0.0.1:8081/)
+    [[ $loaded =~ ^[a-f0-9]{64}$ && $loaded != "$OLD_MARKER" ]]
+    for pid in $OLD_WORKERS; do
+        "$REAL_DOCKER" exec "$STAGING_INGRESS" sh -ec '[ ! -e "/proc/$1/stat" ]' sh "$pid"
+    done
+    touch "$PRIVACY_CONFIRMED"
+fi
+exec "$REAL_DOCKER" "$@"
+""")
+            guarded_docker.chmod(0o700)
+            privacy_confirmed = work / "privacy-before-legacy-start"
+            run(*script, "rollback", env=env | {
+                "PATH": f"{guarded_bin}:{os.environ['PATH']}",
+                "REAL_DOCKER": shutil.which("docker"),
+                "HISTORY_BEFORE_ROLLBACK": history_before_rollback,
+                "OLD_MARKER": old_marker,
+                "OLD_WORKERS": " ".join(worker_pids),
+                "PRIVACY_CONFIRMED": str(privacy_confirmed),
+            })
+            assert privacy_confirmed.is_file(), "missing ingress proof before legacy History start"
+            print("PASS: real TLS privacy and worker drain confirmed before replacing History", flush=True)
             run("docker", "run", "--rm", "--mount", f"type=volume,source={volume},target=/data",
                 "--entrypoint", "sh", "postgres:18-alpine", "-c",
                 "test $(cat /data/sentinel) = persistent")
             assert running_revisions() == [HISTORY_V2_SHA] * len(SERVICES)
             assert_web(HISTORY_V2_SHA)
-            assert (snippets / "public-locations.conf").read_text() == baseline_snippet
+            assert (snippets / "public-locations.conf").read_text() == protected_baseline_snippet
+            assert_group_privacy(404)
             assert association()[0] == 404
             run("docker", "exec", edge, "wget", "-qO", "/dev/null", "http://history:8080/readyz")
             try:
@@ -757,6 +870,11 @@ http {{
             )
             legacy_marker = hashlib.sha256(legacy_lines.encode()).hexdigest()
             (legacy / "marker").write_text(legacy_marker + "\n")
+            protected_lines = "".join(
+                f"{hashlib.sha256(protected_baseline_snippet.encode() if filename == 'public-locations.conf' else (legacy / filename).read_bytes()).hexdigest()}  {filename}\n"
+                for filename in files
+            )
+            protected_marker = hashlib.sha256(protected_lines.encode()).hexdigest()
             # Fail the first smoke after restoring the previous routes.
             # The candidate still hits the real public WSS 404.
             retry_probe = work / "retry-recovery-probe"
@@ -780,11 +898,15 @@ os.execv(probe, [probe, *sys.argv[1:]])
             assert (state / "current").read_text() == legacy_pointer
             assert not (state / "pending").exists()
             loaded = out("docker", "exec", edge, "wget", "-qO-", "http://127.0.0.1:8081/")
-            assert loaded == legacy_marker, "failed first dual release changed the legacy runtime marker"
+            assert loaded == protected_marker, "failed first dual release lost the effective privacy marker"
+            assert (legacy / "marker").read_text().strip() == legacy_marker
+            assert (legacy / "public-locations.conf").read_text() == baseline_snippet
+            assert (snippets / "public-locations.conf").read_text() == protected_baseline_snippet
+            assert_group_privacy(404)
             assert running_revisions() == [HISTORY_V2_SHA] * len(SERVICES)
             assert_web(HISTORY_V2_SHA)
             assert_migrated_data()
-            print("PASS: failed first dual release preserves the legacy runtime marker", flush=True)
+            print("PASS: failed first dual release preserves the legacy snapshot and effective privacy marker", flush=True)
 
             # Exercise an existing v5 DB as well as the initial v2 upgrade.
             run("docker", "run", "--rm", "--network", network,

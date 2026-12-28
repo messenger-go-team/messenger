@@ -99,7 +99,13 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	// Saving a message needs attachment metadata in PostgreSQL. Readiness
 	// of the upload and download storage is checked separately by HTTP.
 	checkRPCReady := historyReadiness(repo, savedRepo, nil)
-	checkHTTPReady := historyReadiness(repo, savedRepo, attachmentStorage)
+	baseHTTPReady := historyReadiness(repo, savedRepo, attachmentStorage)
+	checkHTTPReady := func(ctx context.Context) error {
+		if err := baseHTTPReady(ctx); err != nil {
+			return err
+		}
+		return repo.GroupLinksReady(ctx)
+	}
 	rpcMetrics := metrics.NewRequests("history", "grpc")
 	collectors := append(rpcMetrics.Collectors(),
 		metrics.NewDBPoolCollector("history", db),
@@ -157,6 +163,7 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	}
 	routes := chatRoutes(service, c.JWTVerifier, &reading.Service{Repo: repo, Users: service.Users}, &later.Service{Repo: savedRepo})
 	groupRoutes(routes, groups.Service{Repo: repo}, c.JWTVerifier)
+	groupLinkRoutes(routes, repo, c.JWTVerifier)
 	groupMembershipRoutes(routes, groups.MembershipService{
 		Repo: repo, Users: authClient, Resolve: authClient.ResolveUsername,
 	}, c.JWTVerifier)

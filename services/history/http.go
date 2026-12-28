@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -33,8 +34,20 @@ func loggerFromContext(ctx context.Context) *slog.Logger {
 
 func requestLogging(logger *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		id := r.Header.Get("X-Request-ID")
-		if !validRequestID.MatchString(id) {
+		id, path, method := r.Header.Get("X-Request-ID"), r.URL.Path, r.Method
+		groupLinkRequest := path == "/groups" || strings.HasPrefix(path, "/groups/")
+		if groupLinkRequest {
+			// A malformed client may place the link in a path, request ID
+			// or even method instead of X-Group-Link. Log only safe metadata.
+			path = "/groups"
+			switch method {
+			case http.MethodGet, http.MethodHead, http.MethodPost:
+			default:
+				method = "OTHER"
+			}
+			w.Header().Set("Cache-Control", "private, no-store")
+		}
+		if groupLinkRequest || !validRequestID.MatchString(id) {
 			id = rand.Text()
 		}
 		w.Header().Set("X-Request-ID", id)
@@ -44,7 +57,7 @@ func requestLogging(logger *slog.Logger, next http.Handler) http.Handler {
 		defer func() {
 			// No query, credentials, headers or body are written to access logs.
 			requestLogger.InfoContext(r.Context(), "http request",
-				"method", r.Method, "path", r.URL.Path,
+				"method", method, "path", path,
 				"duration_ms", time.Since(start).Milliseconds())
 		}()
 		// Recovery tracks the response while preserving Flush and Hijack support.

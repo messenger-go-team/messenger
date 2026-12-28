@@ -91,6 +91,117 @@ atomic_copy() {
     install -m "$3" "$1" "$tmp" && mv -fT "$tmp" "$2"
 }
 
+# Privacy is a floor, not a feature of the selected application image.
+# Legacy snapshots remain byte-for-byte unchanged on disk. Only the effective
+# Nginx snippet gets a deterministic, deny-only namespace when it did not yet
+# route group links. The marker covers the effective bytes.
+render_public_snippet() {
+    python3 - "$@" <<'PYTHON'
+import re
+import sys
+from pathlib import Path
+
+proxy = b"""location ~ ^/groups/(?:link|[^/]+/(?:link|join))$ {
+    access_log off;
+    error_log stderr emerg;
+    proxy_cache off;
+    proxy_next_upstream off;
+    proxy_hide_header Cache-Control;
+    add_header Cache-Control 'private, no-store' always;
+    proxy_pass http://history_backend;
+}
+
+location ~ ^/groups(?:/|$) {
+    access_log off;
+    error_log stderr emerg;
+    add_header Cache-Control 'private, no-store' always;
+    return 404;
+}
+"""
+deny = b"""# #354 privacy floor for pre-link History images (also used on recovery).
+location = /groups {
+    access_log off;
+    error_log stderr emerg;
+    add_header Cache-Control 'private, no-store' always;
+    return 404;
+}
+
+location ^~ /groups/ {
+    access_log off;
+    error_log stderr emerg;
+    add_header Cache-Control 'private, no-store' always;
+    return 404;
+}
+"""
+try:
+    raw = Path(sys.argv[1]).read_bytes()
+    if not raw:
+        raise ValueError()
+    known = [block for block in (proxy, deny) if block in raw]
+    if len(known) > 1 or (known and raw.count(known[0]) != 1):
+        raise ValueError()
+    rest = raw.replace(known[0], b"", 1) if known else raw
+    # The supported snapshots use literal group locations. Refuse an
+    # unrecognized override of this namespace instead of enabling it or
+    # silently masking it. Longer literal prefix/exact locations could take
+    # precedence over an appended deny; the entire snippet must be tested
+    # by nginx -t as well.
+    if re.search(rb"(?i)\blocation\s+(?:(?:=|\^~|~\*?)\s+)?['\"]?\^?/groups(?=[/\s($'\"?])", rest):
+        raise ValueError()
+    # A v16 release must actually carry the canonical proxy routes. A
+    # fallback is valid for a recovery snapshot, not a forward deployment.
+    mode = sys.argv[2:] or ["effective"]
+    if mode == ["require-routing"]:
+        if known != [proxy]:
+            raise ValueError()
+    elif mode == ["deny-routing"]:
+        if known == [proxy]:
+            raw = raw.replace(proxy, deny, 1)
+    elif mode != ["effective"]:
+        raise ValueError()
+    sys.stdout.buffer.write(raw if known else raw + b"\n" + deny)
+except (OSError, ValueError):
+    sys.exit("cannot render a privacy-safe group namespace from the release snapshot")
+PYTHON
+}
+
+install_public_snippet() {
+    local revision=$1 tmp
+    tmp=$(mktemp "$snippets/.privacy.XXXXXXXX") || return 1
+    if render_public_snippet "$revision/public-locations.conf" > "$tmp" &&
+        chmod 0644 "$tmp" && mv -fT "$tmp" "$active_snippet"; then
+        return 0
+    fi
+    rm -f "$tmp"
+    return 1
+}
+
+effective_snippet_matches() {
+    local revision=$1 tmp rc=1
+    tmp=$(mktemp "$state/.privacy-check.XXXXXXXX") || return 1
+    if render_public_snippet "$revision/public-locations.conf" > "$tmp" &&
+        cmp -s "$tmp" "$active_snippet"; then
+        rc=0
+    fi
+    rm -f "$tmp"
+    return "$rc"
+}
+
+snapshot_signature() {
+    local revision=$1 form=${2:-effective} replicas digest lines
+    replicas=$(chat_replicas "$revision") || return 1
+    if [[ $form == original ]]; then
+        digest=$(sha256sum "$revision/public-locations.conf") || return 1
+    else
+        digest=$(render_public_snippet "$revision/public-locations.conf" | sha256sum) || return 1
+    fi
+    lines=$(cd "$revision" &&
+        printf '%s  public-locations.conf\n' "${digest%% *}" &&
+        sha256sum auth.image chat.image history.image &&
+        if [[ $replicas == 2 ]]; then sha256sum chat.replicas; fi) || return 1
+    printf '%s\n' "$lines" | sha256sum | cut -d ' ' -f 1
+}
+
 write_overlay() {
     local tag=$1 replicas=$2 send_interval=$3 send_burst=$4 service
     printf 'services:\n'
@@ -384,16 +495,95 @@ sys.exit(not ok)
     return 1
 }
 
+# Read the actual worker generations, not just the configuration on disk.
+# The installed staging ingress uses one worker and the default PID-1 master.
+ingress_worker_generation() {
+    local generation row
+    generation=$(docker exec "$ingress" sh -ec '
+        set -efu
+        title() { tr "\000" "\n" < "/proc/$1/cmdline" | sed -n "1p"; }
+        starttime() { sed "s/^.*) //" "/proc/$1/stat" | awk "NF >= 20 {print \$20}"; }
+        [ "$(title 1)" = "nginx: master process nginx -g daemon off;" ] || exit 78
+        printf "m %s\n" "$(starttime 1)"
+        for p in $(cat /proc/1/task/1/children); do
+            case "$(title "$p")" in
+                "nginx: worker process") printf "w %s %s\n" "$p" "$(starttime "$p")" ;;
+                "nginx: worker process is shutting down") printf "d %s %s\n" "$p" "$(starttime "$p")" ;;
+                "nginx: cache manager process"|"nginx: cache loader process") ;;
+                *) exit 78 ;;
+            esac
+        done
+    ') || return 1
+    [[ ${generation%%$'\n'*} =~ ^m\ [0-9]+$ ]] || return 1
+    local accepting=0
+    while IFS= read -r row; do
+        [[ $row =~ ^[wd]\ [0-9]+\ [0-9]+$ ]] || return 1
+        if [[ $row == w\ * ]]; then accepting=$((accepting + 1)); fi
+    done <<< "${generation#*$'\n'}"
+    (( accepting > 0 )) || return 1
+    printf '%s\n' "$generation"
+}
+
+# Restore the selected legacy snapshot's routes with a deny-only group
+# namespace. Do not copy the candidate's active file: a failed activation
+# can leave invalid, unverified bytes there. A reload signal alone is not
+# proof: let all pre-fence workers (including draining workers on previously
+# accepted connections) exit before old History can receive requests.
+# An undrained/unknown generation blocks the switch.
+deny_groups_before_legacy() (
+    local revision=$1 before after worker marker tmp challenge actual attempt
+    before=$(ingress_worker_generation) || return 1
+    tmp=$(mktemp "$snippets/.privacy.XXXXXXXX") || return 1
+    marker=$(mktemp "$snippets/.release.XXXXXXXX") || { rm -f "$tmp"; return 1; }
+    trap 'rm -f "$tmp" "$marker"' EXIT
+    render_public_snippet "$revision/public-locations.conf" deny-routing > "$tmp" || return 1
+    # Use a fresh transition marker. It must not be confused with a verified
+    # release digest (the selected images are not running yet).
+    challenge=$(printf '%s\n' "$marker" | sha256sum | cut -d ' ' -f 1) || return 1
+    printf 'return 200 "%s";\n' "$challenge" > "$marker" &&
+        chmod 0644 "$tmp" "$marker" && mv -fT "$tmp" "$active_snippet" &&
+        mv -fT "$marker" "$marker_snippet" && reload_ingress || return 1
+    for ((attempt=1; attempt<=30; attempt++)); do
+        actual=$(docker exec "$ingress" wget -T 2 -qO- http://127.0.0.1:8081/) || actual=
+        if [[ $actual == "$challenge" ]] && after=$(ingress_worker_generation); then
+            worker=${after#*$'\n'}
+            # Exactly one accepting worker, same master, no draining workers,
+            # and the accepting worker did not exist before the reload.
+            if [[ ${after%%$'\n'*} == "${before%%$'\n'*}" &&
+                $worker =~ ^w\ [0-9]+\ [0-9]+$ ]] &&
+                ! grep -Fxq "w ${worker#* }" <<< "$before" &&
+                ! grep -Fxq "d ${worker#* }" <<< "$before" &&
+                [[ $(docker exec "$ingress" wget -T 2 -qO- http://127.0.0.1:8081/) == "$challenge" &&
+                    $(ingress_worker_generation) == "$after" ]]; then
+                log 'group routes closed and previous Nginx workers drained before legacy History'
+                return 0
+            fi
+        fi
+        sleep 1
+    done
+    log 'group privacy fence not confirmed or previous Nginx workers still draining; legacy switch refused' >&2
+    return 1
+)
+
 verify_runtime() {
-    local revision=$1 expected actual attempt later_status receipts_status=404 web_ref
-    runtime_matches "$revision" && cmp -s "$revision/public-locations.conf" "$active_snippet" || return 1
+    local revision=$1 expected recorded original actual attempt later_status receipts_status=404 web_ref
+    runtime_matches "$revision" && effective_snippet_matches "$revision" || return 1
     local replicas
     replicas=$(chat_replicas "$revision") || return 1
     if [[ $replicas == 2 ]]; then
         verify_replica_ingress || return 1
         redis_ready || return 1
     fi
-    expected=$(<"$revision/marker") || return 1
+    expected=$(snapshot_signature "$revision") || return 1
+    recorded=$(<"$revision/marker") || return 1
+    if [[ $recorded != "$expected" ]]; then
+        # A failed first #354 activation can restore the effective legacy
+        # snippet while current still points to an old, verified snapshot.
+        # Accept its original marker only if the ORIGINAL snapshot digest
+        # matches; the live marker must still match the effective digest.
+        original=$(snapshot_signature "$revision" original) || return 1
+        [[ $recorded == "$original" ]] || return 1
+    fi
     for ((attempt=1; attempt<=10; attempt++)); do
         actual=$(docker exec "$ingress" wget -T 2 -qO- http://127.0.0.1:8081/) || actual=
         if [[ -n $expected && $actual == "$expected" ]]; then break; fi
@@ -437,11 +627,19 @@ verify_runtime() {
 activate() {
     local revision=$1 mode=${2:-deploy} marker signature replicas
     replicas=$(chat_replicas "$revision") || return 1
+    # Validate the namespace before changing containers or the active file.
+    signature=$(snapshot_signature "$revision") || return 1
     atomic_copy "$revision/compose.yaml" "$overlay" 0600 || return 1
     local target=("${compose[@]}" --file "$overlay")
     local up=(up -d --no-deps --no-build --pull never --force-recreate)
     local recover_up=(up -d --no-deps --no-build --pull never)
     "${target[@]}" config --quiet || return 1
+    # A legacy target has no safe group request logger. Before starting any
+    # of its containers, prove that the *running* ingress no longer routes
+    # that namespace. This applies to explicit rollback and pending recovery.
+    if ! render_public_snippet "$revision/public-locations.conf" require-routing >/dev/null 2>&1; then
+        deny_groups_before_legacy "$revision" || return 1
+    fi
     if [[ $mode == recover ]]; then
         local service
         for service in auth history; do
@@ -452,8 +650,7 @@ activate() {
             fi
         done
         runtime_matches "$revision" auth history && health "$revision" auth history || return 1
-        atomic_copy "$revision/public-locations.conf" "$active_snippet" 0644 &&
-            reload_ingress || return 1
+        install_public_snippet "$revision" && reload_ingress || return 1
         if chat_configuration_matches "$revision"; then
             log 'Chat already matches the recovery snapshot; preserving running replicas'
         else
@@ -468,12 +665,9 @@ activate() {
         if [[ $replicas == 2 ]]; then redis_ready || return 1; fi
     fi
     runtime_matches "$revision" && health "$revision" || return 1
-    atomic_copy "$revision/public-locations.conf" "$active_snippet" 0644 || return 1
-    # Equivalent recovery snapshots must report the same active marker.
-    signature=$(cd "$revision" &&
-        sha256sum public-locations.conf auth.image chat.image history.image &&
-        if [[ $replicas == 2 ]]; then sha256sum chat.replicas; fi) || return 1
-    signature=$(printf '%s\n' "$signature" | sha256sum | cut -d ' ' -f 1) || return 1
+    install_public_snippet "$revision" || return 1
+    # Equivalent recovery snapshots must report the same active marker,
+    # including the deny-only privacy floor on a legacy snapshot.
     marker=$(mktemp "$snippets/.release.XXXXXXXX") || return 1
     printf '%s\n' "$signature" > "$revision/marker" &&
         printf 'return 200 "%s";\n' "$signature" > "$marker" &&
@@ -501,7 +695,7 @@ migrate() {
         --mount "type=bind,source=$release,target=/release,readonly" --workdir /release \
         --entrypoint /release/migrate "$(docker inspect --format '{{.Image}}' "$postgres")" \
         -service=all -direction=up
-    [[ $(schema) == '5:false,15:false' ]] || die 'expected Auth schema 5 and History schema 15, both clean'
+    [[ $(schema) == '5:false,16:false' ]] || die 'expected Auth schema 5 and History schema 16, both clean'
     local auth_runtime
     auth_runtime=$("${compose[@]}" config --format json | python3 -c '
 import json
@@ -536,7 +730,8 @@ GRANT UPDATE (due_at, state, updated_at) ON history.later_entries TO messenger36
 GRANT UPDATE (id) ON history.messages TO messenger36_history;
 GRANT UPDATE (public_last_delivered_seq, public_last_read_seq) ON history.chat_members TO messenger36_history;
 GRANT SELECT ON history.group_member_state, history.group_membership_periods TO messenger36_history;
-GRANT SELECT, INSERT ON history.group_invite_commands TO messenger36_history;
+GRANT SELECT, INSERT ON history.group_invite_commands, history.group_join_commands TO messenger36_history;
+GRANT SELECT, INSERT, UPDATE (token, revision) ON history.group_links TO messenger36_history;
 GRANT SELECT ON history.message_events TO messenger36_history;
 GRANT EXECUTE ON FUNCTION history.message_frame_enabled(),
     history.register_message_frame_owner(uuid,uuid,uuid,bigint,bigint,bigint,bigint,bytea),
@@ -730,13 +925,13 @@ fi
 for service in auth history; do
     files=("$release/services/$service/migrations/"*.up.sql)
     case "$service:${#files[@]}:${files[-1]##*/}" in
-        auth:5:000005_incoming_message_policy.up.sql|history:15:000015_personal_message_edit.up.sql) ;;
+        auth:5:000005_incoming_message_policy.up.sql|history:16:000016_group_links.up.sql) ;;
         *) die "unsupported $service migrations in release" ;;
     esac
 done
 before=$(schema)
 case "$before" in
-    [1-5]:false,[1-9]:false|[1-5]:false,10:false|[1-5]:false,11:false|[1-5]:false,12:false|[1-5]:false,13:false|[1-5]:false,14:false|[1-5]:false,15:false) ;;
+    [1-5]:false,[1-9]:false|[1-5]:false,10:false|[1-5]:false,11:false|[1-5]:false,12:false|[1-5]:false,13:false|[1-5]:false,14:false|[1-5]:false,15:false|[1-5]:false,16:false) ;;
     *) die "unexpected DB schema: $before" ;;
 esac
 verify_replica_ingress
@@ -769,13 +964,19 @@ install -m 0600 "$candidate" "$run/next/public-locations.conf"
 # Keep the stage-only endpoint in the same activation/rollback snapshot as
 # public routing; the shared snippet and production ingress remain unchanged.
 { printf '\n'; cat "$assetlinks"; } >> "$run/next/public-locations.conf"
+# Refuse ambiguous group policy before migrations or container switches.
+render_public_snippet "$run/previous/public-locations.conf" >/dev/null ||
+    die 'cannot prepare a privacy-safe rollback snapshot'
+render_public_snippet "$run/next/public-locations.conf" require-routing >/dev/null ||
+    die 'cannot prepare a privacy-safe release snapshot'
 previous_revision=unknown
 previous_replicas=1
 if [[ -n ${current:-} ]]; then
     previous_replicas=$(chat_replicas "$state/$current") || die 'invalid previous Chat replica count'
 fi
 if [[ -f $state/current ]] && runtime_matches "$state/$current" &&
-    cmp -s "$state/$current/public-locations.conf" "$active_snippet"; then
+    { cmp -s "$state/$current/public-locations.conf" "$active_snippet" ||
+      effective_snippet_matches "$state/$current"; }; then
     previous_revision=$(<"$state/$current/REVISION")
 fi
 if [[ $previous_replicas == 2 && $previous_revision == unknown ]]; then
@@ -823,7 +1024,7 @@ write_overlay "$id-previous" "$previous_replicas" "$previous_send_interval" "$pr
 write_overlay "$id-next" 2 "$next_send_interval" "$next_send_burst" > "$run/next/compose.yaml"
 "${compose[@]}" --file "$run/next/compose.yaml" config --quiet
 
-if [[ $before != '5:false,15:false' ]]; then
+if [[ $before != '5:false,16:false' ]]; then
     "${compose[@]}" exec -T --interactive=false postgres sh -ec \
         'exec pg_dump -Fc -U "$POSTGRES_USER" -d messenger_stage' > "$run/before-migration.dump"
     test -s "$run/before-migration.dump"

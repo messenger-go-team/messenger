@@ -391,6 +391,11 @@ func (d *checkedDownDriver) check() error {
 				return err
 			}
 		}
+		if d.service == "history" && version == 16 {
+			if err := d.checkGroupLinksDowngrade(); err != nil {
+				return err
+			}
+		}
 		body, _, err := d.source.ReadDown(uint(version))
 		if err != nil {
 			return fmt.Errorf("read rollback migration %d: %w", version, err)
@@ -484,6 +489,28 @@ func (d *checkedDownDriver) checkAuthPolicyDowngrade() error {
 	return nil
 }
 
+func (d *checkedDownDriver) checkGroupLinksDowngrade() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	tx, err := d.database.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return fmt.Errorf("start History group link rollback preflight: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `LOCK TABLE history.group_links, history.group_join_commands IN ACCESS SHARE MODE NOWAIT`); err != nil {
+		return fmt.Errorf("lock group link tables for rollback preflight: %w", err)
+	}
+	var exists bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT FROM history.group_links)
+		OR EXISTS (SELECT FROM history.group_join_commands)`).Scan(&exists); err != nil {
+		return fmt.Errorf("check persisted group links and join keys before rollback: %w", err)
+	}
+	if exists {
+		return errors.New("issued group links or accepted join commands prevent schema downgrade")
+	}
+	return nil
+}
+
 // Known lock refusals occur before any DDL. golang-migrate already
 // marked the target version dirty; restore the known previous clean version.
 type checkedUpDriver struct {
@@ -518,6 +545,8 @@ func (d *checkedUpDriver) Run(body io.Reader) error {
 		return restoreVetoedVersion(d.Driver, err, 14, 13)
 	case "P0271":
 		return restoreVetoedVersion(d.Driver, err, 15, 14)
+	case "P0280":
+		return restoreVetoedVersion(d.Driver, err, 16, 15)
 	}
 	return err
 }
@@ -557,6 +586,8 @@ func (d *checkedDownDriver) Run(body io.Reader) error {
 		vetoedVersion = 14
 	case "P0272", "P0273":
 		vetoedVersion = 15
+	case "P0281", "P0282":
+		vetoedVersion = 16
 	default:
 		return err
 	}
