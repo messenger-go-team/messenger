@@ -40,6 +40,7 @@ async function drop(field: Locator, text: string) {
     document.body.appendChild(source)
   }, text)
   await page.locator('#qa-drop-src').dragTo(field)
+  await page.evaluate(() => document.getElementById('qa-drop-src')?.remove())
 }
 
 async function dragSelectedText(source: Locator, target: Locator) {
@@ -75,6 +76,7 @@ async function cancelDragOver(field: Locator) {
   await page.mouse.move(box.x + 20, box.y + box.height / 2, { steps: 8 })
   await page.mouse.move(8, 8, { steps: 8 })
   await page.mouse.up()
+  await page.evaluate(() => document.getElementById('qa-drop-src')?.remove())
 }
 
 for (const target of ['message', 'photo caption']) {
