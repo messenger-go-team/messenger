@@ -6,6 +6,7 @@ created exec marker on the independently verified ingress. Only a terminal
 Engine response, positive nondispatch, or the matching live terminal event
 can clear a STOP. Inspect alone is never clearance.
 """
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 import http.client
 import json
@@ -193,6 +194,95 @@ class UnixConnection(http.client.HTTPConnection):
         self.sock = client
 
 
+class _CompleteLines:
+    """Reject EOF instead of the real terminating newline of an HTTP line."""
+
+    def __init__(self, stream):
+        self.stream = stream
+
+    def readline(self, *args):
+        line = self.stream.readline(*args)
+        if not line.endswith(b"\n"):
+            raise http.client.IncompleteRead(line)
+        self.last_line = line
+        return line
+
+    def close(self):
+        self.stream.close()
+
+
+class StopResponse(http.client.HTTPResponse):
+    """Validate terminal STOP framing more strictly than HTTPConnection.
+
+    stdlib intentionally accepts EOF in place of a header/trailer blank
+    line and discards a chunk separator without checking its bytes. These
+    concessions are unsafe for a response used as a durable STOP proof.
+    Keep the stricter parser scoped to STOP requests, not the event reader.
+    """
+
+    @contextmanager
+    def _complete_lines(self):
+        original = self.fp
+        checked = _CompleteLines(original)
+        self.fp = checked
+        try:
+            yield checked
+        finally:
+            # The stdlib may have closed its own file on a parser error.
+            if self.fp is checked:
+                self.fp = original
+
+    def begin(self):
+        if self.headers is not None:
+            return
+        with self._complete_lines():
+            super().begin()
+        require(not self.headers.defects, "invalid Docker STOP response headers")
+        transfer = self.headers.get_all("Transfer-Encoding", ())
+        raw_lengths = self.headers.get_all("Content-Length", ())
+        if transfer:
+            require(len(transfer) == 1 and transfer[0].strip().lower() == "chunked"
+                    and self.chunked and not raw_lengths and self.status not in {204, 304},
+                    "invalid Docker STOP transfer framing")
+        if raw_lengths:
+            # Do not let an invalid or conflicting length silently fall
+            # back to EOF framing, including on older CPython versions.
+            lengths = [item.strip(" \t") for raw in raw_lengths for item in raw.split(",")]
+            require(all(item.isascii() and item.isdigit() for item in lengths),
+                    "invalid Docker STOP content length")
+            normalized = {item.lstrip("0") or "0" for item in lengths}
+            require(len(normalized) == 1, "conflicting Docker STOP content length")
+            length = normalized.pop()
+            if self.status == 204:
+                require(length == "0", "body forbidden for Docker STOP 204")
+            elif self.status != 304:
+                require(len(length) <= len(str(MAX_REPLY)) and int(length) <= MAX_REPLY,
+                        "oversize Docker STOP response")
+                self.length = int(length)
+
+    def _read_next_chunk_size(self):
+        with self._complete_lines() as checked:
+            size = super()._read_next_chunk_size()
+            token = checked.last_line.split(b";", 1)[0].strip(b" \t\r\n")
+            # int(..., 16) also accepts signs, prefixes and underscores.
+            # A negative size could turn the bounded read into read(-1).
+            require(token and all(byte in b"0123456789abcdefABCDEF" for byte in token),
+                    "invalid Docker STOP chunk size")
+            return size
+
+    def _get_chunk_left(self):
+        if self.chunk_left == 0:
+            # Validate the preceding chunk's delimiter, then let stdlib
+            # read the next size and the final trailer normally.
+            require(self._safe_read(2) == b"\r\n", "invalid Docker STOP chunk delimiter")
+            self.chunk_left = None
+        return super()._get_chunk_left()
+
+    def _read_and_discard_trailer(self):
+        with self._complete_lines():
+            super()._read_and_discard_trailer()
+
+
 @dataclass(frozen=True)
 class StopProof:
     target: str
@@ -236,17 +326,21 @@ class StopAuthority:
         self._sent_at = {}
         self._events = set()
         self._observed_stops = {}
+        self._stop_workers = set()
         self._pending_stops = set()
         self._durable_stops = set()
         self._failed_stops = set()
         self._receipt_writers = {}
         self._open = False
         self._fault = False
-        self._event_client = None
+        self._closing = False
         self._event_socket = None
         self._thread = None
         self._armed = False
         self._stop_batch_started = False
+        self._stop_request_deadline = None
+        self._stop_dispatch_closed = False
+        self.capture_cancelled = None
         self.evidence = None
         self.evidence_fault = False
 
@@ -264,17 +358,26 @@ class StopAuthority:
         filters = {"type": ["container"], "container": containers}
         uri = ROOT + "/events?" + urlencode({"filters": json.dumps(filters, separators=(",", ":"))})
         try:
-            with UnixConnection(self.path, remaining(deadline)) as conn:
-                # The event transport must outlive the preflight deadline.
-                conn.timeout = 150.0
-                self._event_client = conn
-                conn.connect()
-                self._event_socket = conn.sock
-                # No 'since': current live channel, never replay historical events.
-                conn.request("GET", uri)
-                with conn.getresponse() as response:
+            with ExitStack() as cleanup:
+                try:
+                    conn = cleanup.enter_context(UnixConnection(self.path, remaining(deadline)))
+                    # Bound connect by preflight; the connected stream must
+                    # outlive that deadline. Only this reader owns the HTTP
+                    # connection/response, including their context-manager close.
+                    conn.connect()
+                    conn.timeout = 150.0
+                    conn.sock.settimeout(conn.timeout)
+                    with self._changed:
+                        if self._closing:
+                            return
+                        self._event_socket = conn.sock
+                    # No 'since': current live channel, never replay historical events.
+                    conn.request("GET", uri)
+                    response = cleanup.enter_context(conn.getresponse())
                     require(response.status == 200, "Docker event stream refused")
                     with self._changed:
+                        if self._closing:
+                            return
                         self._open = True
                         self._changed.notify_all()
                     while True:
@@ -285,12 +388,17 @@ class StopAuthority:
                         event = json.loads(raw)
                         if type(event) is dict:
                             self.feed_event(event)
+                finally:
+                    with self._changed:
+                        # Revoke admission when the reader detects termination,
+                        # before response or connection cleanup can delay it.
+                        # Keep evidence for already admitted STOP operations.
+                        self._event_socket = None
+                        self._open = False
+                        self._fault = True
+                        self._changed.notify_all()
         except (StopAuthorityError, ValueError, UnicodeError, *TRANSPORT_ERRORS):
             pass
-        finally:
-            with self._changed:
-                self._fault = True
-                self._changed.notify_all()
 
     def feed_event(self, event):
         """Consume ordered events from the one authenticated live channel."""
@@ -303,6 +411,8 @@ class StopAuthority:
         if type(target) is not str:
             return
         with self._changed:
+            if self._closing:
+                return
             if target == self.ingress and isinstance(action, str) and action.startswith("exec_create: /bin/true tiding-backup-event-"):
                 attributes = actor.get("Attributes")
                 exec_id = attributes.get("execID") if type(attributes) is dict else None
@@ -363,14 +473,20 @@ class StopAuthority:
             return predicate()
 
     def arm(self, deadline):
+        with self._changed:
+            require(not self._closing, "Docker event authority is closed")
         status, body = self._engine_call("GET", ROOT + "/version", deadline)
         version = json.loads(body)
         require(status == 200 and type(version) is dict and version.get("Os") == "linux"
                 and version.get("Version") in EVENT_COMPATIBLE_DAEMONS,
                 "Docker version lacks verified STOP-event completion semantics")
-        self._thread = threading.Thread(target=self._receive_events, args=(deadline,), daemon=True)
-        self._thread.start()
-        require(self._wait(lambda: self._open, deadline), "Docker event stream did not open")
+        with self._changed:
+            require(not self._closing, "Docker event authority is closed")
+            require(self._thread is None, "Docker event authority already used")
+            self._thread = threading.Thread(target=self._receive_events, args=(deadline,), daemon=True)
+            self._thread.start()
+        require(self._wait(lambda: self._open and not self._closing, deadline),
+                "Docker event stream did not open")
         for _ in range(3):
             token = "tiding-backup-event-" + secrets.token_hex(16)
             body = json.dumps({"Cmd": ["/bin/true", token]}, separators=(",", ":"))
@@ -409,6 +525,7 @@ class StopAuthority:
                 else:
                     self._failed_stops.add(proof.target)
                     self.evidence_fault = True
+                    self._stop_dispatch_closed = True
                 self._pending_stops.remove(proof.target)
                 self._changed.notify_all()
 
@@ -419,6 +536,11 @@ class StopAuthority:
         previous = self._observed_stops.get(target)
         if previous is None or proof.via == "http":
             self._observed_stops[target] = proof
+        # The collector need not have run yet. Reject new admission in
+        # the same critical section that first makes capture impossible.
+        # An event alone does not exclude a still-active clean HTTP reply.
+        if proof.via in {"http", "not-sent"} and not proof.clean_stop:
+            self._stop_dispatch_closed = True
         if (self.evidence is None or target in self._pending_stops
                 or target in self._durable_stops or target in self._failed_stops):
             return
@@ -432,6 +554,7 @@ class StopAuthority:
             self._pending_stops.remove(target)
             self._failed_stops.add(target)
             self.evidence_fault = True
+            self._stop_dispatch_closed = True
 
     def _observe_stop(self, proof):
         with self._changed:
@@ -445,12 +568,25 @@ class StopAuthority:
         self._observe_stop(proof)
         return proof
 
+    def _stop_admission_open_locked(self):
+        if not self._stop_dispatch_closed and self.capture_cancelled is not None and self.capture_cancelled():
+            self._stop_dispatch_closed = True
+            self._changed.notify_all()
+        return (self._armed and not self._fault and not self._closing
+                and not self._stop_dispatch_closed)
+
     def _stop(self, target, grace, request_deadline):
         # Only the owning process can call this method. Do not retry even when
         # HTTP fails; a second admitted STOP could outlive our one event.
+        with self._changed:
+            live = self._stop_admission_open_locked()
+        if not live:
+            return self._not_sent(target)
+
         conn = None
         try:
             conn = UnixConnection(self.path, remaining(request_deadline))
+            conn.response_class = StopResponse
             conn.connect()
         except TRANSPORT_ERRORS:
             if conn is not None:
@@ -459,18 +595,20 @@ class StopAuthority:
         with conn:
             admitted = False
             with self._changed:
-                require(self._armed and target not in self._sent_at,
-                        "duplicate or unarmed Docker STOP")
-                try:
-                    # Preparation, socket connect or lock contention may
-                    # have used this writer's complete dispatch window.
-                    # Refresh the timeout at admission, not at connect.
-                    conn.sock.settimeout(remaining(request_deadline))
-                except OSError:
-                    pass  # no HTTP bytes have been given to the socket
-                else:
-                    self._sent_at[target] = time.time_ns()
-                    admitted = True
+                require(target not in self._sent_at, "duplicate Docker STOP")
+                # The reader marks stream loss under this same condition.
+                # A connected worker is still unsent until admission here;
+                # a later fault does not retract an admitted operation.
+                if self._stop_admission_open_locked():
+                    try:
+                        # Preparation, socket connect or lock contention may
+                        # have used this writer's complete dispatch window.
+                        conn.sock.settimeout(remaining(request_deadline))
+                    except OSError:
+                        pass  # no HTTP bytes have been given to the socket
+                    else:
+                        self._sent_at[target] = time.time_ns()
+                        admitted = True
             if not admitted:
                 return self._not_sent(target)
             try:
@@ -479,10 +617,24 @@ class StopAuthority:
                 conn.sock.settimeout(remaining(request_deadline))
                 with conn.getresponse() as response:
                     status = response.status
+                    if status not in {204, 304}:
+                        # Strictly parsed final headers already exclude capture.
+                        # They are not a terminal STOP receipt: keep reading
+                        # the body and leave this ID fenced until real proof.
+                        with self._changed:
+                            self._stop_dispatch_closed = True
+                            self._changed.notify_all()
                     sock = conn.sock
-                    if sock is not None:
+                    expected = response.length
+                    # A strictly framed bodyless response is complete as
+                    # soon as its final header line arrives. Do not lose
+                    # that independent proof just because a keep-alive
+                    # socket still exists after the request deadline.
+                    if sock is not None and (expected != 0 or response.chunked):
                         sock.settimeout(remaining(request_deadline))
-                    bounded_body(response)
+                    body = bounded_body(response)
+                    require(expected is None or len(body) == expected,
+                            "truncated Docker STOP response body")
                 if status in {204, 304, 400, 401, 403, 404, 409, 500}:
                     # Even a complete 500 proves this synchronous handler
                     # returned, not that the intended container actually stopped.
@@ -499,6 +651,9 @@ class StopAuthority:
                     and 1 <= grace <= 15 and request_deadline <= proof_deadline,
                     "invalid or repeated Docker STOP request authority")
             self._stop_batch_started = True
+            # This one batch owns an immutable dispatch cutoff. Recovery
+            # proof windows never grant new STOP admission.
+            self._stop_request_deadline = request_deadline
 
         if self.evidence is not None:
             # No STOP batch is sealed until EVERY potential terminal proof
@@ -510,6 +665,12 @@ class StopAuthority:
                     return self._batch_not_sent(proof_deadline)
                 self._receipt_writers[target] = writer
 
+        with self._changed:
+            live = self._stop_admission_open_locked()
+        if not live:
+            return self._batch_not_sent(proof_deadline)
+
+        if self.evidence is not None:
             def prepare(target):
                 if time.monotonic_ns() >= request_deadline:
                     return False
@@ -520,7 +681,16 @@ class StopAuthority:
             # while every writer still runs; no worker can issue STOP until
             # the entire preparation is complete within the dispatch window.
             prepared = dispatch_when_ready(self.targets, prepare, on_worker_error=lambda _target: False)
-            if prepared is None or not all(prepared) or time.monotonic_ns() >= request_deadline:
+            if prepared is None or not all(prepared):
+                return self._batch_not_sent(proof_deadline)
+            with self._changed:
+                # The intent fsyncs may have outlived the event stream.
+                # If loss is already known, never authorize the durable
+                # seal: a crash before non-dispatch receipts must leave
+                # a recoverably unsealed batch.
+                seal_allowed = (self._stop_admission_open_locked()
+                                and time.monotonic_ns() < request_deadline)
+            if not seal_allowed:
                 return self._batch_not_sent(proof_deadline)
             try:
                 # The durable batch seal, not a combination of inspect states,
@@ -530,43 +700,175 @@ class StopAuthority:
                 # If the write may have happened, preserve the per-ID local
                 # non-dispatch proofs. No HTTP worker has been launched.
                 return self._batch_not_sent(proof_deadline)
-            if time.monotonic_ns() >= request_deadline:
+            with self._changed:
+                # Never hold the event condition across disk I/O. If the
+                # stream died during sealing, retain the seal and settle
+                # nondispatch per target, before starting transport workers.
+                live = (self._stop_admission_open_locked()
+                        and time.monotonic_ns() < request_deadline)
+            if not live:
                 return self._batch_not_sent(proof_deadline)
 
-        def failed_worker(target):
-            with self._changed:
-                attempted = target in self._sent_at
-            return StopProof(target, "unresolved") if attempted else self._not_sent(target)
+        def transport_worker(target):
+            try:
+                return self._stop(target, grace, request_deadline)
+            except Exception:
+                with self._changed:
+                    attempted = target in self._sent_at
+                return StopProof(target, "unresolved") if attempted else self._not_sent(target)
+            finally:
+                # A worker may still deliver independent HTTP or positive
+                # nondispatch evidence after the group join reaches its
+                # request deadline. Announce completion after its proof.
+                with self._changed:
+                    self._stop_workers.remove(target)
+                    observed = self._observed_stops.get(target)
+                    if observed is None or not observed.clean_stop:
+                        # A completed transport cannot produce clean HTTP
+                        # later, even if a matching live event already
+                        # proves or eventually proves safe recovery.
+                        self._stop_dispatch_closed = True
+                    self._changed.notify_all()
 
+        def await_transport(_results):
+            # A terminal nonclean STOP or a completed transport without
+            # clean HTTP irrevocably excludes capture. Do not join the
+            # other transports until their request deadline in that case:
+            # collect their independent proofs in late recovery instead.
+            # Close only new STOP admission, under the same condition as
+            # the admission check; keep Events and admitted workers alive.
+            with self._changed:
+                while self._stop_workers:
+                    if self._capture_ruled_out_locked(self.targets):
+                        self._stop_dispatch_closed = True
+                        break
+                    try:
+                        self._wait_capture_locked(request_deadline)
+                    except TimeoutError:
+                        break
+
+        with self._changed:
+            self._stop_workers.update(self.targets)
         results = dispatch_when_ready(
-            self.targets, lambda target: self._stop(target, grace, request_deadline),
-            on_worker_error=failed_worker, deadline=request_deadline,
+            self.targets, transport_worker,
+            on_worker_error=lambda target: StopProof(target, "unresolved"),
+            deadline=request_deadline, await_results=await_transport,
         )
         if results is None:
+            # Positive group non-dispatch: the startup gate stayed closed,
+            # so none of these workers can run even if a thread was created.
+            with self._changed:
+                self._stop_workers.clear()
+                self._changed.notify_all()
             return self._batch_not_sent(proof_deadline)
         # A paused transport worker cannot participate in capture unless
         # its exact response or matching terminal event proves settlement.
         proofs = tuple(row if row is not None else StopProof(target, "unresolved")
                        for target, row in zip(self.targets, results))
-        return self.reconcile(proofs, proof_deadline)
+        return self.reconcile(proofs, proof_deadline, for_capture=True)
 
     def _batch_not_sent(self, deadline):
         # No worker reached the daemon. A stale mutation deadline should
         # not curtail this independent, bounded local confirmation.
         proofs = tuple(self._not_sent(target) for target in self.targets)
-        return self.reconcile(proofs, max(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS))
+        return self.reconcile(proofs, max(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS),
+                              for_capture=True)
 
-    def reconcile(self, results, proof_deadline):
+    def _capture_ruled_out_locked(self, missing, *, nonclean=False):
+        # Only clean HTTP 204/304 permits capture. A terminal HTTP
+        # error or positive nondispatch cannot become clean, even
+        # while the event subscription is healthy. An event-only
+        # observation may still be upgraded by an active HTTP worker;
+        # a completed worker without clean HTTP cannot do so.
+        admission_closed = (not self._stop_admission_open_locked()
+                            or self._stop_request_deadline is not None
+                            and time.monotonic_ns() >= self._stop_request_deadline)
+        if nonclean or self.evidence_fault or self._stop_dispatch_closed:
+            return True
+        for target in missing:
+            observed = self._observed_stops.get(target)
+            if observed is not None and observed.clean_stop:
+                continue
+            if (observed is not None and observed.via in {"http", "not-sent"}
+                    or target not in self._stop_workers
+                    or admission_closed and target not in self._sent_at):
+                # An unadmitted worker cannot send STOP after its
+                # gate closes. Only exclude capture here; the actual
+                # worker still owes any durable nondispatch proof.
+                return True
+        return False
+
+    def _wait_capture_locked(self, deadline):
+        seconds = remaining(deadline)
+        self._changed.wait(min(seconds, .05) if self.capture_cancelled is not None else seconds)
+
+    def reconcile(self, results, proof_deadline, *, for_capture=False, pending_receipts_while=None):
         missing = {row.target for row in results if not row.settled}
-        if missing:
-            self._wait(lambda: missing.issubset(self._observed_stops), proof_deadline)
+        nonclean = any(row.settled and not row.clean_stop for row in results)
+
+        def recovery_progress():
+            # A settled proof returned to an earlier recovery wave is not
+            # new progress. A pending durable receipt cannot yet be used.
+            return not for_capture and any(target in self._observed_stops
+                                           and target not in self._pending_stops for target in missing)
+
         with self._changed:
+            if for_capture:
+                # A live event is sufficient for recovery, not for capture.
+                # Even when every target has an observed proof, an event-
+                # only observation can still become clean HTTP before the
+                # cutoff while its exact transport worker is active.
+                while awaiting_clean := {target for target in missing if target not in self._observed_stops
+                                         or not self._observed_stops[target].clean_stop}:
+                    if self._capture_ruled_out_locked(missing, nonclean=nonclean):
+                        break  # capture is impossible; restore proven peers now
+                    until = proof_deadline
+                    if (self._stop_request_deadline is not None
+                            and not awaiting_clean.issubset(self._sent_at)):
+                        # If inspected before the dispatch join finishes,
+                        # reevaluate at request expiry as well as cutoff.
+                        # Admission is checked under this same condition.
+                        until = min(until, self._stop_request_deadline)
+                    try:
+                        self._wait_capture_locked(until)
+                    except TimeoutError:
+                        if time.monotonic_ns() >= proof_deadline:
+                            break
+            else:
+                while unobserved := missing.difference(self._observed_stops):
+                    if recovery_progress():
+                        break  # return newly safe peers before waiting on their siblings
+                    if self._fault and unobserved.isdisjoint(self._stop_workers):
+                        break
+                    try:
+                        self._changed.wait(remaining(proof_deadline))
+                    except TimeoutError:
+                        break
             until = min(proof_deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
-            while self._pending_stops:
+            # During late recovery a slow independent START may still be
+            # returning while another exact STOP receipt is pending. A
+            # receipt timeout is only a provisional lack of progress while
+            # these already scheduled waves are active. Never extend the
+            # absolute recovery deadline or wait indefinitely on a stalled
+            # disk after those waves have completed.
+            active = (not for_capture and pending_receipts_while is not None
+                      and pending_receipts_while())
+            while self._pending_stops and not recovery_progress():
                 try:
                     self._changed.wait(remaining(until))
                 except TimeoutError:
-                    break
+                    if (for_capture or pending_receipts_while is None
+                            or time.monotonic_ns() >= proof_deadline):
+                        break
+                    still_active = pending_receipts_while()
+                    if not active and not still_active:
+                        break
+                    # If a previously active wave just completed, allow
+                    # one final short receipt pass. Condition notification
+                    # returns immediately on new durable proof, even while
+                    # START replies are still outstanding.
+                    active = still_active
+                    until = min(proof_deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
             # A still-pending receipt is unresolved for THIS pass. A
             # completed I/O error retains the pre-existing live-only proof,
             # while evidence_fault forbids any resulting capture.
@@ -577,16 +879,27 @@ class StopAuthority:
             )
 
     def close(self):
-        sock = self._event_socket
+        with self._changed:
+            # Close admission before taking the socket snapshot: a reader
+            # that connects later must not publish a new live subscription.
+            self._closing = True
+            self._fault = True
+            self._armed = False
+            sock = self._event_socket
+            thread = self._thread
+            self._changed.notify_all()
         if sock is not None:
             try:
                 sock.shutdown(socket.SHUT_RDWR)
             except OSError:
                 pass
-        if self._event_client is not None:
-            self._event_client.close()
-        if self._thread is not None:
-            self._thread.join(timeout=1)
+        # HTTPResponse.readline() may itself close its file at chunk EOF.
+        # Closing the HTTPConnection here would race with that cleanup and
+        # clear response.fp in the reader thread. Shutdown wakes the reader;
+        # its own context managers close the response and connection.
+        if (thread is not None and thread.ident is not None
+                and thread is not threading.current_thread()):
+            thread.join(timeout=1)
         with self._changed:
             for writer in self._receipt_writers.values():
                 writer.close()

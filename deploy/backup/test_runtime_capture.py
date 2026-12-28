@@ -23,11 +23,11 @@ from postgres_generation import HostGeneration, INSIDE_PROBE, PostgresGeneration
 from production_adapter import parse_container_inspect
 from recovery_evidence import Evidence, RECOVERY_SLOTS
 from runtime_capture import (
-    CaptureOutcome, CaptureRuntimeError, Docker, DUMP_SCRIPT, INVENTORY, LAB_HANG_SCRIPT, NS,
+    CaptureOutcome, CaptureRuntimeError, Docker, DockerReadUnavailable, DUMP_SCRIPT, INVENTORY, LAB_HANG_SCRIPT, NS,
     PG_CLEAR_GATE_WITNESSES, PG_CREATE_GATE, PG_REVOKE_GATE, PG_VERIFY_REVOKED, PG_VERIFY_SETTLED,
     PG_TIMEOUT_PROBE, PG_TIMEOUT_RECEIPT,
     CAPTURE_MIN_INODES, JOURNAL_MIN_INODES, SETTLED, clear_recovered_stage, prune_recovered_stages,
-    take_snapshot, verify_capture_space,
+    start_missing, take_snapshot, verify_capture_space,
 )
 
 
@@ -137,7 +137,7 @@ class Lifecycle:
             for i, target in enumerate(self.original)
         )
 
-    def reconcile(self, proofs, deadline):
+    def reconcile(self, proofs, deadline, *, pending_receipts_while=None):
         if self.late_stop:
             return tuple(StopProof(row.target, "event") if not row.settled else row for row in proofs)
         return proofs
@@ -153,7 +153,7 @@ class Lifecycle:
         self.events.append("capture")
         return CaptureOutcome(self.settle_capture, self.valid_capture)
 
-    def start(self, rows, *, deadline, evidence=None):
+    def start(self, rows, *, deadline, evidence=None, admission=None):
         self.events.append("start")
         targets = {row.id for row in rows}
         self.start_calls.append(targets)
@@ -493,13 +493,25 @@ class TestStandaloneCapture(unittest.TestCase):
         endpoint = self.root / "engine.sock"
         stalled, release, disk_done, first_start, expired = (threading.Event() for _ in range(5))
         confirmations, observed_started = [], []
-        real_clock, fsync = time.monotonic_ns, os.fsync
+        on_wire = threading.Barrier(len(targets), timeout=4)
+        peers_durable = threading.Event()
+        peer_receipts = set()
+        receipt_lock = threading.Lock()
+        real_clock, fsync, stop_done = time.monotonic_ns, os.fsync, Evidence.stop_done
+
+        def persisted(bank, proof):
+            stop_done(bank, proof)
+            with receipt_lock:
+                if proof.target in other:
+                    peer_receipts.add(proof.target)
+                if set(other).issubset(peer_receipts):
+                    peers_durable.set()
         original_start = fixture.start
 
         def now():
             return real_clock() + (151 * NS if expired.is_set() else 0)
 
-        def bounded_start(rows, *, deadline, evidence=None):
+        def bounded_start(rows, *, deadline, evidence=None, admission=None):
             if now() >= deadline:
                 return False
             observed_started.append((now(), release.is_set()))
@@ -546,7 +558,14 @@ class TestStandaloneCapture(unittest.TestCase):
                 confirmations.append(exact)
                 fixture.stopped.add(exact)
                 if event_only:
+                    on_wire.wait()
                     self.event(exact, "stop")
+                    # All intended wire STOPs and the three independent
+                    # durable receipts precede any lost HTTP. Otherwise
+                    # early cancellation may legally prevent an operation
+                    # this stalled-disk scenario is meant to exercise.
+                    assert stalled.wait(2)
+                    assert peers_durable.wait(2)
                     self.close_connection = True
                     return
                 return self.reply(204)
@@ -571,6 +590,7 @@ class TestStandaloneCapture(unittest.TestCase):
             try:
                 with (patch("runtime_capture.time.monotonic_ns", side_effect=now),
                       patch("recovery_evidence.os.fsync", side_effect=blocked_fsync),
+                      patch.object(Evidence, "stop_done", persisted),
                       patch("runtime_capture.record_stop_proofs", side_effect=blocked_audit)):
                     capture.start()
                     try:
@@ -894,7 +914,7 @@ class TestStandaloneCapture(unittest.TestCase):
         def now():
             return real_clock() + (10 * NS if expired.is_set() else 0)
 
-        def observed_start(rows, *, deadline, evidence=None):
+        def observed_start(rows, *, deadline, evidence=None, admission=None):
             if stalled_receipt:
                 self.assertTrue(stalled.is_set())
                 self.assertFalse(release.is_set())
@@ -1250,6 +1270,1927 @@ sys.exit(report.returncode)
     def test_unknown_postgres_remains_fenced_after_bounded_emergency_window(self):
         self._pg_restart_recovery_timing(None)
 
+    def test_event_loss_retains_late_complete_http_204_and_restores_all_writers(self):
+        self.assert_http_after_event_loss(status=204)
+
+    def test_event_loss_retains_late_keepalive_http_204_and_restores_all_writers(self):
+        self.assert_http_after_event_loss(status=204, close_connection=False)
+
+    def test_event_loss_retains_late_complete_http_500_but_refuses_capture(self):
+        self.assert_http_after_event_loss(status=500)
+
+    def test_incomplete_http_204_headers_do_not_authorize_writer_start(self):
+        self.assert_http_after_event_loss(status=204, truncated=b"HTTP/1.1 204 No Content\r\n"
+                                          b"Content-Length: 0\r\n")
+
+    def test_absent_http_500_body_does_not_authorize_writer_start(self):
+        self.assert_http_after_event_loss(status=500, truncated=b"HTTP/1.1 500 Error\r\n"
+                                          b"Content-Length: 3\r\n\r\n")
+
+    def assert_http_after_event_loss(self, *, status, close_connection=True, truncated=None):
+        import queue
+
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        # The real capture plan uses a 10 s STOP request window here,
+        # followed by a longer proof window. HTTPConnection socket timeouts
+        # are per I/O operation: a slowly delivered response or body can
+        # legitimately finish in the latter interval.
+        fixture = self.wh
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        delayed = targets[0]
+        ingress = fixture.rows["ingress"][0].id
+        endpoint = self.root / "engine.sock"
+        owners, deadlines, posts, wire_completed = [], [], [], []
+        seen_http, sent = threading.Event(), threading.Event()
+
+        class SlowResponse(Engine):
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                target = self.path.split("/")[3]
+                assert target in targets and self.path.endswith("/stop?t=1")
+                posts.append(target)
+                fixture.stopped.add(target)
+                submitted.wait(timeout=4)
+                if target != delayed:
+                    return self.reply(204)
+                if truncated is not None:
+                    self.close_connection = True
+                    self.wfile.write(truncated)
+                    self.wfile.flush()
+                    sent.set()
+                    return
+                if status == 204:
+                    self.close_connection = close_connection
+                    head = b"HTTP/1.1 204 No Content\r\n"
+                    if close_connection:
+                        head += b"Connection: close\r\n"
+                    pieces = (b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"\r\n")
+                else:
+                    # An error is a terminal response, not a clean STOP.
+                    # Do not settle it until all Content-Length bytes arrive.
+                    head = b"HTTP/1.1 500 Error\r\nContent-Length: 3\r\n\r\n"
+                    pieces = (b"x", b"x", b"y")
+                self.wfile.write(head)
+                self.wfile.flush()
+                for piece in pieces:
+                    time.sleep(3.55)
+                    self.wfile.write(piece)
+                    self.wfile.flush()
+                wire_completed.append(time.monotonic_ns())
+                sent.set()
+
+        with Client(str(endpoint), SlowResponse) as engine:
+            engine.chunked_events = True
+            engine.channel = queue.Queue()
+            submitted = threading.Barrier(len(targets), action=lambda: engine.channel.put(None))
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+
+            def arm(*args, **kwargs):
+                owner = docker.arm_stops(*args, **kwargs)
+                owners.append(owner)
+                stop, observe = owner.stop, owner._observe_stop
+
+                def tracked_stop(grace, request_deadline, proof_deadline):
+                    deadlines.extend((request_deadline, proof_deadline))
+                    return stop(grace, request_deadline, proof_deadline)
+
+                def tracked_observation(proof):
+                    observe(proof)
+                    if proof.target == delayed and proof.via == "http":
+                        seen_http.set()
+
+                owner.stop = tracked_stop
+                owner._observe_stop = tracked_observation
+                return owner
+
+            fixture.arm_stops = arm
+            start = fixture.start
+
+            def durable_start(rows, *, deadline, evidence=None, admission=None):
+                attempts = {row.id: evidence.start_intent(row.id) for row in rows}
+                done = start(rows, deadline=deadline)
+                for row in rows:
+                    evidence.start_done(row.id, attempts[row.id])
+                return done
+
+            fixture.start = durable_start
+            error = None
+            try:
+                try:
+                    self.capture()
+                except CaptureRuntimeError as exc:
+                    error = exc
+                self.assertTrue(sent.wait(3))
+                if truncated is None:
+                    self.assertTrue(seen_http.wait(2), "the complete late HTTP reply must be observed")
+            finally:
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+
+        self.assertCountEqual(posts, targets)
+        self.assertTrue(owners[0]._fault)
+        fresh = Evidence(self.state, IDENTIFIER)
+        if truncated is not None:
+            self.assertEqual(fresh.stop_state(delayed), "unknown")
+            self.assertIsNone(fresh.get("stopped-" + delayed))
+            self.assertEqual(fresh.start_state(delayed), "unsent")
+            self.assertFalse(seen_http.is_set())
+            self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets[1:]))
+            self.assertTrue(all(fresh.start_state(target) == "settled" for target in targets[1:]))
+            self.assertCountEqual([target for group in fixture.start_calls for target in group], targets[1:])
+            self.assertEqual(fixture.stopped, {delayed})
+            self.assertEqual(self.phase(), "stopping")
+            self.assertNotIn("capture", fixture.events)
+            self.assertIsInstance(error, CaptureRuntimeError)
+            with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+                with self.assertRaises(CaptureError):
+                    reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+            return
+        self.assertLessEqual(deadlines[0], wire_completed[0])
+        self.assertLess(wire_completed[0], deadlines[1])
+        self.assertEqual(fresh.stop_state(delayed), "settled")
+        self.assertEqual(fresh.get("stopped-" + delayed),
+                         {"id": delayed, "via": "http", "status": status})
+        self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets))
+        self.assertTrue(all(fresh.start_state(target) == "settled" for target in targets))
+        self.assertFalse(owners[0].evidence_fault)
+        self.assertCountEqual([target for group in fixture.start_calls for target in group], targets)
+        self.assertFalse(fixture.stopped)
+        self.assertIn("all-four-ready", fixture.events)
+        if status == 204:
+            self.assertIsNone(error)
+            self.assertEqual(self.phase(), "confirmed")
+            self.assertIn("capture", fixture.events)
+        else:
+            self.assertIsInstance(error, CaptureRuntimeError)
+            # Final 500 headers exclude capture while its body is
+            # still pending. Recovery must retain the later full proof.
+            self.assertIn("unconfirmed daemon STOP", str(error))
+            initial = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
+            late = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
+            self.assertEqual(initial["targets"][0], {"id": delayed, "via": "unresolved", "status": None})
+            self.assertEqual(late["targets"][0], {"id": delayed, "via": "http", "status": 500})
+            self.assertEqual(self.phase(), "watchdog_restored")
+            self.assertNotIn("capture", fixture.events)
+        with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+            reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+
+    def test_definitive_stop_error_returns_safe_peers_while_events_still_live(self):
+        self.assert_live_event_recovery_after_nonclean_stop(late_event=True)
+
+    def test_definitive_stop_error_never_returns_unknown_writer_without_proof(self):
+        self.assert_live_event_recovery_after_nonclean_stop(late_event=False)
+
+    def test_last_early_event_preserves_capture_when_clean_http_arrives_before_cutoff(self):
+        self.assert_live_event_and_http_window(mode="early-clean")
+
+    def test_last_early_event_never_extends_capture_cutoff_for_late_clean_http(self):
+        self.assert_live_event_and_http_window(mode="early-after-cutoff")
+
+    def test_live_event_after_capture_cutoff_only_grants_late_recovery(self):
+        self.assert_live_event_and_http_window(mode="late-event")
+
+    def test_event_and_completed_lost_http_still_recover_without_waiting_for_cutoff(self):
+        self.assert_live_event_and_http_window(mode="lost-reply")
+
+    def test_source_disconnect_returns_all_proven_stops_before_clean_http(self):
+        self.assert_live_event_and_http_window(mode="source-lost")
+
+    def test_source_disconnect_returns_only_proven_peers_until_late_http(self):
+        self.assert_live_event_and_http_window(mode="source-lost-unknown")
+
+    def assert_live_event_and_http_window(self, *, mode):
+        import queue
+
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        # The standard 20/5 plan allows valid dribbled HTTP headers after
+        # the 10 s dispatch window, but not after the 15 s capture cutoff.
+        # A shorter real plan exercises the event-after-cutoff case.
+        if mode == "late-event":
+            self.plan = replace(self.plan, budget_ns=7 * NS, restart_reserve_ns=4 * NS)
+        fixture = self.wh
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        delayed = targets[0]
+        ingress = fixture.rows["ingress"][0].id
+        endpoint = self.root / "engine.sock"
+        stops, starts, grants, event_at, response_at, captures = [], [], [], [], [], []
+        deadlines, owners = [], []
+        done, halt = threading.Event(), threading.Event()
+        event_lock = threading.Lock()
+        on_wire = threading.Barrier(len(targets), timeout=4)
+        immediate_durable = threading.Event()
+        source_lost = mode.startswith("source-lost")
+        source_unknown = mode == "source-lost-unknown"
+        peer = requester = None
+        disconnected_at = []
+        source_receipts = set()
+        if source_lost:
+            peer, requester = socket.socketpair()
+            self.addCleanup(peer.close)
+            self.addCleanup(requester.close)
+        peer_receipts = set()
+        receipt_lock = threading.Lock()
+        fixture_state = self.state
+        original_capture = fixture.capture
+
+        def capture(*args, **kwargs):
+            captures.append(time.monotonic_ns())
+            return original_capture(*args, **kwargs)
+
+        fixture.capture = capture
+
+        class LiveEvents(Engine):
+            def delayed_event(self):
+                with event_lock:
+                    if not event_at:
+                        event_at.append(time.monotonic_ns())
+                        self.event(delayed, "stop")
+
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                exact = self.path.split("/")[3]
+                assert exact in targets
+                if self.path.endswith("/start"):
+                    fresh = Evidence(fixture_state, IDENTIFIER)
+                    grants.append((exact, fresh.stop_state(exact), fresh.start_state(exact)))
+                    starts.append((exact, time.monotonic_ns(), owners[0]._fault))
+                    halt.set()  # no heartbeat writes after recovery closes Events
+                    fixture.stopped.remove(exact)
+                    if mode == "late-event" and exact != delayed:
+                        # Only after a proven peer's recovery can this
+                        # event grant authority for the fourth writer.
+                        self.delayed_event()
+                    return self.reply(204)
+                assert self.path.endswith("/stop?t=1")
+                stops.append(exact)
+                fixture.stopped.add(exact)
+                on_wire.wait()
+                if exact != delayed:
+                    return self.reply(204)
+                if mode != "late-event" and not source_unknown:
+                    self.delayed_event()
+                if mode == "lost-reply":
+                    assert immediate_durable.wait(2)
+                    self.close_connection = True
+                    self.connection.shutdown(socket.SHUT_RDWR)
+                    done.set()
+                    return
+                self.wfile.write(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n")
+                self.wfile.flush()
+                self.close_connection = True
+                if mode == "early-clean":
+                    pieces, delay = (b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"\r\n"), 3.55
+                else:
+                    pieces = (b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"\r\n")
+                    delay = .25 if source_lost else 4 if mode == "early-after-cutoff" else 1
+                for piece in pieces:
+                    time.sleep(delay)
+                    if piece == b"\r\n":
+                        response_at.append(time.monotonic_ns())
+                    self.wfile.write(piece)
+                    self.wfile.flush()
+                done.set()
+
+        with Client(str(endpoint), LiveEvents) as engine:
+            engine.chunked_events = True
+            engine.channel = queue.Queue()
+
+            def heartbeat():
+                while not halt.wait(.4):
+                    engine.channel.put({"Type": "other"})
+
+            pulse = threading.Thread(target=heartbeat, daemon=True)
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            pulse.start()
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+            # Real Docker.start/transition, token receipts and subprocess
+            # over AF_UNIX; only the Docker CLI executable is substituted.
+            docker.tool = (sys.executable, "-c", """
+import http.client, socket, sys
+assert sys.argv[1] == "--host" and sys.argv[2].startswith("unix://")
+assert sys.argv[3] == "start" and len(sys.argv[4]) == 64
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+    sock.connect(sys.argv[2][7:])
+    conn = http.client.HTTPConnection("localhost")
+    conn.sock = sock
+    conn.request("POST", "/v1.44/containers/" + sys.argv[4] + "/start", body=b"")
+    with conn.getresponse() as response:
+        response.read()
+        sys.exit(0 if response.status == 204 else 1)
+""", "--host", "unix://" + str(endpoint))
+
+            def arm(*args, **kwargs):
+                owner = docker.arm_stops(*args, **kwargs)
+                owners.append(owner)
+                write = owner._write_stop_receipt
+
+                def persisted(proof):
+                    write(proof)
+                    with receipt_lock:
+                        if source_lost:
+                            source_receipts.add(proof.target)
+                            expected = targets[1:] if source_unknown else targets
+                            if not disconnected_at and set(expected).issubset(source_receipts):
+                                disconnected_at.append(time.monotonic_ns())
+                                requester.close()
+                        if proof.target != delayed:
+                            peer_receipts.add(proof.target)
+                        if set(targets[1:]).issubset(peer_receipts):
+                            immediate_durable.set()
+
+                owner._write_stop_receipt = persisted
+                stop = owner.stop
+
+                def tracked(grace, request_deadline, proof_deadline):
+                    deadlines.extend((request_deadline, proof_deadline))
+                    return stop(grace, request_deadline, proof_deadline)
+
+                owner.stop = tracked
+                return owner
+
+            fixture.arm_stops, fixture.start = arm, docker.start
+            error = None
+            try:
+                try:
+                    self.capture(peer=peer)
+                except CaptureRuntimeError as exc:
+                    error = exc
+                # The owner has returned and closed Events; finish the
+                # fixture's event channel while the late HTTP response
+                # may still be completing on its separate socket.
+                halt.set()
+                pulse.join(1)
+                engine.channel.put(None)
+                self.assertTrue(done.wait(8))
+            finally:
+                halt.set()
+                pulse.join(1)
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+
+        self.assertCountEqual(stops, targets)
+        self.assertCountEqual([row[0] for row in starts], targets)
+        self.assertCountEqual(grants, [(target, "settled", "unknown") for target in targets])
+        self.assertTrue(all(not fault for _, _, fault in starts))
+        self.assertEqual(len(event_at), 0 if source_unknown else 1)
+        record = json.loads((self.state / (IDENTIFIER + ".json")).read_text())
+        cutoff, budget = record["capture_deadline_ns"], record["recovery_deadline_ns"]
+        self.assertEqual(deadlines[1], cutoff)
+        first_start = min(when for _, when, _ in starts)
+        last_start = max(when for _, when, _ in starts)
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertTrue(all(fresh.stop_state(t) == fresh.start_state(t) == "settled" for t in targets))
+        self.assertEqual(fresh.get("stopped-" + delayed),
+                         {"id": delayed, "via": "http" if source_unknown else "event",
+                          "status": 204 if source_unknown else None})
+        self.assertFalse(fixture.stopped)
+        first_audit = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
+        self.assertLess(last_start, budget)
+        if mode == "early-clean":
+            self.assertLess(event_at[0], deadlines[0])
+            self.assertEqual(len(response_at), 1)
+            self.assertLess(deadlines[0], response_at[0])
+            self.assertLess(response_at[0], cutoff)
+            self.assertIsNone(error, "a live event must not discard a possible clean capture")
+            self.assertEqual(len(captures), 1)
+            self.assertLessEqual(response_at[0], captures[0])
+            self.assertLess(captures[0], first_start)
+            self.assertEqual(self.phase(), "confirmed")
+            self.assertEqual([row["via"] for row in first_audit["targets"]], ["http"] * 4)
+        else:
+            self.assertIsInstance(error, CaptureRuntimeError)
+            self.assertFalse(captures)
+            self.assertEqual(self.phase(), "watchdog_restored")
+            if source_lost:
+                self.assertEqual(len(disconnected_at), 1)
+                self.assertEqual(len(response_at), 1)
+                self.assertLessEqual(disconnected_at[0], first_start)
+                self.assertLess(first_start, response_at[0], "source loss must not wait for clean HTTP")
+                self.assertLess(first_start - disconnected_at[0], 500_000_000)
+                by_id = {target: when for target, when, _ in starts}
+                if source_unknown:
+                    self.assertLessEqual(response_at[0], by_id[delayed],
+                                         "unknown STOP cannot authorize START before its proof")
+                    self.assertEqual([row["via"] for row in first_audit["targets"]],
+                                     ["unresolved"] + ["http"] * 3)
+                else:
+                    self.assertLess(last_start, response_at[0])
+                    self.assertEqual([row["via"] for row in first_audit["targets"]],
+                                     ["event"] + ["http"] * 3)
+            elif mode == "lost-reply":
+                self.assertFalse(response_at)
+                self.assertLess(last_start, record["armed_at_ns"] + 2 * NS,
+                                "irrecoverable lost HTTP must not delay safe recovery")
+            else:
+                self.assertEqual(len(response_at), 1)
+                self.assertLess(cutoff, response_at[0])
+                self.assertLessEqual(cutoff, first_start)
+                self.assertLess(first_start, cutoff + 600_000_000)
+                self.assertLess(last_start, response_at[0], "late HTTP must not delay recovery past cutoff")
+                if mode == "early-after-cutoff":
+                    self.assertLess(event_at[0], cutoff)
+                    self.assertEqual([row["via"] for row in first_audit["targets"]], ["event"] + ["http"] * 3)
+                else:
+                    self.assertLess(cutoff, event_at[0])
+                    by_id = {target: when for target, when, _ in starts}
+                    self.assertLess(first_start, event_at[0])
+                    self.assertLessEqual(event_at[0], by_id[delayed])
+                    self.assertEqual([row["via"] for row in first_audit["targets"]],
+                                     ["unresolved"] + ["http"] * 3)
+                    late_audit = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
+                    self.assertEqual([row["via"] for row in late_audit["targets"]], ["event"] + ["http"] * 3)
+        with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+            reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+
+    def test_completed_lost_stop_transport_returns_safe_peers_while_events_live(self):
+        self.assert_live_event_recovery_after_nonclean_stop(late_event=True, terminal_error=False)
+
+    def test_completed_lost_stop_transport_never_returns_unknown_writer_without_proof(self):
+        self.assert_live_event_recovery_after_nonclean_stop(late_event=False, terminal_error=False)
+
+    def test_transient_inspect_with_permanent_unknown_stop_restores_proven_peers(self):
+        self.assert_live_event_recovery_after_nonclean_stop(late_event=False, terminal_error=False,
+                                                           inspect_outage=(.35, .65))
+
+    def test_event_eof_with_delayed_stop_http_does_not_end_proven_peers_inspect(self):
+        self.assert_live_event_recovery_after_nonclean_stop(late_event=False, terminal_error=False,
+                                                           inspect_outage=(1.1, .15), slow_proof=True)
+
+    def assert_live_event_recovery_after_nonclean_stop(self, *, late_event, terminal_error=True,
+                                                     inspect_outage=None, slow_proof=False):
+        import queue
+
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        # Actual short capture plan: the initial cutoff is 3 s. There is
+        # no viable snapshot after the exact STOP transport completed
+        # without clean HTTP (with or without another definitive HTTP500),
+        # even while live Events can still prove its eventual completion.
+        self.plan = replace(self.plan, budget_ns=7 * NS, restart_reserve_ns=4 * NS)
+        fixture = self.wh
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        unknown, nonclean, *_ = targets
+        ingress = fixture.rows["ingress"][0].id
+        endpoint = self.root / "engine.sock"
+        stops, starts, grants, owners = [], [], [], []
+        first_start = threading.Event()
+        clean_peers_durable, terminal_peers_durable = threading.Event(), threading.Event()
+        durable_peers = set()
+        receipt_lock = threading.Lock()
+        start_lock = threading.Lock()
+        outage_until, failed_inspects, scopes = [], [], []
+        fixture_state = self.state
+        # A complete HTTP500 is terminal handler evidence, not proof the
+        # writer is stopped. Cover both actual stopped and still running.
+        error_stopped = late_event or not terminal_error
+
+        class LiveEvents(Engine):
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                exact = self.path.split("/")[3]
+                assert exact in targets
+                if self.path.endswith("/start"):
+                    fresh = Evidence(fixture_state, IDENTIFIER)
+                    grants.append((exact, fresh.stop_state(exact), fresh.start_state(exact)))
+                    starts.append((exact, time.monotonic_ns(), owners[0]._fault))
+                    fixture.stopped.remove(exact)
+                    with start_lock:
+                        if not first_start.is_set():
+                            first_start.set()
+                            if late_event:
+                                # Keep Events alive to prove the unknown
+                                # STOP only AFTER safe recovery has begun.
+                                self.event(unknown, "stop")
+                            elif not inspect_outage:
+                                # A later EOF makes the absent proof
+                                # permanently unavailable for this owner.
+                                self.server.channel.put(None)
+                    return self.reply(204)
+                assert self.path.endswith("/stop?t=1")
+                stops.append(exact)
+                if exact != nonclean or error_stopped:
+                    fixture.stopped.add(exact)
+                all_stopped.wait(timeout=4)
+                if exact == unknown:
+                    # This scenario requires the other three receipts
+                    # in the initial recovery wave. Pin real durability,
+                    # not a race between HTTP response processing threads.
+                    assert terminal_peers_durable.wait(2)
+                    if inspect_outage:
+                        outage_until.append(time.monotonic() + inspect_outage[0])
+                        self.server.eof_timer = threading.Timer(inspect_outage[1], self.server.channel.put, args=(None,))
+                        self.server.eof_timer.start()
+                    self.close_connection = True
+                    self.connection.shutdown(socket.SHUT_RDWR)
+                    return  # no HTTP or live event until safe START
+                if slow_proof and exact == targets[-1]:
+                    self.event(exact, "stop")  # independent proof before late HTTP
+                    time.sleep(1.7)
+                if exact == nonclean and terminal_error:
+                    assert clean_peers_durable.wait(2)
+                    return self.reply(500, {"message": "definitive test response"})
+                return self.reply(204)
+
+        with Client(str(endpoint), LiveEvents) as engine:
+            engine.chunked_events = True
+            engine.channel = queue.Queue()
+            all_stopped = threading.Barrier(len(targets))
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+            # Actual Docker.start/transition, token receipts and subprocess
+            # over AF_UNIX; only the Docker CLI executable is substituted.
+            docker.tool = (sys.executable, "-c", """
+import http.client, socket, sys
+assert sys.argv[1] == "--host" and sys.argv[2].startswith("unix://")
+assert sys.argv[3] == "start" and len(sys.argv[4]) == 64
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+    sock.connect(sys.argv[2][7:])
+    conn = http.client.HTTPConnection("localhost")
+    conn.sock = sock
+    conn.request("POST", "/v1.44/containers/" + sys.argv[4] + "/start", body=b"")
+    with conn.getresponse() as response:
+        response.read()
+        sys.exit(0 if response.status == 204 else 1)
+""", "--host", "unix://" + str(endpoint))
+
+            def arm(*args, **kwargs):
+                owner = docker.arm_stops(*args, **kwargs)
+                owners.append(owner)
+                write = owner._write_stop_receipt
+
+                def persisted(proof):
+                    write(proof)
+                    with receipt_lock:
+                        if proof.target != unknown:
+                            durable_peers.add(proof.target)
+                        if set(targets[2:]).issubset(durable_peers):
+                            clean_peers_durable.set()
+                        if set(targets[1:]).issubset(durable_peers):
+                            terminal_peers_durable.set()
+
+                owner._write_stop_receipt = persisted
+                return owner
+
+            normal_inspect = fixture.inspect
+
+            def inspect(ids, deadline):
+                scopes.append(tuple(ids))
+                if outage_until and time.monotonic() < outage_until[0]:
+                    failed_inspects.append(tuple(ids))
+                    with patch("runtime_capture.subprocess.run", return_value=subprocess.CompletedProcess([], 1, b"")):
+                        return docker.inspect(ids, deadline)  # actual nonzero CLI read
+                return normal_inspect(ids, deadline)
+
+            fixture.arm_stops, fixture.start, fixture.inspect = arm, docker.start, inspect
+            try:
+                with self.assertRaisesRegex(CaptureRuntimeError, "unconfirmed daemon STOP"):
+                    self.capture()
+            finally:
+                if inspect_outage and hasattr(engine, "eof_timer"):
+                    engine.eof_timer.join(2)
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+
+        self.assertCountEqual(stops, targets)
+        if inspect_outage:
+            self.assertTrue(failed_inspects)
+            self.assertTrue(all(set(ids) == set(targets[1:]) for ids in scopes))
+        self.assertEqual(len(starts), len(targets) if late_event else 2 if terminal_error else 3)
+        first = min(starts, key=lambda row: row[1])
+        record = json.loads((self.state / (IDENTIFIER + ".json")).read_text())
+        if not inspect_outage:
+            self.assertFalse(first[2], "safe START depended on loss of the live Events channel")
+        self.assertLess(first[1], record["capture_deadline_ns"] - NS,
+                        "safe START waited until cutoff although capture was already impossible")
+        expected = targets if late_event else targets[2:] if terminal_error else targets[1:]
+        self.assertCountEqual([row[0] for row in starts], expected)
+        self.assertCountEqual(grants, [(target, "settled", "unknown") for target in expected])
+        self.assertNotIn("capture", fixture.events)
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertEqual(fresh.get("stopped-" + nonclean),
+                         {"id": nonclean, "via": "http", "status": 500 if terminal_error else 204})
+        self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets[1:]))
+        self.assertTrue(all(fresh.start_state(target) == "settled" for target in expected))
+        first_audit = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
+        unknown_via, nonclean_via, *peer_vias = [row["via"] for row in first_audit["targets"]]
+        self.assertEqual(unknown_via, "unresolved")
+        # A final HTTP 500 header can end capture before its terminal receipt
+        # reaches the collector. The durable per-ID proof is checked above.
+        self.assertIn(nonclean_via, {"http", "unresolved"} if terminal_error else {"http"})
+        self.assertEqual(peer_vias, ["http", "event" if slow_proof else "http"])
+        with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+            if late_event:
+                self.assertEqual(fresh.get("stopped-" + unknown),
+                                 {"id": unknown, "via": "event", "status": None})
+                late_audit = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
+                self.assertEqual([row["via"] for row in late_audit["targets"]],
+                                 ["event", "http", "http", "http"])
+                self.assertFalse(fixture.stopped)
+                self.assertEqual(self.phase(), "watchdog_restored")
+                reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+            else:
+                self.assertEqual(fresh.stop_state(unknown), "unknown")
+                self.assertEqual(fresh.start_state(unknown), "unsent")
+                self.assertEqual(fresh.start_state(nonclean), "unsent" if terminal_error else "settled")
+                self.assertEqual(fixture.stopped, {unknown})
+                self.assertEqual(self.phase(), "stopping")
+                with self.assertRaises(CaptureError):
+                    reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+
+    def test_terminal_stop_error_recovers_safe_peers_before_admitted_slow_http(self):
+        self.assert_recovery_before_transport_join(mode="late-clean")
+
+    def test_terminal_stop_error_never_starts_admitted_transport_without_proof(self):
+        self.assert_recovery_before_transport_join(mode="lost")
+
+    def test_recoverable_active_transport_still_allows_clean_capture(self):
+        self.assert_recovery_before_transport_join(mode="all-clean")
+
+    def assert_recovery_before_transport_join(self, *, mode):
+        import queue
+
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        # Actual 20/5 capture plan, request deadline 10 s. All four STOP
+        # workers crossed admission; the fourth synchronous handler is
+        # still active when its siblings have durable terminal responses.
+        fixture = self.wh
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        delayed, nonclean, *_ = targets
+        ingress = fixture.rows["ingress"][0].id
+        endpoint = self.root / "engine.sock"
+        stops, starts, grants, owners = [], [], [], []
+        response_at, terminal_at = [], []
+        safe_receipts, first_start, halt = (threading.Event() for _ in range(3))
+        all_on_wire = threading.Barrier(len(targets), timeout=4)
+        fixture_state = self.state
+        durable = set()
+        lock = threading.Lock()
+        all_clean = mode == "all-clean"
+
+        class SlowTransport(Engine):
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                exact = self.path.split("/")[3]
+                assert exact in targets
+                if self.path.endswith("/start"):
+                    fresh = Evidence(fixture_state, IDENTIFIER)
+                    grants.append((exact, fresh.stop_state(exact), fresh.start_state(exact)))
+                    starts.append((exact, time.monotonic_ns(), owners[0]._fault))
+                    fixture.stopped.remove(exact)
+                    first_start.set()
+                    return self.reply(204)
+                assert self.path.endswith("/stop?t=1")
+                stops.append(exact)
+                fixture.stopped.add(exact)
+                all_on_wire.wait()
+                if exact == delayed:
+                    # On the failure path, a real recovery START releases
+                    # the slow handler. Fall back after 2.5 s so the old
+                    # unconditional join also completes, making its delay
+                    # a non-hanging, independently falsifiable control.
+                    if all_clean:
+                        time.sleep(.5)
+                    else:
+                        first_start.wait(2.5)
+                        time.sleep(.25)
+                    response_at.append(time.monotonic_ns())
+                    if mode == "lost":
+                        self.close_connection = True
+                        self.connection.shutdown(socket.SHUT_RDWR)
+                        self.server.channel.put(None)
+                        return
+                    return self.reply(204)
+                if exact == nonclean and not all_clean:
+                    assert safe_receipts.wait(3)
+                    return self.reply(500, {"message": "definitive test response"})
+                return self.reply(204)
+
+        with Client(str(endpoint), SlowTransport) as engine:
+            engine.chunked_events = True
+            engine.channel = queue.Queue()
+
+            def heartbeat():
+                while not halt.wait(.25):
+                    engine.channel.put({"Type": "other"})
+
+            pulse = threading.Thread(target=heartbeat, daemon=True)
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            pulse.start()
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+            # Actual Docker.start/transition, token receipts and subprocess
+            # over AF_UNIX; only the Docker CLI executable is substituted.
+            docker.tool = (sys.executable, "-c", """
+import http.client, socket, sys
+assert sys.argv[1] == "--host" and sys.argv[2].startswith("unix://")
+assert sys.argv[3] == "start" and len(sys.argv[4]) == 64
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+    sock.connect(sys.argv[2][7:])
+    conn = http.client.HTTPConnection("localhost")
+    conn.sock = sock
+    conn.request("POST", "/v1.44/containers/" + sys.argv[4] + "/start", body=b"")
+    with conn.getresponse() as response:
+        response.read()
+        sys.exit(0 if response.status == 204 else 1)
+""", "--host", "unix://" + str(endpoint))
+
+            def arm(*args, **kwargs):
+                owner = docker.arm_stops(*args, **kwargs)
+                owners.append(owner)
+                write = owner._write_stop_receipt
+
+                def persisted(proof):
+                    write(proof)
+                    with lock:
+                        if proof.clean_stop:
+                            durable.add(proof.target)
+                        if set(targets[2:]).issubset(durable):
+                            safe_receipts.set()
+                        if proof.target == nonclean and not all_clean:
+                            terminal_at.append(time.monotonic_ns())
+
+                owner._write_stop_receipt = persisted
+                return owner
+
+            fixture.arm_stops, fixture.start = arm, docker.start
+            error = None
+            try:
+                try:
+                    self.capture()
+                except CaptureRuntimeError as exc:
+                    error = exc
+            finally:
+                halt.set()
+                pulse.join(1)
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+
+        self.assertCountEqual(stops, targets)
+        expected = targets[1:] if mode == "lost" else targets
+        self.assertCountEqual([row[0] for row in starts], expected)
+        self.assertCountEqual(grants, [(target, "settled", "unknown") for target in expected])
+        self.assertEqual(len(response_at), 1)
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertTrue(all(fresh.stop_state(t) == fresh.start_state(t) == "settled" for t in expected))
+        first = min(starts, key=lambda row: row[1])
+        self.assertFalse(first[2])
+        record = json.loads((self.state / (IDENTIFIER + ".json")).read_text())
+        first_audit = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
+        if all_clean:
+            self.assertIsNone(error)
+            self.assertIn("capture", fixture.events)
+            self.assertLess(response_at[0], first[1])
+            self.assertEqual(self.phase(), "confirmed")
+            self.assertFalse(getattr(owners[0], "_stop_dispatch_closed", False))
+        else:
+            self.assertIsInstance(error, CaptureRuntimeError)
+            self.assertNotIn("capture", fixture.events)
+            self.assertLess(first[1], response_at[0], "safe recovery was serialized behind slow STOP")
+            self.assertLess(first[1], record["armed_at_ns"] + NS)
+            self.assertEqual(len(terminal_at), 1)
+            self.assertTrue(owners[0]._stop_dispatch_closed)
+            self.assertEqual(first_audit["targets"][0]["via"], "unresolved")
+            self.assertEqual(fresh.get("stopped-" + nonclean),
+                             {"id": nonclean, "via": "http", "status": 500})
+            if mode == "lost":
+                self.assertEqual(fresh.stop_state(delayed), "unknown")
+                self.assertEqual(fresh.start_state(delayed), "unsent")
+                self.assertEqual(fixture.stopped, {delayed})
+                self.assertEqual(self.phase(), "stopping")
+                with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+                    with self.assertRaises(CaptureError):
+                        reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+            else:
+                self.assertLess(response_at[0], next(when for exact, when, _ in starts if exact == delayed))
+                self.assertFalse(fixture.stopped)
+                self.assertEqual(self.phase(), "watchdog_restored")
+                late = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
+                self.assertEqual([row["via"] for row in late["targets"]], ["http"] * 4)
+                with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+                    reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+
+    def test_unadmitted_active_stop_after_eof_returns_safe_peers_before_request_deadline(self):
+        self.assert_unadmitted_transport_recovery(mode="fault")
+
+    def test_unadmitted_active_stop_after_request_deadline_returns_safe_peers_with_live_events(self):
+        self.assert_unadmitted_transport_recovery(mode="live")
+
+    def test_definitive_error_closes_new_stop_admission_before_request_deadline(self):
+        self.assert_unadmitted_transport_recovery(mode="terminal")
+
+    def test_unadmitted_stop_released_before_deadline_still_allows_clean_capture(self):
+        self.assert_unadmitted_transport_recovery(mode="all-clean")
+
+    def test_definitive_stop_error_revokes_admission_before_collector_gets_cpu(self):
+        self.assert_unadmitted_transport_recovery(mode="terminal", suspend_collector=True)
+
+    def test_clean_stop_preserves_admission_before_collector_gets_cpu(self):
+        self.assert_unadmitted_transport_recovery(mode="all-clean", suspend_collector=True)
+
+    def assert_unadmitted_transport_recovery(self, *, mode, suspend_collector=False):
+        import queue
+        import docker_stop_authority as transport_module
+
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        # Actual 20/5 plan: the dispatch group is bounded at 10 s,
+        # capture cutoff is 15 s. One active worker has not crossed
+        # exact HTTP admission; its release is tied to safe recovery
+        # (or, for the positive case, before the dispatch deadline).
+        fixture = self.wh
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        delayed = targets[0]
+        ingress = fixture.rows["ingress"][0].id
+        endpoint = self.root / "engine.sock"
+        release, paused, delayed_done, halt = (threading.Event() for _ in range(4))
+        stops, starts, grants, owners, initial, deadline_samples = [], [], [], [], [], []
+        before_release = []
+        lock = threading.Lock()
+        fixture_state = self.state
+        all_clean = mode == "all-clean"
+        # Deliver the terminal error or EOF only after the other wire
+        # operations have genuinely persisted their independent receipts.
+        nonclean = targets[1]
+        durable_peers = set()
+        ready_for_error, full_error_receipt = threading.Event(), threading.Event()
+        collector_paused, delayed_receipt = threading.Event(), threading.Event()
+        release_state = []
+
+        class DelayedAdmission(Engine):
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                exact = self.path.split("/")[3]
+                assert exact in targets
+                if self.path.endswith("/start"):
+                    fresh = Evidence(fixture_state, IDENTIFIER)
+                    grants.append((exact, fresh.stop_state(exact), fresh.start_state(exact)))
+                    with lock:
+                        first = not starts
+                        starts.append((exact, time.monotonic_ns()))
+                        fixture.stopped.remove(exact)
+                        if first:
+                            halt.set()
+                            with owners[0]._changed:
+                                before_release.append((
+                                    delayed in owners[0]._sent_at,
+                                    delayed in owners[0]._stop_workers,
+                                    fresh.stop_state(delayed), delayed_done.is_set(),
+                                ))
+                            release.set()
+                    return self.reply(204)
+                assert self.path.endswith("/stop?t=1")
+                with lock:
+                    stops.append(exact)
+                    fixture.stopped.add(exact)
+                    if len(stops) == 3 and all_clean and not suspend_collector:
+                        release.set()
+                if suspend_collector and exact == nonclean:
+                    assert paused.wait(2)
+                    assert collector_paused.wait(2)
+                if mode == "terminal" and exact == nonclean:
+                    assert ready_for_error.wait(3)
+                    return self.reply(500, {"message": "definitive test response"})
+                return self.reply(204)
+
+        with Client(str(endpoint), DelayedAdmission) as engine:
+            engine.chunked_events = True
+            engine.channel = queue.Queue()
+
+            def heartbeat():
+                while not halt.wait(.25):
+                    engine.channel.put({"Type": "other"})
+
+            pulse = threading.Thread(target=heartbeat, daemon=True)
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            pulse.start()
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+            # Actual Docker.start/transition, token receipts and subprocess
+            # over AF_UNIX; only the Docker CLI executable is substituted.
+            docker.tool = (sys.executable, "-c", """
+import http.client, socket, sys
+assert sys.argv[1] == "--host" and sys.argv[2].startswith("unix://")
+assert sys.argv[3] == "start" and len(sys.argv[4]) == 64
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+    sock.connect(sys.argv[2][7:])
+    conn = http.client.HTTPConnection("localhost")
+    conn.sock = sock
+    conn.request("POST", "/v1.44/containers/" + sys.argv[4] + "/start", body=b"")
+    with conn.getresponse() as response:
+        response.read()
+        sys.exit(0 if response.status == 204 else 1)
+""", "--host", "unix://" + str(endpoint))
+
+            def arm(*args, **kwargs):
+                owner = docker.arm_stops(*args, **kwargs)
+                owners.append(owner)
+                stop, transport, reconcile = owner.stop, owner._stop, owner.reconcile
+                write_receipt = owner._write_stop_receipt
+
+                def persisted(proof):
+                    write_receipt(proof)
+                    if proof.target == nonclean and proof.status == 500:
+                        full_error_receipt.set()
+                    if proof.target == delayed:
+                        delayed_receipt.set()
+                        return
+                    if suspend_collector and proof.target == nonclean:
+                        fresh = Evidence(fixture_state, IDENTIFIER)
+                        with owner._changed:
+                            release_state.append((
+                                delayed in owner._sent_at, delayed in owner._stop_workers,
+                                fresh.stop_state(delayed), fresh.get("stopped-" + nonclean)["status"],
+                                owner._stop_dispatch_closed, owner._fault,
+                            ))
+                        release.set()
+                    with lock:
+                        if proof.clean_stop:
+                            durable_peers.add(proof.target)
+                        if mode == "fault" and durable_peers == set(targets[1:]):
+                            halt.set()
+                            engine.channel.put(None)
+                        elif mode == "terminal" and durable_peers == set(targets[2:]):
+                            ready_for_error.set()
+
+                def tracked_stop(grace, request_deadline, proof_deadline):
+                    deadline_samples.extend((request_deadline, proof_deadline))
+                    return stop(grace, request_deadline, proof_deadline)
+
+                def hold_transport(exact, grace, request_deadline):
+                    if exact != delayed:
+                        return transport(exact, grace, request_deadline)
+                    paused.set()
+                    if not release.wait(22):
+                        raise AssertionError("test never released transport")
+                    try:
+                        return transport(exact, grace, request_deadline)
+                    finally:
+                        delayed_done.set()
+
+                def tracked_reconcile(proofs, deadline, **kwargs):
+                    if kwargs.get("for_capture"):
+                        with owner._changed:
+                            initial.append((time.monotonic_ns(), owner._fault,
+                                            delayed in owner._sent_at, delayed in owner._stop_workers))
+                            if mode == "terminal" and not suspend_collector:
+                                self.assertTrue(owner._stop_dispatch_closed)
+                        if mode == "terminal" and not suspend_collector:
+                            # Sample the closed gate above without waiting. Only the
+                            # initial audit in this case requires the full 500 receipt.
+                            self.assertTrue(full_error_receipt.wait(3))
+                    return reconcile(proofs, deadline, **kwargs)
+
+                owner.stop, owner._stop, owner.reconcile = tracked_stop, hold_transport, tracked_reconcile
+                owner._write_stop_receipt = persisted
+                return owner
+
+            fixture.arm_stops, fixture.start = arm, docker.start
+            error = None
+            dispatch = transport_module.dispatch_when_ready
+
+            def descheduled_collector(*args, **kwargs):
+                collect = kwargs.get("await_results")
+                if suspend_collector and collect is not None:
+                    def collect_later(results):
+                        # Delay only the owner/collector, not the actual
+                        # transport or receipt workers. The fourth worker
+                        # attempts admission after its peer's receipt
+                        # became durable, before the owner can close any gate.
+                        collector_paused.set()
+                        assert delayed_done.wait(3)
+                        assert delayed_receipt.wait(2)
+                        owner = owners[0]
+                        with owner._changed:
+                            until = time.monotonic_ns() + 2 * NS
+                            while delayed in owner._stop_workers:
+                                left = (until - time.monotonic_ns()) / NS
+                                assert left > 0
+                                owner._changed.wait(left)
+                        return collect(results)
+                    kwargs["await_results"] = collect_later
+                return dispatch(*args, **kwargs)
+
+            try:
+                try:
+                    with patch.object(transport_module, "dispatch_when_ready", descheduled_collector):
+                        self.capture()
+                except CaptureRuntimeError as exc:
+                    error = exc
+                self.assertTrue(delayed_done.wait(2))
+            finally:
+                release.set()
+                halt.set()
+                pulse.join(1)
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+
+        self.assertTrue(paused.is_set())
+        expected = targets if all_clean else targets[1:]
+        self.assertCountEqual(stops, expected)
+        self.assertCountEqual([row[0] for row in starts], expected)
+        self.assertCountEqual(grants, [(target, "settled", "unknown") for target in expected])
+        self.assertFalse(fixture.stopped)
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertTrue(all(fresh.stop_state(t) == fresh.start_state(t) == "settled" for t in expected))
+        first_audit = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
+        record = json.loads((self.state / (IDENTIFIER + ".json")).read_text())
+        request_deadline, proof_deadline = deadline_samples
+        self.assertEqual(proof_deadline, record["capture_deadline_ns"])
+        self.assertEqual(len(initial), 1)
+        if suspend_collector:
+            self.assertEqual(release_state, [(False, True, "unknown", 204 if all_clean else 500,
+                                              not all_clean, False)])
+        if all_clean:
+            self.assertIsNone(error)
+            self.assertTrue(initial[0][2], "delayed writer must be genuinely admitted")
+            self.assertIn("capture", fixture.events)
+            self.assertEqual(self.phase(), "confirmed")
+            self.assertEqual([row["via"] for row in first_audit["targets"]], ["http"] * 4)
+        else:
+            self.assertIsInstance(error, CaptureRuntimeError)
+            self.assertNotIn("capture", fixture.events)
+            if suspend_collector:
+                self.assertEqual(initial[0][1:], (False, False, False))
+                self.assertEqual(before_release, [(False, False, "unsent", True)])
+            else:
+                self.assertEqual(initial[0][1:], (mode == "fault", False, True))
+                self.assertEqual(before_release, [(False, True, "unknown", False)],
+                                 "capture exclusion must not invent a nondispatch receipt")
+            first_start = min(when for _, when in starts)
+            if mode == "live":
+                self.assertLessEqual(request_deadline, first_start)
+                self.assertLess(first_start, request_deadline + 700_000_000,
+                                "unadmitted worker delayed recovery past its dispatch deadline")
+            else:
+                self.assertLess(first_start, request_deadline - 5 * NS,
+                                "irrevocable capture failure delayed recovery until dispatch expiry")
+                self.assertTrue(owners[0]._stop_dispatch_closed)
+            if mode == "terminal":
+                self.assertEqual(fresh.get("stopped-" + nonclean),
+                                 {"id": nonclean, "via": "http", "status": 500})
+            self.assertLess(first_start, proof_deadline)
+            self.assertEqual(fresh.stop_state(delayed), "unsent")
+            self.assertEqual(fresh.start_state(delayed), "unsent")
+            self.assertEqual(fresh.get("stopped-" + delayed),
+                             {"id": delayed, "via": "not-sent", "status": None})
+            if suspend_collector:
+                self.assertEqual([row["via"] for row in first_audit["targets"]],
+                                 ["not-sent"] + ["http"] * 3)
+                self.assertFalse((self.state / (IDENTIFIER + ".late.stops")).exists())
+            else:
+                self.assertEqual([row["via"] for row in first_audit["targets"]],
+                                 ["unresolved"] + ["http"] * 3)
+                late_audit = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
+                self.assertEqual([row["via"] for row in late_audit["targets"]], ["not-sent"] + ["http"] * 3)
+            self.assertEqual(self.phase(), "watchdog_restored")
+        self.assertEqual(owners[0]._stop_request_deadline, request_deadline)
+        with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+            reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+
+    def test_event_loss_and_permanent_unknown_stop_return_safe_peers_before_proof_deadline(self):
+        self.assert_mixed_stop_recovery_waves(late_count=1)
+
+    def test_event_loss_and_two_late_http_proofs_return_each_new_safe_peer(self):
+        self.assert_mixed_stop_recovery_waves(late_count=2, short_window=True)
+
+    def assert_mixed_stop_recovery_waves(self, *, late_count, short_window=False):
+        import queue
+
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        fixture = self.wh
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        unknown = targets[0]
+        late = targets[1:late_count + 1]
+        immediate = targets[late_count + 1:]
+        ingress = fixture.rows["ingress"][0].id
+        endpoint = self.root / "engine.sock"
+        release = {target: threading.Event() for target in late}
+        posts, waves, deadlines, late_deadlines = [], [], [], []
+        immediate_durable = threading.Event()
+        peer_receipts = set()
+        receipt_lock = threading.Lock()
+        shortened_late_by = None
+        in_stop = False
+
+        class MixedStops(Engine):
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                target = self.path.split("/")[3]
+                assert target in targets and self.path.endswith("/stop?t=1")
+                posts.append(target)
+                fixture.stopped.add(target)
+                submitted.wait(timeout=4)
+                if target == unknown:
+                    # Fix the first wave to the genuine independent
+                    # receipts rather than a race with lost transport.
+                    assert immediate_durable.wait(.5)
+                    self.close_connection = True
+                    self.connection.shutdown(socket.SHUT_RDWR)
+                    return  # daemon action occurred, no independent terminal proof
+                if target in immediate:
+                    return self.reply(204)
+                self.wfile.write(b"HTTP/1.1 204 No Content\r\n")
+                self.wfile.flush()
+                # Real keep-alive headers remain incomplete until the
+                # preceding safe wave has actually been STARTed. Neither
+                # the socket timeout nor a positive proof is fabricated.
+                for _ in range(90):
+                    if release[target].wait(.25):
+                        break
+                    self.wfile.write(b"X-Pad: ok\r\n")
+                    self.wfile.flush()
+                else:
+                    raise AssertionError("preceding writer recovery did not run")
+                self.wfile.write(b"\r\n")
+                self.wfile.flush()
+
+        with Client(str(endpoint), MixedStops) as engine:
+            engine.chunked_events = True
+            engine.channel = queue.Queue()
+            submitted = threading.Barrier(len(targets), action=lambda: engine.channel.put(None))
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+
+            def arm(*args, **kwargs):
+                owner = docker.arm_stops(*args, **kwargs)
+                stop, reconcile = owner.stop, owner.reconcile
+                write = owner._write_stop_receipt
+
+                def persisted(proof):
+                    write(proof)
+                    with receipt_lock:
+                        if proof.target in immediate:
+                            peer_receipts.add(proof.target)
+                        if set(immediate).issubset(peer_receipts):
+                            immediate_durable.set()
+
+                owner._write_stop_receipt = persisted
+
+                def tracked_stop(grace, request_deadline, proof_deadline):
+                    nonlocal in_stop, shortened_late_by
+                    if short_window:
+                        # Scale only this second fault scenario's time
+                        # windows; the real daemon I/O and capture/recovery
+                        # orchestration are unchanged. Fix one final bound
+                        # rather than granting another budget each wave.
+                        now = time.monotonic_ns()
+                        request_deadline = min(request_deadline, now + 800_000_000)
+                        proof_deadline = min(proof_deadline, now + 1700_000_000)
+                        shortened_late_by = now + 4 * NS
+                    deadlines.extend((request_deadline, proof_deadline))
+                    in_stop = True
+                    try:
+                        return stop(grace, request_deadline, proof_deadline)
+                    finally:
+                        in_stop = False
+
+                def tracked_reconcile(proofs, deadline, **kwargs):
+                    if not in_stop:
+                        late_deadlines.append(deadline)
+                        if shortened_late_by is not None:
+                            deadline = min(deadline, shortened_late_by)
+                    return reconcile(proofs, deadline, **kwargs)
+
+                owner.stop = tracked_stop
+                owner.reconcile = tracked_reconcile
+                return owner
+
+            fixture.arm_stops = arm
+            start = fixture.start
+
+            def durable_start(rows, *, deadline, evidence=None, admission=None):
+                ids = tuple(row.id for row in rows)
+                waves.append((ids, time.monotonic_ns()))
+                attempts = {id_: evidence.start_intent(id_) for id_ in ids}
+                done = start(rows, deadline=deadline)
+                for id_ in ids:
+                    evidence.start_done(id_, attempts[id_])
+                if set(ids) == set(immediate):
+                    release[late[0]].set()
+                elif late_count == 2 and ids == (late[0],):
+                    release[late[1]].set()
+                return done
+
+            fixture.start = durable_start
+            try:
+                with self.assertRaisesRegex(CaptureRuntimeError, "unconfirmed daemon STOP"):
+                    self.capture()
+            finally:
+                for gate in release.values():
+                    gate.set()
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+
+        self.assertCountEqual(posts, targets)
+        self.assertEqual([ids for ids, _ in waves], [immediate, *((target,) for target in late)])
+        # With one late peer use the actual take_snapshot 10 s request
+        # window and 15 s capture cutoff. The first START must not consume
+        # the remaining capture window merely because a different STOP
+        # is unknown.
+        first_start = waves[0][1]
+        self.assertLess(first_start, deadlines[1] - (200_000_000 if short_window else NS))
+        if short_window:
+            self.assertLess(waves[-1][1], shortened_late_by - 300_000_000)
+        self.assertEqual(len(late_deadlines), late_count + 1)
+        self.assertEqual(len(set(late_deadlines)), 1, "late waves cannot extend the original recovery budget")
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertEqual(fresh.stop_state(unknown), "unknown")
+        self.assertEqual(fresh.start_state(unknown), "unsent")
+        self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets[1:]))
+        self.assertTrue(all(fresh.start_state(target) == "settled" for target in targets[1:]))
+        self.assertEqual(fixture.stopped, {unknown})
+        self.assertEqual(self.phase(), "stopping")
+        self.assertNotIn("capture", fixture.events)
+        initial_audit = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
+        late_audit = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
+        self.assertEqual([row["via"] for row in initial_audit["targets"]],
+                         ["unresolved"] * (late_count + 1) + ["http"] * len(immediate))
+        self.assertEqual([row["via"] for row in late_audit["targets"]], ["unresolved", "http", "http", "http"])
+        with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+            with self.assertRaises(CaptureError):
+                reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+
+    def test_late_stop_proof_after_capture_cutoff_returns_safe_peers_first(self):
+        self.assert_stop_proof_relative_to_capture_cutoff(after_cutoff=True)
+
+    def test_all_stop_proofs_before_capture_cutoff_still_allow_capture(self):
+        self.assert_stop_proof_relative_to_capture_cutoff(after_cutoff=False)
+
+    def test_late_stop_proof_after_standard_capture_cutoff_returns_safe_peers_first(self):
+        self.assert_stop_proof_relative_to_capture_cutoff(after_cutoff=True, standard_budget=True)
+
+    def assert_stop_proof_relative_to_capture_cutoff(self, *, after_cutoff, standard_budget=False):
+        import queue
+
+        from runtime_capture import EMERGENCY_RECOVERY_NS
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        # A valid short plan gives a 2 s capture cutoff and 4 s
+        # legacy initial proof deadline. Also test the actual 20/5 plan
+        # (15 s cutoff, 17.5 s legacy proof deadline). No mock clock.
+        if not standard_budget:
+            self.plan = replace(self.plan, budget_ns=6 * NS, restart_reserve_ns=4 * NS)
+        fixture = self.wh
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        delayed = targets[0]
+        ingress = fixture.rows["ingress"][0].id
+        endpoint = self.root / "engine.sock"
+        posts, wire_completed, waves, deadlines, late_deadlines = [], [], [], [], []
+        in_stop = False
+
+        class SlowCompleteStop(Engine):
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                target = self.path.split("/")[3]
+                assert target in targets and self.path.endswith("/stop?t=1")
+                posts.append(target)
+                fixture.stopped.add(target)
+                submitted.wait(timeout=4)
+                if target != delayed:
+                    return self.reply(204)
+                self.wfile.write(b"HTTP/1.1 204 No Content\r\n")
+                self.wfile.flush()
+                for piece in (b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"\r\n"):
+                    time.sleep(4 if standard_budget else (.8 if after_cutoff else .3))
+                    if piece == b"\r\n":
+                        wire_completed.append(time.monotonic_ns())
+                    self.wfile.write(piece)
+                    self.wfile.flush()
+
+        with Client(str(endpoint), SlowCompleteStop) as engine:
+            engine.chunked_events = True
+            engine.channel = queue.Queue()
+            submitted = threading.Barrier(len(targets), action=lambda: engine.channel.put(None))
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+
+            def arm(*args, **kwargs):
+                owner = docker.arm_stops(*args, **kwargs)
+                stop, reconcile = owner.stop, owner.reconcile
+
+                def tracked_stop(grace, request_deadline, proof_deadline):
+                    nonlocal in_stop
+                    deadlines.extend((request_deadline, proof_deadline))
+                    in_stop = True
+                    try:
+                        return stop(grace, request_deadline, proof_deadline)
+                    finally:
+                        in_stop = False
+
+                def tracked_reconcile(proofs, deadline, **kwargs):
+                    if not in_stop:
+                        late_deadlines.append(deadline)
+                    return reconcile(proofs, deadline, **kwargs)
+
+                owner.stop = tracked_stop
+                owner.reconcile = tracked_reconcile
+                return owner
+
+            fixture.arm_stops = arm
+            start = fixture.start
+
+            def durable_start(rows, *, deadline, evidence=None, admission=None):
+                ids = tuple(row.id for row in rows)
+                waves.append((ids, time.monotonic_ns()))
+                tokens = {id_: evidence.start_intent(id_) for id_ in ids}
+                done = start(rows, deadline=deadline)
+                for id_ in ids:
+                    evidence.start_done(id_, tokens[id_])
+                return done
+
+            fixture.start = durable_start
+            error = None
+            try:
+                try:
+                    self.capture()
+                except CaptureRuntimeError as exc:
+                    error = exc
+            finally:
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+
+        self.assertCountEqual(posts, targets)
+        self.assertEqual(len(wire_completed), 1)
+        record = json.loads((self.state / (IDENTIFIER + ".json")).read_text())
+        cutoff = record["capture_deadline_ns"]
+        recovery_deadline = record["recovery_deadline_ns"]
+        legacy_proof_until = recovery_deadline - self.plan.restart_reserve_ns // 2
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets))
+        self.assertTrue(all(fresh.start_state(target) == "settled" for target in targets))
+        self.assertFalse(fixture.stopped)
+        if after_cutoff:
+            self.assertLess(cutoff, wire_completed[0])
+            self.assertLess(wire_completed[0], legacy_proof_until)
+            self.assertEqual([ids for ids, _ in waves], [targets[1:], (delayed,)])
+            self.assertLessEqual(cutoff, waves[0][1])
+            self.assertLess(waves[0][1], wire_completed[0], "do not delay safe peers beyond capture cutoff")
+            self.assertLess(waves[0][1], cutoff + 600_000_000)
+            self.assertEqual(deadlines[1], cutoff)
+            if standard_budget:
+                self.assertLess(deadlines[0], cutoff)
+            else:
+                self.assertEqual(deadlines[0], cutoff)
+            self.assertEqual(late_deadlines, [max(legacy_proof_until, recovery_deadline + EMERGENCY_RECOVERY_NS - 5 * NS)])
+            self.assertIsInstance(error, CaptureRuntimeError)
+            self.assertEqual(self.phase(), "watchdog_restored")
+            self.assertNotIn("capture", fixture.events)
+            first = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
+            final = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
+            self.assertEqual([row["via"] for row in first["targets"]], ["unresolved", "http", "http", "http"])
+            self.assertEqual([row["via"] for row in final["targets"]], ["http"] * 4)
+        else:
+            self.assertLess(wire_completed[0], cutoff)
+            self.assertEqual([ids for ids, _ in waves], [targets])
+            self.assertIsNone(error)
+            self.assertEqual(self.phase(), "confirmed")
+            self.assertIn("capture", fixture.events)
+            self.assertFalse(late_deadlines)
+        with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+            reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+
+    def test_late_stop_return_does_not_wait_for_prior_slow_start_reply(self):
+        self.assert_independent_start_waves(lost_start_reply=False)
+
+    def test_late_stop_return_does_not_wait_for_prior_lost_start_reply(self):
+        self.assert_independent_start_waves(lost_start_reply=True)
+
+    def test_late_event_stop_receipt_after_slow_early_start_reply_is_recovered(self):
+        self.assert_independent_start_waves(lost_start_reply=False, pending_receipt=True)
+
+    def test_late_stop_return_after_one_local_coordinator_start_failure(self):
+        self.assert_independent_start_waves(lost_start_reply=False, coordinator_failures=1)
+
+    def test_late_stop_return_after_two_local_coordinator_start_failures(self):
+        self.assert_independent_start_waves(lost_start_reply=False, coordinator_failures=2)
+
+    def test_late_stop_inspect_does_not_wait_for_prior_slow_start_reply(self):
+        self.assert_independent_start_waves(lost_start_reply=False, inspect_outage=True)
+
+    def assert_independent_start_waves(self, *, lost_start_reply, pending_receipt=False,
+                                       coordinator_failures=0, inspect_outage=False):
+        import queue
+
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        # Real AF_UNIX STOP responses and START subprocesses with genuine
+        # token-bound receipts. This 6/4 plan has a 2 s capture cutoff.
+        self.plan = replace(self.plan, budget_ns=6 * NS, restart_reserve_ns=4 * NS)
+        fixture = self.wh
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        delayed, slow, *_ = targets
+        ingress = fixture.rows["ingress"][0].id
+        endpoint = self.root / "engine.sock"
+        late_started = threading.Event()
+        receipt_entered, release_receipt = threading.Event(), threading.Event()
+        peers_durable = threading.Event()
+        persisted_peers = set()
+        receipt_lock = threading.Lock()
+        stops, starts, replies, admissions, stop_receipts = [], [], [], [], []
+        stop_done, fsync = Evidence.stop_done, os.fsync
+        thread_start = threading.Thread.start
+        coordinator_attempts, rejected_coordinators = [], []
+
+        def start_coordinator(thread):
+            name = getattr(thread._target, "__qualname__", "")
+            if name in {"RecoveryStartWaves._launch_worker.<locals>.run",
+                        "RecoveryStartWaves._prepare_worker.<locals>.run"}:
+                coordinator_attempts.append(thread)
+                if len(rejected_coordinators) < coordinator_failures:
+                    rejected_coordinators.append(thread)
+                    raise RuntimeError("positively local transient coordinator startup failure")
+            return thread_start(thread)
+
+        def record_stop(bank, proof):
+            stop_done(bank, proof)
+            with receipt_lock:
+                stop_receipts.append((proof.target, time.monotonic_ns()))
+                if proof.target != delayed:
+                    persisted_peers.add(proof.target)
+                if set(targets[1:]).issubset(persisted_peers):
+                    peers_durable.set()
+
+        def blocked_fsync(fd):
+            name = os.readlink(f"/proc/self/fd/{fd}")
+            if (pending_receipt and name.endswith(f".stopped-{delayed}.evidence")
+                    and os.pread(fd, 1, 0) != b"\0"):
+                receipt_entered.set()
+                if not release_receipt.wait(5):
+                    raise OSError("test never released STOP evidence fsync")
+            return fsync(fd)
+
+        class MixedReplies(Engine):
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                target = self.path.split("/")[3]
+                assert target in targets
+                if self.path.endswith("/start"):
+                    starts.append((target, time.monotonic_ns()))
+                    fresh = Evidence(fixture_state, IDENTIFIER)
+                    admissions.append((target, fresh.stop_state(target), fresh.start_state(target)))
+                    fixture.stopped.remove(target)
+                    if target == delayed:
+                        late_started.set()
+                    if target == slow and pending_receipt:
+                        # The fourth STOP is already observed, yet its
+                        # actual receipt fsync remains blocked. Only release
+                        # it after a slow genuine START response (>1 s
+                        # receipt wait) of a different exact writer.
+                        assert receipt_entered.wait(1)
+                        time.sleep(1.4)
+                        replies.append((target, time.monotonic_ns()))
+                        self.reply(204)
+                        release_receipt.set()
+                        return
+                    if target == slow:
+                        # Give the old serial collector time to miss the
+                        # nominal recovery budget, but eventually reply
+                        # even on that build. The new collector starts the
+                        # late target before this prior reply is available.
+                        late_started.wait(4.5)
+                        if lost_start_reply:
+                            replies.append((target, time.monotonic_ns()))
+                            self.close_connection = True
+                            self.connection.shutdown(socket.SHUT_RDWR)
+                            return
+                    replies.append((target, time.monotonic_ns()))
+                    return self.reply(204)
+                assert self.path.endswith("/stop?t=1")
+                stops.append(target)
+                fixture.stopped.add(target)
+                submitted.wait(timeout=4)
+                if pending_receipt:
+                    self.event(target, "stop")
+                    # All four event observations, including the blocked
+                    # fsync and three durable peers, must precede the
+                    # first transport completion. Otherwise an earlier
+                    # safe START can finish this fault before cutoff.
+                    assert receipt_entered.wait(1)
+                    assert peers_durable.wait(1)
+                    self.close_connection = True
+                    return
+                if target != delayed:
+                    return self.reply(204)
+                self.wfile.write(b"HTTP/1.1 204 No Content\r\n")
+                self.wfile.flush()
+                for part in (b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"X-Pad: ok\r\n", b"\r\n"):
+                    time.sleep(.7)
+                    self.wfile.write(part)
+                    self.wfile.flush()
+
+        fixture_state = self.state
+        with Client(str(endpoint), MixedReplies) as engine:
+            engine.chunked_events = True
+            engine.channel = queue.Queue()
+            submitted = threading.Barrier(len(targets),
+                                          action=None if pending_receipt else lambda: engine.channel.put(None))
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+            # Replace only the CLI executable with a synthetic HTTP client.
+            # Docker.start, transition, subprocess and StartIntent are real.
+            docker.tool = (sys.executable, "-c", """
+import http.client, socket, sys
+assert sys.argv[1] == "--host" and sys.argv[2].startswith("unix://")
+assert sys.argv[3] == "start" and len(sys.argv[4]) == 64
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+    sock.connect(sys.argv[2][7:])
+    conn = http.client.HTTPConnection("localhost")
+    conn.sock = sock
+    conn.request("POST", "/v1.44/containers/" + sys.argv[4] + "/start", body=b"")
+    with conn.getresponse() as response:
+        response.read()
+        sys.exit(0 if response.status == 204 else 1)
+""", "--host", "unix://" + str(endpoint))
+            failed_scopes = []
+            if inspect_outage:
+                original_inspect = fixture.inspect
+
+                def unavailable_subset(ids, deadline):
+                    scope = tuple(ids)
+                    if scope == (delayed,) or scope == targets and targets not in failed_scopes:
+                        failed_scopes.append(scope)
+                        raise DockerReadUnavailable("late peer inspect unavailable")
+                    return original_inspect(ids, deadline)
+
+                fixture.inspect = unavailable_subset
+            fixture.arm_stops = docker.arm_stops
+            fixture.start = docker.start
+            try:
+                with (patch.object(Evidence, "stop_done", record_stop),
+                      patch.object(threading.Thread, "start", start_coordinator),
+                      patch("recovery_evidence.os.fsync", side_effect=blocked_fsync),
+                      self.assertRaises(CaptureError) as abandoned):
+                    self.capture()
+            finally:
+                late_started.set()
+                release_receipt.set()
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+
+        if inspect_outage:
+            self.assertIn((delayed,), failed_scopes)
+            self.assertIn(targets, failed_scopes)
+        self.assertEqual(len(rejected_coordinators), coordinator_failures)
+        self.assertGreater(len(coordinator_attempts), coordinator_failures)
+        self.assertCountEqual(stops, targets)
+        self.assertCountEqual([target for target, _ in starts], targets)
+        self.assertCountEqual(admissions, [(target, "settled", "unknown") for target in targets])
+        self.assertCountEqual([target for target, _ in stop_receipts], targets)
+        by_start, by_reply, by_stop = dict(starts), dict(replies), dict(stop_receipts)
+        record = json.loads((self.state / (IDENTIFIER + ".json")).read_text())
+        self.assertLess(record["capture_deadline_ns"], by_stop[delayed])
+        self.assertLessEqual(by_stop[delayed], by_start[delayed])
+        self.assertLess(by_start[slow], by_start[delayed])
+        if pending_receipt:
+            self.assertTrue(receipt_entered.is_set())
+            self.assertLess(by_start[slow], by_stop[delayed], "safe START waited for blocked receipt")
+            self.assertLessEqual(by_reply[slow], by_stop[delayed])
+        else:
+            self.assertLess(by_start[delayed], by_reply[slow],
+                            "newly proven peer was held behind another START reply")
+        self.assertLess(by_start[delayed], record["recovery_deadline_ns"])
+        self.assertFalse(fixture.stopped)
+        self.assertNotIn("capture", fixture.events)
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets))
+        self.assertTrue(all(fresh.start_state(target) == "settled" for target in targets if target != slow))
+        initial = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
+        terminal = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
+        via = "event" if pending_receipt else "http"
+        self.assertEqual([row["via"] for row in initial["targets"]], ["unresolved"] + [via] * 3)
+        self.assertEqual([row["via"] for row in terminal["targets"]], [via] * 4)
+        with shared_lock(self.plan.shared_lock) as fd, private_directory(self.state) as journal:
+            if lost_start_reply:
+                from manual_reconcile import reconcile_locked
+                self.assertEqual(fresh.start_state(slow), "unknown")
+                self.assertIn("daemon START is unresolved", str(abandoned.exception))
+                self.assertEqual(self.phase(), "recovering")
+                self.assertTrue(self.plan.staging_dir.exists())
+                with self.assertRaises(CaptureError):
+                    reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+                # Independent manual owner reads the exact durable journal.
+                # All peers are running, but the lost reply cannot be
+                # replaced by readiness or a duplicate START.
+                with (patch.object(fixture, "start") as resend,
+                      self.assertRaisesRegex(CaptureError, "START requests are unresolved")):
+                    reconcile_locked(fixture, self.plan, journal, owner_lock_fd=fd)
+                resend.assert_not_called()
+                self.assertEqual(self.phase(), "recovering")
+            else:
+                self.assertEqual(fresh.start_state(slow), "settled")
+                self.assertIn("unconfirmed daemon STOP", str(abandoned.exception))
+                self.assertEqual(self.phase(), "watchdog_restored")
+                self.assertFalse(self.plan.staging_dir.exists())
+                reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+
+    def coordinator_lock_fds(self):
+        found = []
+        for fd in os.listdir("/proc/self/fd"):
+            try:
+                if os.readlink(f"/proc/self/fd/{fd}") == str(self.plan.shared_lock):
+                    found.append(fd)
+            except FileNotFoundError:
+                pass  # the descriptor used to list /proc/self/fd
+        return found
+
+    def assert_coordinator_reserve_released(self, threads):
+        for thread in threads:
+            if thread.ident is not None:
+                thread.join(2)
+                self.assertFalse(thread.is_alive(), "unused or failed reserve worker leaked")
+        self.assertFalse(self.coordinator_lock_fds())
+        with shared_lock(self.plan.shared_lock):
+            pass  # no unused duplicate retains the maintenance lease
+
+    def test_start_coordinator_reserve_is_prearmed_and_released_on_complete_capture(self):
+        start = threading.Thread.start
+        stop = self.wh.stop
+        coordinators = []
+
+        def track(thread):
+            if getattr(thread._target, "__qualname__", "") == "RecoveryStartWaves._prepare_worker.<locals>.run":
+                coordinators.append(thread)
+            start(thread)
+
+        def stop_with_reserve(*args):
+            self.assertEqual(len(coordinators), 4, "every coordinator must be prearmed before STOP")
+            self.assertTrue(all(thread.is_alive() for thread in coordinators))
+            self.assertEqual(len(self.coordinator_lock_fds()), 5)  # owner + four unused slots
+            self.assertFalse(self.wh.start_calls)
+            return stop(*args)
+
+        with (patch.object(threading.Thread, "start", track),
+              patch.object(self.wh, "stop", side_effect=stop_with_reserve)):
+            self.capture()
+        self.assertEqual(self.phase(), "confirmed")
+        self.assertEqual(len(coordinators), 4, "no recovery-time coordinator creation")
+        self.assertEqual(self.wh.start_calls, [set(self.wh.original)])
+        self.assert_coordinator_reserve_released(coordinators)
+
+    def test_start_coordinator_reserve_persistent_failure_refuses_before_stop(self):
+        self.assert_failed_coordinator_reserve(partial_start=False)
+
+    def test_start_coordinator_reserve_partial_start_failure_releases_every_idle_slot(self):
+        self.assert_failed_coordinator_reserve(partial_start=True)
+
+    def assert_failed_coordinator_reserve(self, *, partial_start):
+        start = threading.Thread.start
+        coordinators = []
+        def fail(thread):
+            if getattr(thread._target, "__qualname__", "") != "RecoveryStartWaves._prepare_worker.<locals>.run":
+                return start(thread)
+            coordinators.append(thread)
+            if partial_start:
+                # Two real successes, then four failures *after* actual
+                # startup. None of the rejected threads may touch Docker
+                # or a recycled duplicate FD, and both idle successes must
+                # also be canceled when the reserve cannot be completed.
+                start(thread)
+                if len(coordinators) <= 2:
+                    return
+            raise RuntimeError("local coordinator capacity unavailable")
+
+        with (patch.object(threading.Thread, "start", fail),
+              self.assertRaisesRegex(CaptureRuntimeError, "START coordinator reserve unavailable before STOP")):
+            self.capture()
+        self.assertEqual(len(coordinators), 6, "bounded four-slot reserve with two retry attempts")
+        self.assertNotIn("stop", self.wh.events)
+        self.assertNotIn("capture", self.wh.events)
+        self.assertNotIn("open-pg-gate", self.wh.events)
+        self.assertFalse(self.wh.start_calls)
+        self.assertFalse(self.wh.stopped)
+        self.assertFalse(self.plan.staging_dir.exists())
+        self.assertEqual(list(self.state.iterdir()), [])
+        self.assert_coordinator_reserve_released(coordinators)
+
+    def test_start_coordinator_reserve_released_after_preflight_exception(self):
+        start = threading.Thread.start
+        coordinators = []
+
+        def track(thread):
+            if getattr(thread._target, "__qualname__", "") == "RecoveryStartWaves._prepare_worker.<locals>.run":
+                coordinators.append(thread)
+            start(thread)
+
+        with (patch.object(threading.Thread, "start", track),
+              patch.object(self.wh, "arm_stops", side_effect=CaptureRuntimeError("test preflight fault")),
+              self.assertRaisesRegex(CaptureRuntimeError, "test preflight fault")):
+            self.capture()
+        self.assertEqual(len(coordinators), 4)
+        self.assertNotIn("stop", self.wh.events)
+        self.assertFalse(self.plan.staging_dir.exists())
+        self.assertEqual(list(self.state.iterdir()), [])
+        self.assert_coordinator_reserve_released(coordinators)
+
+    def test_start_coordinator_reserve_released_when_source_disconnects_before_stop(self):
+        start = threading.Thread.start
+        coordinators = []
+        peer, requester = socket.socketpair()
+        with peer, requester:
+            def track(thread):
+                if getattr(thread._target, "__qualname__", "") == "RecoveryStartWaves._prepare_worker.<locals>.run":
+                    coordinators.append(thread)
+                start(thread)
+                if len(coordinators) == 4:
+                    requester.close()
+
+            with (patch.object(threading.Thread, "start", track),
+                  self.assertRaisesRegex(CaptureRuntimeError, "source disconnected while reserving recovery capacity")):
+                self.capture(peer=peer)
+        self.assertEqual(len(coordinators), 4)
+        self.assertNotIn("stop", self.wh.events)
+        self.assertNotIn("open-pg-gate", self.wh.events)
+        self.assertFalse(self.plan.staging_dir.exists())
+        self.assertEqual(list(self.state.iterdir()), [])
+        self.assert_coordinator_reserve_released(coordinators)
+
+    def test_start_coordinator_reserve_preflight_expiry_cancels_all_slots(self):
+        from runtime_capture import RecoveryStartWaves
+
+        start = threading.Thread.start
+        real_clock = time.monotonic_ns
+        coordinators = []
+
+        def track(thread):
+            if getattr(thread._target, "__qualname__", "") == "RecoveryStartWaves._prepare_worker.<locals>.run":
+                coordinators.append(thread)
+            start(thread)
+
+        def clock():
+            return real_clock() + (10 * NS if len(coordinators) == 4 else 0)
+
+        with shared_lock(self.plan.shared_lock) as fd:
+            evidence = Evidence(self.state, IDENTIFIER, owner_lock_fd=fd)
+            waves = RecoveryStartWaves(self.wh, self.plan.project, None, set(), evidence)
+            with (patch.object(threading.Thread, "start", track),
+                  patch("runtime_capture.time.monotonic_ns", side_effect=clock)):
+                self.assertFalse(waves.prepare(4, real_clock() + 5 * NS))
+            self.assertFalse(waves.active())
+            self.assertEqual(waves.spares, [])
+            self.assertEqual(len(self.coordinator_lock_fds()), 1)
+        self.assertEqual(len(coordinators), 4)
+        self.assertFalse(self.wh.start_calls)
+        self.assert_coordinator_reserve_released(coordinators)
+
+    def test_start_coordinator_four_distinct_slots_do_not_dispatch_duplicate(self):
+        from runtime_capture import RecoveryStartWaves
+
+        fixture = self.wh
+        rows = tuple(row for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        targets = tuple(row.id for row in rows)
+        fixture.stopped.update(targets)
+        attempted = set()
+        with shared_lock(self.plan.shared_lock) as fd:
+            evidence = Evidence(self.state, IDENTIFIER, owner_lock_fd=fd)
+            evidence.reserve(targets)
+            waves = RecoveryStartWaves(fixture, self.plan.project, time.monotonic_ns() + 3 * NS,
+                                       attempted, evidence)
+            self.assertTrue(waves.prepare(4, waves.deadline))
+            self.assertFalse(waves.active())  # unused slots are not in-flight work
+            for row in rows:
+                waves.launch((row,))
+                waves.launch((row,))
+            self.assertTrue(waves.finish())
+            self.assertEqual(len(waves.workers), 4)
+            self.assertFalse(waves.active())
+        self.assertEqual(attempted, set(targets))
+        self.assertCountEqual(fixture.start_calls, [{target} for target in targets])
+        self.assertFalse(fixture.stopped)
+        self.assert_coordinator_reserve_released([thread for thread, *_ in waves.workers])
+
+    def test_start_wave_failed_thread_launch_cannot_dispatch_twice(self):
+        from runtime_capture import RecoveryStartWaves
+
+        fixture = self.wh
+        target, = fixture.rows["auth"]
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        fixture.stopped.add(target.id)
+        start = threading.Thread.start
+        denied_threads = []
+        attempted = set()
+
+        def start_then_raise(thread):
+            start(thread)
+            if not denied_threads:
+                denied_threads.append(thread)
+                raise RuntimeError("thread launched before startup failure")
+
+        with shared_lock(self.plan.shared_lock) as fd:
+            evidence = Evidence(self.state, IDENTIFIER, owner_lock_fd=fd)
+            evidence.reserve(targets)
+            waves = RecoveryStartWaves(fixture, self.plan.project, time.monotonic_ns() + 3 * NS,
+                                       attempted, evidence)
+            with patch.object(threading.Thread, "start", start_then_raise):
+                self.assertTrue(waves.prepare(1, waves.deadline))
+                waves.launch((target,))
+                waves.launch((target,))  # duplicate grant is not new authority
+                self.assertTrue(waves.finish())
+            denied_threads[0].join(1)
+            self.assertFalse(denied_threads[0].is_alive())
+        self.assertEqual(fixture.start_calls, [{target.id}])
+        self.assertEqual(attempted, {target.id})
+        self.assertFalse(fixture.stopped)
+
+    def test_start_wave_timed_out_join_retains_lock_until_worker_exits(self):
+        from runtime_capture import RecoveryStartWaves
+
+        fixture = self.wh
+        target, = fixture.rows["auth"]
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        fixture.stopped.add(target.id)
+        entered, release = threading.Event(), threading.Event()
+        inspect = fixture.inspect
+        attempted = set()
+
+        def stalled_inspect(ids, deadline):
+            entered.set()
+            if not release.wait(3):
+                raise OSError("test never released exact inspect")
+            return inspect(ids, deadline)
+
+        docker = Docker("/bin/false", self.root / "engine.sock", self.plan.project, self.plan.database,
+                        "unused", "unused", "172.20.0.0/24", 32)
+        fixture.inspect = stalled_inspect
+        fixture.start = docker.start
+        with patch("runtime_capture.subprocess.Popen") as popen:
+            with shared_lock(self.plan.shared_lock) as fd:
+                evidence = Evidence(self.state, IDENTIFIER, owner_lock_fd=fd)
+                evidence.reserve(targets)
+                waves = RecoveryStartWaves(fixture, self.plan.project, time.monotonic_ns() + 600_000_000,
+                                           attempted, evidence)
+                self.assertTrue(waves.prepare(1, waves.deadline))
+                waves.launch((target,))
+                self.assertTrue(entered.wait(.5))
+                self.assertFalse(waves.finish())
+                self.assertEqual(attempted, {target.id})
+            try:
+                # The caller closed its original FD. The pending wave
+                # still has an independent lease on that inode.
+                with self.assertRaisesRegex(CaptureError, "conflicts"):
+                    with shared_lock(self.plan.shared_lock):
+                        self.fail("overlapping maintenance admitted")
+            finally:
+                release.set()
+                self.assertFalse(waves.finish())
+                for thread, *_ in waves.workers:
+                    thread.join(2)
+                    self.assertFalse(thread.is_alive())
+            popen.assert_not_called()
+        self.assertEqual(Evidence(self.state, IDENTIFIER).start_state(target.id), "unsent")
+        with shared_lock(self.plan.shared_lock):
+            pass
+
     def test_external_configuration_change_after_stop_is_never_authorized(self):
         observations = iter(("before", "after"))
         def metadata(_rows, _deadline):
@@ -1369,6 +3310,295 @@ sys.exit(report.returncode)
         self.assertEqual(self.wh.start_calls, [set(self.wh.original[1:]), {self.wh.original[0]}])
         self.assertFalse(self.wh.stopped)
         self.assertNotIn("capture", self.wh.events)
+
+    def test_transient_first_wave_inspect_failure_recovers_in_final_pass(self):
+        self.assert_first_wave_inspect_recovery("transient")
+
+    def test_partial_wave_does_not_retry_scope_mismatch_or_spend_an_expired_budget(self):
+        rows = self.wh.rows["chat"]
+        wrong_scope = tuple(replace(row, project="other") for row in rows)
+        cases = ((wrong_scope, None, 2 * NS), (None, DockerReadUnavailable("offline"), 1_000_000))
+        for answer, failure, budget in cases:
+            with self.subTest(failure=failure), patch.object(
+                    self.wh, "inspect", return_value=answer, side_effect=failure) as inspect:
+                attempted = set()
+                with self.assertRaises(CaptureRuntimeError):
+                    start_missing(self.wh, rows, self.plan.project, time.monotonic_ns() + budget,
+                                  attempted, inspect_scope=lambda: rows)
+                inspect.assert_called_once()
+                self.assertFalse(attempted)
+                self.assertFalse(self.wh.start_calls)
+
+    def test_broader_inspect_does_not_hide_changed_identity_outside_wave(self):
+        rows = self.wh.rows["chat"]
+        extra, = self.wh.rows["auth"]
+        full, wrong = (*rows, extra), (*rows, replace(extra, project="other"))
+        with patch.object(self.wh, "inspect", side_effect=[DockerReadUnavailable("offline"), wrong]) as inspect:
+            attempted = set()
+            with self.assertRaisesRegex(CaptureRuntimeError, "exact original writers"):
+                start_missing(self.wh, rows, self.plan.project, time.monotonic_ns() + NS,
+                              attempted, inspect_scope=lambda: full)
+            self.assertEqual([call.args[0] for call in inspect.call_args_list],
+                             [tuple(row.id for row in group) for group in (rows, full)])
+            self.assertFalse(attempted)
+            self.assertFalse(self.wh.start_calls)
+
+    def test_first_wave_image_mismatch_fences_later_starts(self):
+        fixture = self.wh
+        fixture.settle_stop = False
+        fixture.late_stop = True
+        inspect, reconcile = fixture.inspect, fixture.reconcile
+        rejected = []
+
+        def inspect_recovery(ids, deadline):
+            rows = inspect(ids, deadline)
+            if set(ids) == set(fixture.original[1:]) and not rejected:
+                rejected.append(ids)
+                return (replace(rows[0], image="sha256:" + "a" * 64), *rows[1:])
+            return rows
+
+        def reconcile_after_first_wave(proofs, deadline, *, pending_receipts_while):
+            while pending_receipts_while() and time.monotonic_ns() < deadline:
+                time.sleep(.005)
+            self.assertFalse(pending_receipts_while())
+            return reconcile(proofs, deadline)
+
+        fixture.inspect = inspect_recovery
+        fixture.reconcile = reconcile_after_first_wave
+        with self.assertRaises(CaptureRuntimeError) as abandoned:
+            self.capture()
+        self.assertEqual(len(rejected), 1)
+        self.assertFalse(fixture.start_calls)
+        self.assertIn("exact original writers", str(abandoned.exception))
+        self.assertEqual(fixture.stopped, set(fixture.original))
+        self.assertEqual(self.phase(), "stopping")
+        self.assertNotIn("capture", fixture.events)
+
+    def test_scope_mismatch_cancels_prepared_starts_in_overlapping_waves(self):
+        self.assert_overlapping_start_waves(mismatched_image=True)
+
+    def test_matching_scope_allows_prepared_starts_in_overlapping_waves(self):
+        self.assert_overlapping_start_waves(mismatched_image=False)
+
+    def assert_overlapping_start_waves(self, *, mismatched_image):
+        from runtime_capture import RecoveryStartWaves
+        from test_docker_stop_authority import Client, Engine
+
+        fixture = self.wh
+        fixture.settle_stop = False
+        fixture.late_stop = True
+        targets = tuple(row.id for name in ("auth", "history", "chat") for row in fixture.rows[name])
+        late, *early = targets
+        endpoint = self.root / "engine.sock"
+        starts, syncing = [], set()
+        early_syncing, release_intents = threading.Event(), threading.Event()
+        sync_lock = threading.Lock()
+        stop, reconcile, inspect = fixture.stop, fixture.reconcile, fixture.inspect
+        finish, fsync = RecoveryStartWaves.finish, os.fsync
+
+        def durable_stop(*args):
+            for target in targets:
+                fixture.evidence.stop_intent(target)
+            fixture.evidence.seal_stops(targets)
+            proofs = stop(*args)
+            for proof in proofs:
+                fixture.evidence.stop_done(proof)
+            return proofs
+
+        def grant_late_stop(proofs, deadline, *, pending_receipts_while):
+            self.assertTrue(early_syncing.wait(2), "early START intents did not overlap the late STOP")
+            self.assertTrue(pending_receipts_while())
+            result = reconcile(proofs, deadline)
+            fixture.evidence.stop_done(result[0])
+            return result
+
+        def inspect_recovery(ids, deadline):
+            rows = inspect(ids, deadline)
+            if mismatched_image and ids == (late,):
+                return (replace(rows[0], image="sha256:" + "a" * 64),)
+            return rows
+
+        def hold_intent_sync(fd):
+            name = os.readlink(f"/proc/self/fd/{fd}")
+            for target in early:
+                if name.endswith(f".start-{target}.evidence") and os.pread(fd, 1, 0) != bytes(1):
+                    with sync_lock:
+                        syncing.add(target)
+                        if len(syncing) == len(early):
+                            early_syncing.set()
+                    if not release_intents.wait(3):
+                        raise OSError("test never released early START intents")
+                    break
+            return fsync(fd)
+
+        def finish_after_late_wave(waves, **kwargs):
+            try:
+                self.assertEqual(len(waves.workers), 2)
+                late_worker, *_ = waves.workers[-1]
+                late_worker.join(2)
+                self.assertFalse(late_worker.is_alive(), "late wave waited for an early intent")
+            finally:
+                release_intents.set()
+            return finish(waves, **kwargs)
+
+        class StartEngine(Engine):
+            def do_POST(self):
+                target = self.path.split("/")[3]
+                assert self.path.endswith("/start") and target in targets
+                starts.append(target)
+                fixture.stopped.remove(target)
+                return self.reply(204)
+
+        with Client(str(endpoint), StartEngine) as engine:
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            server.start()
+            docker = Docker("/bin/false", endpoint, self.plan.project, self.plan.database,
+                            "unused", "unused", "172.20.0.0/24", 32)
+            docker.tool = (sys.executable, "-c", """
+import http.client, socket, sys
+assert sys.argv[2] == "start" and len(sys.argv[3]) == 64
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+    sock.connect(sys.argv[1])
+    conn = http.client.HTTPConnection("localhost")
+    conn.sock = sock
+    conn.request("POST", "/v1.44/containers/" + sys.argv[3] + "/start", body=b"")
+    with conn.getresponse() as response:
+        response.read()
+        sys.exit(0 if response.status == 204 else 1)
+""", str(endpoint))
+            fixture.stop, fixture.reconcile, fixture.inspect = durable_stop, grant_late_stop, inspect_recovery
+            fixture.start = docker.start
+            try:
+                with (patch.object(RecoveryStartWaves, "finish", finish_after_late_wave),
+                      patch("recovery_evidence.os.fsync", side_effect=hold_intent_sync),
+                      patch("runtime_capture.STOP_RECEIPT_WAIT_NS", 3 * NS),
+                      self.assertRaises(CaptureRuntimeError) as abandoned):
+                    self.capture()
+            finally:
+                release_intents.set()
+                engine.shutdown()
+                server.join(1)
+
+        self.assertEqual(syncing, set(early))
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets))
+        self.assertNotIn("capture", fixture.events)
+        if mismatched_image:
+            self.assertFalse(starts, "Docker socket received START after rejection")
+            self.assertIn("exact original writers", str(abandoned.exception))
+            self.assertEqual(fixture.stopped, set(targets))
+            self.assertEqual(self.phase(), "stopping")
+            for target in early:
+                token = fresh.get("start-" + target)["token"]
+                self.assertEqual(fresh.get("started-" + target),
+                                 {"id": target, "token": token, "outcome": "not-sent"})
+            self.assertIsNone(fresh.get("start-" + late))
+        else:
+            self.assertCountEqual(starts, targets)
+            self.assertEqual(starts[0], late)
+            self.assertTrue(all(fresh.start_state(target) == "settled" for target in targets))
+            self.assertEqual(self.phase(), "watchdog_restored")
+
+    def test_final_inspect_outage_after_completed_start_waves_does_not_fence_next_backup(self):
+        self.assert_first_wave_inspect_recovery("completed-waves")
+
+    def test_persistent_recovery_inspect_failure_retains_fence(self):
+        self.assert_first_wave_inspect_recovery("persistent")
+
+    def test_first_wave_exception_after_start_retains_fence(self):
+        self.assert_first_wave_inspect_recovery("lost-start")
+
+    def assert_first_wave_inspect_recovery(self, mode):
+        fixture = self.wh
+        fixture.settle_stop = False
+        fixture.late_stop = True
+        if mode == "persistent":
+            self.plan = replace(self.plan, budget_ns=2 * NS, restart_reserve_ns=NS)
+            settle = patch("runtime_capture.EMERGENCY_RECOVERY_NS", 0)
+            settle.start()
+            self.addCleanup(settle.stop)
+        targets = tuple(row.id for key in ("auth", "history", "chat") for row in fixture.rows[key])
+        early = set(targets[1:])
+        stop, reconcile = fixture.stop, fixture.reconcile
+        inspect, start = fixture.inspect, fixture.start
+        failed = []
+
+        def durable_stop(*args):
+            for target in targets:
+                fixture.evidence.stop_intent(target)
+            fixture.evidence.seal_stops(targets)
+            proofs = stop(*args)
+            for proof in proofs:
+                fixture.evidence.stop_done(proof)
+            return proofs
+
+        def durable_reconcile(proofs, *args, **kwargs):
+            result = reconcile(proofs, *args, **kwargs)
+            for previous, proof in zip(proofs, result):
+                if not previous.settled:
+                    fixture.evidence.stop_done(proof)
+            return result
+
+        def inspect_recovery(ids, deadline):
+            if set(ids) == set(targets):
+                self.assertTrue(all(fixture.evidence.stop_state(t) == "settled" for t in targets))
+            if mode == "completed-waves" and set(ids) == set(targets) and not fixture.stopped:
+                raise DockerReadUnavailable("redundant inspect after all STARTs settled")
+            if mode in {"transient", "persistent"} and (
+                set(ids) == early or mode == "persistent" and set(ids) == set(targets)
+            ):
+                failed.append(set(ids))
+                self.assertTrue(all(fixture.evidence.start_state(target) == "unsent" for target in early))
+                raise DockerReadUnavailable("read-only recovery inspect failed")
+            return inspect(ids, deadline)
+
+        def durable_start(rows, *, deadline, evidence, admission=None):
+            token = {row.id: evidence.start_intent(row.id) for row in rows}
+            result = start(rows, deadline=deadline)
+            if mode == "lost-start" and set(token) == early:
+                raise CaptureRuntimeError("START response lost after dispatch")
+            for target, attempt in token.items():
+                evidence.start_done(target, attempt)
+            return result
+
+        fixture.stop, fixture.reconcile = durable_stop, durable_reconcile
+        fixture.inspect, fixture.start = inspect_recovery, durable_start
+        with self.assertRaises(CaptureRuntimeError) as abandoned:
+            self.capture()
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets))
+        self.assertCountEqual([target for group in fixture.start_calls for target in group],
+                              [targets[0]] if mode == "persistent" else targets)
+        self.assertEqual(fixture.stopped, early if mode == "persistent" else set())
+        self.assertEqual(fresh.start_state(targets[0]), "settled")
+        expected = {"persistent": "unsent", "lost-start": "unknown"}.get(mode, "settled")
+        self.assertTrue(all(fresh.start_state(target) == expected for target in early))
+        early_failures = failed.count(early)
+        if mode in {"lost-start", "completed-waves"}:
+            self.assertFalse(failed)
+        else:
+            self.assertGreaterEqual(early_failures, 1)
+            full_failures = failed.count(set(targets))
+            self.assertEqual(early_failures + full_failures, len(failed))
+            self.assertEqual(bool(full_failures), mode == "persistent")
+            if mode == "persistent":
+                self.assertGreaterEqual(full_failures, 2)
+        restored = mode in {"transient", "completed-waves"}
+        self.assertEqual(self.phase(), {"persistent": "stopping", "lost-start": "recovering"}.get(
+            mode, "watchdog_restored",
+        ))
+        self.assertNotIn("capture", fixture.events)
+        self.assertEqual(self.plan.staging_dir.exists(), not restored)
+        self.assertEqual(fixture.events.count("all-four-ready"), 1 if mode == "persistent" else 2)
+        with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+            if restored:
+                reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+            else:
+                with self.assertRaises(CaptureError):
+                    reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+        error = {"persistent": "read-only recovery inspect failed",
+                 "lost-start": "daemon START is unresolved"}.get(mode, "unconfirmed daemon STOP")
+        self.assertIn(error, str(abandoned.exception))
 
     def test_proof_persistence_failure_does_not_prevent_safe_start(self):
         with patch("runtime_capture.record_stop_proofs", side_effect=OSError("test fsync failure")):
@@ -1702,7 +3932,7 @@ sys.exit(report.returncode)
                     disk_done.set()
             return fsync(fd)
 
-        def start(rows, *, deadline, evidence=None):
+        def start(rows, *, deadline, evidence=None, admission=None):
             result = original_start(rows, deadline=deadline)
             first_start.set()
             return result
@@ -1815,7 +4045,7 @@ sys.exit(report.returncode)
     def test_ambiguous_start_reply_still_checks_exact_writers_readiness(self):
         original_start = self.wh.start
 
-        def lost_reply(rows, *, deadline, evidence=None):
+        def lost_reply(rows, *, deadline, evidence=None, admission=None):
             self.assertTrue(original_start(rows, deadline=deadline, evidence=evidence))
             return False
 
