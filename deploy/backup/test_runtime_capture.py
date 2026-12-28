@@ -11,6 +11,9 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
+
+from backup_job import JobPaths
+from source_delivery import archive_limits
 from unittest.mock import MagicMock, patch
 
 from capture_coordinator import (
@@ -26,8 +29,10 @@ from runtime_capture import (
     CaptureOutcome, CaptureRuntimeError, Docker, DockerReadUnavailable, DUMP_SCRIPT, INVENTORY, LAB_HANG_SCRIPT, NS,
     PG_CLEAR_GATE_WITNESSES, PG_CREATE_GATE, PG_REVOKE_GATE, PG_VERIFY_REVOKED, PG_VERIFY_SETTLED,
     PG_TIMEOUT_PROBE, PG_TIMEOUT_RECEIPT,
-    CAPTURE_MIN_INODES, JOURNAL_MIN_INODES, SETTLED, clear_recovered_stage, prune_recovered_stages,
-    start_missing, take_snapshot, verify_capture_space,
+    CAPTURE_MIN_INODES, JOURNAL_MIN_BYTES, JOURNAL_MIN_INODES, JOB_METADATA_MIN_BYTES,
+    JOB_STATE_MIN_INODES, JOB_STAGE_MIN_INODES, FRESHNESS_MIN_INODES, OUTBOX_MIN_INODES,
+    SETTLED, clear_recovered_stage, filesystem_space, prune_recovered_stages, start_missing,
+    take_snapshot, verify_capture_space,
 )
 
 
@@ -177,15 +182,17 @@ class TestStandaloneCapture(unittest.TestCase):
         self.wh = Lifecycle()
         self.expected_schemas = {"auth": 3, "history": 12}
 
-    def capture(self, peer=None, metadata=None, deadline_notice=lambda: None):
+    def capture(self, peer=None, metadata=None, deadline_notice=lambda: None, *,
+                min_free=1, job_paths=None, attempts_dir=None):
         with patch("runtime_capture.subprocess.run", return_value=subprocess.CompletedProcess(
             [], 0, stdout=b"pg_restore (PostgreSQL) 18.7\n",
         )):
             return take_snapshot(
                 self.wh, self.plan, metadata or (lambda _rows, _deadline: ({"app_sha": APP}, self.expected_schemas)),
                 {name: IMAGE for name in INVENTORY},
-                min_free=1, grace=1, peer=peer, preflight_release=lambda: True,
+                min_free=min_free, grace=1, peer=peer, preflight_release=lambda: True,
                 deadline_notice=deadline_notice, restore_tool=Path("/bin/false"),
+                job_paths=job_paths, attempts_dir=attempts_dir,
             )
 
     def local_timeout_driver(self, *, exec_target=True):
@@ -252,11 +259,11 @@ class TestStandaloneCapture(unittest.TestCase):
 
     def test_journal_inode_floor_before_stop_even_with_room_for_capture(self):
         def stats(path):
-            return SimpleNamespace(f_bavail=100_000, f_frsize=4096,
-                                   f_favail=JOURNAL_MIN_INODES - 1 if path == self.state else 10_000)
+            return 1, SimpleNamespace(f_bavail=100_000, f_frsize=4096,
+                                      f_favail=JOURNAL_MIN_INODES - 1 if path == self.state else 10_000)
 
-        with (patch("runtime_capture.os.statvfs", side_effect=stats),
-              self.assertRaisesRegex(CaptureRuntimeError, "recovery journal free-space")):
+        with (patch("runtime_capture.filesystem_space", side_effect=stats),
+              self.assertRaisesRegex(CaptureRuntimeError, "free-space check failed.*recovery journal")):
             self.capture()
         self.assertNotIn("stop", self.wh.events)
         self.assertNotIn("open-pg-gate", self.wh.events)
@@ -264,22 +271,96 @@ class TestStandaloneCapture(unittest.TestCase):
 
     def test_capacity_boundary_accounts_for_distinct_and_shared_filesystems(self):
         available = {self.snap: CAPTURE_MIN_INODES, self.state: JOURNAL_MIN_INODES}
+        devices = {self.snap: 1, self.state: 2}
 
         def stats(path):
-            return SimpleNamespace(f_bavail=100_000, f_frsize=4096, f_favail=available[path])
+            return devices[path], SimpleNamespace(f_bavail=100_000, f_frsize=4096, f_favail=available[path])
 
-        with patch("runtime_capture.os.statvfs", side_effect=stats):
-            with patch("runtime_capture.os.stat", side_effect=lambda path: SimpleNamespace(st_dev=int(path == self.snap))):
+        with patch("runtime_capture.filesystem_space", side_effect=stats):
+            verify_capture_space(self.snap, self.state, 1, 16_384)
+            available[self.state] -= 1
+            with self.assertRaisesRegex(CaptureRuntimeError, "free-space check failed.*recovery journal"):
                 verify_capture_space(self.snap, self.state, 1, 16_384)
-                available[self.state] -= 1
-                with self.assertRaisesRegex(CaptureRuntimeError, "recovery journal free-space"):
-                    verify_capture_space(self.snap, self.state, 1, 16_384)
-                available[self.state] += 1
-            with patch("runtime_capture.os.stat", return_value=SimpleNamespace(st_dev=1)):
-                with self.assertRaisesRegex(CaptureRuntimeError, "capture free-space"):
-                    verify_capture_space(self.snap, self.state, 1, 16_384)
-                available[self.snap] += JOURNAL_MIN_INODES
+            available[self.state] += 1
+            devices[self.state] = 1
+            with self.assertRaisesRegex(CaptureRuntimeError, "free-space check failed.*capture"):
                 verify_capture_space(self.snap, self.state, 1, 16_384)
+            available[self.snap] += JOURNAL_MIN_INODES
+            available[self.state] += CAPTURE_MIN_INODES
+            verify_capture_space(self.snap, self.state, 1, 16_384)
+
+    def test_separate_protected_captures_does_not_hide_unusable_outbox_before_stop(self):
+        # Current captures mount has room, but the normal source disk cannot
+        # hold a bounded new ciphertext. No STOP/journal mutation is needed.
+        paths = JobPaths(self.root / "job", self.root / "packaging", self.root / "outbox")
+        attempts = self.root / "freshness"
+        for path in (*vars(paths).values(), attempts):
+            path.mkdir(mode=0o700)
+        mb = 1024 * 1024
+        self.wh.max_capture_bytes = 16 * mb
+
+        def stats(path):
+            capture = path == self.snap
+            return int(capture), SimpleNamespace(f_bavail=(256 if capture else 3) * mb,
+                                                 f_frsize=1, f_favail=100_000)
+
+        with (patch("runtime_capture.filesystem_space", side_effect=stats),
+              self.assertRaisesRegex(CaptureRuntimeError, "free-space check failed.*outbox")):
+            self.capture(min_free=64 * mb, job_paths=paths, attempts_dir=attempts)
+        self.assertNotIn("stop", self.wh.events)
+        self.assertNotIn("open-pg-gate", self.wh.events)
+        self.assertFalse(self.plan.staging_dir.exists())
+        self.assertEqual(list(self.state.iterdir()), [])
+
+    def test_source_capacity_aggregates_real_output_limits_and_reserve_once_per_device(self):
+        cap, reserve = 16 * 1024 * 1024, 64 * 1024 * 1024
+        _, cipher = archive_limits(cap)
+        paths = JobPaths(self.root / "job", self.root / "packaging", self.root / "outbox")
+        attempts = self.root / "freshness"
+        # Contributions include the two raw capture files and one new .tar.age
+        # inode regardless of hard-link publication, not a second plaintext tar.
+        all_paths = (self.snap, self.state, paths.outbox, paths.staging, paths.state, attempts)
+        bytes_required = (2 * cap, JOURNAL_MIN_BYTES, cipher, JOB_METADATA_MIN_BYTES,
+                          JOB_METADATA_MIN_BYTES, JOB_METADATA_MIN_BYTES)
+        inodes_required = (CAPTURE_MIN_INODES, JOURNAL_MIN_INODES, OUTBOX_MIN_INODES,
+                           JOB_STAGE_MIN_INODES, JOB_STATE_MIN_INODES, FRESHNESS_MIN_INODES)
+
+        for layout in ((0, 0, 0, 0, 0, 0), (1, 0, 0, 0, 0, 0),
+                       (0, 1, 2, 0, 1, 1), (0, 1, 2, 3, 4, 5)):
+            with self.subTest(layout=layout):
+                devices = dict(zip(all_paths, layout))
+                available = {
+                    device: [reserve + sum(need for d, need in zip(layout, bytes_required) if d == device),
+                             sum(need for d, need in zip(layout, inodes_required) if d == device)]
+                    for device in set(layout)
+                }
+
+                def stats(path):
+                    device = devices[path]
+                    size, inodes = available[device]
+                    return device, SimpleNamespace(f_bavail=size, f_frsize=1, f_favail=inodes)
+
+                def verify():
+                    verify_capture_space(self.snap, self.state, reserve, cap,
+                                         job_paths=paths, attempts_dir=attempts)
+
+                with patch("runtime_capture.filesystem_space", side_effect=stats):
+                    verify()  # exact capacity and inode requirements; any duplicate reserve fails here
+                    for device in available:
+                        for index in (0, 1):
+                            available[device][index] -= 1
+                            with self.assertRaisesRegex(CaptureRuntimeError, "free-space check failed"):
+                                verify()
+                            available[device][index] += 1
+
+    def test_measures_the_private_open_directory_not_an_assumed_parent_device(self):
+        device, space = filesystem_space(self.snap)
+        self.assertEqual(device, self.snap.stat().st_dev)
+        self.assertEqual(space.f_frsize, os.statvfs(self.snap).f_frsize)
+        symlink = self.root / "aliased"
+        symlink.symlink_to(self.snap, target_is_directory=True)
+        with self.assertRaises(OSError):
+            filesystem_space(symlink)
 
     def test_failed_preallocation_never_sends_stop_and_releases_new_slots(self):
         actual = os.posix_fallocate

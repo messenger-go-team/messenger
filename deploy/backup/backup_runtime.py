@@ -35,7 +35,7 @@ from runtime_capture import (
     CaptureRuntimeError, Docker, INVENTORY, NS, clear_recovered_stage, require, take_snapshot,
 )
 from source_bundle import prepare_bundle
-from source_delivery import AGE_RECIPIENT, encrypt_stream
+from source_delivery import AGE_RECIPIENT, archive_limits, encrypt_stream
 from ssh_delivery import control, deliver, load_retained_ciphertext
 
 LIMIT = 32768
@@ -465,6 +465,7 @@ def handle(peer, source):
             source.docker, plan, source.local_metadata, source.cfg["images"],
             min_free=source.cfg["reserve_free_bytes"], grace=source.cfg["stop_grace_seconds"],
             peer=peer, fault=req["fault"], restore_tool=source.restore_tool, stage_remote=True,
+            job_paths=source.paths.job, attempts_dir=source.paths.attempts,
             preflight_release=preflight_release,
             deadline_notice=lambda: source.mirror_attempt("failed", started_at, utc_now()),
         )
@@ -532,7 +533,7 @@ def run_source(source, pre_migration, fault):
     # A clock tick between constructing the request and acquiring the job lock
     # must not invalidate the only watchdog failure event after caller loss.
     capture = CaptureRequest(source, None, fault)
-    max_tar = 2 * source.cfg["max_capture_bytes"] + 1024 * 1024
+    max_tar, max_ciphertext = archive_limits(source.cfg["max_capture_bytes"])
     crypto_timeout = source.cfg["archive_timeout_seconds"]
     def attempt(*, state, started_at, updated_at):
         if state == "started":
@@ -553,7 +554,7 @@ def run_source(source, pre_migration, fault):
 
     def seal(write, outbox, identifier):
         return encrypt_stream(write, outbox, backup_id=identifier, recipients=source.cfg["recipients"],
-                              max_plaintext_bytes=max_tar, max_ciphertext_bytes=max_tar + 1024 * 1024,
+                              max_plaintext_bytes=max_tar, max_ciphertext_bytes=max_ciphertext,
                               timeout_seconds=crypto_timeout, executable=str(source.age_cli))
 
     hooks = JobHooks(
@@ -561,7 +562,7 @@ def run_source(source, pre_migration, fault):
         partial(prepare_bundle, pg_restore=str(source.restore_tool), validation_timeout_seconds=crypto_timeout),
         seal,
         lambda path, identifier, size, digest: load_retained_ciphertext(
-            path, backup_id=identifier, size_bytes=size, sha256=digest, max_bytes=max_tar + 1024 * 1024,
+            path, backup_id=identifier, size_bytes=size, sha256=digest, max_bytes=max_ciphertext,
         ),
         lambda ciphertext: deliver(ciphertext, **source.ssh_opts),
         finalize, superseded, attempt, cleanup_capture=capture.cleanup,

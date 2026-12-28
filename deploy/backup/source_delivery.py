@@ -34,6 +34,12 @@ DIGEST = re.compile(r"[0-9a-f]{64}")
 AGE_RECIPIENT = re.compile(r"age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}")
 
 
+def archive_limits(max_capture_bytes):
+    """The same per-capture tar/ciphertext cap for sealing and disk preflight."""
+    max_tar = 2 * max_capture_bytes + BLOCK
+    return max_tar, max_tar + BLOCK
+
+
 class DeliveryError(Exception):
     pass
 
