@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Build a private, deterministic plaintext #287 bundle for subsequent age encryption.
+"""Validate a capture pair and prepare its deterministic #287 tar stream.
 
-Capturing a consistent pair, release provisioning, encryption and upload are
-separate operations. Validate the entire PostgreSQL archive without connecting
-to a database. Never send this plaintext output to a receiver.
+The production caller writes the tar directly to age. The standalone command
+writes plaintext only for isolated offline use on approved protected storage.
 """
 
 import argparse
@@ -11,6 +10,7 @@ import contextlib
 import datetime
 import gzip
 import hashlib
+import io
 import json
 import math
 import os
@@ -221,21 +221,41 @@ def validate_dump(db, *, pg_restore, timeout_seconds):
     db.seek(0)
 
 
-def build(metadata, dump, attachments, output, *, pg_restore="pg_restore",
-          validation_timeout_seconds=PG_RESTORE_TIMEOUT):
-    import io
-
-    output = Path(output)
+@contextlib.contextmanager
+def prepare_bundle(metadata, dump, attachments, *, pg_restore="pg_restore",
+                   validation_timeout_seconds=PG_RESTORE_TIMEOUT):
+    """Validate before opening the age pipe and hold the exact inputs open."""
     meta = load_metadata(metadata)
-    with contextlib.ExitStack() as stack:
-        db = stack.enter_context(regular_file(dump))
-        files = stack.enter_context(regular_file(attachments))
+    with regular_file(dump) as db, regular_file(attachments) as files:
         db_pre, files_pre = fingerprint(db), fingerprint(files)
         validate_dump(db, pg_restore=pg_restore, timeout_seconds=validation_timeout_seconds)
         require(fingerprint(db) == db_pre, "database input changed during validation")
         validate_attachments(files)
         require(fingerprint(files) == files_pre, "attachment input changed during validation")
 
+        def write(target):
+            with tarfile.open(fileobj=target, mode="w|", format=OUTER_ARCHIVE_FORMAT) as archive:
+                entries = {
+                    "postgres.dump": payload(archive, "postgres.dump", db, db_pre),
+                    "attachments.tar.gz": payload(archive, "attachments.tar.gz", files, files_pre),
+                }
+                manifest = {"version": 1, **meta, "payloads": entries}
+                data = (json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n").encode()
+                archive.addfile(info("manifest.json", len(data)), io.BytesIO(data))
+            return manifest
+
+        yield write
+
+
+def build(metadata, dump, attachments, output, *, pg_restore="pg_restore",
+          validation_timeout_seconds=PG_RESTORE_TIMEOUT):
+    """Offline-only atomic plaintext export; never used by the source job."""
+    output = Path(output)
+    with contextlib.ExitStack() as stack:
+        write = stack.enter_context(prepare_bundle(
+            metadata, dump, attachments, pg_restore=pg_restore,
+            validation_timeout_seconds=validation_timeout_seconds,
+        ))
         directory = stack.enter_context(private_directory(output.parent))
         # Dirfd-relative creation and atomic publication; hard-link does not overwrite.
         temp_name = ".source-bundle-" + secrets.token_hex(16)
@@ -246,14 +266,7 @@ def build(metadata, dump, attachments, output, *, pg_restore="pg_restore",
         fd = os.open("plain.tar", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=private)
         stack.callback(os.unlink, "plain.tar", dir_fd=private)
         with os.fdopen(fd, "wb") as target:
-            with tarfile.open(fileobj=target, mode="w", format=OUTER_ARCHIVE_FORMAT) as archive:
-                entries = {
-                    "postgres.dump": payload(archive, "postgres.dump", db, db_pre),
-                    "attachments.tar.gz": payload(archive, "attachments.tar.gz", files, files_pre),
-                }
-                manifest = {"version": 1, **meta, "payloads": entries}
-                data = (json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n").encode()
-                archive.addfile(info("manifest.json", len(data)), io.BytesIO(data))
+            manifest = write(target)
             target.flush()
             os.fsync(target.fileno())
         os.link("plain.tar", output.name, src_dir_fd=private, dst_dir_fd=directory,

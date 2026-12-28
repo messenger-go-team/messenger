@@ -11,6 +11,9 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
+
+from backup_job import JobPaths
+from source_delivery import archive_limits
 from unittest.mock import MagicMock, patch
 
 from capture_coordinator import (
@@ -26,12 +29,15 @@ from runtime_capture import (
     CaptureOutcome, CaptureRuntimeError, Docker, DockerReadUnavailable, DUMP_SCRIPT, INVENTORY, LAB_HANG_SCRIPT, NS,
     PG_CLEAR_GATE_WITNESSES, PG_CREATE_GATE, PG_REVOKE_GATE, PG_VERIFY_REVOKED, PG_VERIFY_SETTLED,
     PG_TIMEOUT_PROBE, PG_TIMEOUT_RECEIPT,
-    CAPTURE_MIN_INODES, JOURNAL_MIN_INODES, SETTLED, clear_recovered_stage, prune_recovered_stages,
-    start_missing, take_snapshot, verify_capture_space,
+    CAPTURE_MIN_INODES, JOURNAL_MIN_BYTES, JOURNAL_MIN_INODES, JOB_METADATA_MIN_BYTES,
+    JOB_STATE_MIN_INODES, JOB_STAGE_MIN_INODES, FRESHNESS_MIN_INODES, OUTBOX_MIN_INODES,
+    SETTLED, clear_recovered_stage, filesystem_space, prune_recovered_stages, start_missing,
+    take_snapshot, verify_capture_space,
 )
 
 
 IDENTIFIER = "20261221T140000Z-0123456789abcdef"
+CAPTURE_UUID = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 BOOT = "12345678-0000-0000-0000-123456789abc"
 APP = "b" * 40
 IMAGE = "sha256:" + "f" * 64
@@ -177,15 +183,17 @@ class TestStandaloneCapture(unittest.TestCase):
         self.wh = Lifecycle()
         self.expected_schemas = {"auth": 3, "history": 12}
 
-    def capture(self, peer=None, metadata=None, deadline_notice=lambda: None):
+    def capture(self, peer=None, metadata=None, deadline_notice=lambda: None, *,
+                min_free=1, job_paths=None, attempts_dir=None):
         with patch("runtime_capture.subprocess.run", return_value=subprocess.CompletedProcess(
             [], 0, stdout=b"pg_restore (PostgreSQL) 18.7\n",
         )):
             return take_snapshot(
                 self.wh, self.plan, metadata or (lambda _rows, _deadline: ({"app_sha": APP}, self.expected_schemas)),
                 {name: IMAGE for name in INVENTORY},
-                min_free=1, grace=1, peer=peer, preflight_release=lambda: True,
+                min_free=min_free, grace=1, peer=peer, preflight_release=lambda: True,
                 deadline_notice=deadline_notice, restore_tool=Path("/bin/false"),
+                job_paths=job_paths, attempts_dir=attempts_dir,
             )
 
     def local_timeout_driver(self, *, exec_target=True):
@@ -251,12 +259,12 @@ class TestStandaloneCapture(unittest.TestCase):
         self.assertEqual((bounded.returncode, bounded.stderr), (79, SETTLED))
 
     def test_journal_inode_floor_before_stop_even_with_room_for_capture(self):
-        def stats(path):
-            return SimpleNamespace(f_bavail=100_000, f_frsize=4096,
-                                   f_favail=JOURNAL_MIN_INODES - 1 if path == self.state else 10_000)
+        def stats(path, *, protected_uuid=None):
+            return 1, SimpleNamespace(f_bavail=100_000, f_frsize=4096,
+                                      f_favail=JOURNAL_MIN_INODES - 1 if path == self.state else 10_000)
 
-        with (patch("runtime_capture.os.statvfs", side_effect=stats),
-              self.assertRaisesRegex(CaptureRuntimeError, "recovery journal free-space")):
+        with (patch("runtime_capture.filesystem_space", side_effect=stats),
+              self.assertRaisesRegex(CaptureRuntimeError, "free-space check failed.*recovery journal")):
             self.capture()
         self.assertNotIn("stop", self.wh.events)
         self.assertNotIn("open-pg-gate", self.wh.events)
@@ -264,22 +272,96 @@ class TestStandaloneCapture(unittest.TestCase):
 
     def test_capacity_boundary_accounts_for_distinct_and_shared_filesystems(self):
         available = {self.snap: CAPTURE_MIN_INODES, self.state: JOURNAL_MIN_INODES}
+        devices = {self.snap: 1, self.state: 2}
 
-        def stats(path):
-            return SimpleNamespace(f_bavail=100_000, f_frsize=4096, f_favail=available[path])
+        def stats(path, *, protected_uuid=None):
+            return devices[path], SimpleNamespace(f_bavail=100_000, f_frsize=4096, f_favail=available[path])
 
-        with patch("runtime_capture.os.statvfs", side_effect=stats):
-            with patch("runtime_capture.os.stat", side_effect=lambda path: SimpleNamespace(st_dev=int(path == self.snap))):
+        with patch("runtime_capture.filesystem_space", side_effect=stats):
+            verify_capture_space(self.snap, self.state, 1, 16_384)
+            available[self.state] -= 1
+            with self.assertRaisesRegex(CaptureRuntimeError, "free-space check failed.*recovery journal"):
                 verify_capture_space(self.snap, self.state, 1, 16_384)
-                available[self.state] -= 1
-                with self.assertRaisesRegex(CaptureRuntimeError, "recovery journal free-space"):
-                    verify_capture_space(self.snap, self.state, 1, 16_384)
-                available[self.state] += 1
-            with patch("runtime_capture.os.stat", return_value=SimpleNamespace(st_dev=1)):
-                with self.assertRaisesRegex(CaptureRuntimeError, "capture free-space"):
-                    verify_capture_space(self.snap, self.state, 1, 16_384)
-                available[self.snap] += JOURNAL_MIN_INODES
+            available[self.state] += 1
+            devices[self.state] = 1
+            with self.assertRaisesRegex(CaptureRuntimeError, "free-space check failed.*capture"):
                 verify_capture_space(self.snap, self.state, 1, 16_384)
+            available[self.snap] += JOURNAL_MIN_INODES
+            available[self.state] += CAPTURE_MIN_INODES
+            verify_capture_space(self.snap, self.state, 1, 16_384)
+
+    def test_separate_protected_captures_does_not_hide_unusable_outbox_before_stop(self):
+        # Current captures mount has room, but the normal source disk cannot
+        # hold a bounded new ciphertext. No STOP/journal mutation is needed.
+        paths = JobPaths(self.root / "job", self.root / "packaging", self.root / "outbox")
+        attempts = self.root / "freshness"
+        for path in (*vars(paths).values(), attempts):
+            path.mkdir(mode=0o700)
+        mb = 1024 * 1024
+        self.wh.max_capture_bytes = 16 * mb
+
+        def stats(path, *, protected_uuid=None):
+            capture = path == self.snap
+            return int(capture), SimpleNamespace(f_bavail=(256 if capture else 3) * mb,
+                                                 f_frsize=1, f_favail=100_000)
+
+        with (patch("runtime_capture.filesystem_space", side_effect=stats),
+              self.assertRaisesRegex(CaptureRuntimeError, "free-space check failed.*outbox")):
+            self.capture(min_free=64 * mb, job_paths=paths, attempts_dir=attempts)
+        self.assertNotIn("stop", self.wh.events)
+        self.assertNotIn("open-pg-gate", self.wh.events)
+        self.assertFalse(self.plan.staging_dir.exists())
+        self.assertEqual(list(self.state.iterdir()), [])
+
+    def test_source_capacity_aggregates_real_output_limits_and_reserve_once_per_device(self):
+        cap, reserve = 16 * 1024 * 1024, 64 * 1024 * 1024
+        _, cipher = archive_limits(cap)
+        paths = JobPaths(self.root / "job", self.root / "packaging", self.root / "outbox")
+        attempts = self.root / "freshness"
+        # Contributions include the two raw capture files and one new .tar.age
+        # inode regardless of hard-link publication, not a second plaintext tar.
+        all_paths = (self.snap, self.state, paths.outbox, paths.staging, paths.state, attempts)
+        bytes_required = (2 * cap, JOURNAL_MIN_BYTES, cipher, JOB_METADATA_MIN_BYTES,
+                          JOB_METADATA_MIN_BYTES, JOB_METADATA_MIN_BYTES)
+        inodes_required = (CAPTURE_MIN_INODES, JOURNAL_MIN_INODES, OUTBOX_MIN_INODES,
+                           JOB_STAGE_MIN_INODES, JOB_STATE_MIN_INODES, FRESHNESS_MIN_INODES)
+
+        for layout in ((0, 0, 0, 0, 0, 0), (1, 0, 0, 0, 0, 0),
+                       (0, 1, 2, 0, 1, 1), (0, 1, 2, 3, 4, 5)):
+            with self.subTest(layout=layout):
+                devices = dict(zip(all_paths, layout))
+                available = {
+                    device: [reserve + sum(need for d, need in zip(layout, bytes_required) if d == device),
+                             sum(need for d, need in zip(layout, inodes_required) if d == device)]
+                    for device in set(layout)
+                }
+
+                def stats(path, *, protected_uuid=None):
+                    device = devices[path]
+                    size, inodes = available[device]
+                    return device, SimpleNamespace(f_bavail=size, f_frsize=1, f_favail=inodes)
+
+                def verify():
+                    verify_capture_space(self.snap, self.state, reserve, cap,
+                                         job_paths=paths, attempts_dir=attempts)
+
+                with patch("runtime_capture.filesystem_space", side_effect=stats):
+                    verify()  # exact capacity and inode requirements; any duplicate reserve fails here
+                    for device in available:
+                        for index in (0, 1):
+                            available[device][index] -= 1
+                            with self.assertRaisesRegex(CaptureRuntimeError, "free-space check failed"):
+                                verify()
+                            available[device][index] += 1
+
+    def test_measures_the_private_open_directory_not_an_assumed_parent_device(self):
+        device, space = filesystem_space(self.snap)
+        self.assertEqual(device, self.snap.stat().st_dev)
+        self.assertEqual(space.f_frsize, os.statvfs(self.snap).f_frsize)
+        symlink = self.root / "aliased"
+        symlink.symlink_to(self.snap, target_is_directory=True)
+        with self.assertRaises(OSError):
+            filesystem_space(symlink)
 
     def test_failed_preallocation_never_sends_stop_and_releases_new_slots(self):
         actual = os.posix_fallocate
@@ -1716,6 +1798,149 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                     self.assertEqual([row["via"] for row in late_audit["targets"]], ["event"] + ["http"] * 3)
         with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
             reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+
+    def test_confirmed_four_stops_recover_after_1_25_second_docker_read_outage(self):
+        import queue
+
+        from test_docker_stop_authority import Client, Engine, EXEC_ID
+
+        # Drive the normal all-stops-settled path, not overlapping late waves.
+        # The Engine fixture speaks HTTP over a private Unix socket, and
+        # start/inspect both launch a CLI subprocess. The CLI stand-in makes
+        # the ordinary errors/receipts deterministic without a shared Docker.
+        fixture = self.wh
+        targets = {row.id: row for name in ("auth", "history", "chat") for row in fixture.rows[name]}
+        endpoint = self.root / "engine.sock"
+        stops, starts, unavailable = [], [], []
+        outage = []
+        guard = threading.Lock()
+        ingress = fixture.rows["ingress"][0].id
+        state = self.state
+        project = self.plan.project
+
+        class Outage(Engine):
+            def do_POST(self):
+                if self.path.endswith("/exec"):
+                    data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    self.event(ingress, "exec_create: " + " ".join(data["Cmd"]), {"execID": EXEC_ID})
+                    return self.reply(201, {"Id": EXEC_ID})
+                exact = self.path.split("/")[3]
+                assert exact in targets
+                with guard:
+                    if self.path.endswith("/stop?t=1"):
+                        assert exact not in fixture.stopped
+                        fixture.stopped.add(exact)
+                        stops.append(exact)
+                    else:
+                        assert self.path.endswith("/start") and outage and time.monotonic() >= outage[0]
+                        evidence = Evidence(state, IDENTIFIER)
+                        assert evidence.stop_state(exact) == "settled" and evidence.start_state(exact) == "unknown"
+                        fixture.stopped.remove(exact)
+                        starts.append(exact)
+                return self.reply(204)
+
+            def do_GET(self):
+                if not self.path.endswith("/json"):
+                    return super().do_GET()
+                exact = self.path.split("/")[3]
+                with guard:
+                    if len(stops) == len(targets) and not outage:
+                        # Inject only after all four HTTP 204 receipts have
+                        # durably settled, at the first recovery inspect.
+                        # Scheduling/fsync latency cannot consume the fault.
+                        evidence = Evidence(state, IDENTIFIER)
+                        for target in targets:
+                            assert evidence.get("stopped-" + target) == {
+                                "id": target, "via": "http", "status": 204}
+                            assert evidence.start_state(target) == "unsent"
+                        outage.append(time.monotonic() + 1.25)
+                    # Hold at least 1.25 s and fail at least two observed
+                    # reads even if the host deschedules a retry that long.
+                    if outage and (time.monotonic() < outage[0] or len(unavailable) < 2):
+                        unavailable.append(exact)
+                        return self.reply(503)
+                    status = "exited" if exact in fixture.stopped else "running"
+                return self.reply(200, [exact, project, targets[exact].service, IMAGE, status, None])
+
+        cli = self.root / "fixture-docker"
+        cli.write_text("""#!/usr/bin/python3
+import http.client, json, socket, sys
+assert sys.argv[1] == "--host" and sys.argv[2].startswith("unix://")
+inspect = sys.argv[3:5] == ["container", "inspect"]
+ids = sys.argv[7:] if inspect else sys.argv[4:]
+assert (inspect or sys.argv[3] == "start") and ids
+for target in ids:
+    assert len(target) == 64
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        sock.connect(sys.argv[2][7:])
+        conn = http.client.HTTPConnection("localhost")
+        conn.sock = sock
+        conn.request("GET" if inspect else "POST",
+                     "/v1.44/containers/" + target + ("/json" if inspect else "/start"), body=b"")
+        with conn.getresponse() as response:
+            raw = response.read()
+            if response.status != (200 if inspect else 204):
+                sys.exit(1)
+            if inspect:
+                print(" ".join(json.dumps(value) for value in json.loads(raw)))
+""")
+        cli.chmod(0o700)
+        restore_tool = self.root / "pg_restore"
+        restore_tool.write_text("#!/bin/sh\necho 'pg_restore (PostgreSQL) 18.7'\n")
+        restore_tool.chmod(0o700)
+
+        # The generic Engine fixture has a 5 s idle event timeout. A
+        # deliberately slow inspect or durable receipt can exceed it; keep
+        # Events live for this plan's preflight + recovery and close explicitly.
+        event_budget = self.plan.budget_ns / NS + 65  # 30s preflight, 30s emergency, 5s fixture slack
+
+        class LiveEvents(queue.Queue):
+            def get(self, block=True, timeout=None):
+                return super().get(block, timeout=event_budget if timeout is not None else None)
+
+        with Client(str(endpoint), Outage) as engine:
+            engine.chunked_events = True
+            engine.channel = LiveEvents()
+            server = threading.Thread(target=engine.serve_forever, kwargs={"poll_interval": .01}, daemon=True)
+            server.start()
+            docker = Docker(cli, endpoint, project, self.plan.database, "unused", "unused", "172.20.0.0/24", 32)
+            delayed = []
+
+            def inspect(ids, deadline):
+                if not delayed and fixture.stopped == set(targets):
+                    delayed.append(True)
+                    # Reproduce legal host latency greater than the outage.
+                    # The next GET must still see the injected failure.
+                    time.sleep(1.45)
+                return docker.inspect(ids, deadline)
+
+            fixture.arm_stops, fixture.start, fixture.inspect = docker.arm_stops, docker.start, inspect
+            try:
+                # The first failed read refuses the point; recovery-only
+                # repeats exact read until it is safe to start all four.
+                with self.assertRaisesRegex(DockerReadUnavailable, "pinned Docker read"):
+                    take_snapshot(
+                        fixture, self.plan, lambda _rows, _deadline: ({"app_sha": APP}, self.expected_schemas),
+                        {name: IMAGE for name in INVENTORY},
+                        min_free=1, grace=1, peer=None, preflight_release=lambda: True,
+                        deadline_notice=lambda: None, restore_tool=restore_tool,
+                    )
+            finally:
+                engine.channel.put(None)
+                engine.shutdown()
+                server.join(1)
+        self.assertEqual(delayed, [True])
+        self.assertGreaterEqual(len(unavailable), 2)
+        self.assertCountEqual(stops, targets.keys())
+        self.assertCountEqual(starts, targets.keys())
+        self.assertFalse(fixture.stopped)
+        evidence = Evidence(self.state, IDENTIFIER)
+        self.assertTrue(all(evidence.start_state(target) == evidence.stop_state(target) == "settled"
+                            for target in targets))
+        self.assertNotIn("capture", fixture.events)
+        self.assertEqual(self.phase(), "watchdog_restored")
+        self.assertEqual(fixture.events.count("all-four-ready"), 2)
+        self.assertFalse(self.plan.staging_dir.exists())
 
     def test_completed_lost_stop_transport_returns_safe_peers_while_events_live(self):
         self.assert_live_event_recovery_after_nonclean_stop(late_event=True, terminal_error=False)
@@ -3615,6 +3840,138 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             self.capture()
         self.assertEqual("capturing", self.phase())
         self.assertNotIn("start", self.wh.events)
+
+    def assert_terminal_stage_mount_guard(self, *, protected, configure_storage=lambda _job: None):
+        from backup_runtime import handle, read_packet, send_packet
+        from unittest.mock import Mock
+
+        # Create a genuine terminal capture record using the normal owner
+        # and place two synthetic old plaintext files at its stage.
+        self.capture()
+        old_stage = self.plan.staging_dir
+        payloads = {"postgres.dump": b"synthetic old DB", "attachments.tar.gz": b"synthetic old attachments"}
+        for name, payload in payloads.items():
+            path = old_stage / name
+            path.write_bytes(payload)
+            path.chmod(0o600)
+        old_state = {path.name: path.read_bytes() for path in self.state.iterdir() if path.is_file()}
+        identifier = "20261221T140001Z-fedcba9876543210"
+        self.plan = replace(self.plan, backup_id=identifier, staging_dir=self.snap / identifier)
+        self.wh = Lifecycle()
+        job = JobPaths(self.root / "job", self.root / "packaging", self.root / "outbox")
+        attempts = self.root / "freshness"
+        for path in (*vars(job).values(), attempts):
+            path.mkdir(mode=0o700)
+        restore = self.root / "pg_restore-version"
+        restore.write_text("#!/bin/sh\nprintf '%s\\n' 'pg_restore (PostgreSQL) 18.7'\n")
+        restore.chmod(0o700)
+        source = SimpleNamespace(
+            lab=False, docker=self.wh, plan=lambda _id: self.plan, restore_tool=restore,
+            local_metadata=lambda *_: ({"app_sha": APP}, self.expected_schemas),
+            verify_release=Mock(return_value=True), mirror_attempt=Mock(),
+            cfg={"images": {name: IMAGE for name in INVENTORY},
+                 "reserve_free_bytes": 1, "stop_grace_seconds": 1, "capture_luks_uuid": CAPTURE_UUID},
+            paths=SimpleNamespace(captures=self.snap, job=job, attempts=attempts),
+            release={"id": "test-stage", "manifest_sha256": "a" * 64},
+        )
+        configure_storage(job)
+        client, owner = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        with client, owner:
+            send_packet(client, {"version": 1, "operation": "capture", "fault": None,
+                                 "started_at": "2026-12-21T14:00:00Z"})
+            result = handle(owner, source)
+            response = read_packet(client)
+        if protected:
+            self.assertTrue(result, response)
+            self.assertTrue(response["ok"])
+            self.assertFalse(old_stage.exists())
+            source.verify_release.assert_called_once_with("test-stage", "a" * 64)
+            source.mirror_attempt.assert_not_called()
+            self.assertEqual(self.wh.events.count("stop"), 1)
+            self.assertEqual(self.wh.start_calls, [set(self.wh.original)])
+            self.assertEqual(len(self.wh.original), 4)
+            self.assertEqual(self.wh.events.count("all-four-ready"), 2)
+            self.assertEqual(self.phase(), "confirmed")
+        else:
+            self.assertFalse(result, response)
+            self.assertEqual(response, {"ok": False})
+            self.assertEqual(self.wh.events, [])
+            self.assertFalse(self.plan.staging_dir.exists())
+            source.mirror_attempt.assert_called_once()
+            source.verify_release.assert_not_called()
+            self.assertEqual({path.name: path.read_bytes() for path in old_stage.iterdir()}, payloads)
+            self.assertTrue(all(path.stat().st_mode & 0o777 == 0o600 for path in old_stage.iterdir()))
+            self.assertEqual({path.name: path.read_bytes() for path in self.state.iterdir() if path.is_file()},
+                             old_state)
+
+    def test_missing_protected_mount_preserves_terminal_stage_before_any_prune(self):
+        # Linux tmpfs is not a LUKS2 dm-crypt device, regardless of the
+        # device backing the test runner's ordinary temporary directory.
+        root = tempfile.TemporaryDirectory(dir="/dev/shm")
+        self.addCleanup(root.cleanup)
+        self.snap = Path(root.name)
+        self.plan = replace(self.plan, staging_dir=self.snap / IDENTIFIER)
+        self.assert_terminal_stage_mount_guard(protected=False)
+
+    def fixture_luks_device(self, value):
+        devices = self.root / "device-fixture"
+        device = self.snap.stat().st_dev
+        uuid = devices / f"{os.major(device)}:{os.minor(device)}" / "dm" / "uuid"
+        uuid.parent.mkdir(parents=True)
+        uuid.write_text("CRYPT-LUKS2-" + value.replace("-", "") + "-synthetic-stage\n")
+        return patch("capture_staging.BLOCK_DEVICES", devices)
+
+    def test_unapproved_luks_volume_preserves_terminal_stage_before_any_prune(self):
+        with self.fixture_luks_device("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"):
+            self.assert_terminal_stage_mount_guard(protected=False)
+
+    def test_protected_mount_allows_terminal_stage_prune_under_maintenance_lock(self):
+        from capture_staging import require_protected_storage
+
+        # Only the device identity is simulated. The actual handle, lock,
+        # socket and filesystem cleanup are all exercised by the fixture.
+        def verify(directory, expected_uuid):
+            with self.assertRaisesRegex(CaptureError, "conflicts"):
+                with shared_lock(self.plan.shared_lock):
+                    self.fail("another maintenance owner entered")
+            require_protected_storage(directory, expected_uuid)
+
+        with (self.fixture_luks_device(CAPTURE_UUID),
+              patch("runtime_capture.require_protected_storage", side_effect=verify) as guard):
+            self.assert_terminal_stage_mount_guard(protected=True)
+            self.assertEqual(guard.call_count, 2)
+
+    def test_readonly_same_device_outbox_refuses_before_cleanup_and_stop(self):
+        real_statvfs = os.fstatvfs
+
+        def configure(job):
+            self.assertEqual(job.outbox.stat().st_dev, self.state.stat().st_dev)
+            outbox = job.outbox.stat().st_ino
+
+            def statvfs(fd):
+                stats = real_statvfs(fd)
+                if os.fstat(fd).st_ino == outbox:
+                    fields = list(stats)
+                    fields[8] |= os.ST_RDONLY
+                    return os.statvfs_result(fields)
+                return stats
+
+            mocked = patch("runtime_capture.os.fstatvfs", side_effect=statvfs)
+            mocked.start()
+            self.addCleanup(mocked.stop)
+
+        with self.fixture_luks_device(CAPTURE_UUID):
+            self.assert_terminal_stage_mount_guard(protected=False, configure_storage=configure)
+
+    @unittest.skipIf(os.geteuid() == 0, "source requires a dedicated non-root user")
+    def test_nonwritable_outbox_refuses_before_cleanup_and_stop(self):
+        def configure(job):
+            job.outbox.chmod(0o500)
+            self.addCleanup(job.outbox.chmod, 0o700)
+            self.assertFalse(os.access(job.outbox, os.W_OK))
+
+        with self.fixture_luks_device(CAPTURE_UUID):
+            self.assert_terminal_stage_mount_guard(protected=False, configure_storage=configure)
 
     def test_empty_orphan_stage_does_not_block_next_backup(self):
         self.plan.staging_dir.mkdir(mode=0o700)

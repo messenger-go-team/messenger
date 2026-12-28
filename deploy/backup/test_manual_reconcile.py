@@ -1716,6 +1716,8 @@ class TestManualReconcile(unittest.TestCase):
             "backup_runtime.py", "capture_coordinator.py", "runtime_capture.py",
             "docker_stop_authority.py", "postgres_reader.py", "archive_reader.py",
             "manual_reconcile.py", "recovery_evidence.py",
+            "active_config.py", "backup_job.py", "capture_staging.py",
+            "source_bundle.py", "source_delivery.py",
         }
         runbook = Path(__file__).with_name("operations.md").read_text(encoding="utf-8")
         _, heading, rule = runbook.partition("- **Обновление и ручное восстановление.**")
@@ -1870,6 +1872,7 @@ else:
 ''', encoding="utf-8")
         binary.chmod(0o700)
         cfg = json.loads(fixture.read_text())
+        cfg.pop("capture_luks_uuid")  # production-only storage pin
         cfg.update({
             "uid": os.geteuid(), "machine_id": Path("/etc/machine-id").read_text().strip(),
             "runtime_dir": str(root), "capture_socket": str(root / "capture.sock"),
