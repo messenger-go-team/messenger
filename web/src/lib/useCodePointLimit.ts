@@ -70,11 +70,17 @@ export function useCodePointLimit(
       if (!input) return
       // Drop focuses the field and moves the caret before beforeinput.
       let selectionBeforeDrop: ReturnType<typeof selection> | null = null
+      let movedSelection: { start: number; end: number } | null = null
       const rememberDropSelection = () => {
         selectionBeforeDrop = selection(input, false)
       }
+      const rememberSelfDrag = () => {
+        const range = selection(input, false)
+        movedSelection = { start: range.start, end: range.end }
+      }
       const forgetDropSelection = () => {
         selectionBeforeDrop = null
+        movedSelection = null
       }
       const beforeInput = (event: InputEvent) => {
         if (before.current?.composing || event.isComposing) return
@@ -117,12 +123,11 @@ export function useCodePointLimit(
       const drop = (event: DragEvent) => {
         const text = event.dataTransfer?.getData('text/plain')
         if (!text) return
-        const range = selectionBeforeDrop ?? selection(input, false)
-        const next =
-          input.value.slice(0, range.start) +
-          singleLineInsertion(text) +
-          input.value.slice(range.end)
-        if (next.length <= max) return
+        // Chromium inserts a drop at the pointer and does not replace the
+        // target's old selection. A same-field move deletes that range first,
+        // so the length stays the same and the limit still allows the move.
+        const moving = movedSelection !== null && movedSelection.end > movedSelection.start
+        const next = moving ? input.value : input.value + singleLineInsertion(text)
         // Cancel the drop itself. Preventing only beforeinput still lets a move
         // delete the selected text in the source field.
         if (limitTextEdit(input.value, next, max) === null) event.preventDefault()
@@ -141,6 +146,7 @@ export function useCodePointLimit(
       input.addEventListener('beforeinput', beforeInput)
       input.addEventListener('compositionupdate', capComposition)
       input.addEventListener('dragenter', rememberDropSelection)
+      input.addEventListener('dragstart', rememberSelfDrag)
       input.addEventListener('drop', drop)
       // External drags fire dragend on the source, not on this field.
       document.addEventListener('dragend', forgetDropSelection)
@@ -148,6 +154,7 @@ export function useCodePointLimit(
         input.removeEventListener('beforeinput', beforeInput)
         input.removeEventListener('compositionupdate', capComposition)
         input.removeEventListener('dragenter', rememberDropSelection)
+        input.removeEventListener('dragstart', rememberSelfDrag)
         input.removeEventListener('drop', drop)
         document.removeEventListener('dragend', forgetDropSelection)
         before.current = null

@@ -43,7 +43,7 @@ async function drop(field: Locator, text: string) {
   await page.evaluate(() => document.getElementById('qa-drop-src')?.remove())
 }
 
-async function dragSelectedText(source: Locator, target: Locator) {
+async function dragSelectedText(source: Locator, target: Locator, targetX = 40) {
   const page = source.page()
   const from = await source.boundingBox()
   const to = await target.boundingBox()
@@ -51,8 +51,25 @@ async function dragSelectedText(source: Locator, target: Locator) {
   await page.mouse.move(from.x + 16, from.y + from.height / 2)
   await page.mouse.down()
   await page.waitForTimeout(300)
-  await page.mouse.move(to.x + 40, to.y + to.height / 2, { steps: 15 })
+  await page.mouse.move(to.x + targetX, to.y + to.height / 2, { steps: 15 })
   await page.mouse.up()
+}
+
+async function watchDrop(field: Locator) {
+  await field.evaluate((input: HTMLInputElement) => {
+    input.dataset.qaDrop = '0'
+    input.addEventListener(
+      'drop',
+      () => {
+        input.dataset.qaDrop = '1'
+      },
+      { once: true },
+    )
+  })
+}
+
+async function expectNativeDrop(field: Locator) {
+  await expect(field).toHaveAttribute('data-qa-drop', '1')
 }
 
 async function cancelDragOver(field: Locator) {
@@ -214,18 +231,81 @@ for (const target of ['message', 'photo caption']) {
         }, sourceText)
         source = page.locator('#qa-drag-source')
       }
-      await source.fill(sourceText)
-      await source.click()
-      await source.evaluate((input: HTMLInputElement) => input.setSelectionRange(0, 5))
-      await placeCaret(field)
-      await dragSelectedText(source, field)
-      await expect(field).toHaveValue(full)
-      await expect(source).toHaveValue(sourceText)
+
+      // Prepare the target before selecting the source. Focusing the target later
+      // can cancel the native drag, and the checks then pass even without a drop.
+      for (const targetSelection of [null, [10, 15]] as const) {
+        await placeCaret(field)
+        if (targetSelection) {
+          await field.evaluate((input: HTMLInputElement, range) => {
+            input.setSelectionRange(range[0], range[1])
+          }, targetSelection)
+        }
+        await source.fill(sourceText)
+        await source.click()
+        await source.evaluate((input: HTMLInputElement) => input.setSelectionRange(0, 5))
+        await watchDrop(field)
+        await dragSelectedText(source, field)
+        await expectNativeDrop(field)
+        await expect(field).toHaveValue(full)
+        await expect(source).toHaveValue(sourceText)
+      }
+
       if (target === 'message') {
         await page.getByTestId('chat-search-panel').getByRole('button', { name: 'Закрыть поиск' }).click()
       } else {
         await page.evaluate(() => document.getElementById('qa-drag-source')?.remove())
       }
+    })
+
+    await test.step('a fitting drop moves text from the source field', async () => {
+      const sourceText = 'hello world'
+      const roomy = 'x'.repeat(4090)
+      let source = page.getByRole('textbox', { name: 'Поиск по сообщениям', exact: true })
+      if (target === 'message') {
+        await chat.getByRole('button', { name: 'Поиск по сообщениям', exact: true }).click()
+      } else {
+        await page.evaluate((value) => {
+          document.getElementById('qa-drag-source')?.remove()
+          const input = document.createElement('input')
+          input.id = 'qa-drag-source'
+          input.value = value
+          input.style.cssText = 'position:fixed;top:8px;left:8px;z-index:9999;width:160px'
+          document.body.appendChild(input)
+        }, sourceText)
+        source = page.locator('#qa-drag-source')
+      }
+      await placeCaret(field, roomy, 0)
+      await source.fill(sourceText)
+      await source.click()
+      await source.evaluate((input: HTMLInputElement) => input.setSelectionRange(0, 5))
+      await watchDrop(field)
+      await dragSelectedText(source, field)
+      await expectNativeDrop(field)
+      // macOS Chromium also removes the following space; Linux keeps it.
+      await expect(source).toHaveValue(/^ ?world$/)
+      await expect(field).toHaveValue(/hello/)
+      expect([...(await field.inputValue())]).toHaveLength(4095)
+      if (target === 'message') {
+        await page.getByTestId('chat-search-panel').getByRole('button', { name: 'Закрыть поиск' }).click()
+      } else {
+        await page.evaluate(() => document.getElementById('qa-drag-source')?.remove())
+      }
+    })
+
+    await test.step('a same-field text move still lands when the field has room', async () => {
+      await field.fill('abcdefghij')
+      await field.evaluate((input: HTMLInputElement) => input.setSelectionRange(0, 3))
+      const box = await field.boundingBox()
+      if (!box) throw new Error('missing field box')
+      await watchDrop(field)
+      await page.mouse.move(box.x + 18, box.y + box.height / 2)
+      await page.mouse.down()
+      await page.waitForTimeout(300)
+      await page.mouse.move(box.x + box.width - 16, box.y + box.height / 2, { steps: 15 })
+      await page.mouse.up()
+      await expectNativeDrop(field)
+      await expect(field).toHaveValue('defghijabc')
     })
 
     await test.step('a rejected drop keeps the preceding edit undoable', async () => {
