@@ -1,0 +1,73 @@
+{
+  "utc": "2026-12-22T12:19:29.939Z",
+  "device": "OPPO CPH2801 / Android 16",
+  "client": "Tiding Staging APK/TWA 0.1.4",
+  "status": "PASS",
+  "start": {
+    "run": 51045711538,
+    "job": 157604979812,
+    "at": "2026-12-22T11:28:30Z",
+    "deploymentId": 8756504360,
+    "atChecked": "2026-12-22T12:19:34.008Z",
+    "sha": "9c1db66af1b7dab20e9191d81fe1f90ecc8fa496"
+  },
+  "withinTwa": true,
+  "switchFixture": {
+    "ownLaterCreated": 201,
+    "entryId": "13d2d734-64ad-4e29-bddb-b27d4022a414",
+    "dueAt": null
+  },
+  "before": {
+    "account": "B",
+    "chat": true,
+    "later": true,
+    "subscription": true,
+    "notices": 0
+  },
+  "logoutB": {
+    "at": "2026-12-22T12:19:40.472Z",
+    "status": 204
+  },
+  "afterLogout": {
+    "subscription": false,
+    "notices": 0,
+    "backendRegistrationsForB": 0
+  },
+  "afterSwitch": {
+    "account": "C",
+    "identityVerifiedAfterReload": true,
+    "oldChatInAPI": false,
+    "oldReminderInAPI": false,
+    "oldChatInUI": false,
+    "subscription": false,
+    "notices": 0
+  },
+  "control": {
+    "messageId": "97404f8d-f301-4bfb-98cd-51959dfdcfa8",
+    "seq": 14,
+    "ackAt": "2026-12-22T12:20:05.499Z",
+    "historyMatches": 1
+  },
+  "oldMessageIsolation": {
+    "elapsedMs": 12138,
+    "samples": 18,
+    "visibleNotices": 0
+  },
+  "logoutC": {
+    "at": "2026-12-22T12:20:20.248Z",
+    "status": 204
+  },
+  "laterCleanup": 204,
+  "final": {
+    "subscription": false,
+    "notices": 0
+  },
+  "end": {
+    "run": 51045711538,
+    "job": 157604979812,
+    "at": "2026-12-22T11:28:30Z",
+    "deploymentId": 8756504360,
+    "atChecked": "2026-12-22T12:20:24.996Z",
+    "sha": "9c1db66af1b7dab20e9191d81fe1f90ecc8fa496"
+  }
+}

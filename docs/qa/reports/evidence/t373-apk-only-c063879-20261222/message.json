@@ -1,0 +1,53 @@
+{
+  "utc": "2026-12-22T12:58:04.517Z",
+  "device": "OPPO CPH2801",
+  "client": "signed Tiding Staging APK/TWA 0.1.4",
+  "status": "PASS",
+  "start": {
+    "run": 51059965408,
+    "job": 157653548719,
+    "at": "2026-12-22T12:41:55Z",
+    "deploymentId": 8758283306,
+    "atChecked": "2026-12-22T12:58:06.791Z",
+    "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f"
+  },
+  "background": {
+    "stagingPages": 0,
+    "twaForeground": false,
+    "stagingPagesAtDelivery": 0
+  },
+  "wss": {
+    "at": "2026-12-22T12:58:09.768Z",
+    "status": 101,
+    "requestId": "ETOGIQXKPH5TAFJFEP4ABCQQAR",
+    "protocol": "messenger.v1"
+  },
+  "chatId": "40c2c337-337d-443f-9c84-462fbd846594",
+  "message": {
+    "messageId": "82e11a8b-8126-4333-b866-fb35518fe500",
+    "seq": 15,
+    "ackAt": "2026-12-22T12:58:11.080Z",
+    "bodySha": "fd0621774d9218876eb170fc39509847d34cceea8b2f173a9f2896ed58963233"
+  },
+  "historySame": 1,
+  "notification": {
+    "type": "message",
+    "title": true,
+    "generic": true,
+    "tag": "tiding:aed25912-9671-435b-b94d-5448b94b6585",
+    "count": 1,
+    "at": "2026-12-22T12:58:16.396Z",
+    "matchingNewNativeRecords": 1,
+    "nativePackages": [
+      "com.android.chrome"
+    ]
+  },
+  "end": {
+    "run": 51059965408,
+    "job": 157653548719,
+    "at": "2026-12-22T12:41:55Z",
+    "deploymentId": 8758283306,
+    "atChecked": "2026-12-22T12:58:20.139Z",
+    "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f"
+  }
+}

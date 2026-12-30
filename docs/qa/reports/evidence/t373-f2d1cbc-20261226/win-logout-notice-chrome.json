@@ -1,0 +1,73 @@
+{
+  "task": "T373",
+  "caseId": "WIN-C12",
+  "mode": "chrome",
+  "started": "2026-12-26T19:36:12.634Z",
+  "status": "PASS",
+  "scope": "active ServiceWorkerRegistration notification; not Windows notification center UI screenshot",
+  "release": "f2d1cbccb484ab9d6417b7d7fe6990e28445b6f6",
+  "releaseJob": 160765647769,
+  "stageBefore": {
+    "path": "/app/assets/index-BEIRbWId.js",
+    "status": 200,
+    "hash": "6ed7d6095b90399d941b2fae56333a75468d6a7d325f1d2e39a6f4f920f4520a"
+  },
+  "initial": {
+    "ready": true,
+    "count": 0,
+    "target": null,
+    "subscription": true,
+    "permission": "granted"
+  },
+  "message": {
+    "id": "4bdcb406-380d-4c68-91f5-2f1dd072a50e",
+    "ackAt": "2026-12-26T19:36:20.813Z",
+    "bodySha256": "28ad0b8eac3a9dde8b0431a72af8bc6966b7ed177d85ea045142218f13daeb87",
+    "historyMatches": 1
+  },
+  "minimizedNotice": {
+    "ready": true,
+    "count": 1,
+    "target": 1,
+    "subscription": true,
+    "permission": "granted",
+    "at": "2026-12-26T19:36:23.752Z",
+    "windowState": "minimized"
+  },
+  "beforeLogout": {
+    "ready": true,
+    "count": 1,
+    "target": 1,
+    "subscription": true,
+    "permission": "granted",
+    "at": "2026-12-26T19:36:23.769Z"
+  },
+  "beforeConfirm": {
+    "ready": true,
+    "count": 1,
+    "target": 1,
+    "subscription": true,
+    "permission": "granted",
+    "at": "2026-12-26T19:36:23.817Z"
+  },
+  "logout": {
+    "status": 204,
+    "at": "2026-12-26T19:36:23.894Z"
+  },
+  "afterLogout": {
+    "ready": true,
+    "count": 0,
+    "target": 0,
+    "subscription": false,
+    "permission": "granted",
+    "at": "2026-12-26T19:36:23.901Z"
+  },
+  "stageAfter": {
+    "path": "/app/assets/index-BEIRbWId.js",
+    "status": 200,
+    "hash": "6ed7d6095b90399d941b2fae56333a75468d6a7d325f1d2e39a6f4f920f4520a"
+  },
+  "cleanupSubscription": "204",
+  "isolatedPwaRemoved": true,
+  "ended": "2026-12-26T19:36:24.673Z"
+}

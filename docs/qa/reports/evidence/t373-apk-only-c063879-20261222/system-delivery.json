@@ -1,0 +1,18 @@
+[
+  {
+    "type": "message",
+    "tag": "tiding:aed25912-9671-435b-b94d-5448b94b6585",
+    "matchingSystemRecords": 1,
+    "nativePackages": [
+      "com.android.chrome"
+    ]
+  },
+  {
+    "type": "later",
+    "tag": "tiding:083ad225-d4d7-4eeb-81e2-d495b3c3cbf8",
+    "matchingSystemRecords": 1,
+    "nativePackages": [
+      "com.android.chrome"
+    ]
+  }
+]

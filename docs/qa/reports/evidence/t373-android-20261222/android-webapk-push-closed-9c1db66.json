@@ -1,0 +1,50 @@
+{
+  "utc": "2026-12-22T11:29:31.484Z",
+  "device": "OPPO CPH2801",
+  "client": "installed Chrome WebAPK",
+  "status": "PASS",
+  "start": {
+    "run": 51045711538,
+    "job": 157604979812,
+    "at": "2026-12-22T11:28:30Z",
+    "deploymentId": 8756504360,
+    "atChecked": "2026-12-22T11:29:34.077Z",
+    "sha": "9c1db66af1b7dab20e9191d81fe1f90ecc8fa496"
+  },
+  "background": {
+    "stagingPages": 0,
+    "webapkForeground": false,
+    "stagingPagesAtDelivery": 0
+  },
+  "wss": {
+    "at": "2026-12-22T11:29:36.581Z",
+    "status": 101,
+    "requestId": "6U6LXWA4L6BYKZD6NOQRCPQLHT",
+    "protocol": "messenger.v1"
+  },
+  "chatId": "40c2c337-337d-443f-9c84-462fbd846594",
+  "message": {
+    "messageId": "26aaffdb-2524-4b1f-9625-87152d02d25d",
+    "seq": 10,
+    "ackAt": "2026-12-22T11:29:38.029Z",
+    "bodySha": "d71d8607e25acdfb9ff926edd9c634d7c0ea84402c17640b06e0f9eccbeb24ef"
+  },
+  "historySame": 1,
+  "notification": {
+    "type": "message",
+    "title": true,
+    "generic": true,
+    "tag": "tiding:2ef2e6ac-39e0-44cc-8081-6ba80697c1f5",
+    "count": 1,
+    "at": "2026-12-22T11:29:41.375Z",
+    "matchingNewNativeRecords": 0
+  },
+  "end": {
+    "run": 51045711538,
+    "job": 157604979812,
+    "at": "2026-12-22T11:28:30Z",
+    "deploymentId": 8756504360,
+    "atChecked": "2026-12-22T11:29:43.435Z",
+    "sha": "9c1db66af1b7dab20e9191d81fe1f90ecc8fa496"
+  }
+}

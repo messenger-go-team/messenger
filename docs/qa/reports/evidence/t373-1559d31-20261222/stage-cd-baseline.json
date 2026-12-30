@@ -1,0 +1,62 @@
+{
+  "stageAssetsBefore": {
+    "utc": "2026-12-22T10:50:12.0784861Z",
+    "files": [
+      {
+        "path": "/app/",
+        "http": 200,
+        "sha256": "c3b322016b9f04cca1b8ee23fa8c120530c2ca8595f07fac8b55cb43c4779a63",
+        "matchesPrevious": true,
+        "mime": "text/html"
+      },
+      {
+        "path": "/app/sw.js",
+        "http": 200,
+        "sha256": "68ac4f7123378fb0a4cfed4b5de4a14a5a6b238ab6125a87480b07f16b8a5c49",
+        "matchesPrevious": true,
+        "mime": "application/javascript"
+      },
+      {
+        "path": "/app/manifest.webmanifest",
+        "http": 200,
+        "sha256": "8ba9be768ad55629cb72f0023b15889e2f883a3acf9713f3d211f69334a067ad",
+        "matchesPrevious": true,
+        "mime": "text/plain"
+      },
+      {
+        "path": "/app/assets/index-DDNiSj2X.js",
+        "http": 200,
+        "sha256": "4265627177cb36f717e629865a171a00b6b60d2e278fea1ac3fe1b4fa39de10f",
+        "matchesPrevious": true,
+        "mime": "application/javascript"
+      },
+      {
+        "path": "/app/assets/index-HahPu4Kn.css",
+        "http": 200,
+        "sha256": "f708a37e1410c5943ec26141c7955e7e83370fe90f5b1566b098d61b86dfba32",
+        "matchesPrevious": true,
+        "mime": "text/css"
+      }
+    ]
+  },
+  "readinessAtDeployment": [
+    "2026-12-22T10:43:22.2120743Z staging: messenger36-stage-history-1 /readyz OK (revision 1559d31561c260ac2f68f28afc2256d4bdc48664)",
+    "2026-12-22T10:43:23.8963587Z staging: messenger36-stage-auth-1 /readyz OK (revision 1559d31561c260ac2f68f28afc2256d4bdc48664)",
+    "2026-12-22T10:43:24.2123780Z staging: messenger36-stage-chat-1 /readyz OK (revision 1559d31561c260ac2f68f28afc2256d4bdc48664)",
+    "2026-12-22T10:43:24.4245735Z staging: messenger36-stage-chat-2 /readyz OK (revision 1559d31561c260ac2f68f28afc2256d4bdc48664)",
+    "2026-12-22T10:43:24.8488465Z staging: messenger36-stage-history-1 /readyz OK (revision 1559d31561c260ac2f68f28afc2256d4bdc48664)",
+    "2026-12-22T10:43:25.5180900Z staging: web SHA 1559d31561c260ac2f68f28afc2256d4bdc48664 passed HTTPS smoke (/app/, login, contacts, JS, CSS); artifact sha256:b6fc14810fa47bfc425f2de2a862c7f1b6d4fd7d757f4d505885570aab50525b"
+  ],
+  "frontendArtifact": 17537950646,
+  "frontendArtifactDigest": "sha256:b6fc14810fa47bfc425f2de2a862c7f1b6d4fd7d757f4d505885570aab50525b",
+  "workflows": {
+    "frontend": 51035104811,
+    "go": 51035104660,
+    "qaBundle": 51035104485,
+    "playwright": 51035104557,
+    "apiContract": 51035104617,
+    "cd": 51036957347
+  },
+  "apiContractFailure": "Audit dependencies: parse5, GHSA-wp8c-jm64-5g84",
+  "stagingSha": "1559d31561c260ac2f68f28afc2256d4bdc48664"
+}
