@@ -1,0 +1,17 @@
+{
+  "case": "WIN-C11",
+  "status": "PASS",
+  "observedAt": "2026-12-22T20:23:37.0344978+03:00",
+  "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f",
+  "deployment": 8758283306,
+  "environment": "Compik / Windows 11",
+  "browser": "Chrome",
+  "browserVersion": "159.0.8154.113",
+  "startMenuOperatorConfirmed": true,
+  "standaloneWithoutAddressBarOperatorConfirmed": true,
+  "chatListOperatorConfirmed": true,
+  "independentNativeWindowApp": "Chrome",
+  "independentNativeWindowTitleMatchesTiding": true,
+  "launcher": "chrome_proxy.exe",
+  "applicationProfile": "Default"
+}

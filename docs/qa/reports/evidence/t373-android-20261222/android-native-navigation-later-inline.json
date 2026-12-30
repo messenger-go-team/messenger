@@ -1,0 +1,39 @@
+{
+  "utc": "2026-12-22T11:43:36.229Z",
+  "device": "OPPO CPH2801",
+  "status": "PASS",
+  "actualTap": {
+    "utc": "2026-12-22T11:42:02.3253988Z",
+    "nativeRecordMatches": 1,
+    "matchingRowsBefore": 1,
+    "tap": "system notification",
+    "eventTag": "tiding:837684f4-ec89-4cd9-9a65-cb844e4f890c"
+  },
+  "expected": {
+    "chatId": "40c2c337-337d-443f-9c84-462fbd846594",
+    "messageId": "ce185cfe-3ba2-4bf9-9cd5-1d810c3a7314"
+  },
+  "start": {
+    "run": 51045711538,
+    "job": 157604979812,
+    "at": "2026-12-22T11:28:30Z",
+    "deploymentId": 8756504360,
+    "atChecked": "2026-12-22T11:43:39.095Z",
+    "sha": "9c1db66af1b7dab20e9191d81fe1f90ecc8fa496"
+  },
+  "activity": "Chrome WebAPK",
+  "result": {
+    "standalone": true,
+    "route": "/app/later",
+    "sourceRow": true,
+    "withinViewport": true
+  },
+  "end": {
+    "run": 51045711538,
+    "job": 157604979812,
+    "at": "2026-12-22T11:28:30Z",
+    "deploymentId": 8756504360,
+    "atChecked": "2026-12-22T11:43:42.108Z",
+    "sha": "9c1db66af1b7dab20e9191d81fe1f90ecc8fa496"
+  }
+}

@@ -1,0 +1,235 @@
+{
+  "schema": 1,
+  "environment": "Compik / Windows 11 / isolated Microsoft Edge PWA",
+  "browserVersion": "159.0.4402.78",
+  "stagingSha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f",
+  "launch": {
+    "status": "PASS",
+    "action": "operator selected Tiding in Windows Start",
+    "nativeWindowApp": "msedge.exe",
+    "appId": "staging.tidingm.ru-ED4CB9E4_66x6c2vrnzztj!App",
+    "observedAt": "2026-12-22T17:58:31.659Z",
+    "standalone": true,
+    "separateWindow": true,
+    "initialPath": "/app/",
+    "httpsStatus": 200
+  },
+  "receiver": {
+    "at": "2026-12-22T17:58:43.21Z",
+    "active": "activated",
+    "controlled": true,
+    "subscription": true,
+    "wssStatus": 101,
+    "enabled": true,
+    "registrations": 1,
+    "minimized": true
+  },
+  "initialAttempt": {
+    "fixture": {
+      "start": {
+        "run": 51059965408,
+        "job": 157653548719,
+        "at": "2026-12-22T12:41:55Z",
+        "deploymentId": 8758283306,
+        "atChecked": "2026-12-22T17:57:32.625Z",
+        "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f"
+      },
+      "utc": "2026-12-22T17:57:34.763Z",
+      "chatId": "6c75021c-a3aa-4966-b8a3-2334fe20f864",
+      "marker": "T373-E10-5A83EA",
+      "fixture": "previous T373 synthetic accounts A/C",
+      "message": {
+        "id": "1da3c274-04ec-4903-8965-c25712b1c433",
+        "seq": 11,
+        "bodySha256": "dd9a791b183e00ec6084b27faf7c5b01d6d85737aa1bd0c3be64758dce9f19f0",
+        "sentAt": "2026-12-22T17:58:58.495Z",
+        "ackAt": "2026-12-22T17:58:58.513Z",
+        "historyMatches": 1,
+        "wss": {
+          "at": "2026-12-22T17:58:58.194Z",
+          "status": 101,
+          "requestId": "KO766QEZCIHCGRHVOXWD63ZVM4",
+          "protocol": "messenger.v1"
+        }
+      },
+      "pushStage": {
+        "run": 51059965408,
+        "job": 157653548719,
+        "at": "2026-12-22T12:41:55Z",
+        "deploymentId": 8758283306,
+        "atChecked": "2026-12-22T17:59:05.58Z",
+        "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f"
+      },
+      "later": {
+        "entryId": "4ef43609-2d56-4c85-a678-60ac60196df0",
+        "messageId": "1da3c274-04ec-4903-8965-c25712b1c433",
+        "dueAt": "2026-12-22T18:01:12.002Z",
+        "saveStatus": 201,
+        "createdAt": "2026-12-22T18:00:29.447279Z",
+        "recoveredViaGet": true,
+        "getStatus": 200,
+        "entryStatus": "due",
+        "recordedAt": "2026-12-22T18:01:54.651Z"
+      },
+      "cleanup": {
+        "status": 204,
+        "at": "2026-12-22T18:05:14.617Z"
+      },
+      "laterRemoved": true,
+      "final": {
+        "run": 51059965408,
+        "job": 157653548719,
+        "at": "2026-12-22T12:41:55Z",
+        "deploymentId": 8758283306,
+        "atChecked": "2026-12-22T18:05:16.625Z",
+        "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f"
+      }
+    },
+    "workerNotification": {
+      "at": "2026-12-22T17:59:05.837Z",
+      "notice": {
+        "type": "message",
+        "title": "Tiding",
+        "body": "Новое сообщение"
+      },
+      "marker": "T373-E10-5A83EA",
+      "messageId": "1da3c274-04ec-4903-8965-c25712b1c433"
+    },
+    "operatorSawBanner": true,
+    "operatorFoundInWindowsNotificationCenter": false,
+    "windowsNotificationStore": {
+      "variant": "push",
+      "at": "2026-12-22T21:00:19.387639+03:00",
+      "edgeRegisteredApp": "staging.tidingm.ru-ED4CB9E4_66x6c2vrnzztj!App",
+      "rows": [],
+      "count": 0
+    }
+  },
+  "repeat": {
+    "status": "PASS",
+    "fixture": {
+      "start": {
+        "run": 51059965408,
+        "job": 157653548719,
+        "at": "2026-12-22T12:41:55Z",
+        "deploymentId": 8758283306,
+        "atChecked": "2026-12-22T18:03:00.022Z",
+        "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f"
+      },
+      "utc": "2026-12-22T18:03:00.362Z",
+      "chatId": "6c75021c-a3aa-4966-b8a3-2334fe20f864",
+      "marker": "T373-E10-42546F",
+      "fixture": "previous T373 synthetic accounts A/C",
+      "message": {
+        "id": "ea1bc043-7839-4dd1-97cc-a4bda100c87e",
+        "seq": 12,
+        "bodySha256": "89af3efcaee752385d28ea5175851484ccca111ecc768342b206116be5ca63bb",
+        "sentAt": "2026-12-22T18:03:46.329Z",
+        "ackAt": "2026-12-22T18:03:46.356Z",
+        "historyMatches": 1,
+        "wss": {
+          "at": "2026-12-22T18:03:46.064Z",
+          "status": 101,
+          "requestId": "AXKRPOPXOILZXT7QJODASGGHPX",
+          "protocol": "messenger.v1"
+        }
+      },
+      "pushStage": {
+        "run": 51059965408,
+        "job": 157653548719,
+        "at": "2026-12-22T12:41:55Z",
+        "deploymentId": 8758283306,
+        "atChecked": "2026-12-22T18:04:03.914Z",
+        "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f"
+      },
+      "later": {
+        "entryId": "4b8b662c-1228-45b8-97b9-7343eb273c95",
+        "messageId": "ea1bc043-7839-4dd1-97cc-a4bda100c87e",
+        "dueAt": "2026-12-22T18:04:43.26Z",
+        "saveStatus": 201,
+        "recordedAt": "2026-12-22T18:04:16.319Z"
+      },
+      "cleanup": {
+        "status": 204,
+        "at": "2026-12-22T18:05:19.771Z"
+      },
+      "laterRemoved": true,
+      "final": {
+        "run": 51059965408,
+        "job": 157653548719,
+        "at": "2026-12-22T12:41:55Z",
+        "deploymentId": 8758283306,
+        "atChecked": "2026-12-22T18:05:26.975Z",
+        "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f"
+      }
+    },
+    "pushActivation": "operator clicked the live notification banner",
+    "pushDestination": {
+      "at": "2026-12-22T18:03:52.285Z",
+      "observationStartedAt": "2026-12-22T18:03:32.206Z",
+      "path": "/app/chats/6c75021c-a3aa-4966-b8a3-2334fe20f864",
+      "standalone": true,
+      "visibleHistoryRow": true,
+      "messageId": "ea1bc043-7839-4dd1-97cc-a4bda100c87e",
+      "seq": 12,
+      "marker": "T373-E10-42546F"
+    },
+    "laterActivation": "operator clicked the live notification banner",
+    "laterWindowBeforeClick": {
+      "at": "2026-12-22T18:04:12.562Z",
+      "path": "/app/profile",
+      "windowState": "minimized"
+    },
+    "laterWorkerNotification": {
+      "at": "2026-12-22T18:04:47.965Z",
+      "initialWindowState": "minimized",
+      "notice": {
+        "type": "later",
+        "title": "Tiding",
+        "body": "Пора вернуться к сообщению"
+      },
+      "marker": "T373-E10-42546F",
+      "messageId": "ea1bc043-7839-4dd1-97cc-a4bda100c87e",
+      "dueAt": "2026-12-22T18:04:43.26Z"
+    },
+    "laterNotificationObservedSecondsAfterDue": 4.705,
+    "laterDestination": {
+      "at": "2026-12-22T18:04:51.771Z",
+      "observationStartedAt": "2026-12-22T18:04:20.105Z",
+      "path": "/app/later",
+      "standalone": true,
+      "visibleHistoryRow": true,
+      "messageId": "ea1bc043-7839-4dd1-97cc-a4bda100c87e",
+      "seq": 12,
+      "marker": "T373-E10-42546F"
+    },
+    "laterNativeAccessibility": {
+      "nativeWindowApp": "msedge.exe",
+      "embeddedChat": true,
+      "backlinkToReminders": true,
+      "exactMarkerInHistoryListItem": true
+    },
+    "receiverLogout": {
+      "at": "2026-12-22T18:06:02.981Z",
+      "logout": true
+    }
+  },
+  "revision": {
+    "before": {
+      "run": 51059965408,
+      "job": 157653548719,
+      "at": "2026-12-22T12:41:55Z",
+      "deploymentId": 8758283306,
+      "atChecked": "2026-12-22T17:57:05.144Z",
+      "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f"
+    },
+    "after": {
+      "run": 51059965408,
+      "job": 157653548719,
+      "at": "2026-12-22T12:41:55Z",
+      "deploymentId": 8758283306,
+      "atChecked": "2026-12-22T18:05:26.975Z",
+      "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f"
+    }
+  }
+}
