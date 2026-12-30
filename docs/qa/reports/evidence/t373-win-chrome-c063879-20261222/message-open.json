@@ -1,0 +1,13 @@
+{
+  "case": "WIN-C10",
+  "variant": "message",
+  "operatorConfirmedSystemClick": true,
+  "operatorConfirmedMarker": "T373-C10-FE916B",
+  "operatorConfirmedSeparateTidingWindow": true,
+  "observedAt": "2026-12-22T20:29:01.7828912+03:00",
+  "stagingChatRoute": "/app/chats/40c2c337-337d-443f-9c84-462fbd846594",
+  "independentRouteMatch": true,
+  "appControlsInNativeWindow": true,
+  "nativeWindowMatchesLaunch": true,
+  "messageId": "3a3cc673-be49-4899-bc37-017365576ce0"
+}

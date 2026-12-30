@@ -1,0 +1,21 @@
+{
+  "case": "WIN-C10",
+  "variant": "later",
+  "status": "PASS",
+  "observedAt": "2026-12-22T20:49:50.4939904+03:00",
+  "stagingSha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f",
+  "environment": "Compik / Windows 11 / installed Chrome PWA",
+  "browserVersion": "159.0.8154.113",
+  "nativeClickPerformedByOperator": true,
+  "preClickWindowsMatchingNotificationCount": 1,
+  "postClickWindowsMatchingNotificationCount": 0,
+  "sameChromePwaWindowAsPush": true,
+  "path": "/app/later",
+  "embeddedChatObserved": true,
+  "backToRemindersLinkObserved": true,
+  "messageMarker": "T373-C10-FE916B",
+  "markerInChatListItem": true,
+  "separateReminderToastAlsoVisible": true,
+  "messageId": "3a3cc673-be49-4899-bc37-017365576ce0",
+  "laterEntryId": "a279fa13-9f29-4df4-b9df-230f3439b461"
+}

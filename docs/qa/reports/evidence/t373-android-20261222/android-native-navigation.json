@@ -1,0 +1,33 @@
+{
+  "utc": "2026-12-22T11:33:13.899Z",
+  "device": "OPPO CPH2801",
+  "status": "BLOCKED",
+  "actualTap": {
+    "utc": "2026-12-22T11:32:49.0564271Z",
+    "nativeRecordMatches": 1,
+    "matchingRowsBefore": 2,
+    "tap": "system notification"
+  },
+  "expected": {
+    "chatId": "40c2c337-337d-443f-9c84-462fbd846594",
+    "messageId": "26aaffdb-2524-4b1f-9625-87152d02d25d"
+  },
+  "start": {
+    "run": 51045711538,
+    "job": 157604979812,
+    "at": "2026-12-22T11:28:30Z",
+    "deploymentId": 8756504360,
+    "atChecked": "2026-12-22T11:33:17.413Z",
+    "sha": "9c1db66af1b7dab20e9191d81fe1f90ecc8fa496"
+  },
+  "activity": "other",
+  "error": "native notification opened the intended chat",
+  "end": {
+    "run": 51045711538,
+    "job": 157604979812,
+    "at": "2026-12-22T11:28:30Z",
+    "deploymentId": 8756504360,
+    "atChecked": "2026-12-22T11:33:29.134Z",
+    "sha": "9c1db66af1b7dab20e9191d81fe1f90ecc8fa496"
+  }
+}

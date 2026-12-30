@@ -1,0 +1,49 @@
+{
+  "utc": "2026-12-22T13:04:59.227Z",
+  "device": "OPPO CPH2801 / Android 16",
+  "client": "Tiding Staging APK/TWA 0.1.4",
+  "status": "PASS",
+  "start": {
+    "run": 51059965408,
+    "job": 157653548719,
+    "at": "2026-12-22T12:41:55Z",
+    "deploymentId": 8758283306,
+    "atChecked": "2026-12-22T13:05:04.268Z",
+    "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f"
+  },
+  "identity": {
+    "standalone": true,
+    "twaReferrer": true
+  },
+  "chatId": "40c2c337-337d-443f-9c84-462fbd846594",
+  "message": {
+    "messageId": "82e11a8b-8126-4333-b866-fb35518fe500",
+    "seq": 15
+  },
+  "entryId": "66fae697-80e8-49f9-931c-6dfb268df819",
+  "dueAt": "2026-12-22T13:05:32.722Z",
+  "saveStatus": 201,
+  "closed": {
+    "at": "2026-12-22T13:05:06.451Z",
+    "stagingPages": 0,
+    "twaForeground": false,
+    "webapkForeground": false
+  },
+  "notification": {
+    "tag": "tiding:083ad225-d4d7-4eeb-81e2-d495b3c3cbf8",
+    "type": "later",
+    "generic": true,
+    "title": true,
+    "count": 1,
+    "at": "2026-12-22T13:05:36.933Z"
+  },
+  "openStagingPagesAtDelivery": 0,
+  "end": {
+    "run": 51059965408,
+    "job": 157653548719,
+    "at": "2026-12-22T12:41:55Z",
+    "deploymentId": 8758283306,
+    "atChecked": "2026-12-22T13:05:40.416Z",
+    "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f"
+  }
+}

@@ -1,0 +1,22 @@
+[
+  {
+    "type": "message",
+    "event": "notification_clicked",
+    "androidUser": 10,
+    "systemPackage": "com.android.chrome",
+    "tag": "tiding:aed25912-9671-435b-b94d-5448b94b6585",
+    "deviceTimestamp": "12-22 16:13:30.661",
+    "deviceTimezone": "+0300",
+    "verifiedRows": 1
+  },
+  {
+    "type": "later",
+    "event": "notification_clicked",
+    "androidUser": 10,
+    "systemPackage": "com.android.chrome",
+    "tag": "tiding:083ad225-d4d7-4eeb-81e2-d495b3c3cbf8",
+    "deviceTimestamp": "12-22 16:14:13.193",
+    "deviceTimezone": "+0300",
+    "verifiedRows": 1
+  }
+]

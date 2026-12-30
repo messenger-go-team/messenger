@@ -1,0 +1,453 @@
+{
+  "schema": 1,
+  "mode": "chrome",
+  "started": "2026-12-22T11:00:40.751Z",
+  "release": {
+    "run": 51036957347,
+    "job": 157575230591,
+    "at": "2026-12-22T10:43:27Z",
+    "deploymentId": 8755402762,
+    "atChecked": "2026-12-22T11:00:44.419Z",
+    "sha": "1559d31561c260ac2f68f28afc2256d4bdc48664"
+  },
+  "endRelease": {
+    "run": 51036957347,
+    "job": 157575230591,
+    "at": "2026-12-22T10:43:27Z",
+    "deploymentId": 8755402762,
+    "atChecked": "2026-12-22T11:02:52.986Z",
+    "sha": "1559d31561c260ac2f68f28afc2256d4bdc48664"
+  },
+  "cases": {
+    "install": {
+      "status": "PASS",
+      "result": {
+        "standalone": true,
+        "distinctWindow": true,
+        "method": "PWA.launch",
+        "isolatedProfile": true
+      },
+      "at": "2026-12-22T11:00:58.654Z"
+    },
+    "chat": {
+      "status": "PASS",
+      "result": {
+        "at": "2026-12-22T11:01:01.708Z",
+        "messageId": "cd58ff12-e8d3-4cff-ac3e-acd5809efd97",
+        "seq": 5,
+        "bodySha": "4b689edef0e5ddb7ea56a6a3f08f2fd667c69c36631e447f6f90dfa8c9d973f1",
+        "historyMatches": 1,
+        "https": 200,
+        "wssReceiver": [
+          {
+            "at": "2026-12-22T11:01:00.666Z",
+            "status": 101,
+            "requestId": "4GWUPLYVOQVRL2CRQQ2YUXUBNV",
+            "protocol": "messenger.v1"
+          }
+        ],
+        "wssSender": [
+          {
+            "at": "2026-12-22T11:00:48.262Z",
+            "status": 101,
+            "requestId": "QFBVD7LMBHBXTQOP55W2RUUAP7",
+            "protocol": "messenger.v1"
+          },
+          {
+            "at": "2026-12-22T11:00:50.553Z",
+            "status": 101,
+            "requestId": "JMMTRMLN6PXLZ6KDY4KGZRIWO5",
+            "protocol": "messenger.v1"
+          }
+        ]
+      },
+      "at": "2026-12-22T11:01:02.496Z"
+    },
+    "offline": {
+      "status": "PASS",
+      "result": {
+        "cacheCount": 1,
+        "requestCount": 23,
+        "privateCache": 0,
+        "previousMessageVisible": false,
+        "offlineScreen": true
+      },
+      "at": "2026-12-22T11:01:06.901Z"
+    },
+    "online": {
+      "status": "PASS",
+      "result": {
+        "markerReturned": true
+      },
+      "at": "2026-12-22T11:01:07.803Z"
+    },
+    "push-registration": {
+      "status": "PASS",
+      "result": {
+        "permission": "granted",
+        "active": "activated",
+        "controlled": true,
+        "subscription": true,
+        "backendEnabled": true,
+        "backendRegistrations": 1,
+        "checked": true,
+        "feedback": [
+          "Звук фоновых уведомлений задаёт система."
+        ]
+      },
+      "at": "2026-12-22T11:01:12.129Z"
+    },
+    "push-minimized": {
+      "status": "PASS",
+      "result": {
+        "windowState": "minimized",
+        "notice": {
+          "type": "message",
+          "generic": true,
+          "title": true
+        },
+        "count": 1,
+        "messageId": "b85b6536-c941-4b91-ba05-e7110a199bb2",
+        "systemClickVerified": false
+      },
+      "at": "2026-12-22T11:01:15.615Z"
+    },
+    "push-closed": {
+      "status": "PASS",
+      "result": {
+        "appWindowClosed": true,
+        "openStagingPages": 0,
+        "notice": {
+          "type": "message",
+          "generic": true,
+          "title": true
+        },
+        "count": 1,
+        "messageId": "0b666ee1-688d-4f03-ad82-5b9a8389e017",
+        "systemClickVerified": false
+      },
+      "at": "2026-12-22T11:01:18.357Z"
+    },
+    "later": {
+      "status": "PASS",
+      "result": {
+        "due": "2026-12-22T11:01:44.797Z",
+        "stagingPages": 0,
+        "notice": {
+          "type": "later",
+          "generic": true,
+          "title": true
+        },
+        "count": 1,
+        "messageId": "cd58ff12-e8d3-4cff-ac3e-acd5809efd97",
+        "systemClickVerified": false,
+        "beforeDone": 1,
+        "afterDone": 0,
+        "appWindowClosed": true
+      },
+      "at": "2026-12-22T11:01:48.531Z"
+    },
+    "account-switch": {
+      "status": "BLOCKED",
+      "result": "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('navigation', { name: 'Основная навигация' }).getByRole('link', { name: 'Профиль', exact: true })\u001b[22m\n",
+      "at": "2026-12-22T11:02:19.033Z"
+    },
+    "click": {
+      "status": "NOT RUN",
+      "result": "Windows notification center click not performed in this automated pass",
+      "at": "2026-12-22T11:02:19.035Z"
+    }
+  },
+  "events": [
+    {
+      "role": "receiver",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-22T11:01:00.736Z",
+      "type": "presence",
+      "id": "e99ac4d0-e92b-48af-8d73-bae45c6af41c",
+      "ts": "2026-12-22T11:01:00.434785129Z",
+      "user_id": "7b60a85c-fdc8-4192-9696-e47a19334cc3",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "receiver",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-22T11:01:00.814Z",
+      "type": "message.delivered",
+      "id": "bac4328d-4325-442e-962f-33920659bf70",
+      "ts": "2026-12-22T11:01:00.810Z",
+      "chat_id": "40c2c337-337d-443f-9c84-462fbd846594",
+      "seq": 4
+    },
+    {
+      "role": "receiver",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-22T11:01:00.986Z",
+      "type": "message.delivered",
+      "id": "1e622f8d-1016-4e6f-ab02-066214b22d56",
+      "ts": "2026-12-22T11:01:00.709276598Z",
+      "chat_id": "40c2c337-337d-443f-9c84-462fbd846594",
+      "seq": 4,
+      "user_id": "16bf2bda-7f1e-483c-a634-68f761537c98"
+    },
+    {
+      "role": "receiver",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-22T11:01:01.193Z",
+      "type": "typing",
+      "id": "a046f227-1053-43f4-a38c-f6767c387fc4",
+      "ts": "2026-12-22T11:01:00.931263Z",
+      "chat_id": "40c2c337-337d-443f-9c84-462fbd846594",
+      "user_id": "7b60a85c-fdc8-4192-9696-e47a19334cc3",
+      "is_typing": true,
+      "expires_at": "2026-12-22T11:01:05.929000Z"
+    },
+    {
+      "role": "receiver",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-22T11:01:01.298Z",
+      "type": "typing",
+      "id": "08e43ecf-8e15-4aa9-a74a-e223cc665603",
+      "ts": "2026-12-22T11:01:01.010585Z",
+      "chat_id": "40c2c337-337d-443f-9c84-462fbd846594",
+      "user_id": "7b60a85c-fdc8-4192-9696-e47a19334cc3",
+      "is_typing": false,
+      "expires_at": "2026-12-22T11:01:01.010585Z"
+    },
+    {
+      "role": "receiver",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-22T11:01:01.708Z",
+      "type": "message.new",
+      "id": "d9a898a8-51f3-493d-8d95-ca3605ec6265",
+      "ts": "2026-12-22T11:01:01.305914113Z",
+      "chat_id": "40c2c337-337d-443f-9c84-462fbd846594",
+      "seq": 5,
+      "message_id": "cd58ff12-e8d3-4cff-ac3e-acd5809efd97",
+      "sender_id": "7b60a85c-fdc8-4192-9696-e47a19334cc3",
+      "client_msg_id": "9e78c79a-9de4-4009-9146-fd1ee629c68c",
+      "bodySha": "4b689edef0e5ddb7ea56a6a3f08f2fd667c69c36631e447f6f90dfa8c9d973f1"
+    },
+    {
+      "role": "receiver",
+      "generation": 1,
+      "direction": "sent",
+      "at": "2026-12-22T11:01:01.708Z",
+      "type": "message.delivered",
+      "id": "9fc9ca14-6647-48ea-9921-fb571afc6a79",
+      "ts": "2026-12-22T11:01:01.636Z",
+      "chat_id": "40c2c337-337d-443f-9c84-462fbd846594",
+      "seq": 5
+    },
+    {
+      "role": "receiver",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-22T11:01:01.826Z",
+      "type": "message.delivered",
+      "id": "641579e2-51c4-4b67-96fb-e8b764080bec",
+      "ts": "2026-12-22T11:01:01.473723776Z",
+      "chat_id": "40c2c337-337d-443f-9c84-462fbd846594",
+      "seq": 5,
+      "user_id": "16bf2bda-7f1e-483c-a634-68f761537c98"
+    },
+    {
+      "role": "receiver",
+      "generation": 1,
+      "direction": "received",
+      "at": "2026-12-22T11:01:01.855Z",
+      "type": "message.delivered",
+      "id": "38ceb336-ae6a-4a76-82c3-76a1bab203e8",
+      "ts": "2026-12-22T11:01:01.565401217Z",
+      "chat_id": "40c2c337-337d-443f-9c84-462fbd846594",
+      "seq": 5,
+      "user_id": "16bf2bda-7f1e-483c-a634-68f761537c98"
+    },
+    {
+      "role": "receiver",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-22T11:01:08.863Z",
+      "type": "presence",
+      "id": "92cf6a9d-1cf2-4c76-866c-3254777545a3",
+      "ts": "2026-12-22T11:01:08.617416767Z",
+      "user_id": "7b60a85c-fdc8-4192-9696-e47a19334cc3",
+      "status": "online",
+      "last_seen_at": null
+    },
+    {
+      "role": "receiver",
+      "generation": 3,
+      "direction": "sent",
+      "at": "2026-12-22T11:01:09.220Z",
+      "type": "message.delivered",
+      "id": "da4588d4-87c1-48f2-a332-5a07aec50fd4",
+      "ts": "2026-12-22T11:01:09.218Z",
+      "chat_id": "40c2c337-337d-443f-9c84-462fbd846594",
+      "seq": 5
+    },
+    {
+      "role": "receiver",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-22T11:01:09.377Z",
+      "type": "message.delivered",
+      "id": "e4ba2d3a-f412-4265-85d3-939f7a1cb0e8",
+      "ts": "2026-12-22T11:01:09.136964992Z",
+      "chat_id": "40c2c337-337d-443f-9c84-462fbd846594",
+      "seq": 5,
+      "user_id": "16bf2bda-7f1e-483c-a634-68f761537c98"
+    },
+    {
+      "role": "receiver",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-22T11:01:12.200Z",
+      "type": "typing",
+      "id": "bfcd6493-ea1c-4b50-8986-26c762b0bd78",
+      "ts": "2026-12-22T11:01:11.958553Z",
+      "chat_id": "40c2c337-337d-443f-9c84-462fbd846594",
+      "user_id": "7b60a85c-fdc8-4192-9696-e47a19334cc3",
+      "is_typing": true,
+      "expires_at": "2026-12-22T11:01:16.954000Z"
+    },
+    {
+      "role": "receiver",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-22T11:01:12.265Z",
+      "type": "typing",
+      "id": "834ad40f-ada2-4043-ada9-286523ed4614",
+      "ts": "2026-12-22T11:01:12.022581Z",
+      "chat_id": "40c2c337-337d-443f-9c84-462fbd846594",
+      "user_id": "7b60a85c-fdc8-4192-9696-e47a19334cc3",
+      "is_typing": false,
+      "expires_at": "2026-12-22T11:01:12.022581Z"
+    },
+    {
+      "role": "receiver",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-22T11:01:12.280Z",
+      "type": "message.new",
+      "id": "2bfff852-dd99-4ad8-973c-eabd5bd0cc28",
+      "ts": "2026-12-22T11:01:12.033319237Z",
+      "chat_id": "40c2c337-337d-443f-9c84-462fbd846594",
+      "seq": 6,
+      "message_id": "b85b6536-c941-4b91-ba05-e7110a199bb2",
+      "sender_id": "7b60a85c-fdc8-4192-9696-e47a19334cc3",
+      "client_msg_id": "5ff61f4a-2eaf-48e0-aa69-135cb23426df",
+      "bodySha": "f57934226f313c7ee7d2a9fa22729c8f1b417ba7a5933bdc76750ca307099c6f"
+    },
+    {
+      "role": "receiver",
+      "generation": 3,
+      "direction": "sent",
+      "at": "2026-12-22T11:01:12.280Z",
+      "type": "message.delivered",
+      "id": "e0f63e80-4dcc-407c-b950-394655de3b17",
+      "ts": "2026-12-22T11:01:12.277Z",
+      "chat_id": "40c2c337-337d-443f-9c84-462fbd846594",
+      "seq": 6
+    },
+    {
+      "role": "receiver",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-22T11:01:12.321Z",
+      "type": "message.delivered",
+      "id": "abca44aa-445f-4819-9602-a6445eb31754",
+      "ts": "2026-12-22T11:01:12.074718294Z",
+      "chat_id": "40c2c337-337d-443f-9c84-462fbd846594",
+      "seq": 6,
+      "user_id": "16bf2bda-7f1e-483c-a634-68f761537c98"
+    },
+    {
+      "role": "receiver",
+      "generation": 3,
+      "direction": "received",
+      "at": "2026-12-22T11:01:12.359Z",
+      "type": "message.delivered",
+      "id": "6bd8208f-7dc4-419c-95e5-82d1cb2f9226",
+      "ts": "2026-12-22T11:01:12.100424367Z",
+      "chat_id": "40c2c337-337d-443f-9c84-462fbd846594",
+      "seq": 6,
+      "user_id": "16bf2bda-7f1e-483c-a634-68f761537c98"
+    }
+  ],
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+  "windowType": "installed-standalone",
+  "https": 200,
+  "wss": [
+    {
+      "at": "2026-12-22T11:01:00.666Z",
+      "status": 101,
+      "requestId": "4GWUPLYVOQVRL2CRQQ2YUXUBNV",
+      "protocol": "messenger.v1"
+    },
+    {
+      "at": "2026-12-22T11:01:08.863Z",
+      "status": 101,
+      "requestId": "WTJZA5KD4RWJURSPDOXLJR44Q7",
+      "protocol": "messenger.v1"
+    }
+  ],
+  "senderWss": [
+    {
+      "at": "2026-12-22T11:00:48.262Z",
+      "status": 101,
+      "requestId": "QFBVD7LMBHBXTQOP55W2RUUAP7",
+      "protocol": "messenger.v1"
+    },
+    {
+      "at": "2026-12-22T11:00:50.553Z",
+      "status": 101,
+      "requestId": "JMMTRMLN6PXLZ6KDY4KGZRIWO5",
+      "protocol": "messenger.v1"
+    }
+  ],
+  "historyAtReceiver": true,
+  "pushInitial": {
+    "permission": "granted",
+    "active": "activated",
+    "controlled": true,
+    "subscription": false,
+    "backendEnabled": true,
+    "backendRegistrations": 0
+  },
+  "pushHTTP": [
+    {
+      "at": "2026-12-22T11:01:11.909Z",
+      "method": "PUT",
+      "status": 204
+    },
+    {
+      "at": "2026-12-22T11:01:11.956Z",
+      "method": "GET",
+      "status": 200
+    }
+  ],
+  "pushFinal": {
+    "permission": "granted",
+    "active": "activated",
+    "controlled": true,
+    "subscription": true,
+    "backendEnabled": true,
+    "backendRegistrations": 1,
+    "checked": true,
+    "feedback": [
+      "Звук фоновых уведомлений задаёт система."
+    ]
+  },
+  "cleanedLogout": false,
+  "subscriptionCleanup": "204",
+  "isolatedPwaRemoved": true,
+  "ended": "2026-12-22T11:02:52.986Z"
+}

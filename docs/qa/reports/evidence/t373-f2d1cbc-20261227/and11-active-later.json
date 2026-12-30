@@ -1,0 +1,126 @@
+{
+  "task": "T373",
+  "caseId": "AND-11-active-later",
+  "utc": "2026-12-27T13:26:51.671Z",
+  "device": "OPPO CPH2801",
+  "android": "16",
+  "client": "installed Chrome WebAPK",
+  "version": "159.0.8154.112",
+  "release": {
+    "expectedSha": "f2d1cbccb484ab9d6417b7d7fe6990e28445b6f6",
+    "deployRun": 51996216651,
+    "deployJob": 160765647769,
+    "scope": "Last successful staging deployment, live asset matched; not direct component revision claim"
+  },
+  "status": "PASS",
+  "steps": [
+    {
+      "name": "device and live staging asset",
+      "utc": "2026-12-27T13:27:03.595Z",
+      "path": "/app/assets/index-BEIRbWId.js",
+      "sha256": "6ed7d6095b90399d941b2fae56333a75468d6a7d325f1d2e39a6f4f920f4520a",
+      "standalone": true,
+      "controller": true,
+      "startRoute": "/app/login",
+      "foregroundWebAPK": true
+    },
+    {
+      "name": "verified logged-out staging login",
+      "utc": "2026-12-27T13:27:03.844Z",
+      "loginFormVisible": true,
+      "standalone": true
+    },
+    {
+      "name": "B signed in",
+      "utc": "2026-12-27T13:27:04.440Z",
+      "identityVerified": true
+    },
+    {
+      "name": "create active Later B",
+      "utc": "2026-12-27T13:27:04.697Z",
+      "status": 201
+    },
+    {
+      "name": "B active Later confirmed in live API",
+      "utc": "2026-12-27T13:27:05.362Z",
+      "sameEntryId": true,
+      "sameMessageId": true,
+      "notExpired": true,
+      "route": "/app/later",
+      "listItems": 1
+    },
+    {
+      "name": "B before switch",
+      "utc": "2026-12-27T13:27:05.375Z",
+      "activeInAPI": true,
+      "activeInUI": true,
+      "identityVerifiedAfterReload": true,
+      "notExpired": true
+    },
+    {
+      "name": "logout B",
+      "utc": "2026-12-27T13:27:05.780Z",
+      "status": 204
+    },
+    {
+      "name": "C after switch",
+      "utc": "2026-12-27T13:27:07.292Z",
+      "identityVerifiedAfterReload": true,
+      "laterGET": 200,
+      "oldChatInAPI": false,
+      "oldChatInUI": false,
+      "oldLaterInAPI": false,
+      "oldLaterInUI": false,
+      "ordinaryLaterListLoaded": true
+    },
+    {
+      "name": "logout C",
+      "utc": "2026-12-27T13:27:07.692Z",
+      "status": 204
+    },
+    {
+      "name": "B return API positive control",
+      "utc": "2026-12-27T13:27:08.769Z",
+      "sameEntryId": true,
+      "sameMessageId": true,
+      "sameDueAt": true,
+      "notExpired": true
+    },
+    {
+      "name": "B return positive control",
+      "utc": "2026-12-27T13:27:08.777Z",
+      "sameItemId": true,
+      "sameMessageId": true,
+      "sameDueAt": true,
+      "notExpired": true,
+      "activeInAPI": true,
+      "activeInUI": true,
+      "identityVerifiedAfterReload": true
+    },
+    {
+      "name": "cleanup Later",
+      "utc": "2026-12-27T13:27:09.132Z",
+      "done": 204,
+      "absentFromAPI": true,
+      "absentFromUI": true
+    },
+    {
+      "name": "final logout",
+      "utc": "2026-12-27T13:27:09.863Z",
+      "status": 204,
+      "path": "/app/assets/index-BEIRbWId.js",
+      "sha256": "6ed7d6095b90399d941b2fae56333a75468d6a7d325f1d2e39a6f4f920f4520a",
+      "standalone": true,
+      "controller": true
+    }
+  ],
+  "fixture": {
+    "chatId": "40c2c337-337d-443f-9c84-462fbd846594",
+    "messageId": "ce185cfe-3ba2-4bf9-9cd5-1d810c3a7314",
+    "bodySha": "e82491a4b27f63d897bf67899e0ae5635dd2b053720c157a94c7d84e0cf0814a",
+    "entryId": "bc9faf4d-9f93-4c1c-a27a-b3754dd1d4e0",
+    "dueAt": "2026-12-27T14:13:00.000Z"
+  },
+  "endUtc": "2026-12-27T13:27:09.909Z",
+  "cleanupConfirmed": true
+}
