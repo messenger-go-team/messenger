@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "task": "T373",
+  "utc": "2026-12-26T19:33:57.537Z",
+  "device": {
+    "model": "OPPO CPH2801",
+    "android": "16",
+    "chrome": "159.0.8154.112",
+    "apk": "0.1.4 (versionCode 5)"
+  },
+  "release": {
+    "sha": "f2d1cbccb484ab9d6417b7d7fe6990e28445b6f6",
+    "runId": 51996216651,
+    "jobId": 160765647769,
+    "deployUtc": "2026-12-26T19:21:50.8859186Z",
+    "scope": "Attribution to last successful staging release; no direct component health revision readback. Live asset bytes independently matched."
+  },
+  "origin": "https://staging.tidingm.ru",
+  "launcher": {
+    "package": "com.android.launcher",
+    "icons": [
+      {
+        "name": "Tiding Staging",
+        "bounds": "[540,179][786,449]",
+        "tap": [
+          663,
+          312
+        ]
+      },
+      {
+        "name": "Tiding",
+        "bounds": "[48,449][294,719]",
+        "tap": [
+          170,
+          565
+        ]
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "AND-16",
+      "status": "PASS",
+      "utc": "2026-12-26T19:32:51.2998522Z",
+      "start": "Home launcher",
+      "tap": "Tiding Staging",
+      "taskPackage": "ru.tidingm.staging",
+      "activity": "com.android.chrome/org.chromium.chrome.browser.customtabs.CustomTabActivity",
+      "task": "TidingLauncherActivity in task",
+      "origin": "https://staging.tidingm.ru",
+      "path": "/app/",
+      "standalone": true,
+      "referrer": "android-app://ru.tidingm.staging",
+      "state": "complete",
+      "rendered": true,
+      "js": "/app/assets/index-BEIRbWId.js",
+      "jsSHA256": "6ed7d6095b90399d941b2fae56333a75468d6a7d325f1d2e39a6f4f920f4520a"
+    },
+    {
+      "id": "AND-15",
+      "status": "PASS",
+      "utc": "2026-12-26T19:33:37.4302572Z",
+      "start": "Home launcher",
+      "tap": "Tiding",
+      "taskPackage": "org.chromium.webapk.a633e7873e417d25b_v2",
+      "activity": "com.android.chrome/org.chromium.chrome.browser.webapps.SameTaskWebApkActivity",
+      "origin": "https://staging.tidingm.ru",
+      "path": "/app/",
+      "standalone": true,
+      "state": "complete",
+      "rendered": true,
+      "js": "/app/assets/index-BEIRbWId.js",
+      "jsSHA256": "6ed7d6095b90399d941b2fae56333a75468d6a7d325f1d2e39a6f4f920f4520a"
+    }
+  ],
+  "network": {
+    "appStatus": 200,
+    "htmlSHA256": "349c7a1ea72f71204917d0d2bd8e562c5ce763a8c0a4fe9edaa338a34b82cac9",
+    "jsSHA256": "6ed7d6095b90399d941b2fae56333a75468d6a7d325f1d2e39a6f4f920f4520a"
+  },
+  "limitations": [
+    "No screenshot required; launcher UI accessibility tree and physical ADB coordinate taps paired with Activity Manager and Chrome DevTools.",
+    "No account data read; icon launch only; defect #433 not retested, iOS NOT RUN.",
+    "Direct URL revision probes did not expose revision; staging release linked separately. No prod access."
+  ]
+}

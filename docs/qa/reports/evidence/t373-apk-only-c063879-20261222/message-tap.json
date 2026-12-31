@@ -1,0 +1,50 @@
+{
+  "utc": "2026-12-22T13:13:40.544Z",
+  "device": "OPPO CPH2801",
+  "source": "Tiding Staging APK/TWA 0.1.4 before closure",
+  "kind": "message",
+  "status": "FAIL",
+  "tap": {
+    "utc": "2026-12-22T13:13:31.4937610Z",
+    "eventTag": "tiding:aed25912-9671-435b-b94d-5448b94b6585",
+    "type": "message",
+    "nativeRecordMatches": 1,
+    "stagingRecordCount": 2,
+    "nativelyPostedBy": "com.android.chrome",
+    "matchingRowsBefore": 1,
+    "tap": "Android system notification"
+  },
+  "expected": {
+    "chatId": "40c2c337-337d-443f-9c84-462fbd846594",
+    "messageId": "82e11a8b-8126-4333-b866-fb35518fe500"
+  },
+  "start": {
+    "run": 51059965408,
+    "job": 157653548719,
+    "at": "2026-12-22T12:41:55Z",
+    "deploymentId": 8758283306,
+    "atChecked": "2026-12-22T13:13:43.807Z",
+    "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f"
+  },
+  "androidUser": 10,
+  "webApkCount": 0,
+  "container": "other",
+  "resumedProfile": 10,
+  "nativeActivity": "com.android.chrome/org.chromium.chrome.browser.ChromeTabbedActivity",
+  "result": {
+    "standalone": false,
+    "route": "/app/chats/40c2c337-337d-443f-9c84-462fbd846594",
+    "sourceRow": true,
+    "withinViewport": true,
+    "twaReferrer": false
+  },
+  "sameSignedClient": false,
+  "end": {
+    "run": 51059965408,
+    "job": 157653548719,
+    "at": "2026-12-22T12:41:55Z",
+    "deploymentId": 8758283306,
+    "atChecked": "2026-12-22T13:13:46.733Z",
+    "sha": "c06387944e99dcb927ea2bf29f22d25fa5d2b72f"
+  }
+}
