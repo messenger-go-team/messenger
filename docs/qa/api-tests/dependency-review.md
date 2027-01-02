@@ -1,10 +1,12 @@
 # T49: зависимости Bruno для API-коллекции
 
-Актуализация: 23 декабря 2026. Область: только `docs/qa/api-tests`, Node.js 24.16.0/npm 11.13.0, Bruno CLI 4.3.0. Исходный [разбор T24](../t24-dependency-review.md) остаётся историческим отчётом другого lock-файла; для него исключений нет.
+Актуализация: 2 января 2027. Область: только `docs/qa/api-tests`, Node.js 24.16.0/npm 11.13.0, Bruno CLI 4.3.0. Исходный [разбор T24](../t24-dependency-review.md) остаётся историческим отчётом другого lock-файла; для него исключений нет.
 
 ## Текущее решение
 
 Axios закреплён на **1.23.0**. Обновление устраняет Axios advisories, включая [GHSA-6746-99mh-37fc](https://github.com/axios/axios/security/advisories/GHSA-6746-99mh-37fc), из дерева этого QA-профиля. Это изменение не обновляет и не исключает зависимости фронтенда или production.
+
+Обновление от 2 января: `glob` **15.0.21**, `minimatch` **11.0.33**, `@isaacs/nonrecursive-glob-match` **1.1.15**, `js-yaml` **4.4.1**, `ws` **8.23.4**. Эти изменения устраняют новые блокеры аудита QA. Отпечатки проверенных manifest и lock обновлены для нового дерева. Список разрешённых advisories, ветка зависимостей domutils и срок исключения не меняются. Сам domutils пока не исправлен.
 
 Обычный порог `npm audit` остаётся **moderate**. Отчёт не пуст: опубликованный Cheerio 1.2.0 нужен Bruno и использует domutils 3.x. Bruno CLI 4.4.0 не устраняет эту зависимость. У domutils 3.x нет исправленной версии, а принудительная подмена на 4.x ломает адаптер Cheerio. Поэтому только для запертого QA-дерева с **domutils 3.2.2** до **2027-01-06 00:00 UTC** разрешены шесть известных advisories:
 
@@ -25,9 +27,10 @@ Axios закреплён на **1.23.0**. Обновление устраняе�
 
 - axios **1.23.0** и form-data **4.0.6**: пути от CLI напрямую и через `@usebruno/requests`, а также унаследованный риск gaxios через его axios. Проверяются реальные HTTP-запросы Bruno, авторизация, обработка ошибочных ответов, HTTPS и cookies; form-data — создание корректного multipart в compatibility check. Multipart endpoint в T49 отсутствует.
 - `@faker-js/faker` **10.5.0**: `CLI → @usebruno/requests → Faker`. Проверяется загрузка из CommonJS на Node 24 и обычный `helpers.fake` с генерацией UUID. Недоверенные шаблоны не используются.
-- js-yaml **4.3.2**: CLI/converters; yaml **2.9.1**: filestore/js и прямой парсер OpenAPI. Проверяется обычный разбор обоими парсерами и реальная компиляция обоих контрактов через yaml/Ajv.
+- js-yaml **4.4.1**: CLI/converters; yaml **2.9.1**: filestore/js и прямой парсер OpenAPI. Проверяется обычный разбор обоими парсерами и реальная компиляция обоих контрактов через yaml/Ajv.
 - csv-parse **7.0.2**: CLI. Проверяется синхронный API и настоящий CLI-прогон с однострочным `compatibility.csv`; первый запрос обязательно проверяет полученное значение итерации.
-- glob **14.0.6** и minimatch **11.0.10**: `requests → secret-manager → google-gax → rimraf → glob → minimatch`. Проверяются используемые API globSync/minimatch на файлах коллекции. Удаление временных файлов runner выполняет штатным fs, а Google Secret Manager не используется. minimatch поднят с 11.0.8 5 декабря 2026 из‑за [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w).
+- glob **15.0.21**, minimatch **11.0.33** и `@isaacs/nonrecursive-glob-match` **1.1.15**: `requests → secret-manager → google-gax → rimraf → glob → minimatch → @isaacs/nonrecursive-glob-match`. Проверяются globSync/minimatch на файлах коллекции. Для rimraf остаётся override за пределами объявленного major; Google Secret Manager не используется, временные файлы runner удаляет штатным fs.
+- ws **8.23.4**: зависимость `@usebruno/requests`. Собственные WebSocket-сценарии Bruno не входят в область этой HTTP-коллекции.
 - cross-spawn **7.1.2**: транзитивный запуск процессов. Поднят с 7.1.0 5 декабря 2026 из‑за [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f). Ранее: [cross-spawn](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) · [glob](https://github.com/advisories/GHSA-qxr8-q827-836c)
 - uuid **11.1.1**: js/requests и их зависимости. Проверяются CommonJS загрузка, v4 и validate.
 
