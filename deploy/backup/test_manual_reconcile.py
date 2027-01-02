@@ -577,7 +577,7 @@ class TestManualReconcile(unittest.TestCase):
     def test_already_started_event_receipt_cannot_shift_original_sla(self):
         # Original outage age is already 119 s: any synchronous optional
         # fsync on the independently recovered writer would push peers late.
-        now = time.monotonic_ns()
+        now = 200 * NS  # Fixed test clock, independent of runner uptime.
         armed = now - 119 * NS
         self.record = replace(self.record, armed_at_ns=armed,
                               capture_deadline_ns=armed + self.plan.budget_ns - self.plan.restart_reserve_ns,
