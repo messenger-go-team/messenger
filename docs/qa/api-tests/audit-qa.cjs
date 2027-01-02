@@ -11,8 +11,8 @@ const GHSA = "https://github.com/advisories/";
 // The waived graph is the complete reviewed install, not only the nodes that
 // npm chose to report. Only checkout line endings are normalized.
 const reviewedFiles = Object.freeze({
-  manifest: "8cfb2173c28aa5f34c7a66d716622b89b379848e078d22f69ed427d35880ecd7",
-  lock: "6e70fd4608763c87a14371d870385b439cc32ff9c0c67a694aeb6c2ae5831e5e",
+  manifest: "4de95b885688873c3c6d5f1c5f208772bbc7912fbde1cc364b76fd453d75c22b",
+  lock: "8f87bea3c3ac0ac8c02d4afb499efad2d1dcd4d4e9c3b17848d5d95e908665ee",
 });
 const fingerprint = (text) => createHash("sha256").update(text.replace(/\r\n/g, "\n")).digest("hex");
 
