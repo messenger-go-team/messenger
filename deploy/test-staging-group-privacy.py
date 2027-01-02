@@ -214,6 +214,21 @@ def assert_recovered(work, state, pointer, count):
 
 
 def main():
+    with tempfile.TemporaryDirectory(prefix="staging-privacy-group-read-") as temp:
+        work = pathlib.Path(temp)
+        newer = b"^/groups/(?:link|[^/]+/(?:link|join|messages(?:/search)?))$"
+        older = b"^/groups/(?:link|[^/]+/(?:link|join))$"
+        assert CURRENT.count(newer) == 1
+        compatibility = CURRENT.replace(newer, older)
+        (work / "new.conf").write_bytes(CURRENT)
+        (work / "v16.conf").write_bytes(compatibility)
+        for name, config in (("new.conf", CURRENT), ("v16.conf", compatibility)):
+            out = shell(work, f'render_public_snippet "$root/{name}" require-routing')
+            assert out.stdout.encode() == config
+            out = shell(work, f'render_public_snippet "$root/{name}" deny-routing')
+            assert DENY in out.stdout.encode() and older not in out.stdout.encode() and newer not in out.stdout.encode()
+        shell(work, 'render_public_snippet "$root/new.conf" require-group-reads')
+        shell(work, 'render_public_snippet "$root/v16.conf" require-group-reads', expect=1)
     with tempfile.TemporaryDirectory(prefix="staging-privacy-") as temp:
         work = pathlib.Path(temp)
         state = setup(work)

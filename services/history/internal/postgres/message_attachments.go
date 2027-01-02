@@ -9,10 +9,12 @@ import (
 
 // messageAttachmentsSQL is evaluated in the message query's snapshot. The
 // partial index on (message_id, position) serves each ordered lookup.
+// Match the chat as well as the message ID, including data imported outside
+// the normal Attach path, which already enforces this invariant.
 const messageAttachmentsSQL = `(SELECT json_agg(json_build_object(
  'id', a.id, 'file_name', a.filename, 'media_type', a.content_type, 'size_bytes', a.size_bytes,
  'has_thumbnail', a.thumbnail_data IS NOT NULL
- ) ORDER BY a.position) FROM history.attachments a WHERE a.message_id=m.id)`
+ ) ORDER BY a.position) FROM history.attachments a WHERE a.message_id=m.id AND a.chat_id=m.chat_id)`
 
 type attachmentList []messageattachments.Metadata
 

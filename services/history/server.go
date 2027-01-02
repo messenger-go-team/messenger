@@ -164,6 +164,7 @@ func run(ctx context.Context, c config, logger *slog.Logger) error {
 	routes := chatRoutes(service, c.JWTVerifier, &reading.Service{Repo: repo, Users: service.Users}, &later.Service{Repo: savedRepo})
 	groupRoutes(routes, groups.Service{Repo: repo}, c.JWTVerifier)
 	groupLinkRoutes(routes, repo, c.JWTVerifier)
+	groupReadRoutes(routes, repo, c.JWTVerifier)
 	groupMembershipRoutes(routes, groups.MembershipService{
 		Repo: repo, Users: authClient, Resolve: authClient.ResolveUsername,
 	}, c.JWTVerifier)

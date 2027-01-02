@@ -46,12 +46,8 @@ func listGroups(ctx context.Context, db groupListQueryer, user string, chat *str
 	// Separate indexed scans avoid materializing each member's entire history:
 	// latest stops at the first visible seq, unread considers only incoming rows
 	// above the saved cursor. Both use the same interval predicate.
-	const visible = `(c.group_kind='open' OR EXISTS (
-    SELECT FROM history.group_membership_periods p
-    WHERE p.chat_id=c.id AND p.user_id=mine.user_id AND x.seq>p.joined_after_seq
-      AND (p.left_through_seq IS NULL OR x.seq<=p.left_through_seq)
-  ))`
-	const query = `SELECT c.id,c.group_kind,c.title,c.created_at,owner.user_id,mine.current_membership_id,
+	visible := groupMessageVisibleSQL("c.group_kind", "mine.user_id", "x")
+	query := `SELECT c.id,c.group_kind,c.title,c.created_at,owner.user_id,mine.current_membership_id,
     m.id,m.chat_id,m.seq,m.sender_id,m.body,m.created_at,m.reply_to_message_id IS NOT NULL,` + messageAttachmentsSQL + `,
     (SELECT count(*) FROM history.messages x
       WHERE x.chat_id=c.id AND x.seq>mine.last_read_seq AND x.sender_id<>mine.user_id AND ` + visible + `)
