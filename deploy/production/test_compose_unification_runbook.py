@@ -108,6 +108,25 @@ class TestRunbookAdmission(unittest.TestCase):
         self.assertLess(DOC.index("## Согласованное изменение публичного маршрута"),
                         DOC.index(TRANSITION.strip()))
 
+    def test_edge_reload_intent_is_resolved_before_close_or_return_changes(self):
+        # Edge actions are operator instructions, not Bash snippets.
+        section = DOC.split("## Согласованное изменение публичного маршрута", 1)[1]
+        section = section.split("## Переключение под maintenance", 1)[0]
+        gate, edit = section.split("\n2. Сохраните прежний маршрут", 1)
+        path = "/var/lib/tiding-backup/edge/activation.json.reload-intent"
+        self.assertIn(path, gate)
+        resolution = gate[gate.index(path):]
+        self.assertIn("production-edge.lock", gate.split("\n1.", 1)[1])
+        self.assertIn("не изменяйте текущий include", resolution)
+        self.assertIn("--supersede-pending", resolution)
+        self.assertIn("active_config.py finish-edge", resolution)
+        self.assertIn("на неизменённой конфигурации", resolution)
+        self.assertLess(resolution.index("finish-edge"), resolution.index("pending-drain"))
+        self.assertIn("отсутствия обоих незавершённых состояний", resolution)
+        self.assertLess(edit.index("Атомарно установите"), edit.index("active_config.py reload-edge"))
+        restore = DOC.split("## Возврат публичного маршрута", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("(#согласованное-изменение-публичного-маршрута)", restore)
+
     def test_known_bad_source_never_admits_edge_close_or_stop(self):
         (self.root / "config").write_text("bad")
         result, calls = self.simulate()

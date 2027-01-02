@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
 import errno
 import json
@@ -20,13 +21,14 @@ from capture_coordinator import (
     CaptureError, CapturePlan, mark_phase, private_directory, read_journal_entry,
     reject_unresolved_journals, shared_lock,
 )
-from docker_stop_authority import StopProof
+from docker_stop_authority import StopAuthority, StopProof
 from manual_reconcile import settle_readers
 from postgres_generation import HostGeneration, INSIDE_PROBE, PostgresGeneration
 from production_adapter import parse_container_inspect
 from recovery_evidence import Evidence, RECOVERY_SLOTS
 from runtime_capture import (
     CaptureOutcome, CaptureRuntimeError, Docker, DockerReadUnavailable, DUMP_SCRIPT, INVENTORY, LAB_HANG_SCRIPT, NS,
+    RecoveryStartAdmission,
     PG_CLEAR_GATE_WITNESSES, PG_CREATE_GATE, PG_REVOKE_GATE, PG_VERIFY_REVOKED, PG_VERIFY_SETTLED,
     PG_TIMEOUT_PROBE, PG_TIMEOUT_RECEIPT,
     CAPTURE_MIN_INODES, JOURNAL_MIN_BYTES, JOURNAL_MIN_INODES, JOB_METADATA_MIN_BYTES,
@@ -71,6 +73,7 @@ class Lifecycle:
         self.settle_capture = True
         self.valid_capture = True
         self.break_peer = None
+        self.writer_times = {}
 
     def inventory(self, deadline):
         self.events.append("inventory")
@@ -89,12 +92,17 @@ class Lifecycle:
         return "tiding_lab_review|18.7|3|f|12|f"
 
     def prove_ready(self, writers, ingress, deadline):
-        assert not self.exited and len(writers) == 4
+        assert len(writers) == 4
+        if self.exited:
+            raise CaptureRuntimeError("an original writer is not ready")
         self.events.append("all-four-ready")
         return time.monotonic_ns()
 
     def readiness_generations(self, rows, deadline):
         return {row.id: 1 for row in rows}
+
+    def writer_start_times(self, rows, deadline):
+        return {row.id: self.writer_times.get(row.id, "2026-12-28T00:00:00Z") for row in rows}
 
     @property
     def exited(self):
@@ -122,6 +130,16 @@ class Lifecycle:
     def arm_stops(self, rows, ingress, deadline, *, postgres):
         self.original = tuple(row.id for row in rows)
         return self
+
+    def confirm_clean_stops(self, deadline):
+        return True
+
+    def capture_not_vetoed(self):
+        return True
+
+    def start_admission(self, target):
+        assert target in self.original
+        return nullcontext((True, False))
 
     def watch_exec(self, target, exec_id):
         assert target == self.rows["postgres"][0].id and len(exec_id) == 64
@@ -1358,7 +1376,7 @@ sys.exit(report.returncode)
     def test_event_loss_retains_late_keepalive_http_204_and_restores_all_writers(self):
         self.assert_http_after_event_loss(status=204, close_connection=False)
 
-    def test_event_loss_retains_late_complete_http_500_but_refuses_capture(self):
+    def test_event_loss_retains_late_complete_http_500_without_granting_start(self):
         self.assert_http_after_event_loss(status=500)
 
     def test_incomplete_http_204_headers_do_not_authorize_writer_start(self):
@@ -1502,11 +1520,11 @@ sys.exit(report.returncode)
         self.assertEqual(fresh.get("stopped-" + delayed),
                          {"id": delayed, "via": "http", "status": status})
         self.assertTrue(all(fresh.stop_state(target) == "settled" for target in targets))
-        self.assertTrue(all(fresh.start_state(target) == "settled" for target in targets))
+        expected = targets if status == 204 else targets[1:]
+        self.assertTrue(all(fresh.start_state(target) == "settled" for target in expected))
         self.assertFalse(owners[0].evidence_fault)
-        self.assertCountEqual([target for group in fixture.start_calls for target in group], targets)
-        self.assertFalse(fixture.stopped)
-        self.assertIn("all-four-ready", fixture.events)
+        self.assertCountEqual([target for group in fixture.start_calls for target in group], expected)
+        self.assertEqual(fixture.stopped, set(targets) - set(expected))
         if status == 204:
             self.assertIsNone(error)
             self.assertEqual(self.phase(), "confirmed")
@@ -1515,15 +1533,19 @@ sys.exit(report.returncode)
             self.assertIsInstance(error, CaptureRuntimeError)
             # Final 500 headers exclude capture while its body is
             # still pending. Recovery must retain the later full proof.
-            self.assertIn("unconfirmed daemon STOP", str(error))
+            self.assertEqual(fresh.start_state(delayed), "unsent")
             initial = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
             late = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
             self.assertEqual(initial["targets"][0], {"id": delayed, "via": "unresolved", "status": None})
             self.assertEqual(late["targets"][0], {"id": delayed, "via": "http", "status": 500})
-            self.assertEqual(self.phase(), "watchdog_restored")
+            self.assertEqual(self.phase(), "stopping")
             self.assertNotIn("capture", fixture.events)
         with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
-            reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+            if status == 204:
+                reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+            else:
+                with self.assertRaises(CaptureError):
+                    reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
 
     def test_definitive_stop_error_returns_safe_peers_while_events_still_live(self):
         self.assert_live_event_recovery_after_nonclean_stop(late_event=True)
@@ -2088,7 +2110,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
 
             fixture.arm_stops, fixture.start, fixture.inspect = arm, docker.start, inspect
             try:
-                with self.assertRaisesRegex(CaptureRuntimeError, "unconfirmed daemon STOP"):
+                with self.assertRaisesRegex(CaptureRuntimeError, "not ready" if late_event and terminal_error else "unconfirmed daemon STOP"):
                     self.capture()
             finally:
                 if inspect_outage and hasattr(engine, "eof_timer"):
@@ -2101,14 +2123,15 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         if inspect_outage:
             self.assertTrue(failed_inspects)
             self.assertTrue(all(set(ids) == set(targets[1:]) for ids in scopes))
-        self.assertEqual(len(starts), len(targets) if late_event else 2 if terminal_error else 3)
+        expected = tuple(target for target in targets
+                         if (target != unknown or late_event) and (target != nonclean or not terminal_error))
+        self.assertEqual(len(starts), len(expected))
         first = min(starts, key=lambda row: row[1])
         record = json.loads((self.state / (IDENTIFIER + ".json")).read_text())
         if not inspect_outage:
             self.assertFalse(first[2], "safe START depended on loss of the live Events channel")
         self.assertLess(first[1], record["capture_deadline_ns"] - NS,
                         "safe START waited until cutoff although capture was already impossible")
-        expected = targets if late_event else targets[2:] if terminal_error else targets[1:]
         self.assertCountEqual([row[0] for row in starts], expected)
         self.assertCountEqual(grants, [(target, "settled", "unknown") for target in expected])
         self.assertNotIn("capture", fixture.events)
@@ -2131,9 +2154,16 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 late_audit = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
                 self.assertEqual([row["via"] for row in late_audit["targets"]],
                                  ["event", "http", "http", "http"])
-                self.assertFalse(fixture.stopped)
-                self.assertEqual(self.phase(), "watchdog_restored")
-                reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+                if terminal_error:
+                    self.assertEqual(fresh.start_state(nonclean), "unsent")
+                    self.assertEqual(fixture.stopped, {nonclean})
+                    self.assertEqual(self.phase(), "stopping")
+                    with self.assertRaises(CaptureError):
+                        reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+                else:
+                    self.assertFalse(fixture.stopped)
+                    self.assertEqual(self.phase(), "watchdog_restored")
+                    reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
             else:
                 self.assertEqual(fresh.stop_state(unknown), "unknown")
                 self.assertEqual(fresh.start_state(unknown), "unsent")
@@ -2278,7 +2308,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 server.join(1)
 
         self.assertCountEqual(stops, targets)
-        expected = targets[1:] if mode == "lost" else targets
+        expected = targets if all_clean else targets[2:] if mode == "lost" else (delayed, *targets[2:])
         self.assertCountEqual([row[0] for row in starts], expected)
         self.assertCountEqual(grants, [(target, "settled", "unknown") for target in expected])
         self.assertEqual(len(response_at), 1)
@@ -2304,21 +2334,19 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             self.assertEqual(first_audit["targets"][0]["via"], "unresolved")
             self.assertEqual(fresh.get("stopped-" + nonclean),
                              {"id": nonclean, "via": "http", "status": 500})
+            self.assertEqual(fresh.start_state(nonclean), "unsent")
+            self.assertEqual(self.phase(), "stopping")
             if mode == "lost":
                 self.assertEqual(fresh.stop_state(delayed), "unknown")
                 self.assertEqual(fresh.start_state(delayed), "unsent")
-                self.assertEqual(fixture.stopped, {delayed})
-                self.assertEqual(self.phase(), "stopping")
-                with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
-                    with self.assertRaises(CaptureError):
-                        reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+                self.assertEqual(fixture.stopped, {delayed, nonclean})
             else:
                 self.assertLess(response_at[0], next(when for exact, when, _ in starts if exact == delayed))
-                self.assertFalse(fixture.stopped)
-                self.assertEqual(self.phase(), "watchdog_restored")
+                self.assertEqual(fixture.stopped, {nonclean})
                 late = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
                 self.assertEqual([row["via"] for row in late["targets"]], ["http"] * 4)
-                with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+            with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
+                with self.assertRaises(CaptureError):
                     reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
 
     def test_unadmitted_active_stop_after_eof_returns_safe_peers_before_request_deadline(self):
@@ -2542,11 +2570,12 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 server.join(1)
 
         self.assertTrue(paused.is_set())
-        expected = targets if all_clean else targets[1:]
-        self.assertCountEqual(stops, expected)
+        stopped = targets if all_clean else targets[1:]
+        expected = targets[2:] if mode == "terminal" else stopped
+        self.assertCountEqual(stops, stopped)
         self.assertCountEqual([row[0] for row in starts], expected)
         self.assertCountEqual(grants, [(target, "settled", "unknown") for target in expected])
-        self.assertFalse(fixture.stopped)
+        self.assertEqual(fixture.stopped, {nonclean} if mode == "terminal" else set())
         fresh = Evidence(self.state, IDENTIFIER)
         self.assertTrue(all(fresh.stop_state(t) == fresh.start_state(t) == "settled" for t in expected))
         first_audit = json.loads((self.state / (IDENTIFIER + ".stops")).read_text())
@@ -2585,6 +2614,7 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
             if mode == "terminal":
                 self.assertEqual(fresh.get("stopped-" + nonclean),
                                  {"id": nonclean, "via": "http", "status": 500})
+                self.assertEqual(fresh.start_state(nonclean), "unsent")
             self.assertLess(first_start, proof_deadline)
             self.assertEqual(fresh.stop_state(delayed), "unsent")
             self.assertEqual(fresh.start_state(delayed), "unsent")
@@ -2599,10 +2629,14 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                                  ["unresolved"] + ["http"] * 3)
                 late_audit = json.loads((self.state / (IDENTIFIER + ".late.stops")).read_text())
                 self.assertEqual([row["via"] for row in late_audit["targets"]], ["not-sent"] + ["http"] * 3)
-            self.assertEqual(self.phase(), "watchdog_restored")
+            self.assertEqual(self.phase(), "stopping" if mode == "terminal" else "watchdog_restored")
         self.assertEqual(owners[0]._stop_request_deadline, request_deadline)
         with shared_lock(self.plan.shared_lock), private_directory(self.state) as journal:
-            reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+            if mode == "terminal":
+                with self.assertRaises(CaptureError):
+                    reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
+            else:
+                reject_unresolved_journals(self.plan, journal, time.monotonic_ns)
 
     def test_event_loss_and_permanent_unknown_stop_return_safe_peers_before_proof_deadline(self):
         self.assert_mixed_stop_recovery_waves(late_count=1)
@@ -3507,6 +3541,90 @@ with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         self.assertEqual(self.wh.start_calls, [set(self.wh.original[1:])])
         self.assertEqual(self.wh.stopped, {self.wh.original[0]})
         self.assertNotIn("capture", self.wh.events)
+
+    def test_unobserved_writer_restart_during_readers_cannot_confirm_capture(self):
+        fixture = self.wh
+        affected = fixture.rows["auth"][0].id
+        original_capture, calls = fixture.capture, self.root / "starts"
+        cli = self.root / "docker"
+        cli.write_text("#!/bin/sh\nprintf '%s\\n' \"$4\" >> " + str(calls) + "\n")
+        cli.chmod(0o700)
+        docker = Docker(cli, self.root / "socket", self.plan.project, self.plan.database,
+                        "unused", "unused", "172.20.0.0/24", 32)
+
+        def capture(*args, **kwargs):
+            result = original_capture(*args, **kwargs)
+            # Simulate event EOF: no live veto is delivered. The stopped
+            # original ID has started, written and died in a new generation
+            # while the readers were active.
+            fixture.writer_times[affected] = "2026-12-28T00:00:01.123456789Z"
+            return result
+
+        def start(rows, **kwargs):
+            result = docker.start(rows, **kwargs)
+            fixture.stopped.difference_update(calls.read_text().splitlines())
+            return result
+
+        with patch.object(fixture, "capture", side_effect=capture), patch.object(fixture, "start", side_effect=start):
+            with self.assertRaises(CaptureRuntimeError):
+                self.capture()
+        self.assertEqual(self.phase(), "capturing")
+        self.assertEqual(fixture.stopped, {affected})
+        self.assertCountEqual(calls.read_text().splitlines(), fixture.original[1:])
+        fresh = Evidence(self.state, IDENTIFIER)
+        self.assertEqual(fresh.start_state(affected), "denied")
+        self.assertTrue(all(fresh.start_state(id_) == "settled" for id_ in fixture.original[1:]))
+
+    def test_known_stop_rejection_or_generation_change_during_intent_blocks_only_that_start(self):
+        for fault in ("http304", "writer-restarted", "none"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory(dir=self.root) as work:
+                work = Path(work)
+                calls, cli = work / "starts", work / "docker"
+                cli.write_text("#!/bin/sh\nprintf '%s\\n' \"$4\" >> " + str(calls) + "\n")
+                cli.chmod(0o700)
+                docker = Docker(cli, work / "socket", self.plan.project, self.plan.database,
+                                "unused", "unused", "172.20.0.0/24", 32)
+                rows = tuple(row for name in ("auth", "history", "chat") for row in self.wh.rows[name])
+                ids = tuple(row.id for row in rows)
+                affected, safe = ids[:2]
+                authority = StopAuthority(work / "socket", ids, self.wh.rows["ingress"][0].id)
+                authority._observe_stop(StopProof(affected, "event"))
+                authority._observe_stop(StopProof(safe, "http", 204))
+                admission = RecoveryStartAdmission()
+                admission.stop_authority = authority
+                injected = []
+                with shared_lock(work / "maintenance.lock") as fd:
+                    evidence = Evidence(work, IDENTIFIER, owner_lock_fd=fd)
+                    evidence.reserve(ids)
+                    for target, proof in ((affected, StopProof(affected, "event")), (safe, StopProof(safe, "http", 204))):
+                        evidence.stop_intent(target)
+                        evidence.stop_done(proof)
+                    prepare = evidence.start_intent
+
+                    def intent(target):
+                        token = prepare(target)
+                        if target == affected:
+                            # The intent is on disk, but its worker has not
+                            # returned yet. An earlier caller-side check
+                            # cannot see either of these facts.
+                            if fault == "http304":
+                                authority._observe_stop(StopProof(target, "http", 304))
+                            elif fault == "writer-restarted":
+                                for action in ("start", "die"):
+                                    authority.feed_event({"Type": "container", "Action": action,
+                                                          "Actor": {"ID": target}, "timeNano": time.time_ns()})
+                            injected.append(target)
+                        return token
+
+                    with patch.object(evidence, "start_intent", side_effect=intent):
+                        result = docker.start(rows[:2], deadline=time.monotonic_ns() + 10 * NS,
+                                              evidence=evidence, admission=admission)
+                    self.assertEqual(injected, [affected])
+                    self.assertEqual(result, fault == "none")
+                    self.assertCountEqual(calls.read_text().splitlines(), ids[:2] if fault == "none" else (safe,))
+                    self.assertEqual(evidence.start_state(safe), "settled")
+                    self.assertEqual(evidence.start_state(affected), "settled" if fault == "none" else "denied")
+                authority.close()
 
     def test_partial_terminal_error_restores_only_stopped_originals(self):
         self.wh.partial_stop = True

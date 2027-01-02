@@ -11,11 +11,12 @@ from capture_coordinator import (
     CaptureError, Container, PHASE_EXTRAS, RecoveryRecord, TERMINAL_PHASES, mark_phase, open_journal_entry, private_directory,
     read_journal_entry, shared_lock, validate_plan,
 )
-from docker_stop_authority import ReceiptWriter
+from docker_stop_authority import ReceiptWriter, STOP_RECEIPT_WAIT_NS
 from production_adapter import AdapterError
 from recovery_evidence import Evidence, PinnedContainer
 from runtime_capture import (
-    CaptureRuntimeError, NS, PG_GATE, bounded_local, bounded_reader_receipt, exact_original, require,
+    CaptureRuntimeError, NS, PG_GATE, RecoveryStartAdmission, RecoveryStartWaves, bounded_local, bounded_reader_receipt,
+    exact_original, require,
 )
 
 MANUAL_BUDGET_NS = 30 * NS
@@ -24,6 +25,7 @@ WRITER_FENCES = (
     ("conflicting-evidence", "writer START evidence contradicts its STOP evidence"),
     ("unknown-stop", "one or more daemon STOP requests are unresolved; recovery remains fenced"),
     ("unknown-start", "one or more daemon START requests are unresolved; recovery remains fenced"),
+    ("denied-start", "writer START authority was revoked; recovery remains fenced"),
     ("not-running", "writer not running despite prior recovery proof; recovery remains fenced"),
     ("unexpected-state", "unexpected original writer state during recovery; recovery remains fenced"),
 )
@@ -144,12 +146,22 @@ def writer_permission(stop, start):
         return "unknown-stop"
     if start == "unknown":
         return "unknown-start"
-    if stop == "unsent" or start == "settled":
+    if start == "denied":
+        return "denied-start"
+    # First durable STOP event can precede a later terminal refusal.
+    # A new owner cannot inspect the old owner's live veto. Without a
+    # positive HTTP receipt authorize observation, never a new START.
+    if stop in {"unsent", "rejected", "event-only"} or start == "settled":
         return "observe-only"
     return "start-if-stopped"  # settled STOP and positively unsent START
 
 
 def decide_writer(permission, status):
+    # Denied proves this owner never launched START. The operator may have
+    # independently restored this exact writer; observe readiness without
+    # renewing permission or replacing the original generation pin.
+    if permission == "denied-start":
+        return "running" if status == "running" else permission
     if permission not in {"observe-only", "start-if-stopped"}:
         return permission
     if status == "running":
@@ -165,7 +177,41 @@ def writer_fence(states):
     return next((reason for state, reason in WRITER_FENCES if state in states), None)
 
 
-def restore_writers(docker, plan, writers, permissions, evidence, deadline):
+def clean_stop_supplements(evidence, ids, deadline):
+    """Independently sync optional STOP receipts within one shared cutoff.
+
+    The workers never dispatch Docker. Even a late read retains its own
+    maintenance lease until completion, but its result cannot grant START
+    after the bounded collector returns.
+    """
+    until = min(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
+    pending = {}
+    for id_ in ids:
+        writer = ReceiptWriter.arm(until)
+        if writer is None:
+            continue
+        with writer:
+            try:
+                fd = evidence.pin_owner()
+            except OSError:
+                continue
+
+            def check(target=id_, owner_fd=fd):
+                try:
+                    require(evidence.has_clean_stop(target) and time.monotonic_ns() < until,
+                            "missing or late optional clean STOP receipt")
+                finally:
+                    os.close(owner_fd)
+
+            if writer.submit(check):
+                pending[id_] = writer
+            else:
+                os.close(fd)
+    return {id_ for id_, writer in pending.items() if writer.wait(until)}
+
+
+def restore_writers(docker, plan, writers, permissions, evidence, deadline, *, writer_starts=None,
+                    optional_stops=()):
     """Return the blocking reason, or None after successful restoration."""
     # Reinspect all original IDs once, after the reader boundary. A bad
     # status blocks that exact writer and terminalization, not independent
@@ -173,12 +219,47 @@ def restore_writers(docker, plan, writers, permissions, evidence, deadline):
     observed = exact_original(docker, writers, plan.project, deadline)
     actions = {row.id: decide_writer(permissions[row.id], observed[row.id].status) for row in writers}
     missing = tuple(row for row in writers if actions[row.id] == "start")
+    candidates = tuple(row for row in writers if row.id in optional_stops
+                       and observed[row.id].status in {"exited", "created"})
+    if missing and candidates:
+        # The complete scope was verified above, after settling readers.
+        # A later read-only outage for one ID must not delay peers' exact
+        # reinspection or START. Reserve disjoint one-ID waves, sharing
+        # the same permanent scope veto, generation pins and deadline.
+        # Optional receipt I/O is still off the direct peers' path.
+        waves = RecoveryStartWaves(docker, plan.project, deadline, set(), evidence,
+                                   retry_unattempted=False)
+        if waves.prepare(len(missing) + len(candidates), min(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)):
+            try:
+                waves.admission.pin_generations(docker, writers, writer_starts)
+                for row in missing:
+                    waves.launch((row,))
+                proven = clean_stop_supplements(evidence, (row.id for row in candidates), deadline)
+                for row in candidates:
+                    if row.id in proven:
+                        actions[row.id] = "start"
+                        waves.launch((row,))
+            finally:
+                started = waves.finish()
+            return writer_fence(actions.values()) if started else START_FAILED
+        # Positive local non-dispatch of the coordinators. Abandon the
+        # optional group, not the ordinary direct START of known peers.
+    elif candidates:
+        proven = clean_stop_supplements(evidence, (row.id for row in candidates), deadline)
+        missing = tuple(row for row in candidates if row.id in proven)
+        for row in missing:
+            actions[row.id] = "start"
     if missing:
         require(time.monotonic_ns() < deadline, "manual recovery budget expired before writer START")
         # Docker.start records each intent before dispatch and does not
         # retry an admitted request. Leave the journal nonterminal if any
         # new request or any previously fenced writer lacks positive proof.
-        started = docker.start(missing, deadline=deadline, evidence=evidence)
+        options = {}
+        if writer_starts is not None:
+            admission = RecoveryStartAdmission()
+            admission.pin_generations(docker, writers, writer_starts)
+            options["admission"] = admission
+        started = docker.start(missing, deadline=deadline, evidence=evidence, **options)
         # A true result means all exact, token-bound START receipts were
         # already durably written by their completed workers. Do not
         # synchronously read/fsync them again before readiness: the same
@@ -224,9 +305,9 @@ def reconcile_locked(docker, plan, journal, *, owner_lock_fd):
         return {"outcome": "already-terminal", "stage_id": plan.backup_id, "phase": phase}
     require(phase in PHASE_EXTRAS, "unexpected recovery phase")
     evidence = Evidence(plan.state_dir, plan.backup_id, owner_lock_fd=owner_lock_fd)
-    originals, ingress, postgres, gate = evidence.verify_scope(record, plan)
+    originals, ingress, postgres, gate, writer_starts = evidence.verify_scope(record, plan, with_writer_starts=True)
     require(isinstance(gate, str) and PG_GATE.fullmatch(gate), "invalid recovery scope PostgreSQL gate")
-    stop = {row.id: evidence.stop_state(row.id) for row in originals}
+    stop = {row.id: evidence.stop_state(row.id, retain_authority=True) for row in originals}
     start = {row.id: evidence.start_state(row.id) for row in originals}
     # From here all original START slots are verified. Preserve their known
     # uncertainty even if a later preflight or peer recovery refuses to run.
@@ -240,10 +321,13 @@ def reconcile_locked(docker, plan, journal, *, owner_lock_fd):
             # Both locks are held. Neither completed STOPs nor any later
             # operation can coexist with a genuinely unsealed dispatch batch.
             require(phase in {"armed", "stopping", "recovering"} and readers_unsent
-                    and "settled" not in stop.values()
+                    and all(state in {"unsent", "unknown"} for state in stop.values())
                     and all(evidence.get("start-" + id_) is None for id_ in start),
                     "STOP batch non-dispatch contradicts the recovery evidence")
             stop = dict.fromkeys(stop, "unsent")
+        optional_stops = tuple(id_ for id_, state in stop.items()
+                               if admitted and writer_starts is not None
+                               and state == "event-only" and start[id_] == "unsent")
         permissions = {id_: writer_permission(stop[id_], state) for id_, state in start.items()}
         require("conflicting-evidence" not in permissions.values(), WRITER_FENCES[0][1])
         if phase in {"armed", "stopping"}:
@@ -257,21 +341,40 @@ def reconcile_locked(docker, plan, journal, *, owner_lock_fd):
         if "unknown-stop" in permissions.values():
             require(phase in {"stopping", "recovering"} and readers_unsent, STOP_UNRESOLVED)
         if not readers_unsent or phase in {"capturing", "recovered"}:
-            require(all(state == "settled" for state in stop.values()),
+            # A legacy attempt could reach capturing with HTTP 304. It
+            # proves the STOP response settled, not permission to START.
+            # Settle the readers and recover only independently safe IDs.
+            require(all(state in {"settled", "event-only", "rejected"} for state in stop.values()),
                     "reader phase contradicts writer STOP evidence")
-        failure = None
-        if "start-if-stopped" not in permissions.values():
-            failure = writer_fence(permissions.values())  # no peer can receive START
-            require(failure in (None, START_UNRESOLVED), failure)
-        # Local validation holds both locks but is not charged to the independent
-        # Docker/readiness budget. The original outage clock never restarts.
+        # Optional receipt I/O uses the same independent Docker/readiness
+        # budget, never shifts its start or the original outage clock.
         docker_started = time.monotonic_ns()
         deadline = docker_started + MANUAL_BUDGET_NS
+        if optional_stops and "start-if-stopped" not in permissions.values():
+            # No independently proven peer START needs priority. Establish
+            # authority before choosing the reader-settlement path.
+            for id_ in clean_stop_supplements(evidence, optional_stops, deadline):
+                permissions[id_] = "start-if-stopped"
+            optional_stops = ()
+        failure = None
+        denied = "denied-start" in permissions.values()
+        peers_can_start = "start-if-stopped" in permissions.values()
+        if not peers_can_start:
+            # Positive denial allows read-only terminal proof, unlike an
+            # uncertain STOP or START. It still cannot authorize a launch.
+            failure = writer_fence(set(permissions.values()) - {"denied-start"})
+            require(failure in (None, START_UNRESOLVED), failure)
         durable_readers = False
         if failure is None:
             check_inventory(docker, record, originals, ingress, postgres, deadline)
-            durable_readers = settle_readers(docker, plan, postgres, gate, evidence, deadline=deadline, states=readers)
-            failure = restore_writers(docker, plan, originals, permissions, evidence, deadline)
+            if denied and not peers_can_start:
+                require(all(state in {"unsent", "settled"} for state, _ in readers),
+                        "backup readers did not both settle; read-only recovery remains fenced")
+                durable_readers = True
+            else:
+                durable_readers = settle_readers(docker, plan, postgres, gate, evidence, deadline=deadline, states=readers)
+            failure = restore_writers(docker, plan, originals, permissions, evidence, deadline,
+                                      writer_starts=writer_starts, optional_stops=optional_stops)
         require(failure in (None, START_UNRESOLVED, START_FAILED), failure)
     except PROOF_ERRORS as exc:
         if not prior_unknown_start:
@@ -307,7 +410,8 @@ def reconcile_locked(docker, plan, journal, *, owner_lock_fd):
         raise CaptureRuntimeError("terminal recovery journal could not be durably written; repair storage and retry") from exc
     # Do not publish or edit the freshness record. Keep the discarded stage
     # private; the next capture can prune it using the terminal journal.
-    docker.discard_postgres_gate(postgres, gate)
+    if not denied or peers_can_start:
+        docker.discard_postgres_gate(postgres, gate)
     return {
         "outcome": "restored", "stage_id": plan.backup_id, "phase": terminal,
         "ready_ms": (ready - record.armed_at_ns) // 1_000_000 if not untouched else None,

@@ -295,8 +295,13 @@ class StopProof:
 
     @property
     def clean_stop(self):
-        # Recovery-only if the original command reply was lost.
-        return self.via == "http" and self.status in {204, 304}
+        # A 304 means the writer was already stopped, not that our STOP
+        # stopped it. A matching live event without HTTP is recovery-only.
+        return self.via == "http" and self.status == 204
+
+    @property
+    def permits_start(self):
+        return self.clean_stop or self.via == "event"
 
 
 def bounded_body(response):
@@ -328,6 +333,7 @@ class StopAuthority:
         self._observed_stops = {}
         self._stop_workers = set()
         self._pending_stops = set()
+        self._pending_clean_receipts = set()
         self._durable_stops = set()
         self._failed_stops = set()
         self._receipt_writers = {}
@@ -340,6 +346,7 @@ class StopAuthority:
         self._stop_batch_started = False
         self._stop_request_deadline = None
         self._stop_dispatch_closed = False
+        self._start_vetoes = set()
         self.capture_cancelled = None
         self.evidence = None
         self.evidence_fault = False
@@ -418,6 +425,10 @@ class StopAuthority:
                 exec_id = attributes.get("execID") if type(attributes) is dict else None
                 if isinstance(exec_id, str) and FULL_ID.fullmatch(exec_id) and len(self._markers) < 16:
                     self._markers.add((exec_id, action))
+            elif target in self.targets and action in ("start", "restart"):
+                # The stream is live (no replay). A different generation
+                # is never made startable by its subsequent 'die' or 'stop'.
+                self._veto_start_locked(target)
             elif target in self._sent_at and action == "stop" and timestamp >= self._sent_at[target]:
                 if target not in self._events:
                     self._observe_stop_locked(StopProof(target, "event"))
@@ -529,6 +540,60 @@ class StopAuthority:
                 self._pending_stops.remove(proof.target)
                 self._changed.notify_all()
 
+    def _write_stop_receipts(self, first):
+        self._write_stop_receipt(first)
+        if first.via != "event":
+            return
+        target = first.target
+        clean = saved = False
+        try:
+            # The primary event is already independently settled for live
+            # recovery. This same worker can record later positive HTTP
+            # without delaying any sibling or allocating a new thread.
+            with self._changed:
+                while (not self._closing and target in self._stop_workers
+                       and self._observed_stops[target].via == "event"):
+                    self._changed.wait()
+                final = self._observed_stops[target]
+                clean = target in self._durable_stops and final.clean_stop
+            if clean:
+                self.evidence.record_clean_stop(final)
+                saved = True
+        finally:
+            with self._changed:
+                if clean and not saved:
+                    self.evidence_fault = True  # no capture; primary live proof survives
+                self._pending_clean_receipts.discard(target)
+                self._changed.notify_all()
+
+    def confirm_clean_stops(self, deadline):
+        """Bound only the capture's wait for event-first supplemental receipts."""
+        with self._changed:
+            until = min(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
+            while self._pending_clean_receipts and not self.evidence_fault:
+                try:
+                    self._changed.wait(remaining(until))
+                except TimeoutError:
+                    break
+            return not self._pending_clean_receipts and not self.evidence_fault
+
+    def _veto_start_locked(self, target):
+        self._start_vetoes.add(target)
+        self._stop_dispatch_closed = True
+        self._changed.notify_all()
+
+    def capture_not_vetoed(self):
+        with self._changed:
+            return not self._start_vetoes
+
+    @contextmanager
+    def start_admission(self, target):
+        """Hold the live evidence gate through the last local launch boundary."""
+        with self._changed:
+            proof = self._observed_stops.get(target)
+            vetoed = target in self._start_vetoes
+            yield not self._closing and not vetoed and proof is not None and proof.permits_start, vetoed
+
     def _observe_stop_locked(self, proof):
         # Every terminal transport confirmation is immediately visible to
         # the owner. Never block HTTP or the ordered event stream on fsync.
@@ -539,7 +604,9 @@ class StopAuthority:
         # The collector need not have run yet. Reject new admission in
         # the same critical section that first makes capture impossible.
         # An event alone does not exclude a still-active clean HTTP reply.
-        if proof.via in {"http", "not-sent"} and not proof.clean_stop:
+        if proof.via == "http" and not proof.clean_stop:
+            self._veto_start_locked(target)
+        elif proof.via == "not-sent":
             self._stop_dispatch_closed = True
         if (self.evidence is None or target in self._pending_stops
                 or target in self._durable_stops or target in self._failed_stops):
@@ -550,8 +617,11 @@ class StopAuthority:
         # receipt, never allocate another worker after a terminal result.
         writer = self._receipt_writers.get(target)
         self._pending_stops.add(target)
-        if writer is None or not writer.submit(lambda: self._write_stop_receipt(proof)):
+        if proof.via == "event":
+            self._pending_clean_receipts.add(target)
+        if writer is None or not writer.submit(lambda: self._write_stop_receipts(proof)):
             self._pending_stops.remove(target)
+            self._pending_clean_receipts.discard(target)
             self._failed_stops.add(target)
             self.evidence_fault = True
             self._stop_dispatch_closed = True
@@ -617,13 +687,12 @@ class StopAuthority:
                 conn.sock.settimeout(remaining(request_deadline))
                 with conn.getresponse() as response:
                     status = response.status
-                    if status not in {204, 304}:
-                        # Strictly parsed final headers already exclude capture.
-                        # They are not a terminal STOP receipt: keep reading
-                        # the body and leave this ID fenced until real proof.
+                    if status != 204:
+                        # A strictly parsed negative final status already
+                        # vetoes a START, even with a stalled/truncated body.
+                        # It is not a terminal STOP receipt by itself.
                         with self._changed:
-                            self._stop_dispatch_closed = True
-                            self._changed.notify_all()
+                            self._veto_start_locked(target)
                     sock = conn.sock
                     expected = response.length
                     # A strictly framed bodyless response is complete as
@@ -775,7 +844,7 @@ class StopAuthority:
                               for_capture=True)
 
     def _capture_ruled_out_locked(self, missing, *, nonclean=False):
-        # Only clean HTTP 204/304 permits capture. A terminal HTTP
+        # Only clean HTTP 204 permits capture. A terminal HTTP
         # error or positive nondispatch cannot become clean, even
         # while the event subscription is healthy. An event-only
         # observation may still be upgraded by an active HTTP worker;

@@ -21,13 +21,20 @@ from production_adapter import IMAGE_ID
 # fail closed before dispatch.
 SCOPE_SIZE = 16_384
 RECORD_SIZE = 4096
-RECOVERY_SLOTS = 22  # scope, STOP batch, 4 evidence slots per writer, 2 per reader
+RECOVERY_SLOTS = 26  # scope, STOP batch, 5 slots per writer, 2 per reader
 HEAD_SIZE = 65
 TOKEN = re.compile(r"[0-9a-f]{32}")
 KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,95}")
 WRITER_TYPES = ("auth", "history", "chat", "chat")
 READERS = {"postgres", "archive"}
 STOP_RESPONSES = {204, 304, 400, 401, 403, 404, 409, 500}
+STARTED_AT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z")
+
+
+def valid_writer_starts(values, ids):
+    return (type(values) is dict and set(values) == set(ids)
+            and all(type(value) is str and STARTED_AT.fullmatch(value)
+                    and not value.startswith("0001-") for value in values.values()))
 
 
 @dataclass(frozen=True)
@@ -80,7 +87,7 @@ class Evidence:
                 and all(isinstance(t, str) and CONTAINER_ID.fullmatch(t) for t in targets),
                 "invalid evidence reservation scope")
         keys = [kind + "-" + target for target in targets
-                for kind in ("stop", "stopped", "start", "started")]
+                for kind in ("stop", "stopped", "clean-stop", "start", "started")]
         keys += [kind + "-reader" + suffix for kind in sorted(READERS) for suffix in ("", "-done")]
         return ["scope", "stop-batch", *keys]
 
@@ -248,27 +255,47 @@ class Evidence:
             finally:
                 os.close(fd)
 
-    def scope(self, record, plan, authors, ingress, postgres, gate):
+    def scope(self, record, plan, authors, ingress, postgres, gate, *, writer_starts=None):
         from capture_coordinator import record_fields
-        self.reserve(tuple(row.id for row in authors))
-        self.put("scope", {
+        ids = tuple(row.id for row in authors)
+        require(writer_starts is None or valid_writer_starts(writer_starts, ids),
+                "invalid original writer generations")
+        self.reserve(ids)
+        data = {
             "record": record_fields(record), "database": plan.database, "volume": plan.attachment_volume,
             "containers": [vars(PinnedContainer.from_row(row)) for row in (*authors, ingress, postgres)],
             "postgres_gate": gate,
-        })
+        }
+        if writer_starts is not None:
+            data["writer_starts"] = writer_starts
+        self.put("scope", data)
 
-    def verify_scope(self, record, plan):
+    def verify_scope(self, record, plan, *, with_writer_starts=False):
         from capture_coordinator import record_fields
         scope = self.get("scope")
-        require(type(scope) is dict and set(scope) ==
-                {"record", "database", "volume", "containers", "postgres_gate"}
+        legacy = {"record", "database", "volume", "containers", "postgres_gate"}
+        require(type(scope) is dict and set(scope) in (legacy, legacy | {"writer_starts"})
                 and scope["record"] == record_fields(record)
                 and (scope["database"], scope["volume"]) == (plan.database, plan.attachment_volume),
                 "recovery scope missing or inconsistent; legacy journals remain fenced")
         rows = pinned(scope["containers"], (*WRITER_TYPES, "ingress", "postgres"))
         require(tuple((r.id, r.service) for r in rows[:4]) ==
                 tuple((r.id, r.service) for r in record.containers), "recovery scope differs from writer journal")
-        return rows[:4], rows[4], rows[5], scope["postgres_gate"]
+        starts = scope.get("writer_starts")
+        require("writer_starts" not in scope or valid_writer_starts(starts, tuple(row.id for row in rows[:4])),
+                "invalid original writer generations")
+        original = (rows[:4], rows[4], rows[5], scope["postgres_gate"])
+        return (*original, starts) if with_writer_starts else original
+
+    def record_clean_stop(self, proof):
+        """Supplement an event-first slot with this target's terminal HTTP 204."""
+        require(proof.clean_stop, "nonclean STOP cannot establish START authority")
+        self.put("clean-stop-" + proof.target, {"id": proof.target, "status": 204}, create_only=True)
+
+    def has_clean_stop(self, target):
+        receipt = self.get("clean-stop-" + target)
+        require(receipt in (None, {"id": target, "status": 204}), "invalid clean STOP receipt scope")
+        return receipt is not None
 
     def stop_intent(self, target):
         self.put("stop-" + target, {"id": target}, create_only=True)
@@ -294,7 +321,7 @@ class Evidence:
         if proof.settled:
             self.put("stopped-" + proof.target, {"id": proof.target, "via": proof.via, "status": proof.status})
 
-    def stop_state(self, target):
+    def stop_state(self, target, *, retain_authority=False):
         intent = self.get("stop-" + target)
         done = self.get("stopped-" + target)
         require(intent in (None, {"id": target}), "invalid STOP intent")
@@ -310,7 +337,14 @@ class Evidence:
                 ), "invalid STOP terminal evidence")
         # A local expiry AFTER the durable intent can still prove that no
         # HTTP request was ever admitted. Timeout after admission cannot.
-        return "unsent" if done["via"] == "not-sent" else "settled"
+        if done["via"] == "not-sent":
+            return "unsent"
+        if retain_authority:
+            if done["via"] == "event":
+                return "event-only"
+            if done["status"] != 204:
+                return "rejected"
+        return "settled"
 
     def start_intent(self, target):
         require(self.start_state(target) == "unsent", "already admitted START cannot be dispatched again")
@@ -319,11 +353,18 @@ class Evidence:
         return token
 
     def start_done(self, target, token, *, dispatched=True):
+        require(type(dispatched) is bool, "invalid START dispatch status")
+        self._start_outcome(target, token, "settled" if dispatched else "not-sent")
+
+    def start_denied(self, target, token):
+        self._start_outcome(target, token, "denied")
+
+    def _start_outcome(self, target, token, decision):
         intent = self.get("start-" + target)
-        require(type(dispatched) is bool and isinstance(token, str) and TOKEN.fullmatch(token)
+        require(isinstance(token, str) and TOKEN.fullmatch(token)
                 and intent == {"id": target, "token": token}, "START outcome has no matching attempt")
         key = "started-" + target
-        outcome = {"id": target, "token": token, "outcome": "settled" if dispatched else "not-sent"}
+        outcome = {"id": target, "token": token, "outcome": decision}
         previous = self.get(key)
         require(previous is None or previous == outcome
                 or previous.get("token") != token and previous.get("outcome") == "not-sent",
@@ -342,13 +383,13 @@ class Evidence:
             return "unknown"
         require(set(done) == {"id", "token", "outcome"} and done["id"] == target
                 and isinstance(done["token"], str) and TOKEN.fullmatch(done["token"])
-                and done["outcome"] in ("settled", "not-sent"), "invalid START outcome")
+                and done["outcome"] in ("settled", "not-sent", "denied"), "invalid START outcome")
         if done["token"] != intent["token"]:
             # An old non-dispatch receipt can coexist with a new in-flight
             # attempt. It can never fence or settle the new request.
             require(done["outcome"] == "not-sent", "positive START outcome was superseded")
             return "unknown"
-        return "settled" if done["outcome"] == "settled" else "unsent"
+        return "unsent" if done["outcome"] == "not-sent" else done["outcome"]
 
     def reader_intent(self, kind, target):
         require(kind in READERS and isinstance(target, str) and CONTAINER_ID.fullmatch(target),

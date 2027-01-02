@@ -5,7 +5,7 @@ a private Unix socket; loss of that caller cannot kill Docker CLI work or
 release the deployment lock. No start is issued after an ambiguous STOP.
 """
 from collections import Counter
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import NamedTuple
@@ -37,7 +37,7 @@ from postgres_generation import (
     PostgresGeneration, certifies_restart, parse_host as parse_postgres_host,
 )
 from postgres_reader import PostgresReader, SETTLED
-from recovery_evidence import Evidence, RECOVERY_SLOTS
+from recovery_evidence import Evidence, RECOVERY_SLOTS, valid_writer_starts
 from source_delivery import archive_limits
 from production_adapter import (
     AdapterError, CONTAINER_FORMAT, VOLUME_FORMAT, FULL_ID, IMAGE_ID,
@@ -157,10 +157,29 @@ class RecoveryStartAdmission:
     def __init__(self):
         self.launch_lock = threading.Lock()
         self._rejected = threading.Event()
+        self.stop_authority = None
+        self.check_generation = None
+
+    def pin_generations(self, docker, rows, expected):
+        require(valid_writer_starts(expected, tuple(row.id for row in rows)),
+                "invalid pinned writer generations")
+        originals = {row.id: row for row in rows}
+        self.check_generation = lambda target, deadline: (
+            docker.writer_start_times((originals[target],), deadline) == {target: expected[target]})
 
     @property
     def rejected(self):
         return self._rejected.is_set()
+
+    @contextmanager
+    def launch(self, target, deadline):
+        # Lock order: whole-scope rejection, then live per-ID evidence.
+        # Neither inspection nor intent/receipt fsync holds either lock.
+        with self.launch_lock:
+            gate = (self.stop_authority.start_admission(target)
+                    if self.stop_authority is not None else nullcontext((True, False)))
+            with gate as (valid, vetoed):
+                yield valid and not self.rejected and time.monotonic_ns() < deadline, vetoed
 
     def reject(self):
         with self.launch_lock:
@@ -308,7 +327,9 @@ class StartIntent:
             self._ok = True
             self._prepared.set()
             self._decided.wait()
-            if self._outcome is not None:
+            if self._outcome == "denied":
+                self.evidence.start_denied(self.target, token)
+            elif self._outcome is not None:
                 self.evidence.start_done(self.target, token, dispatched=self._outcome)
         finally:
             os.close(self.owner_fd)
@@ -605,6 +626,21 @@ class Docker:
         require(set(by_id) == set(ids), "incomplete writer generation proof")
         return by_id
 
+    def writer_start_times(self, rows, deadline):
+        """Observe StartedAt on exact Docker IDs, even while they are exited."""
+        ids = tuple(row.id for row in rows)
+        require(ids and len(ids) == len(set(ids)) and all(FULL_ID.fullmatch(t) for t in ids),
+                "invalid writer generation query")
+        raw = self.read("container", "inspect", "--format", "{{.Id}} {{.State.StartedAt}}",
+                        *ids, deadline=deadline)
+        by_id = {}
+        for line in raw.splitlines():
+            fields = line.split()
+            require(len(fields) == 2 and fields[0] not in by_id, "malformed writer generation")
+            by_id[fields[0]] = fields[1]
+        require(valid_writer_starts(by_id, ids), "unverified writer generations")
+        return by_id
+
     def transition(self, argv_rows, deadline, *, evidence=None, admission=None):
         """One process per exact target. On timeout, report ambiguous, never retry."""
         # Duplicate the existing maintenance lock while the calling
@@ -656,13 +692,32 @@ class Docker:
 
         def attempt(argv, retry_until, intent):
             backoff = .05
+            denied = False
             while time.monotonic_ns() < retry_until:
+                if admission is not None and admission.check_generation is not None:
+                    # Do not do Docker reads under either launch lock. The
+                    # exact live veto is checked again after the read.
+                    try:
+                        if not admission.check_generation(argv[-1], retry_until):
+                            denied = True
+                            break
+                    except RETRYABLE_DOCKER_READ_ERRORS:
+                        remaining = (retry_until - time.monotonic_ns()) / NS
+                        if remaining <= 0:
+                            break
+                        time.sleep(min(backoff, remaining))
+                        backoff = min(.5, backoff * 2)
+                        continue
+                    except (CaptureError, AdapterError, OSError, ValueError, subprocess.SubprocessError):
+                        break  # unknown generation, no local dispatch
                 try:
                     # Serialise the final check and CLI launch with scope rejection.
                     # Intents are already durable, and receipt I/O and process waits
                     # stay outside the lock so other waves can still make progress.
-                    with (admission.launch_lock if admission is not None else nullcontext()):
-                        if time.monotonic_ns() >= retry_until or (admission is not None and admission.rejected):
+                    gate = (admission.launch(argv[-1], retry_until) if admission is not None
+                            else nullcontext((time.monotonic_ns() < retry_until, False)))
+                    with gate as (permitted, denied):
+                        if not permitted:
                             break
                         proc = subprocess.Popen(
                             (*self.tool, *argv), cwd="/", env=ENV, stdin=subprocess.DEVNULL,
@@ -694,9 +749,11 @@ class Docker:
                         return False
             # Only proven local non-dispatch paths reach here: retry
             # exhaustion, recognised execve failure, expiry or scope rejection
-            # before Popen. A later owner may safely create a new attempt token.
+            # before Popen. A revoked per-ID grant is different from a
+            # retryable local failure: do not let the next owner regrant
+            # authority using a stale STOP receipt.
             if intent is not None:
-                intent.finish(False, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
+                intent.finish("denied" if denied else False, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)
             return False
         try:
             results = dispatch_when_ready(argv_rows, run, on_worker_error=lambda _argv: False, deadline=deadline)
@@ -1237,9 +1294,10 @@ class RecoveryStartWaves:
     maintenance lock until their bounded work and nested receipt work conclude.
     """
 
-    def __init__(self, docker, project, deadline, attempted, evidence):
+    def __init__(self, docker, project, deadline, attempted, evidence, *, retry_unattempted=True):
         self.docker, self.project, self.deadline = docker, project, deadline
         self.attempted, self.evidence = attempted, evidence
+        self.retry_unattempted = retry_unattempted
         self.scheduled = set(attempted)
         self.full_scope_ready = threading.Event()
         self.full_scope = ()
@@ -1334,8 +1392,9 @@ class RecoveryStartWaves:
                         inspect_scope=self.inspect_scope, admission=self.admission,
                     )
             except RETRYABLE_DOCKER_READ_ERRORS:
-                # A transient inspect failure before dispatch permits the final exact-scope pass.
-                result[0] = not attempted
+                # Only capture has a final exact-scope pass for unsent IDs.
+                # Manual recovery must report an unresolved read as failure.
+                result[0] = self.retry_unattempted and not attempted
             except Exception:
                 # Preserve the failed result and any admitted STARTs for the owner.
                 result[0] = False
@@ -1543,6 +1602,9 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
         require(not peer_lost(peer), "backup source disconnected while reserving recovery capacity")
         authority = docker.arm_stops(authors, ingress, prepared_by, postgres=postgres)
         cleanup.callback(authority.close)
+        starts.admission.stop_authority = authority
+        original_starts = docker.writer_start_times(authors, prepared_by)
+        starts.admission.pin_generations(docker, authors, original_starts)
         if peer is not None:
             authority.capture_cancelled = lambda: peer_lost(peer)
         authority.watch_postgres_generation()
@@ -1579,7 +1641,7 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
         try:
             starts.bind_deadline(settle_deadline)
             # Fsync both the exact scope and phase before the first daemon mutation.
-            evidence.scope(record, plan, authors, ingress, postgres, postgres_gate)
+            evidence.scope(record, plan, authors, ingress, postgres, postgres_gate, writer_starts=original_starts)
             authority.evidence = evidence
             mark_phase(journal, record, "armed", initial=True)
             require(time.monotonic_ns() < cutoff and not peer_lost(peer), "source lost before STOP")
@@ -1622,6 +1684,10 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                 raise
             require(all(row.status == "exited" for row in observed.values()),
                     "original writers not proven stopped")
+            require(docker.writer_start_times(authors, cutoff) == original_starts,
+                    "writer generation changed before capture")
+            require(authority.confirm_clean_stops(cutoff),
+                    "clean HTTP STOP authority could not be persisted before readers")
             require(time.monotonic_ns() < cutoff and not peer_lost(peer), "source lost during STOP")
             require(docker.pg(postgres, POSTGRES_CONNECTIONS, cutoff) == "0",
                     "unexpected live PostgreSQL client after writer stop")
@@ -1629,6 +1695,7 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
             snapshot_at = point.strftime("%Y-%m-%dT%H:%M:%SZ")
             backup_id = f"{point:%Y%m%dT%H%M%SZ}-{plan.backup_id.split('-')[-1]}"
             mark_capture_admission(journal, record, snapshot_at, cutoff)
+            require(authority.capture_not_vetoed(), "writer generation or STOP authority changed before capture")
             readers_settled = False  # an unexpected exception is not proof of reader exit
             gate_can_discard = False
             readers_settled, pair_ok, durable_reader_proof = docker.capture(
@@ -1636,7 +1703,16 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                 stop_authority=authority, postgres_gate=postgres_gate,
                 postgres_generation=postgres_generation, evidence=evidence,
             )
-            pair_ok = pair_ok and time.monotonic_ns() < cutoff and not peer_lost(peer)
+            pair_ok = (pair_ok and time.monotonic_ns() < cutoff and not peer_lost(peer)
+                       and authority.capture_not_vetoed())
+            if pair_ok:
+                try:
+                    # A lost event stream is not evidence that the writers
+                    # stayed stopped. Compare before any recovery START.
+                    pair_ok = (docker.writer_start_times(authors, cutoff) == original_starts
+                               and authority.capture_not_vetoed())
+                except (CaptureError, AdapterError, OSError, ValueError, subprocess.SubprocessError):
+                    pair_ok = False  # reject the point but recover the safe peers
         finally:
             # The independent owner continues even after losing its caller.
             try:
@@ -1645,7 +1721,7 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                     # STOP. Restore only settled peers; never issue START for
                     # the unknown ID merely because inspect calls it exited.
                     proven = {proof.target for proof in proofs if proof.settled}
-                    returnable = {proof.target for proof in proofs if proof.settled and proof.via != "not-sent"}
+                    returnable = {proof.target for proof in proofs if proof.permits_start}
                     try:
                         starts.launch(row for row in authors if row.id in returnable)
                         # No duplicate aggregate write can gate the first wave
@@ -1664,7 +1740,7 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                             proofs = late
                             if not newly_proven:
                                 break  # no new bounded proof, retain the unresolved fence
-                            returnable = {proof.target for proof in late if proof.via != "not-sent"}
+                            returnable = {proof.target for proof in late if proof.permits_start}
                             starts.launch(row for row in authors if row.id in newly_proven & returnable)
                             proven = late_proven
                             progressed = True
@@ -1689,7 +1765,7 @@ def take_snapshot(docker, plan: CapturePlan, load_metadata, pinned_images, *, mi
                     mark_untouched_when_ready(docker, journal, record, authors, ingress)
                     gate_can_discard = True
                 elif stop_settled and readers_settled and not starts.admission.rejected:
-                    returnable = {proof.target for proof in proofs if proof.via != "not-sent"}
+                    returnable = {proof.target for proof in proofs if proof.permits_start}
                     # This inspection only authorizes START for previously unattempted IDs.
                     # Readiness below still verifies the full original scope.
                     if returnable - attempted_starts:
