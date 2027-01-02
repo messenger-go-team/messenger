@@ -222,23 +222,27 @@ def restore_writers(docker, plan, writers, permissions, evidence, deadline, *, w
     candidates = tuple(row for row in writers if row.id in optional_stops
                        and observed[row.id].status in {"exited", "created"})
     if missing and candidates:
-        # Keep the optional disk reads off the path of independently
-        # proven peers. The existing bounded wave coordinators retain
-        # separate leases, the same pins and the same absolute deadline.
-        waves = RecoveryStartWaves(docker, plan.project, deadline, set(), evidence)
-        if waves.prepare(2, min(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)):
+        # The complete scope was verified above, after settling readers.
+        # A later read-only outage for one ID must not delay peers' exact
+        # reinspection or START. Reserve disjoint one-ID waves, sharing
+        # the same permanent scope veto, generation pins and deadline.
+        # Optional receipt I/O is still off the direct peers' path.
+        waves = RecoveryStartWaves(docker, plan.project, deadline, set(), evidence,
+                                   retry_unattempted=False)
+        if waves.prepare(len(missing) + len(candidates), min(deadline, time.monotonic_ns() + STOP_RECEIPT_WAIT_NS)):
             try:
                 waves.admission.pin_generations(docker, writers, writer_starts)
-                waves.launch(missing)
+                for row in missing:
+                    waves.launch((row,))
                 proven = clean_stop_supplements(evidence, (row.id for row in candidates), deadline)
-                later = tuple(row for row in candidates if row.id in proven)
-                for row in later:
-                    actions[row.id] = "start"
-                waves.launch(later)
+                for row in candidates:
+                    if row.id in proven:
+                        actions[row.id] = "start"
+                        waves.launch((row,))
             finally:
                 started = waves.finish()
             return writer_fence(actions.values()) if started else START_FAILED
-        # Positive local non-dispatch of both coordinators. Abandon the
+        # Positive local non-dispatch of the coordinators. Abandon the
         # optional group, not the ordinary direct START of known peers.
     elif candidates:
         proven = clean_stop_supplements(evidence, (row.id for row in candidates), deadline)

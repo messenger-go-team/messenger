@@ -1294,9 +1294,10 @@ class RecoveryStartWaves:
     maintenance lock until their bounded work and nested receipt work conclude.
     """
 
-    def __init__(self, docker, project, deadline, attempted, evidence):
+    def __init__(self, docker, project, deadline, attempted, evidence, *, retry_unattempted=True):
         self.docker, self.project, self.deadline = docker, project, deadline
         self.attempted, self.evidence = attempted, evidence
+        self.retry_unattempted = retry_unattempted
         self.scheduled = set(attempted)
         self.full_scope_ready = threading.Event()
         self.full_scope = ()
@@ -1391,8 +1392,9 @@ class RecoveryStartWaves:
                         inspect_scope=self.inspect_scope, admission=self.admission,
                     )
             except RETRYABLE_DOCKER_READ_ERRORS:
-                # A transient inspect failure before dispatch permits the final exact-scope pass.
-                result[0] = not attempted
+                # Only capture has a final exact-scope pass for unsent IDs.
+                # Manual recovery must report an unresolved read as failure.
+                result[0] = self.retry_unattempted and not attempted
             except Exception:
                 # Preserve the failed result and any admitted STARTs for the owner.
                 result[0] = False

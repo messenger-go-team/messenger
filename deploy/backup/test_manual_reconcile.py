@@ -28,7 +28,8 @@ from capture_coordinator import (
 from docker_stop_authority import ROOT, StopProof
 from manual_reconcile import clean_stop_supplements, decide_writer, reconcile, writer_permission
 from recovery_evidence import Evidence, RECOVERY_SLOTS
-from runtime_capture import CaptureRuntimeError, Docker, NS, clear_recovered_stage, prune_terminal_evidence
+from runtime_capture import (CaptureRuntimeError, Docker, DockerReadUnavailable, NS, RecoveryStartAdmission,
+                             clear_recovered_stage, prune_terminal_evidence)
 from test_runtime_capture import Lifecycle, PG_GATE
 
 
@@ -648,7 +649,7 @@ class TestManualReconcile(unittest.TestCase):
         self.assertEqual(verified, set())
         self.assertEqual(self.evidence.start_state(target), "unsent")
 
-    def test_clean_optional_wave_keeps_original_deadline_after_known_group(self):
+    def test_clean_optional_waves_keep_original_deadline_for_independent_starts(self):
         target, peers = self.prepare_optional_wave()
         observed_deadlines = []
         start = self.docker.start
@@ -659,10 +660,59 @@ class TestManualReconcile(unittest.TestCase):
 
         with patch.object(self.docker, "start", side_effect=observe):
             self.assertEqual(reconcile(self.source, ID)["phase"], "watchdog_restored")
-        self.assertCountEqual(self.docker.start_calls, [peers, {target}])
-        self.assertEqual(len(observed_deadlines), 2)
+        self.assertCountEqual(self.docker.start_calls, [{id_} for id_ in peers | {target}])
+        self.assertEqual(len(observed_deadlines), 4)
         self.assertEqual(len(set(observed_deadlines)), 1)
         self.assertTrue(all(self.evidence.start_state(row.id) == "settled" for row in self.authors))
+
+    def test_manual_singleton_inspect_retries_transient_error_within_same_attempt(self):
+        target, peers = self.prepare_optional_wave()
+        affected = self.authors[1].id
+        inspected, inspect = [], self.docker.inspect
+
+        def unavailable_once(ids, deadline):
+            if len(ids) < len(self.authors) and affected in ids:
+                inspected.append((ids, deadline))
+                if len(inspected) == 1:
+                    raise DockerReadUnavailable("temporary exact-ID read failure")
+            return inspect(ids, deadline)
+
+        with patch.object(self.docker, "inspect", side_effect=unavailable_once):
+            self.assertEqual(reconcile(self.source, ID)["phase"], "watchdog_restored")
+        self.assertGreaterEqual(len(inspected), 2)
+        self.assertTrue(all(ids == (affected,) for ids, _ in inspected))
+        self.assertEqual(len({deadline for _, deadline in inspected}), 1)
+        self.assertCountEqual(self.docker.start_calls, [{id_} for id_ in peers | {target}])
+        self.assertTrue(all(self.evidence.start_state(row.id) == "settled" for row in self.authors))
+
+    def test_manual_known_scope_mismatch_fences_independent_wave_starts(self):
+        self.prepare_optional_wave()
+        affected = self.authors[1].id
+        rejected = threading.Event()
+        inspect, reject = self.docker.inspect, RecoveryStartAdmission.reject
+
+        def mismatched_scope(ids, deadline):
+            rows = inspect(ids, deadline)
+            if len(ids) == len(self.authors):
+                return rows  # the initial post-reader scope is still valid
+            if affected in ids:
+                return tuple(replace(row, image="sha256:" + "a" * 64) if row.id == affected else row
+                             for row in rows)
+            # Other reads finish only after the actual scope veto is published.
+            self.assertTrue(rejected.wait(2))
+            return rows
+
+        def observed_rejection(admission):
+            reject(admission)
+            rejected.set()
+
+        with (patch.object(self.docker, "inspect", side_effect=mismatched_scope),
+              patch.object(RecoveryStartAdmission, "reject", observed_rejection)):
+            self.expect_fenced("Docker recovery scope differs from the exact original writers")
+        self.assertTrue(rejected.is_set())
+        self.assertFalse(self.docker.start_calls)
+        self.assertEqual(self.docker.stopped, {row.id for row in self.authors})
+        self.assertTrue(all(self.evidence.start_state(row.id) == "unsent" for row in self.authors))
 
     def test_optional_wave_capacity_failure_preserves_ordinary_clean_peers(self):
         target, peers = self.prepare_optional_wave()
@@ -734,7 +784,9 @@ class TestManualReconcile(unittest.TestCase):
             record_stop_proofs(journal, ID, tuple(StopProof(id_, "http", 204) for id_ in ids))
         self.expect_fenced("writer not running despite prior recovery proof")
         self.assertEqual(self.docker.stopped, {ids[0]})
-        self.assertEqual(self.docker.start_calls, [set(ids[1:])])
+        self.assertCountEqual(self.docker.start_calls, [{id_} for id_ in ids[1:]])
+        self.assertEqual(self.evidence.start_state(ids[0]), "unsent")
+        self.assertTrue(all(self.evidence.start_state(id_) == "settled" for id_ in ids[1:]))
 
     def test_legacy_capturing_304_settles_readers_before_returning_only_clean_peers(self):
         self.initialize("capturing")
@@ -1953,6 +2005,10 @@ class TestManualReconcile(unittest.TestCase):
                 self.assert_private_cli_recovery(blocked=False, supplement_stall=already_started)
 
     @unittest.skipIf(os.geteuid() == 0, "source CLI deliberately requires nonroot")
+    def test_real_cli_subset_inspect_failure_recovers_proven_peers_and_retries_only_missing_id(self):
+        self.assert_private_cli_recovery(blocked=False, supplement_stall=False, subset_inspect_fault=True)
+
+    @unittest.skipIf(os.geteuid() == 0, "source CLI deliberately requires nonroot")
     def test_real_cli_durable_start_proof_does_not_repeat_sync_before_readiness(self):
         self.assert_private_cli_recovery(blocked=False, post_start_sync=True)
 
@@ -2104,7 +2160,7 @@ class TestManualReconcile(unittest.TestCase):
                                     post_start_sync=False, pg_receipt_shortage=False,
                                     lost_start_response=False, prior_start_unresolved=False,
                                     incomplete_diagnostic_inspect=False, incomplete_before_start=None,
-                                    runbook_cleanup=False, supplement_stall=None):
+                                    runbook_cleanup=False, supplement_stall=None, subset_inspect_fault=False):
         # No Docker daemon, system daemon, credentials or application services.
         root = Path(tempfile.mkdtemp(prefix="cli-", dir=self.root))
         paths = Paths(root)
@@ -2125,6 +2181,10 @@ elif args[0:3] == ["container", "inspect", "--format"]:
     targets = args[4:]
     with (root / "inspect-calls").open("a") as out:
         out.write(str(len(targets)) + "\\n")
+    unavailable = root / "subset-inspect-unavailable"
+    if unavailable.exists() and len(targets) < 4 and unavailable.read_text() in targets and "StartedAt" not in args[3]:
+        (root / "subset-inspect-observed").touch()
+        raise SystemExit(1)
     fault = root / "incomplete-inspect"
     if fault.exists() and fault.read_text() in ("", "inventory" if len(targets) == 7 else "peers"):
         assert len(targets) > 1
@@ -2590,7 +2650,48 @@ with (patch("runtime_capture.dispatch_when_ready", side_effect=serial_fallback),
                     self.assertIn("START requests are unresolved", again.stderr)
                     self.assertCountEqual(calls.read_text().splitlines(), peers)
                     return
-            if supplement_stall is not None:
+            if subset_inspect_fault:
+                self.assertIs(supplement_stall, False)  # 3 direct 204s and one event + stored 204
+                failed = self.authors[0].id
+                fault = root / "subset-inspect-unavailable"
+                fault.write_text(failed)
+                original_journal = record.state_file.read_bytes()
+                child = """
+import os
+import sys
+from unittest.mock import patch
+from backup_runtime import error_kind, main
+import manual_reconcile as mr
+sys.argv[0] = "backup_runtime.py"
+with patch.object(mr, "MANUAL_BUDGET_NS", 3_000_000_000):
+    os.umask(0o077)
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        print("backup source failed:", error_kind(exc), file=sys.stderr)
+        raise SystemExit(1) from None
+"""
+                refused = subprocess.run((sys.executable, "-B", "-c", child, *command[3:]),
+                                         cwd=Path(__file__).parent, capture_output=True, text=True, timeout=8)
+                self.assertTrue((root / "subset-inspect-observed").exists())
+                safe = {row.id for row in self.authors} - {failed}
+                calls = root / "start-calls"
+                self.assertCountEqual(calls.read_text().splitlines() if calls.exists() else [], safe)
+                self.assertEqual(refused.returncode, 1, refused.stderr)
+                self.assertIn("writer START result did not settle", refused.stderr)
+                self.assertTrue((root / failed).exists())
+                self.assertEqual(evidence.start_state(failed), "unsent")
+                self.assertTrue(all(not (root / id_).exists() for id_ in safe))
+                self.assertTrue(all(evidence.start_state(id_) == "settled" for id_ in safe))
+                self.assertEqual(record.state_file.read_bytes(), original_journal)
+                self.assertEqual(subprocess.run(maintenance, capture_output=True, timeout=8).returncode, 1)
+                self.assertFalse(tuple(paths.job.outbox.iterdir()))
+                self.assertEqual(last.read_bytes(), b"previous-good-point\n")
+                # A later owner may retry the unsent ID, never the three
+                # independently settled STARTs. Common assertions below check
+                # the exact final call set and terminal readiness.
+                fault.unlink()
+            elif supplement_stall is not None:
                 child = """\
 import os
 from pathlib import Path
